@@ -34,6 +34,14 @@ button{cursor:pointer}
 .brand{display:flex;align-items:center;gap:8px;font-weight:700;font-size:22px;letter-spacing:-.01em}
 .brand svg{width:30px;height:30px}
 .head .status{margin-left:auto;font-size:12.5px;color:var(--muted);text-align:right;line-height:1.25}
+.refresh{flex:none;width:32px;height:32px;border:0;background:none;padding:0;position:relative;display:grid;place-items:center}
+.refresh svg{width:32px;height:32px;transform:rotate(-90deg)}
+.refresh .track{fill:none;stroke:var(--line);stroke-width:3}
+.refresh .bar{fill:none;stroke:var(--own);stroke-width:3;stroke-linecap:round;stroke-dasharray:81.7;stroke-dashoffset:81.7}
+.refresh .num{position:absolute;font-size:10.5px;font-weight:600;color:var(--muted);font-variant-numeric:tabular-nums}
+.refresh.busy .bar{stroke:var(--focus)}
+.refresh.flash{animation:flash .9s ease-out}
+@keyframes flash{0%{transform:scale(1.35)}100%{transform:scale(1)}}
 .status .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--own);margin-right:5px;vertical-align:1px}
 .status.bad .dot{background:var(--stop)}
 .status.idle .dot{background:var(--warn)}
@@ -177,6 +185,10 @@ nav.tabs .badge{display:inline-block;min-width:18px;padding:0 5px;border-radius:
       TagTrail
     </div>
     <div class="status" id="status"><span class="dot"></span>Loading…</div>
+    <button class="refresh" id="refresh" title="Next update - click to check now" aria-label="Check for new data now">
+      <svg viewBox="0 0 32 32"><circle class="track" cx="16" cy="16" r="13"/><circle class="bar" cx="16" cy="16" r="13"/></svg>
+      <span class="num">10</span>
+    </button>
   </div>
 
   <div class="tags" id="tags" role="group" aria-label="Tags"></div>
@@ -766,6 +778,8 @@ async function poll(first){
   else { el.className = "status"; el.innerHTML = `<span class="dot"></span>Collecting<br>checked ${ago(lastRun)}`; }
 
   if (!first && st.newest_received && st.newest_received !== S.newest) {   // new data arrived -> refresh
+    $("#refresh").classList.add("flash");
+    setTimeout(() => $("#refresh").classList.remove("flash"), 900);
     S.devices = await api("/api/devices"); renderTags(); await loadTracks(false);
   }
   S.newest = st.newest_received;
@@ -778,12 +792,33 @@ async function poll(first){
   S.unseen = st.unseen_alerts;
 }
 
+/* ---------- refresh ring: shows the REAL time left until the next check ---------- */
+const REFRESH_MS = 10000;
+let nextPollAt = Date.now() + REFRESH_MS, pollTimer = null;
+async function tick(first){
+  $("#refresh").classList.add("busy");                 // blue while the check is running
+  try { await poll(first); }
+  finally {
+    $("#refresh").classList.remove("busy");
+    clearTimeout(pollTimer);
+    nextPollAt = Date.now() + REFRESH_MS;               // next check starts 10 s after this one ended
+    pollTimer = setTimeout(() => tick(false), REFRESH_MS);
+  }
+}
+function drawRing(){
+  const left = Math.max(0, nextPollAt - Date.now());
+  $("#refresh .bar").style.strokeDashoffset = (81.7 * left / REFRESH_MS).toFixed(2);
+  $("#refresh .num").textContent = Math.ceil(left / 1000);
+  requestAnimationFrame(drawRing);
+}
+$("#refresh").onclick = () => { clearTimeout(pollTimer); tick(false); };
+
 (async () => {
   setPlayIcon(false);
   if (mobile()) { $("#panel").classList.remove("full","mini"); }
   try { await loadAll(); } catch(e) { $("#tab-trail").innerHTML = `<div class="empty">Could not load data: ${esc(e.message)}. Is server.py running?</div>`; }
-  await poll(true);
-  setInterval(() => poll(false), 10000);   // map checks for new data every 10 s
+  await tick(true);
+  requestAnimationFrame(drawRing);
 })();
 </script>
 </body>
