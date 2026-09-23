@@ -1,7 +1,7 @@
 """
 TagTrail - background collector.
 
-Every N minutes (Settings > poll interval, default 5):
+Every N seconds (Settings > "Check every", default 10, minimum 10):
   1. asks Google Find Hub for the location reports of every tag on the account
   2. decrypts them locally (keys never leave this machine)
   3. saves only the new points into SQLite
@@ -29,7 +29,7 @@ import events
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 GFMT_DIR = os.environ.get("GFMT_DIR", os.path.join(HERE, "GoogleFindMyTools"))
-RESPONSE_TIMEOUT_S = 90      # how long to wait for Google's FCM answer per tag
+RESPONSE_TIMEOUT_S = 60      # how long to wait for Google's FCM answer per tag
 DEVICE_REFRESH_S = 6 * 3600  # re-read the tag list every 6 hours
 
 
@@ -166,9 +166,28 @@ def decrypt_update(update):
     return out
 
 
+MIN_POLL_S = 10
+
+
+def poll_seconds():
+    with db.session() as c:
+        return max(MIN_POLL_S, db.setting_float(c, "poll_seconds"))
+
+
+def wait_for_next_round():
+    """Sleep until the next check. Re-reads the setting every 2 s, so a new
+    interval saved in the web UI takes effect right away."""
+    start = time.time()
+    while time.time() - start < poll_seconds():
+        time.sleep(2)
+
+
 def run_round(client, devices):
     total_new = 0
     for name, cid in devices:
+        with db.session() as c:
+            if db.is_removed(c, cid):
+                continue
         print(f"[collector] {time.strftime('%H:%M:%S')} locating {name} ...")
         pts = client.locate(cid)
         with db.session() as c:
@@ -206,9 +225,16 @@ def main():
 
     while True:
         try:
-            if time.time() - last_refresh > DEVICE_REFRESH_S:
+            with db.session() as c:
+                refresh_now = db.get_status(c).get("refresh_devices") == "1"
+            if refresh_now or time.time() - last_refresh > DEVICE_REFRESH_S:
                 devices = client.list_devices() or devices
                 last_refresh = time.time()
+                with db.session() as c:
+                    for name, cid in devices:
+                        db.upsert_device(c, cid, name)
+                    db.set_status(c, refresh_devices="0")
+                print(f"[collector] tag list refreshed: {len(devices)} tag(s)")
             run_round(client, devices)
         except Exception as e:
             traceback.print_exc()
@@ -216,9 +242,7 @@ def main():
                 db.set_status(c, last_error=f"{time.strftime('%Y-%m-%d %H:%M')} {e}")
         if args.once:
             break
-        with db.session() as c:
-            minutes = max(1.0, db.setting_float(c, "poll_minutes"))
-        time.sleep(minutes * 60)
+        wait_for_next_round()
 
 
 if __name__ == "__main__":

@@ -76,7 +76,15 @@ def setup(update=False):
     pip_install("--upgrade", "flask>=3.0")
     if update or not os.path.exists(os.path.join(GFMT, "main.py")):
         download_gfmt()
-    pip_install("-r", os.path.join(GFMT, "requirements.txt"))
+    # frida is listed by GoogleFindMyTools but never imported, and it has no wheels for
+    # many ARM boards (Tinker Board, Raspberry Pi 32-bit), so it is skipped.
+    reqs = []
+    with open(os.path.join(GFMT, "requirements.txt")) as f:
+        for line in f:
+            line = line.strip()
+            if line and not line.startswith("#") and not line.lower().startswith("frida"):
+                reqs.append(line)
+    pip_install(*reqs)
     with open(SETUP_MARK, "w") as f:
         f.write(time.strftime("%Y-%m-%d %H:%M"))
     say("Setup finished.")

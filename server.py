@@ -73,8 +73,39 @@ def api_devices():
 def api_device_update(device_id):
     b = body()
     with db.session() as c:
-        db.update_device(c, device_id, b.get("name"), b.get("color"), b.get("hidden"))
+        db.update_device(c, device_id, b.get("name"), b.get("color"), b.get("hidden"), b.get("icon"))
         return jsonify(db.list_devices(c))
+
+
+@app.delete("/api/devices/<device_id>")
+@protected
+def api_device_remove(device_id):
+    with db.session() as c:
+        db.remove_device(c, device_id)
+        return jsonify(db.list_devices(c))
+
+
+@app.get("/api/devices/removed")
+@protected
+def api_devices_removed():
+    with db.session() as c:
+        return jsonify(db.list_removed_devices(c))
+
+
+@app.post("/api/devices/<device_id>/restore")
+@protected
+def api_device_restore(device_id):
+    with db.session() as c:
+        db.restore_device(c, device_id)
+        return jsonify(db.list_devices(c))
+
+
+@app.post("/api/devices/refresh")
+@protected
+def api_devices_refresh():
+    with db.session() as c:
+        db.set_status(c, refresh_devices="1")
+    return jsonify({"ok": True})
 
 
 # ---------------------------------------------------------------- track

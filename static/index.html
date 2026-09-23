@@ -41,6 +41,12 @@ button{cursor:pointer}
 .tags{display:flex;gap:6px;flex-wrap:wrap;padding:4px 20px 12px}
 .tag{display:flex;align-items:center;gap:7px;border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:4px 12px 4px 6px;font-size:14px}
 .tag .sw{width:18px;height:18px;border-radius:50%;border:3px solid var(--c);background:transparent}
+.tag .sw.ic{width:24px;height:24px;border:0;background:var(--c);display:grid;place-items:center}
+.tag .sw.ic svg{width:15px;height:15px}
+.iconpick{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}
+.iconpick button{width:34px;height:34px;border-radius:50%;border:1px solid var(--line);background:var(--surface);display:grid;place-items:center;padding:0;color:var(--ink)}
+.iconpick button svg{width:18px;height:18px}
+.iconpick button[aria-pressed="true"]{background:var(--c);border-color:var(--c);color:#fff}
 .tag[aria-pressed="true"]{border-color:var(--c);box-shadow:inset 0 0 0 1px var(--c)}
 .tag[aria-pressed="true"] .sw{background:var(--c)}
 .tag .eye{opacity:.5;font-size:12px;margin-left:2px;padding:0 2px;border:0;background:none}
@@ -126,11 +132,14 @@ nav.tabs .badge{display:inline-block;min-width:18px;padding:0 5px;border-radius:
 .replay .clock b{display:block;font-size:17px}
 .replay .clock span{font-size:12.5px;color:var(--muted)}
 .replay input[type=range]{flex:1;accent-color:var(--c,var(--ink));min-width:0}
+.replay .speed{flex:none;min-width:50px;border:1px solid var(--line);background:var(--panel);border-radius:999px;padding:4px 10px;font-weight:600;font-variant-numeric:tabular-nums}
 .replay[hidden]{display:none}
 
 .stopicon{width:26px;height:26px;border-radius:50%;background:var(--stop);color:#fff;font:700 12px/26px "Hind Siliguri",sans-serif;text-align:center;border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.35)}
 .nowicon{width:18px;height:18px;border-radius:50%;background:var(--c);border:3px solid #fff;box-shadow:0 0 0 0 var(--c);animation:pulse 2s infinite}
 .replayicon{width:20px;height:20px;border-radius:50%;background:#fff;border:5px solid var(--c);box-shadow:0 1px 6px rgba(0,0,0,.4)}
+.nowicon.ic,.replayicon.ic{width:34px;height:34px;display:grid;place-items:center;background:var(--c);border:3px solid #fff}
+.nowicon.ic svg,.replayicon.ic svg{width:18px;height:18px}
 @keyframes pulse{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--c) 60%,transparent)}70%{box-shadow:0 0 0 14px transparent}100%{box-shadow:0 0 0 0 transparent}}
 @media (prefers-reduced-motion: reduce){.nowicon{animation:none}}
 .placelabel{background:var(--surface);color:var(--ink);border:1px solid var(--line);font:600 12px "Hind Siliguri",sans-serif;padding:1px 7px;border-radius:4px;box-shadow:none}
@@ -210,7 +219,8 @@ nav.tabs .badge{display:inline-block;min-width:18px;padding:0 5px;border-radius:
   <div class="replay" id="replay" hidden>
     <button class="play" id="play" aria-label="Replay the trail"></button>
     <div class="clock" id="clock"><b>--:--</b><span>&nbsp;</span></div>
-    <input type="range" id="scrub" min="0" max="1000" value="1000" aria-label="Trail time">
+    <input type="range" id="scrub" min="0" max="1000" step="any" value="1000" aria-label="Trail time">
+    <button class="speed" id="speed" aria-label="Playback speed" title="Playback speed">1x</button>
   </div>
 </main>
 
@@ -245,6 +255,21 @@ const ago = ts => { const s = Date.now()/1000 - ts;
 const km = m => m >= 1000 ? `${(m/1000).toFixed(1)} km` : `${Math.round(m)} m`;
 function hav(a, b){ const R=6371008.8, r=Math.PI/180, dp=(b.lat-a.lat)*r, dl=(b.lon-a.lon)*r;
   const x=Math.sin(dp/2)**2+Math.cos(a.lat*r)*Math.cos(b.lat*r)*Math.sin(dl/2)**2; return 2*R*Math.asin(Math.sqrt(x)); }
+
+/* ---------- tag icons ---------- */
+const ICONS = {
+  dot:       ["Dot", ''],
+  person:    ["Person", '<circle cx="12" cy="5" r="2.5"/><path d="M12 8.5v6.5M8 22l4-7 4 7M6.5 12h11"/>'],
+  bicycle:   ["Bicycle", '<circle cx="5.5" cy="16.5" r="3.5"/><circle cx="18.5" cy="16.5" r="3.5"/><path d="M5.5 16.5 9 9h6.5l3 7.5M9 9l3.5 7.5h-7M8 6h3"/>'],
+  motorbike: ["Motorbike", '<circle cx="5" cy="16.5" r="3"/><circle cx="19" cy="16.5" r="3"/><path d="M5 16.5h5l3-5h3l3 5M13 11.5 11.5 8H9M15.5 7h2l1.5 4.5"/>'],
+  car:       ["Car", '<path d="M3 16.5v-4l2.2-5h13.6l2.2 5v4zM3 12.5h18"/><circle cx="7.5" cy="16.5" r="2"/><circle cx="16.5" cy="16.5" r="2"/>'],
+  bag:       ["Bag", '<rect x="4" y="8" width="16" height="12" rx="2"/><path d="M9 8V6a3 3 0 0 1 6 0v2M4 13h16"/>'],
+  key:       ["Keys", '<circle cx="8" cy="15" r="4"/><path d="M11 12l8.5-8.5M16 7l2.5 2.5M13.5 9.5 16 12"/>'],
+  pet:       ["Pet", '<circle cx="6.5" cy="10" r="1.8"/><circle cx="10" cy="6" r="1.8"/><circle cx="14" cy="6" r="1.8"/><circle cx="17.5" cy="10" r="1.8"/><path d="M12 11c-3 0-5.5 4-5.5 6.5 0 2 1.5 2.5 3 2.5s1.5-.8 2.5-.8 1 .8 2.5.8 3-.5 3-2.5C17.5 15 15 11 12 11z"/>'],
+};
+const iconSvg = (name, color="currentColor") => ICONS[name] && ICONS[name][1]
+  ? `<svg viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name][1]}</svg>` : "";
+const devIcon = id => (S.devices.find(d => d.id === id) || {}).icon || "dot";
 
 /* ---------- map ---------- */
 const map = L.map("map", {zoomControl:true, preferCanvas:false}).setView([22.8456, 89.5403], 13);
@@ -321,7 +346,8 @@ function drawTrail(id, main){
     });
   }
   const last = pts[pts.length-1];
-  L.marker([last.lat,last.lon], {icon: L.divIcon({className:"", html:`<div class="nowicon" style="--c:${color}"></div>`, iconSize:[18,18]}), zIndexOffset: 900})
+  const ic = devIcon(id), big = ic !== "dot";
+  L.marker([last.lat,last.lon], {icon: L.divIcon({className:"", html:`<div class="nowicon${big ? " ic" : ""}" style="--c:${color}">${iconSvg(ic, "#fff")}</div>`, iconSize: big ? [34,34] : [18,18]}), zIndexOffset: 900})
     .bindPopup(`<b>${esc(devName(id))}</b><br>Last seen ${ago(last.ts)}<br>${dayname(last.ts)}, ${hm(last.ts)}`)
     .addTo(trailLayer);
 }
@@ -336,6 +362,12 @@ function fitAll(){
 
 /* ---------- replay ---------- */
 let playing = null;
+let speed = 1;
+const SPEEDS = [1, 2, 4, 8, 16];
+$("#speed").onclick = () => {
+  speed = SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length];
+  $("#speed").textContent = speed + "x";
+};
 function resetReplay(){
   stopPlay();
   const tr = S.tracks[S.selected], pts = tr ? tr.points.filter(p => p.lat != null) : [];
@@ -360,7 +392,8 @@ function scrubTo(v){
   const a = pts[i-1], b = pts[i], f = b.ts === a.ts ? 1 : Math.min(1, Math.max(0, (t - a.ts) / (b.ts - a.ts)));
   const pos = [a.lat + (b.lat - a.lat) * f, a.lon + (b.lon - a.lon) * f];
   const color = devColor(S.selected);
-  if (!replayMarker) replayMarker = L.marker(pos, {icon: L.divIcon({className:"", html:`<div class="replayicon" style="--c:${color}"></div>`, iconSize:[20,20]}), zIndexOffset:1000, interactive:false}).addTo(map);
+  const ic = devIcon(S.selected), big = ic !== "dot";
+  if (!replayMarker) replayMarker = L.marker(pos, {icon: L.divIcon({className:"", html:`<div class="replayicon${big ? " ic" : ""}" style="--c:${color}">${iconSvg(ic, "#fff")}</div>`, iconSize: big ? [34,34] : [20,20]}), zIndexOffset:1000, interactive:false}).addTo(map);
   replayMarker.setLatLng(pos);
   const done = pts.slice(0, i).map(p => [p.lat, p.lon]).concat([pos]);
   if (!progressLine) progressLine = L.polyline(done, {color, weight:6, opacity:.95, lineCap:"round", interactive:false}).addTo(map);
@@ -379,8 +412,8 @@ $("#play").onclick = () => {
   const s = $("#scrub"); if (+s.value >= 1000) s.value = 0;
   setPlayIcon(true);
   let last = performance.now();
-  const step = now => {                          // whole window plays in ~25 seconds
-    s.value = Math.min(1000, +s.value + (now - last) / 25);
+  const step = now => {                          // 1x: whole window in 60 s, 16x: in about 4 s
+    s.value = Math.min(1000, +s.value + (now - last) * speed / 60);
     last = now; scrubTo(+s.value);
     if (+s.value >= 1000) return stopPlay();
     playing = requestAnimationFrame(step);
@@ -417,7 +450,7 @@ function renderTags(){
   box.innerHTML = S.devices.filter(d => !d.hidden).map(d => `
     <div class="tag" style="--c:${d.color}" aria-pressed="${d.id === S.selected}">
       <button class="sel" data-id="${esc(d.id)}" style="border:0;background:none;display:flex;align-items:center;gap:7px;padding:0">
-        <span class="sw"></span>${esc(d.name)}</button>
+        <span class="sw${d.icon && d.icon !== "dot" ? " ic" : ""}">${iconSvg(d.icon, "#fff")}</span>${esc(d.name)}</button>
       <button class="eye ${S.visible.has(d.id) ? "" : "off"}" data-eye="${esc(d.id)}" title="Show on map" aria-label="Show ${esc(d.name)} on map">map</button>
     </div>`).join("");
   box.querySelectorAll(".sel").forEach(b => b.onclick = () => { S.selected = b.dataset.id; S.visible.add(b.dataset.id); renderTags(); loadTracks(true); });
@@ -629,7 +662,7 @@ function renderSettings(){
     <label>Stop radius (m)<span>Reports closer than this count as the same place.</span><input id="s-radius" type="number" min="10" max="1000" value="${esc(s.stop_radius_m)}"></label>
     <label>Minimum stop time (min)<span>Shorter stays are treated as passing by.</span><input id="s-min" type="number" min="1" max="600" value="${esc(s.stop_min_minutes)}"></label>
     <h3>Collector</h3>
-    <label>Check every (min)<input id="s-poll" type="number" min="1" max="120" value="${esc(s.poll_minutes)}"></label>
+    <label>Check every (seconds)<span>Minimum 10. Very short intervals do not bring more data (tags report only when a phone passes by) and may get the Google login blocked. 60 or more is safer.</span><input id="s-poll" type="number" min="10" max="7200" step="5" value="${esc(s.poll_seconds)}"></label>
     <label>Keep history for (days)<span>0 keeps everything.</span><input id="s-ret" type="number" min="0" max="3650" value="${esc(s.retention_days)}"></label>
     <h3>Notifications</h3>
     <label>Notification URL<span>An ntfy.sh topic such as https://ntfy.sh/your-secret-topic, or any webhook.</span><input id="s-notify" type="url" value="${esc(s.notify_url)}" placeholder="https://ntfy.sh/..."></label>
@@ -644,11 +677,14 @@ function renderSettings(){
         <input type="color" value="${d.color}" data-d="color" aria-label="Color" style="width:38px;height:30px;padding:0;border:0;background:none">
         <input type="text" value="${esc(d.name)}" data-d="name" aria-label="Tag name">
         <label class="meta row" style="gap:4px;white-space:nowrap"><input type="checkbox" data-d="hidden" ${d.hidden ? "checked" : ""}> Hide</label></div>
-        <div class="meta">${d.n_points} reports saved</div></li>`).join("") || `<li class="empty">No tags yet.</li>`}</ul>
+        <div class="iconpick" style="--c:${d.color}">${Object.keys(ICONS).map(k => `<button data-icon="${k}" aria-pressed="${(d.icon || "dot") === k}" title="${ICONS[k][0]}" aria-label="${ICONS[k][0]}">${iconSvg(k) || '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="5" fill="currentColor"/></svg>'}</button>`).join("")}</div>
+        <div class="row" style="justify-content:space-between;margin-top:4px"><span class="meta">${d.n_points} reports saved</span><button class="btn small danger" data-remove="${esc(d.id)}">Remove</button></div></li>`).join("") || `<li class="empty">No tags yet.</li>`}</ul>
+    <div class="row" style="margin-top:10px"><button class="btn small" id="s-refresh">Check Google for new tags</button><span class="note" id="s-refreshres"></span></div>
+    <div id="s-removed"></div>
   </div>`;
   $("#s-save").onclick = async () => {
     S.settings = await api("/api/settings", {method:"POST", body:{
-      stop_radius_m: $("#s-radius").value, stop_min_minutes: $("#s-min").value, poll_minutes: $("#s-poll").value,
+      stop_radius_m: $("#s-radius").value, stop_min_minutes: $("#s-min").value, poll_seconds: Math.max(10, +$("#s-poll").value || 10),
       retention_days: $("#s-ret").value, notify_url: $("#s-notify").value, maps_api_key: $("#s-key").value}});
     $("#s-saved").textContent = "Saved";
     setTimeout(() => $("#s-saved").textContent = "", 2000);
@@ -660,6 +696,33 @@ function renderSettings(){
     try { await api("/api/alerts/test", {method:"POST"}); $("#s-testres").textContent = "Sent. Check your phone."; }
     catch(e){ $("#s-testres").textContent = e.message; }
   };
+  pane.querySelectorAll("[data-icon]").forEach(b => b.onclick = async () => {
+    const id = b.closest("li").dataset.id;
+    S.devices = await api(`/api/devices/${encodeURIComponent(id)}`, {method:"PATCH", body:{icon: b.dataset.icon}});
+    renderTags(); renderSettings(); drawTrails();
+  });
+  pane.querySelectorAll("[data-remove]").forEach(b => b.onclick = async () => {
+    const d = S.devices.find(x => x.id === b.dataset.remove);
+    if (!confirm(`Remove "${d.name}"?\n\nIts saved location history will be deleted and TagTrail will stop tracking it. You can add it back later.`)) return;
+    S.devices = await api(`/api/devices/${encodeURIComponent(d.id)}`, {method:"DELETE"});
+    S.visible.delete(d.id);
+    if (S.selected === d.id) { S.selected = S.devices.find(x => !x.hidden)?.id || null; if (S.selected) S.visible.add(S.selected); }
+    renderTags(); renderSettings(); loadTracks(true);
+  });
+  $("#s-refresh").onclick = async () => {
+    await api("/api/devices/refresh", {method:"POST"});
+    $("#s-refreshres").textContent = "Checking... new tags appear within a minute.";
+    setTimeout(async () => { S.devices = await api("/api/devices"); renderTags(); renderSettings(); }, 30000);
+  };
+  api("/api/devices/removed").then(list => {
+    const box = $("#s-removed");
+    if (!box || !list.length) return;
+    box.innerHTML = `<h3>Removed tags</h3><ul class="list">` + list.map(d => `<li><div class="row" style="justify-content:space-between"><span>${esc(d.name)}</span><button class="btn small" data-restore="${esc(d.id)}">Add back</button></div></li>`).join("") + `</ul>`;
+    box.querySelectorAll("[data-restore]").forEach(b => b.onclick = async () => {
+      S.devices = await api(`/api/devices/${encodeURIComponent(b.dataset.restore)}/restore`, {method:"POST"});
+      renderTags(); renderSettings(); loadTracks(false);
+    });
+  });
   pane.querySelectorAll("[data-d]").forEach(inp => inp.onchange = async () => {
     const id = inp.closest("li").dataset.id, f = inp.dataset.d;
     const v = f === "hidden" ? inp.checked : inp.value;
@@ -695,11 +758,11 @@ async function poll(first){
     $("#status").className = "status bad"; $("#status").innerHTML = `<span class="dot"></span>Server not reachable`; return;
   }
   const c = st.collector || {}, el = $("#status");
-  const lastRun = +c.last_run || 0, pollMin = +S.settings.poll_minutes || 5;
+  const lastRun = +c.last_run || 0, pollSec = +S.settings.poll_seconds || 10;
   if (c.mode === "demo") { el.className = "status idle"; el.innerHTML = `<span class="dot"></span>Demo data`; }
   else if (c.last_error) { el.className = "status bad"; el.innerHTML = `<span class="dot"></span>Collector error<br>${esc(c.last_error).slice(0, 60)}`; }
   else if (!lastRun) { el.className = "status idle"; el.innerHTML = `<span class="dot"></span>Collector not started`; }
-  else if (Date.now()/1000 - lastRun > pollMin*60*3 + 120) { el.className = "status idle"; el.innerHTML = `<span class="dot"></span>Collector stopped<br>last check ${ago(lastRun)}`; }
+  else if (Date.now()/1000 - lastRun > pollSec*3 + 180) { el.className = "status idle"; el.innerHTML = `<span class="dot"></span>Collector stopped<br>last check ${ago(lastRun)}`; }
   else { el.className = "status"; el.innerHTML = `<span class="dot"></span>Collecting<br>checked ${ago(lastRun)}`; }
 
   if (!first && st.newest_received && st.newest_received !== S.newest) {   // new data arrived -> refresh
@@ -720,7 +783,7 @@ async function poll(first){
   if (mobile()) { $("#panel").classList.remove("full","mini"); }
   try { await loadAll(); } catch(e) { $("#tab-trail").innerHTML = `<div class="empty">Could not load data: ${esc(e.message)}. Is server.py running?</div>`; }
   await poll(true);
-  setInterval(() => poll(false), 60000);
+  setInterval(() => poll(false), 10000);   // map checks for new data every 10 s
 })();
 </script>
 </body>

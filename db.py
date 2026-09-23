@@ -23,7 +23,7 @@ DEFAULT_SETTINGS = {
     "stop_radius_m": "60",        # points within this radius are one stop
     "stop_min_minutes": "10",     # must stay at least this long to count as a stop
     "retention_days": "90",       # older points are pruned
-    "poll_minutes": "5",          # collector interval
+    "poll_seconds": "10",         # collector interval (seconds, minimum 10)
     "notify_url": "",             # optional: ntfy.sh topic URL or any webhook (POST text)
     "maps_api_key": "",           # optional: Google Maps Platform key (Map Tiles API)
 }
@@ -107,6 +107,12 @@ def init():
         c.executescript(SCHEMA)
         for k, v in DEFAULT_SETTINGS.items():
             c.execute("INSERT OR IGNORE INTO settings(key, value) VALUES (?, ?)", (k, v))
+        c.execute("DELETE FROM settings WHERE key='poll_minutes'")   # replaced by poll_seconds
+        cols = [r[1] for r in c.execute("PRAGMA table_info(devices)")]
+        if "removed" not in cols:
+            c.execute("ALTER TABLE devices ADD COLUMN removed INTEGER NOT NULL DEFAULT 0")
+        if "icon" not in cols:
+            c.execute("ALTER TABLE devices ADD COLUMN icon TEXT NOT NULL DEFAULT 'dot'")
 
 
 # ---------------------------------------------------------------- settings
@@ -152,7 +158,7 @@ def list_devices(c):
     rows = c.execute("""
         SELECT d.*, (SELECT MAX(ts) FROM points p WHERE p.device_id=d.id) AS last_ts,
                (SELECT COUNT(*) FROM points p WHERE p.device_id=d.id) AS n_points
-        FROM devices d ORDER BY d.created_at
+        FROM devices d WHERE d.removed=0 ORDER BY d.created_at
     """).fetchall()
     out = []
     for r in rows:
@@ -164,13 +170,38 @@ def list_devices(c):
     return out
 
 
-def update_device(c, device_id, name=None, color=None, hidden=None):
+ICONS = ("dot", "person", "bicycle", "motorbike", "car", "bag", "key", "pet")
+
+
+def update_device(c, device_id, name=None, color=None, hidden=None, icon=None):
+    if icon in ICONS:
+        c.execute("UPDATE devices SET icon=? WHERE id=?", (icon, device_id))
     if name is not None:
         c.execute("UPDATE devices SET name=? WHERE id=?", (name.strip()[:60] or "Tag", device_id))
     if color is not None:
         c.execute("UPDATE devices SET color=? WHERE id=?", (color, device_id))
     if hidden is not None:
         c.execute("UPDATE devices SET hidden=? WHERE id=?", (1 if hidden else 0, device_id))
+
+
+def list_removed_devices(c):
+    return [dict(r) for r in c.execute("SELECT id, name, color FROM devices WHERE removed=1 ORDER BY name")]
+
+
+def remove_device(c, device_id):
+    c.execute("DELETE FROM points WHERE device_id=?", (device_id,))
+    c.execute("DELETE FROM alerts WHERE device_id=?", (device_id,))
+    c.execute("DELETE FROM presence WHERE device_id=?", (device_id,))
+    c.execute("UPDATE devices SET removed=1 WHERE id=?", (device_id,))
+
+
+def restore_device(c, device_id):
+    c.execute("UPDATE devices SET removed=0, hidden=0 WHERE id=?", (device_id,))
+
+
+def is_removed(c, device_id):
+    r = c.execute("SELECT removed FROM devices WHERE id=?", (device_id,)).fetchone()
+    return bool(r and r["removed"])
 
 
 # ---------------------------------------------------------------- points
