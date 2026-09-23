@@ -206,6 +206,7 @@ def run_round(client, devices):
 
 
 def main():
+    sys.stdout.reconfigure(line_buffering=True)   # print each line to the log right away (systemd/journalctl)
     ap = argparse.ArgumentParser(description="TagTrail collector")
     ap.add_argument("--once", action="store_true", help="run one round and exit")
     ap.add_argument("--list", action="store_true", help="list tags and exit")

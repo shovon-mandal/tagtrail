@@ -261,6 +261,7 @@ const pad = n => String(n).padStart(2, "0");
 const hm = ts => { const d = new Date(ts*1000); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; };
 const dayname = ts => new Date(ts*1000).toLocaleDateString("en-GB", {weekday:"short", day:"numeric", month:"short"});
 const dur = min => min < 60 ? `${Math.round(min)} min` : `${Math.floor(min/60)} h ${pad(Math.round(min%60))} m`;
+const secAgo = ts => { const s = Math.max(0, Math.round(Date.now()/1000 - ts)); return s < 60 ? `${s}s ago` : ago(ts); };
 const ago = ts => { const s = Date.now()/1000 - ts;
   if (s < 90) return "just now"; if (s < 3600) return `${Math.round(s/60)} min ago`;
   if (s < 86400) return `${Math.round(s/3600)} h ago`; return `${Math.round(s/86400)} days ago`; };
@@ -775,7 +776,7 @@ async function poll(first){
   else if (c.last_error) { el.className = "status bad"; el.innerHTML = `<span class="dot"></span>Collector error<br>${esc(c.last_error).slice(0, 60)}`; }
   else if (!lastRun) { el.className = "status idle"; el.innerHTML = `<span class="dot"></span>Collector not started`; }
   else if (Date.now()/1000 - lastRun > pollSec*3 + 180) { el.className = "status idle"; el.innerHTML = `<span class="dot"></span>Collector stopped<br>last check ${ago(lastRun)}`; }
-  else { el.className = "status"; el.innerHTML = `<span class="dot"></span>Collecting<br>checked ${ago(lastRun)}`; }
+  else { el.className = "status"; el.innerHTML = `<span class="dot"></span>Collecting<br>checked ${secAgo(lastRun)}`; }
 
   if (!first && st.newest_received && st.newest_received !== S.newest) {   // new data arrived -> refresh
     $("#refresh").classList.add("flash");
