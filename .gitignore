@@ -1,0 +1,24 @@
+# --- never publish these: Google login + your real location history ---
+GoogleFindMyTools/
+secrets.json
+*.db
+*.db-wal
+*.db-shm
+
+# --- local environment ---
+.venv/
+venv/
+__pycache__/
+*.pyc
+.setup_done
+_gfmt_download/
+.vscode/
+.DS_Store
+Thumbs.db
+
+# --- Android build output ---
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+*.apk

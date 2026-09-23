@@ -1,0 +1,248 @@
+"""
+TagTrail - SQLite storage layer.
+
+Tables:
+  devices   - every tag we know about (Google canonic id, name, map color)
+  points    - location history (one row per decrypted report, duplicates ignored)
+  places    - named places (Home, Office ...) that can also act as geofences
+  presence  - is device X currently inside place Y (for enter/exit alerts)
+  alerts    - enter / exit events produced by the collector
+  settings  - key/value app settings (stop radius, retention, notify url ...)
+  status    - collector heartbeat (last run, last error)
+"""
+import os
+import sqlite3
+import time
+from contextlib import contextmanager
+
+DB_PATH = os.environ.get("TAGTRAIL_DB", os.path.join(os.path.dirname(os.path.abspath(__file__)), "tagtrail.db"))
+
+PALETTE = ["#1f6feb", "#e8590c", "#2f9e44", "#ae3ec9", "#0c8599", "#c2255c", "#5c940d", "#f08c00"]
+
+DEFAULT_SETTINGS = {
+    "stop_radius_m": "60",        # points within this radius are one stop
+    "stop_min_minutes": "10",     # must stay at least this long to count as a stop
+    "retention_days": "90",       # older points are pruned
+    "poll_minutes": "5",          # collector interval
+    "notify_url": "",             # optional: ntfy.sh topic URL or any webhook (POST text)
+    "maps_api_key": "",           # optional: Google Maps Platform key (Map Tiles API)
+}
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS devices (
+    id          TEXT PRIMARY KEY,
+    name        TEXT NOT NULL,
+    color       TEXT NOT NULL,
+    hidden      INTEGER NOT NULL DEFAULT 0,
+    created_at  INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS points (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    device_id   TEXT NOT NULL REFERENCES devices(id) ON DELETE CASCADE,
+    ts          INTEGER NOT NULL,          -- unix seconds, time the tag was seen
+    lat         REAL,
+    lon         REAL,
+    alt         REAL,
+    accuracy    REAL,
+    own_report  INTEGER NOT NULL DEFAULT 0, -- 1 = reported by my own phone
+    semantic    TEXT,                       -- e.g. "Home" when Google gives a semantic location
+    received_at INTEGER NOT NULL,
+    UNIQUE(device_id, ts, lat, lon)
+);
+CREATE INDEX IF NOT EXISTS idx_points_dev_ts ON points(device_id, ts);
+CREATE TABLE IF NOT EXISTS places (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    name        TEXT NOT NULL,
+    lat         REAL NOT NULL,
+    lon         REAL NOT NULL,
+    radius_m    REAL NOT NULL DEFAULT 150,
+    alert       INTEGER NOT NULL DEFAULT 0  -- 1 = notify on enter/exit
+);
+CREATE TABLE IF NOT EXISTS presence (
+    device_id   TEXT NOT NULL,
+    place_id    INTEGER NOT NULL,
+    inside      INTEGER NOT NULL,
+    PRIMARY KEY (device_id, place_id)
+);
+CREATE TABLE IF NOT EXISTS alerts (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    device_id   TEXT NOT NULL,
+    place_id    INTEGER,
+    event       TEXT NOT NULL,              -- 'enter' | 'exit'
+    ts          INTEGER NOT NULL,
+    message     TEXT NOT NULL,
+    seen        INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS settings (
+    key   TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS status (
+    key   TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+);
+"""
+
+
+def connect():
+    conn = sqlite3.connect(DB_PATH, timeout=30)
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA journal_mode=WAL")   # collector + server can use the DB at the same time
+    conn.execute("PRAGMA foreign_keys=ON")
+    return conn
+
+
+@contextmanager
+def session():
+    conn = connect()
+    try:
+        yield conn
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def init():
+    with session() as c:
+        c.executescript(SCHEMA)
+        for k, v in DEFAULT_SETTINGS.items():
+            c.execute("INSERT OR IGNORE INTO settings(key, value) VALUES (?, ?)", (k, v))
+
+
+# ---------------------------------------------------------------- settings
+def get_settings(c):
+    return {r["key"]: r["value"] for r in c.execute("SELECT key, value FROM settings")}
+
+
+def set_settings(c, values):
+    for k, v in values.items():
+        if k in DEFAULT_SETTINGS:
+            c.execute("INSERT OR REPLACE INTO settings(key, value) VALUES (?, ?)", (k, str(v).strip()))
+
+
+def setting_float(c, key):
+    try:
+        return float(get_settings(c).get(key, DEFAULT_SETTINGS[key]))
+    except ValueError:
+        return float(DEFAULT_SETTINGS[key])
+
+
+# ---------------------------------------------------------------- status
+def set_status(c, **kv):
+    for k, v in kv.items():
+        c.execute("INSERT OR REPLACE INTO status(key, value) VALUES (?, ?)", (k, str(v)))
+
+
+def get_status(c):
+    return {r["key"]: r["value"] for r in c.execute("SELECT key, value FROM status")}
+
+
+# ---------------------------------------------------------------- devices
+def upsert_device(c, device_id, name):
+    row = c.execute("SELECT id FROM devices WHERE id=?", (device_id,)).fetchone()
+    if row:
+        c.execute("UPDATE devices SET name=? WHERE id=?", (name, device_id))
+        return
+    n = c.execute("SELECT COUNT(*) FROM devices").fetchone()[0]
+    c.execute("INSERT INTO devices(id, name, color, created_at) VALUES (?,?,?,?)",
+              (device_id, name, PALETTE[n % len(PALETTE)], int(time.time())))
+
+
+def list_devices(c):
+    rows = c.execute("""
+        SELECT d.*, (SELECT MAX(ts) FROM points p WHERE p.device_id=d.id) AS last_ts,
+               (SELECT COUNT(*) FROM points p WHERE p.device_id=d.id) AS n_points
+        FROM devices d ORDER BY d.created_at
+    """).fetchall()
+    out = []
+    for r in rows:
+        d = dict(r)
+        last = c.execute("SELECT lat, lon, semantic, own_report FROM points WHERE device_id=? ORDER BY ts DESC LIMIT 1",
+                         (r["id"],)).fetchone()
+        d["last"] = dict(last) if last else None
+        out.append(d)
+    return out
+
+
+def update_device(c, device_id, name=None, color=None, hidden=None):
+    if name is not None:
+        c.execute("UPDATE devices SET name=? WHERE id=?", (name.strip()[:60] or "Tag", device_id))
+    if color is not None:
+        c.execute("UPDATE devices SET color=? WHERE id=?", (color, device_id))
+    if hidden is not None:
+        c.execute("UPDATE devices SET hidden=? WHERE id=?", (1 if hidden else 0, device_id))
+
+
+# ---------------------------------------------------------------- points
+def insert_points(c, device_id, points):
+    """points: iterable of dicts (ts, lat, lon, alt, accuracy, own_report, semantic).
+    Returns the list of points that were actually new (duplicates are skipped)."""
+    now = int(time.time())
+    new = []
+    for p in sorted(points, key=lambda x: x["ts"]):
+        if p.get("lat") is None:  # semantic-only report: NULLs never collide in UNIQUE, so check by hand
+            if c.execute("SELECT 1 FROM points WHERE device_id=? AND ts=? AND lat IS NULL", (device_id, int(p["ts"]))).fetchone():
+                continue
+        cur = c.execute(
+            "INSERT OR IGNORE INTO points(device_id, ts, lat, lon, alt, accuracy, own_report, semantic, received_at) "
+            "VALUES (?,?,?,?,?,?,?,?,?)",
+            (device_id, int(p["ts"]), p.get("lat"), p.get("lon"), p.get("alt"), p.get("accuracy"),
+             1 if p.get("own_report") else 0, p.get("semantic"), now))
+        if cur.rowcount:
+            new.append(p)
+    return new
+
+
+def get_points(c, device_id, since_ts, until_ts=None):
+    until_ts = until_ts or int(time.time()) + 60
+    rows = c.execute(
+        "SELECT ts, lat, lon, alt, accuracy, own_report, semantic FROM points "
+        "WHERE device_id=? AND ts>=? AND ts<=? ORDER BY ts", (device_id, since_ts, until_ts)).fetchall()
+    return [dict(r) for r in rows]
+
+
+def prune(c):
+    days = setting_float(c, "retention_days")
+    if days <= 0:
+        return 0
+    cutoff = int(time.time() - days * 86400)
+    return c.execute("DELETE FROM points WHERE ts < ?", (cutoff,)).rowcount
+
+
+# ---------------------------------------------------------------- places
+def list_places(c):
+    return [dict(r) for r in c.execute("SELECT * FROM places ORDER BY name")]
+
+
+def add_place(c, name, lat, lon, radius_m=150, alert=0):
+    cur = c.execute("INSERT INTO places(name, lat, lon, radius_m, alert) VALUES (?,?,?,?,?)",
+                    (name.strip()[:60] or "Place", float(lat), float(lon), float(radius_m), 1 if alert else 0))
+    return cur.lastrowid
+
+
+def update_place(c, place_id, **kv):
+    for k in ("name", "lat", "lon", "radius_m", "alert"):
+        if k in kv and kv[k] is not None:
+            v = kv[k]
+            if k == "alert":
+                v = 1 if v else 0
+            c.execute(f"UPDATE places SET {k}=? WHERE id=?", (v, place_id))
+
+
+def delete_place(c, place_id):
+    c.execute("DELETE FROM places WHERE id=?", (place_id,))
+    c.execute("DELETE FROM presence WHERE place_id=?", (place_id,))
+
+
+# ---------------------------------------------------------------- alerts
+def add_alert(c, device_id, place_id, event, ts, message):
+    c.execute("INSERT INTO alerts(device_id, place_id, event, ts, message) VALUES (?,?,?,?,?)",
+              (device_id, place_id, event, ts, message))
+
+
+def list_alerts(c, limit=50):
+    return [dict(r) for r in c.execute("SELECT * FROM alerts ORDER BY id DESC LIMIT ?", (limit,))]
+
+
+def mark_alerts_seen(c):
+    c.execute("UPDATE alerts SET seen=1 WHERE seen=0")

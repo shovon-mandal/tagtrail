@@ -1,0 +1,14 @@
+[Unit]
+Description=TagTrail web server
+After=network-online.target
+
+[Service]
+User=pi
+WorkingDirectory=/home/pi/tagtrail
+Environment=TAGTRAIL_PORT=8080
+Environment=TAGTRAIL_PASSWORD=change-me
+ExecStart=/home/pi/tagtrail/.venv/bin/python server.py
+Restart=always
+
+[Install]
+WantedBy=multi-user.target

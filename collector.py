@@ -1,0 +1,225 @@
+"""
+TagTrail - background collector.
+
+Every N minutes (Settings > poll interval, default 5):
+  1. asks Google Find Hub for the location reports of every tag on the account
+  2. decrypts them locally (keys never leave this machine)
+  3. saves only the new points into SQLite
+  4. checks geofences and sends enter/exit notifications
+
+Needs the GoogleFindMyTools project next to this file:
+    git clone https://github.com/leonboe1/GoogleFindMyTools
+    pip install -r GoogleFindMyTools/requirements.txt
+
+Usage:
+    python collector.py            # run forever
+    python collector.py --once     # one round, then exit (good for cron)
+    python collector.py --list     # show the tags on the account
+"""
+import argparse
+import hashlib
+import os
+import sys
+import threading
+import time
+import traceback
+
+import db
+import events
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+GFMT_DIR = os.environ.get("GFMT_DIR", os.path.join(HERE, "GoogleFindMyTools"))
+RESPONSE_TIMEOUT_S = 90      # how long to wait for Google's FCM answer per tag
+DEVICE_REFRESH_S = 6 * 3600  # re-read the tag list every 6 hours
+
+
+def load_gfmt():
+    if not os.path.isdir(GFMT_DIR):
+        sys.exit(f"GoogleFindMyTools not found at {GFMT_DIR}\n"
+                 "Run: git clone https://github.com/leonboe1/GoogleFindMyTools")
+    sys.path.insert(0, GFMT_DIR)
+    patch_chrome()
+
+
+def patch_chrome():
+    """Swap GoogleFindMyTools' Chrome starter for TagTrail's more reliable one (chrome_fix.py)."""
+    import importlib
+    import chrome_fix
+    for name in ("chrome_driver", "Auth.auth_flow", "KeyBackup.shared_key_flow"):
+        try:
+            importlib.import_module(name).create_driver = chrome_fix.create_driver
+        except Exception as e:
+            print(f"[collector] could not patch {name}: {e}")
+
+
+class FindHubClient:
+    """Thin wrapper around GoogleFindMyTools that RETURNS points instead of printing them."""
+
+    def __init__(self):
+        load_gfmt()
+        from Auth.fcm_receiver import FcmReceiver
+        from NovaApi.ExecuteAction.LocateTracker.location_request import create_location_request
+        from NovaApi.ListDevices.nbe_list_devices import request_device_list
+        from NovaApi.nova_request import nova_request
+        from NovaApi.scopes import NOVA_ACTION_API_SCOPE
+        from NovaApi.util import generate_random_uuid
+        from ProtoDecoders.decoder import parse_device_list_protobuf, parse_device_update_protobuf, get_canonic_ids
+
+        self._create_location_request = create_location_request
+        self._request_device_list = request_device_list
+        self._nova_request = nova_request
+        self._scope = NOVA_ACTION_API_SCOPE
+        self._uuid = generate_random_uuid
+        self._parse_list = parse_device_list_protobuf
+        self._parse_update = parse_device_update_protobuf
+        self._canonic_ids = get_canonic_ids
+
+        self._pending = {}           # request uuid -> device update (or None while waiting)
+        self._lock = threading.Lock()
+        # one FCM listener for the whole process; responses are matched by request uuid
+        self._fcm_token = FcmReceiver().register_for_location_updates(self._on_fcm)
+
+    def _on_fcm(self, hex_payload):
+        try:
+            update = self._parse_update(hex_payload)
+        except Exception as e:
+            print(f"[collector] could not parse FCM payload: {e}")
+            return
+        uuid = update.fcmMetadata.requestUuid
+        with self._lock:
+            if uuid in self._pending:
+                self._pending[uuid] = update
+
+    def list_devices(self):
+        device_list = self._parse_list(self._request_device_list())
+        seen, out = set(), []
+        for name, cid in self._canonic_ids(device_list):
+            if cid not in seen:
+                seen.add(cid)
+                out.append((name or "Tag", cid))
+        return out
+
+    def locate(self, canonic_id):
+        uuid = self._uuid()
+        with self._lock:
+            self._pending[uuid] = None
+        try:
+            self._nova_request(self._scope, self._create_location_request(canonic_id, self._fcm_token, uuid))
+            deadline = time.time() + RESPONSE_TIMEOUT_S
+            while time.time() < deadline:
+                with self._lock:
+                    update = self._pending.get(uuid)
+                if update is not None:
+                    return decrypt_update(update)
+                time.sleep(0.2)
+            print(f"[collector] no answer from Google within {RESPONSE_TIMEOUT_S}s")
+            return []
+        finally:
+            with self._lock:
+                self._pending.pop(uuid, None)
+
+
+def decrypt_update(update):
+    """Same logic as GoogleFindMyTools' decrypt_location_response_locations(),
+    but returns a list of dicts."""
+    from FMDNCrypto.foreign_tracker_cryptor import decrypt
+    from KeyBackup.cloud_key_decryptor import decrypt_aes_gcm
+    from NovaApi.ExecuteAction.LocateTracker.decrypt_locations import retrieve_identity_key, is_mcu_tracker
+    from ProtoDecoders import Common_pb2, DeviceUpdate_pb2
+
+    reg = update.deviceMetadata.information.deviceRegistration
+    identity_key = retrieve_identity_key(reg)
+    is_mcu = is_mcu_tracker(reg)
+    lp = update.deviceMetadata.information.locationInformation.reports.recentLocationAndNetworkLocations
+
+    locs = list(lp.networkLocations)
+    times = list(lp.networkLocationTimestamps)
+    if lp.HasField("recentLocation"):
+        locs.append(lp.recentLocation)
+        times.append(lp.recentLocationTimestamp)
+
+    out = []
+    for loc, t in zip(locs, times):
+        ts = int(t.seconds)
+        try:
+            if loc.status == Common_pb2.Status.SEMANTIC:
+                if loc.semanticLocation.locationName:
+                    out.append({"ts": ts, "lat": None, "lon": None, "own_report": True,
+                                "semantic": loc.semanticLocation.locationName})
+                continue
+            enc = loc.geoLocation.encryptedReport
+            if enc.publicKeyRandom == b"":   # report from my own phone
+                raw = decrypt_aes_gcm(hashlib.sha256(identity_key).digest(), enc.encryptedLocation)
+            else:                            # report from someone else's phone (crowd)
+                offset = 0 if is_mcu else loc.geoLocation.deviceTimeOffset
+                raw = decrypt(identity_key, enc.encryptedLocation, enc.publicKeyRandom, offset)
+            pl = DeviceUpdate_pb2.Location()
+            pl.ParseFromString(raw)
+            lat, lon = pl.latitude / 1e7, pl.longitude / 1e7
+            if not (-90 <= lat <= 90 and -180 <= lon <= 180) or (lat == 0 and lon == 0):
+                continue
+            out.append({"ts": ts, "lat": lat, "lon": lon, "alt": pl.altitude,
+                        "accuracy": float(loc.geoLocation.accuracy),
+                        "own_report": bool(enc.isOwnReport), "semantic": None})
+        except Exception as e:
+            print(f"[collector] skipped one report: {e}")
+    return out
+
+
+def run_round(client, devices):
+    total_new = 0
+    for name, cid in devices:
+        print(f"[collector] {time.strftime('%H:%M:%S')} locating {name} ...")
+        pts = client.locate(cid)
+        with db.session() as c:
+            db.upsert_device(c, cid, name)
+            new = db.insert_points(c, cid, pts)
+            dev_name = c.execute("SELECT name FROM devices WHERE id=?", (cid,)).fetchone()["name"]
+            events.handle_new_points(c, cid, dev_name, new)
+        print(f"[collector]   {len(pts)} reports, {len(new)} new")
+        total_new += len(new)
+    with db.session() as c:
+        pruned = db.prune(c)
+        db.set_status(c, last_run=int(time.time()), last_new=total_new, last_error="", mode="live")
+    if pruned:
+        print(f"[collector] pruned {pruned} old points")
+    return total_new
+
+
+def main():
+    ap = argparse.ArgumentParser(description="TagTrail collector")
+    ap.add_argument("--once", action="store_true", help="run one round and exit")
+    ap.add_argument("--list", action="store_true", help="list tags and exit")
+    args = ap.parse_args()
+
+    db.init()
+    client = FindHubClient()   # first run opens Chrome for Google login (see README)
+    devices = client.list_devices()
+    if args.list:
+        for name, cid in devices:
+            print(f"{name}: {cid}")
+        return
+    if not devices:
+        sys.exit("No Find Hub tags on this Google account.")
+    print(f"[collector] tracking {len(devices)} tag(s): " + ", ".join(n for n, _ in devices))
+    last_refresh = time.time()
+
+    while True:
+        try:
+            if time.time() - last_refresh > DEVICE_REFRESH_S:
+                devices = client.list_devices() or devices
+                last_refresh = time.time()
+            run_round(client, devices)
+        except Exception as e:
+            traceback.print_exc()
+            with db.session() as c:
+                db.set_status(c, last_error=f"{time.strftime('%Y-%m-%d %H:%M')} {e}")
+        if args.once:
+            break
+        with db.session() as c:
+            minutes = max(1.0, db.setting_float(c, "poll_minutes"))
+        time.sleep(minutes * 60)
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,275 @@
+"""
+TagTrail - web server + JSON API.
+
+    python server.py                  -> http://localhost:8080
+    TAGTRAIL_PORT=9000 python server.py
+    TAGTRAIL_PASSWORD=secret python server.py   (asks for a password, use this on a VPS)
+"""
+import csv
+import io
+import json
+import os
+import time
+import urllib.request
+from functools import wraps
+from xml.sax.saxutils import escape
+
+from flask import Flask, Response, jsonify, request, send_from_directory
+
+import analysis
+import db
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+app = Flask(__name__, static_folder=os.path.join(HERE, "static"), static_url_path="/static")
+PASSWORD = os.environ.get("TAGTRAIL_PASSWORD", "")
+MAX_HOURS = 24 * 90
+
+
+# ---------------------------------------------------------------- auth
+def protected(fn):
+    @wraps(fn)
+    def wrapper(*a, **kw):
+        if PASSWORD:
+            auth = request.authorization
+            if not auth or auth.password != PASSWORD:
+                return Response("Password required", 401, {"WWW-Authenticate": 'Basic realm="TagTrail"'})
+        return fn(*a, **kw)
+    return wrapper
+
+
+def body():
+    return request.get_json(silent=True) or {}
+
+
+def time_window():
+    """?hours=72  or  ?from=<unix>&to=<unix>"""
+    now = int(time.time())
+    if request.args.get("from"):
+        since = int(float(request.args["from"]))
+        until = int(float(request.args.get("to", now)))
+    else:
+        hours = min(float(request.args.get("hours", 24)), MAX_HOURS)
+        since, until = int(now - hours * 3600), now + 60
+    return since, until
+
+
+# ---------------------------------------------------------------- pages
+@app.get("/")
+@protected
+def index():
+    return send_from_directory(app.static_folder, "index.html")
+
+
+# ---------------------------------------------------------------- devices
+@app.get("/api/devices")
+@protected
+def api_devices():
+    with db.session() as c:
+        return jsonify(db.list_devices(c))
+
+
+@app.patch("/api/devices/<device_id>")
+@protected
+def api_device_update(device_id):
+    b = body()
+    with db.session() as c:
+        db.update_device(c, device_id, b.get("name"), b.get("color"), b.get("hidden"))
+        return jsonify(db.list_devices(c))
+
+
+# ---------------------------------------------------------------- track
+def build_track(c, device_id, since, until):
+    s = db.get_settings(c)
+    radius = float(request.args.get("radius", s["stop_radius_m"]))
+    minutes = float(request.args.get("min", s["stop_min_minutes"]))
+    points = db.get_points(c, device_id, since, until)
+    stops = analysis.detect_stops(points, radius, minutes)
+    places = db.list_places(c)
+    for st in stops:
+        st["place"] = analysis.label_place(st["lat"], st["lon"], places)
+    return {"device": device_id, "from": since, "to": until, "points": points, "stops": stops,
+            "summary": analysis.summarize(points, stops), "params": {"radius_m": radius, "min_minutes": minutes}}
+
+
+@app.get("/api/track")
+@protected
+def api_track():
+    device_id = request.args.get("device", "")
+    since, until = time_window()
+    with db.session() as c:
+        return jsonify(build_track(c, device_id, since, until))
+
+
+@app.get("/api/points")          # kept for the old UI / scripts
+@protected
+def api_points():
+    return api_track()
+
+
+# ---------------------------------------------------------------- export
+@app.get("/api/export")
+@protected
+def api_export():
+    device_id = request.args.get("device", "")
+    fmt = request.args.get("format", "csv").lower()
+    since, until = time_window()
+    with db.session() as c:
+        row = c.execute("SELECT name FROM devices WHERE id=?", (device_id,)).fetchone()
+        name = row["name"] if row else "tag"
+        points = db.get_points(c, device_id, since, until)
+    stamp = time.strftime("%Y%m%d-%H%M")
+    safe = "".join(ch if ch.isalnum() else "_" for ch in name)
+
+    if fmt == "gpx":
+        iso = lambda ts: time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(ts))
+        pts = "\n".join(
+            f'      <trkpt lat="{p["lat"]:.7f}" lon="{p["lon"]:.7f}">'
+            + (f'<ele>{p["alt"]}</ele>' if p.get("alt") else "")
+            + f'<time>{iso(p["ts"])}</time></trkpt>'
+            for p in analysis.geo_points(points))
+        gpx = ('<?xml version="1.0" encoding="UTF-8"?>\n'
+               '<gpx version="1.1" creator="TagTrail" xmlns="http://www.topografix.com/GPX/1/1">\n'
+               f'  <trk><name>{escape(name)}</name>\n    <trkseg>\n{pts}\n    </trkseg>\n  </trk>\n</gpx>\n')
+        return Response(gpx, mimetype="application/gpx+xml",
+                        headers={"Content-Disposition": f"attachment; filename=tagtrail_{safe}_{stamp}.gpx"})
+
+    buf = io.StringIO()
+    w = csv.writer(buf)
+    w.writerow(["time_local", "unix_ts", "lat", "lon", "altitude", "accuracy_m", "own_report", "semantic"])
+    for p in points:
+        w.writerow([time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(p["ts"])), p["ts"],
+                    p["lat"], p["lon"], p["alt"], p["accuracy"], p["own_report"], p["semantic"] or ""])
+    return Response(buf.getvalue(), mimetype="text/csv",
+                    headers={"Content-Disposition": f"attachment; filename=tagtrail_{safe}_{stamp}.csv"})
+
+
+# ---------------------------------------------------------------- places
+@app.get("/api/places")
+@protected
+def api_places():
+    with db.session() as c:
+        return jsonify(db.list_places(c))
+
+
+@app.post("/api/places")
+@protected
+def api_place_add():
+    b = body()
+    try:
+        with db.session() as c:
+            db.add_place(c, b.get("name", "Place"), b["lat"], b["lon"], b.get("radius_m", 150), b.get("alert", 0))
+            return jsonify(db.list_places(c))
+    except (KeyError, ValueError):
+        return jsonify({"error": "name, lat and lon are required"}), 400
+
+
+@app.patch("/api/places/<int:place_id>")
+@protected
+def api_place_update(place_id):
+    with db.session() as c:
+        db.update_place(c, place_id, **body())
+        return jsonify(db.list_places(c))
+
+
+@app.delete("/api/places/<int:place_id>")
+@protected
+def api_place_delete(place_id):
+    with db.session() as c:
+        db.delete_place(c, place_id)
+        return jsonify(db.list_places(c))
+
+
+# ---------------------------------------------------------------- alerts
+@app.get("/api/alerts")
+@protected
+def api_alerts():
+    with db.session() as c:
+        return jsonify(db.list_alerts(c))
+
+
+@app.post("/api/alerts/seen")
+@protected
+def api_alerts_seen():
+    with db.session() as c:
+        db.mark_alerts_seen(c)
+    return jsonify({"ok": True})
+
+
+@app.post("/api/alerts/test")
+@protected
+def api_alerts_test():
+    import events
+    with db.session() as c:
+        url = db.get_settings(c).get("notify_url", "")
+    if not url:
+        return jsonify({"ok": False, "error": "Add a notification URL first"}), 400
+    ok = events.send_notification(url, "TagTrail", "Test notification from TagTrail")
+    return jsonify({"ok": ok, "error": "" if ok else "Could not reach the notification URL"})
+
+
+# ---------------------------------------------------------------- settings / status
+@app.get("/api/settings")
+@protected
+def api_settings():
+    with db.session() as c:
+        return jsonify(db.get_settings(c))
+
+
+@app.post("/api/settings")
+@protected
+def api_settings_save():
+    with db.session() as c:
+        db.set_settings(c, body())
+        return jsonify(db.get_settings(c))
+
+
+@app.get("/api/status")
+@protected
+def api_status():
+    with db.session() as c:
+        st = db.get_status(c)
+        unseen = c.execute("SELECT COUNT(*) FROM alerts WHERE seen=0").fetchone()[0]
+        newest = c.execute("SELECT MAX(received_at) FROM points").fetchone()[0]
+    return jsonify({"server_time": int(time.time()), "collector": st,
+                    "unseen_alerts": unseen, "newest_received": newest})
+
+
+# ---------------------------------------------------------------- Google Maps Platform tiles
+_tile_sessions = {}  # map type -> (session, expiry)
+
+
+@app.get("/api/tiles/<kind>")
+@protected
+def api_tiles(kind):
+    """If a Maps Platform key is set, create (and cache) a Map Tiles API session
+    and return an official tile URL template. Otherwise the UI uses the free tiles."""
+    if kind not in ("roadmap", "satellite", "hybrid"):
+        return jsonify({"error": "unknown map type"}), 400
+    with db.session() as c:
+        key = db.get_settings(c).get("maps_api_key", "")
+    if not key:
+        return jsonify({"url": None})
+    cached = _tile_sessions.get((key, kind))
+    if not cached or cached[1] - 300 < time.time():
+        payload = {"mapType": "satellite" if kind != "roadmap" else "roadmap", "language": "en-US", "region": "BD"}
+        if kind == "hybrid":
+            payload["layerTypes"] = ["layerRoadmap"]
+        req = urllib.request.Request(f"https://tile.googleapis.com/v1/createSession?key={key}",
+                                     data=json.dumps(payload).encode(), method="POST",
+                                     headers={"Content-Type": "application/json"})
+        try:
+            res = json.loads(urllib.request.urlopen(req, timeout=10).read())
+        except Exception as e:
+            return jsonify({"url": None, "error": f"Map Tiles API session failed: {e}"})
+        cached = (res["session"], int(res.get("expiry", time.time() + 86400)))
+        _tile_sessions[(key, kind)] = cached
+    return jsonify({"url": f"https://tile.googleapis.com/v1/2dtiles/{{z}}/{{x}}/{{y}}?session={cached[0]}&key={key}",
+                    "attribution": "Map data &copy; Google"})
+
+
+if __name__ == "__main__":
+    db.init()
+    port = int(os.environ.get("TAGTRAIL_PORT", 8080))
+    host = os.environ.get("TAGTRAIL_HOST", "0.0.0.0")
+    print(f"TagTrail running on http://localhost:{port}" + ("  (password protected)" if PASSWORD else ""))
+    app.run(host=host, port=port, debug=False, threaded=True)

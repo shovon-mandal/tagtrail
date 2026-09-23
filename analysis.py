@@ -1,0 +1,112 @@
+"""
+TagTrail - path analysis (pure Python, no extra packages).
+
+- haversine distance
+- stop / parking detection
+- total distance + moving segments
+- geofence (named place) enter / exit detection
+"""
+import math
+
+EARTH_R = 6371008.8  # metres
+
+
+def haversine(lat1, lon1, lat2, lon2):
+    p1, p2 = math.radians(lat1), math.radians(lat2)
+    dp = p2 - p1
+    dl = math.radians(lon2 - lon1)
+    a = math.sin(dp / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
+    return 2 * EARTH_R * math.asin(math.sqrt(a))
+
+
+def geo_points(points):
+    """Only points that have coordinates (semantic-only reports have none)."""
+    return [p for p in points if p.get("lat") is not None and p.get("lon") is not None]
+
+
+def detect_stops(points, radius_m=60.0, min_minutes=10.0):
+    """Group consecutive points that stay inside `radius_m` of the cluster centre.
+    A group that lasts at least `min_minutes` is a stop (parking).
+
+    Tag data is sparse, so the duration is measured from the first to the last
+    report inside the cluster - the real stay was probably a bit longer."""
+    pts = geo_points(points)
+    stops = []
+    i, n = 0, len(pts)
+    while i < n:
+        lat_sum, lon_sum, cnt = pts[i]["lat"], pts[i]["lon"], 1
+        j = i + 1
+        while j < n:
+            clat, clon = lat_sum / cnt, lon_sum / cnt
+            if haversine(clat, clon, pts[j]["lat"], pts[j]["lon"]) > radius_m:
+                break
+            lat_sum += pts[j]["lat"]
+            lon_sum += pts[j]["lon"]
+            cnt += 1
+            j += 1
+        start, end = pts[i]["ts"], pts[j - 1]["ts"]
+        if (end - start) >= min_minutes * 60 and cnt >= 2:
+            stops.append({
+                "lat": lat_sum / cnt, "lon": lon_sum / cnt,
+                "start": start, "end": end,
+                "minutes": round((end - start) / 60),
+                "reports": cnt,
+            })
+            i = j
+        else:
+            i += 1
+    return stops
+
+
+def total_distance(points, max_jump_m=20000):
+    """Sum of distances between consecutive points. Very large single jumps
+    (bad fixes) are ignored so one wrong report does not add 50 km."""
+    pts = geo_points(points)
+    d = 0.0
+    for a, b in zip(pts, pts[1:]):
+        step = haversine(a["lat"], a["lon"], b["lat"], b["lon"])
+        if step <= max_jump_m:
+            d += step
+    return d
+
+
+def label_place(lat, lon, places):
+    """Return the name of the closest named place that contains (lat, lon), else None."""
+    best, best_d = None, None
+    for pl in places:
+        d = haversine(lat, lon, pl["lat"], pl["lon"])
+        if d <= pl["radius_m"] and (best_d is None or d < best_d):
+            best, best_d = pl["name"], d
+    return best
+
+
+def summarize(points, stops):
+    pts = geo_points(points)
+    return {
+        "points": len(points),
+        "geo_points": len(pts),
+        "stops": len(stops),
+        "distance_m": round(total_distance(points)),
+        "first_ts": pts[0]["ts"] if pts else None,
+        "last_ts": pts[-1]["ts"] if pts else None,
+        "own_reports": sum(1 for p in points if p.get("own_report")),
+    }
+
+
+def geofence_events(points, places, state):
+    """Walk new points in time order and yield (place, event, ts) whenever the
+    device crosses a place boundary. `state` is {place_id: inside_bool} and is
+    updated in place. Places without alert=1 are ignored."""
+    events = []
+    for p in geo_points(sorted(points, key=lambda x: x["ts"])):
+        for pl in places:
+            if not pl.get("alert"):
+                continue
+            inside = haversine(p["lat"], p["lon"], pl["lat"], pl["lon"]) <= pl["radius_m"]
+            prev = state.get(pl["id"])
+            if prev is None:
+                state[pl["id"]] = inside          # first time: just learn the state
+            elif prev != inside:
+                state[pl["id"]] = inside
+                events.append((pl, "enter" if inside else "exit", p["ts"]))
+    return events

@@ -1,0 +1,379 @@
+package io.github.shovonmandal.tagtrail;
+
+import android.Manifest;
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.app.DownloadManager;
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.Environment;
+import android.os.Handler;
+import android.os.Looper;
+import android.text.InputType;
+import android.util.Base64;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.webkit.CookieManager;
+import android.webkit.HttpAuthHandler;
+import android.webkit.JavascriptInterface;
+import android.webkit.URLUtil;
+import android.webkit.WebResourceError;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import android.widget.Button;
+import android.widget.EditText;
+import android.widget.LinearLayout;
+import android.widget.ProgressBar;
+import android.widget.ScrollView;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
+
+/**
+ * TagTrail for Android.
+ *
+ * The phone app is a viewer: the collector and server still run on a PC,
+ * Raspberry Pi or VPS. The app remembers the server address, shows the
+ * TagTrail map full screen, handles the optional password and saves
+ * CSV / GPX exports to the Downloads folder.
+ */
+public class MainActivity extends Activity {
+
+    private static final String PREFS = "tagtrail";
+    private static final String KEY_URL = "server_url";
+    private static final String KEY_USER = "auth_user";
+    private static final String KEY_PASS = "auth_pass";
+    private static final int REQ_STORAGE = 7;
+
+    private static final int INK = Color.parseColor("#17262E");
+    private static final int MUTED = Color.parseColor("#5B6B72");
+    private static final int RED = Color.parseColor("#D9383A");
+
+    private SharedPreferences prefs;
+    private WebView webView;
+    private int authTries = 0;
+    private String[] pendingDownload; // url, contentDisposition, mimeType
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
+        String url = prefs.getString(KEY_URL, "");
+        if (url.isEmpty()) {
+            showSetup(null);
+        } else {
+            showWeb(url);
+        }
+    }
+
+    // ------------------------------------------------------------------ setup screen
+    private int dp(int v) {
+        return Math.round(v * getResources().getDisplayMetrics().density);
+    }
+
+    private void showSetup(String error) {
+        if (webView != null) {
+            webView.destroy();
+            webView = null;
+        }
+        ScrollView scroll = new ScrollView(this);
+        scroll.setBackgroundColor(Color.WHITE);
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(24), dp(48), dp(24), dp(24));
+        scroll.addView(box);
+
+        TextView title = new TextView(this);
+        title.setText("TagTrail");
+        title.setTextSize(30);
+        title.setTypeface(Typeface.DEFAULT_BOLD);
+        title.setTextColor(INK);
+        box.addView(title);
+
+        TextView help = new TextView(this);
+        help.setText("Enter the address of the computer where TagTrail is running.\n\n"
+                + "On a PC in the same WiFi: http://<PC IP>:8080\n"
+                + "Find the PC IP with the command ipconfig (IPv4 Address).\n\n"
+                + "On a VPS: http://your-server:8080 or your https address.");
+        help.setTextSize(15);
+        help.setTextColor(MUTED);
+        help.setPadding(0, dp(12), 0, dp(20));
+        box.addView(help);
+
+        EditText input = new EditText(this);
+        input.setHint("http://192.168.0.105:8080");
+        input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+        input.setSingleLine(true);
+        String saved = prefs.getString(KEY_URL, "");
+        input.setText(saved.isEmpty() ? "http://" : saved);
+        input.setSelection(input.getText().length());
+        box.addView(input, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        TextView err = new TextView(this);
+        err.setTextColor(RED);
+        err.setTextSize(14);
+        err.setPadding(0, dp(8), 0, dp(8));
+        if (error != null) err.setText(error);
+        box.addView(err);
+
+        ProgressBar spinner = new ProgressBar(this);
+        spinner.setVisibility(View.GONE);
+        box.addView(spinner);
+
+        Button connect = new Button(this);
+        connect.setText("Connect");
+        box.addView(connect, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        TextView note = new TextView(this);
+        note.setText("\nKeep TagTrail running on that computer. The phone app only shows the map; "
+                + "the computer collects the locations.\n\nFor phone alerts, use ntfy in TagTrail > Settings.");
+        note.setTextSize(13);
+        note.setTextColor(MUTED);
+        box.addView(note);
+
+        connect.setOnClickListener(v -> {
+            String url = normalize(input.getText().toString());
+            if (url == null) {
+                err.setText("Please type an address like http://192.168.0.105:8080");
+                return;
+            }
+            err.setText("");
+            spinner.setVisibility(View.VISIBLE);
+            connect.setEnabled(false);
+            new Thread(() -> {
+                String problem = check(url);
+                new Handler(Looper.getMainLooper()).post(() -> {
+                    spinner.setVisibility(View.GONE);
+                    connect.setEnabled(true);
+                    if (problem == null) {
+                        prefs.edit().putString(KEY_URL, url).apply();
+                        showWeb(url);
+                    } else {
+                        err.setText(problem);
+                    }
+                });
+            }).start();
+        });
+
+        setContentView(scroll);
+    }
+
+    private static String normalize(String raw) {
+        String u = raw.trim();
+        if (u.isEmpty() || u.equals("http://") || u.equals("https://")) return null;
+        if (!u.startsWith("http://") && !u.startsWith("https://")) u = "http://" + u;
+        while (u.endsWith("/")) u = u.substring(0, u.length() - 1);
+        return URLUtil.isValidUrl(u) ? u : null;
+    }
+
+    /** Returns null when the server answers, otherwise a message for the user. */
+    private String check(String base) {
+        HttpURLConnection c = null;
+        try {
+            c = (HttpURLConnection) new URL(base + "/api/status").openConnection();
+            c.setConnectTimeout(6000);
+            c.setReadTimeout(6000);
+            String auth = authHeader();
+            if (auth != null) c.setRequestProperty("Authorization", auth);
+            int code = c.getResponseCode();
+            if (code == 200 || code == 401) return null; // 401: password page will be asked in the app
+            return "The address answered, but it does not look like TagTrail (HTTP " + code + ").";
+        } catch (Exception e) {
+            return "Could not reach " + base + ".\n\nCheck that:\n"
+                    + "- TagTrail is running on the computer\n"
+                    + "- the phone is on the same WiFi\n"
+                    + "- Windows Firewall allows Python\n\n(" + e.getClass().getSimpleName() + ")";
+        } finally {
+            if (c != null) c.disconnect();
+        }
+    }
+
+    private String authHeader() {
+        String u = prefs.getString(KEY_USER, ""), p = prefs.getString(KEY_PASS, "");
+        if (p.isEmpty()) return null;
+        String token = Base64.encodeToString((u + ":" + p).getBytes(StandardCharsets.UTF_8), Base64.NO_WRAP);
+        return "Basic " + token;
+    }
+
+    // ------------------------------------------------------------------ map screen
+    private void showWeb(String base) {
+        webView = new WebView(this);
+        WebSettings s = webView.getSettings();
+        s.setJavaScriptEnabled(true);
+        s.setDomStorageEnabled(true);
+        s.setLoadWithOverviewMode(true);
+        s.setUseWideViewPort(true);
+        s.setMixedContentMode(WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE);
+        s.setUserAgentString(s.getUserAgentString() + " TagTrailApp/1.0");
+        CookieManager.getInstance().setAcceptCookie(true);
+
+        webView.addJavascriptInterface(new Bridge(), "TagTrailApp");
+        webView.setWebViewClient(new WebViewClient() {
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                Uri target = request.getUrl();
+                Uri home = Uri.parse(base);
+                if (target.getHost() != null && target.getHost().equals(home.getHost())) return false;
+                try {
+                    startActivity(new Intent(Intent.ACTION_VIEW, target)); // outside links open in the browser
+                } catch (Exception ignored) {
+                }
+                return true;
+            }
+
+            @Override
+            public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
+                if (request.isForMainFrame()) {
+                    showSetup("Could not open " + base + ".\n" + error.getDescription()
+                            + "\n\nIs TagTrail running on the computer?");
+                }
+            }
+
+            @Override
+            public void onReceivedHttpAuthRequest(WebView view, HttpAuthHandler handler, String host, String realm) {
+                authTries++;
+                String u = prefs.getString(KEY_USER, ""), p = prefs.getString(KEY_PASS, "");
+                if (authTries == 1 && !p.isEmpty()) {
+                    handler.proceed(u, p);
+                } else {
+                    askPassword(handler, authTries > 1);
+                }
+            }
+
+            @Override
+            public void onPageFinished(WebView view, String url) {
+                authTries = 0;
+            }
+        });
+
+        webView.setDownloadListener((url, userAgent, contentDisposition, mimeType, length) -> {
+            pendingDownload = new String[]{url, contentDisposition, mimeType};
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q
+                    && checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
+                requestPermissions(new String[]{Manifest.permission.WRITE_EXTERNAL_STORAGE}, REQ_STORAGE);
+            } else {
+                startDownload();
+            }
+        });
+
+        setContentView(webView);
+        webView.loadUrl(base + "/");
+    }
+
+    private void askPassword(HttpAuthHandler handler, boolean wrong) {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(20), dp(8), dp(20), 0);
+        EditText pass = new EditText(this);
+        pass.setHint("Password");
+        pass.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        box.addView(pass);
+        new AlertDialog.Builder(this)
+                .setTitle(wrong ? "Wrong password, try again" : "TagTrail password")
+                .setView(box)
+                .setCancelable(false)
+                .setPositiveButton("Open", (d, w) -> {
+                    String p = pass.getText().toString();
+                    prefs.edit().putString(KEY_USER, "tagtrail").putString(KEY_PASS, p).apply();
+                    handler.proceed("tagtrail", p);
+                })
+                .setNegativeButton("Change server", (d, w) -> {
+                    handler.cancel();
+                    showSetup(null);
+                })
+                .show();
+    }
+
+    private void startDownload() {
+        if (pendingDownload == null) return;
+        String url = pendingDownload[0];
+        String name = URLUtil.guessFileName(url, pendingDownload[1], pendingDownload[2]);
+        try {
+            DownloadManager.Request r = new DownloadManager.Request(Uri.parse(url));
+            String auth = authHeader();
+            if (auth != null) r.addRequestHeader("Authorization", auth);
+            String cookies = CookieManager.getInstance().getCookie(url);
+            if (cookies != null) r.addRequestHeader("Cookie", cookies);
+            r.setTitle(name);
+            r.setMimeType(pendingDownload[2]);
+            r.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
+            r.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, name);
+            ((DownloadManager) getSystemService(Context.DOWNLOAD_SERVICE)).enqueue(r);
+            Toast.makeText(this, "Saving " + name + " to Downloads", Toast.LENGTH_SHORT).show();
+        } catch (Exception e) {
+            Toast.makeText(this, "Download failed: " + e.getMessage(), Toast.LENGTH_LONG).show();
+        }
+        pendingDownload = null;
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] results) {
+        super.onRequestPermissionsResult(requestCode, permissions, results);
+        if (requestCode == REQ_STORAGE) {
+            if (results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) {
+                startDownload();
+            } else {
+                Toast.makeText(this, "Storage permission is needed to save the file", Toast.LENGTH_LONG).show();
+                pendingDownload = null;
+            }
+        }
+    }
+
+    /** Called from the web page (Settings tab shows "Change server" inside the app). */
+    private class Bridge {
+        @JavascriptInterface
+        public void changeServer() {
+            runOnUiThread(() -> showSetup(null));
+        }
+
+        @JavascriptInterface
+        public String version() {
+            return "1.0";
+        }
+    }
+
+    // ------------------------------------------------------------------ lifecycle
+    @Override
+    public void onBackPressed() {
+        if (webView != null && webView.canGoBack()) {
+            webView.goBack();
+        } else {
+            super.onBackPressed();
+        }
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (webView != null) {
+            webView.onResume();
+            // pick up new locations when the app comes back to the front
+            webView.evaluateJavascript("typeof poll==='function' && poll(false)", null);
+        }
+    }
+
+    @Override
+    protected void onPause() {
+        if (webView != null) webView.onPause();
+        super.onPause();
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (webView != null) webView.destroy();
+        super.onDestroy();
+    }
+}

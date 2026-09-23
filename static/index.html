@@ -1,0 +1,727 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>TagTrail</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><path d='M5 25 C11 25 9 9 17 9 S23 21 27 7' fill='none' stroke='%231f6feb' stroke-width='4' stroke-linecap='round'/><circle cx='27' cy='7' r='4' fill='%23d9383a'/></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/static/vendor/leaflet/leaflet.css">
+<script src="/static/vendor/leaflet/leaflet.js"></script>
+<style>
+:root{
+  --panel:#eef2f0; --surface:#ffffff; --ink:#17262e; --muted:#5b6b72; --line:#d3dcd8;
+  --stop:#d9383a; --own:#2f9e44; --focus:#1f6feb; --warn:#b35c00;
+  --r-sm:6px; --r-lg:14px;
+  font-family:"Hind Siliguri", "Segoe UI", system-ui, sans-serif;
+  color:var(--ink); background:var(--panel);
+}
+@media (prefers-color-scheme: dark){
+  :root{ --panel:#121a1e; --surface:#1a252b; --ink:#e4ebe8; --muted:#94a4a8; --line:#2c3a40; --focus:#6ea8fe; --warn:#f0a040; }
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{display:grid;grid-template-columns:minmax(320px,380px) 1fr;height:100%;overflow:hidden;font-size:15px;line-height:1.45}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+
+/* ---------- panel ---------- */
+#panel{display:flex;flex-direction:column;min-height:0;border-right:1px solid var(--line);background:var(--panel);z-index:500}
+.head{padding:18px 20px 10px;display:flex;align-items:center;gap:10px}
+.brand{display:flex;align-items:center;gap:8px;font-weight:700;font-size:22px;letter-spacing:-.01em}
+.brand svg{width:30px;height:30px}
+.head .status{margin-left:auto;font-size:12.5px;color:var(--muted);text-align:right;line-height:1.25}
+.status .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--own);margin-right:5px;vertical-align:1px}
+.status.bad .dot{background:var(--stop)}
+.status.idle .dot{background:var(--warn)}
+
+.tags{display:flex;gap:6px;flex-wrap:wrap;padding:4px 20px 12px}
+.tag{display:flex;align-items:center;gap:7px;border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:4px 12px 4px 6px;font-size:14px}
+.tag .sw{width:18px;height:18px;border-radius:50%;border:3px solid var(--c);background:transparent}
+.tag[aria-pressed="true"]{border-color:var(--c);box-shadow:inset 0 0 0 1px var(--c)}
+.tag[aria-pressed="true"] .sw{background:var(--c)}
+.tag .eye{opacity:.5;font-size:12px;margin-left:2px;padding:0 2px;border:0;background:none}
+.tag .eye.off{text-decoration:line-through}
+
+.range{display:flex;padding:0 20px 12px;gap:0}
+.range button{flex:1;border:1px solid var(--line);background:var(--surface);padding:6px 0;font-size:14px}
+.range button:first-child{border-radius:var(--r-sm) 0 0 var(--r-sm)}
+.range button:last-child{border-radius:0 var(--r-sm) var(--r-sm) 0}
+.range button+button{border-left:0}
+.range button[aria-pressed="true"]{background:var(--ink);color:var(--panel);border-color:var(--ink)}
+.custom{display:none;gap:6px;padding:0 20px 12px;align-items:center;font-size:13px}
+.custom.on{display:flex}
+.custom input{flex:1;min-width:0;border:1px solid var(--line);background:var(--surface);border-radius:var(--r-sm);padding:4px 6px}
+
+nav.tabs{display:flex;border-bottom:1px solid var(--line);padding:0 12px}
+nav.tabs button{border:0;background:none;padding:8px 10px;color:var(--muted);border-bottom:2px solid transparent;margin-bottom:-1px;font-weight:500}
+nav.tabs button[aria-selected="true"]{color:var(--ink);border-color:var(--ink)}
+nav.tabs .badge{display:inline-block;min-width:18px;padding:0 5px;border-radius:9px;background:var(--stop);color:#fff;font-size:11.5px;line-height:18px;text-align:center;margin-left:3px}
+.tabpane{flex:1;overflow:auto;padding:14px 20px 90px;min-height:0}
+.tabpane[hidden]{display:none}
+
+.summary{display:flex;gap:18px;margin:2px 0 14px;font-size:13px;color:var(--muted)}
+.summary b{display:block;font-size:20px;color:var(--ink);font-weight:600;line-height:1.1;font-variant-numeric:tabular-nums}
+.lastseen{background:var(--surface);border:1px solid var(--line);border-left:4px solid var(--c,var(--ink));border-radius:var(--r-sm);padding:10px 12px;margin-bottom:16px;font-size:14px}
+.lastseen strong{font-size:16px}
+
+/* timeline: the day as a trail of stops and moves */
+.timeline{list-style:none;margin:0;padding:0;position:relative}
+.timeline li{position:relative;padding:0 0 14px 34px;cursor:pointer}
+.timeline li::before{content:"";position:absolute;left:11px;top:22px;bottom:-2px;border-left:2px solid var(--line)}
+.timeline li.move::before{border-left-style:dashed}
+.timeline li:last-child::before{display:none}
+.timeline .mk{position:absolute;left:0;top:1px;width:24px;height:24px;border-radius:50%;display:grid;place-items:center;font-size:12px;font-weight:700;color:#fff;background:var(--stop)}
+.timeline li.move .mk{background:transparent;border:2px solid var(--c,var(--muted));width:14px;height:14px;left:5px;top:5px}
+.timeline .t{font-weight:600}
+.timeline .s{font-size:13px;color:var(--muted)}
+.timeline li:hover .t{text-decoration:underline}
+.timeline .act{font-size:12.5px;border:0;background:none;color:var(--focus);padding:0;margin-top:2px}
+.dayhead{font-size:13px;font-weight:600;color:var(--muted);margin:6px 0 10px}
+
+.row{display:flex;gap:8px;align-items:center}
+.btn{border:1px solid var(--line);background:var(--surface);border-radius:var(--r-sm);padding:6px 12px;font-size:14px}
+.btn.primary{background:var(--ink);color:var(--panel);border-color:var(--ink)}
+.btn.small{padding:3px 9px;font-size:13px}
+.btn.danger{color:var(--stop)}
+.exports{margin-top:18px;padding-top:14px;border-top:1px solid var(--line)}
+.empty{color:var(--muted);font-size:14px;padding:10px 0}
+.empty code{background:var(--surface);padding:1px 5px;border-radius:4px;font-size:13px}
+
+.list{list-style:none;margin:0;padding:0}
+.list li{padding:10px 0;border-bottom:1px solid var(--line)}
+.list li:first-child{padding-top:0}
+.list .name{font-weight:600}
+.list .meta{font-size:13px;color:var(--muted)}
+.list input[type=text],.list input[type=number]{border:1px solid var(--line);background:var(--surface);border-radius:var(--r-sm);padding:3px 6px;width:100%}
+.alert-item.unseen .name::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--stop);margin-right:6px;vertical-align:1px}
+
+.form{display:grid;gap:12px}
+.form label{display:grid;gap:3px;font-size:13.5px;font-weight:500}
+.form label span{font-weight:400;color:var(--muted);font-size:12.5px}
+.form input{border:1px solid var(--line);background:var(--surface);border-radius:var(--r-sm);padding:6px 8px}
+.form h3{margin:10px 0 0;font-size:15px}
+.chk{display:flex !important;grid-template-columns:none;align-items:center;gap:8px;flex-direction:row}
+.note{font-size:13px;color:var(--muted)}
+.placeform{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-sm);padding:12px;margin-bottom:14px}
+
+/* ---------- map ---------- */
+#mapwrap{position:relative;min-width:0}
+#map{position:absolute;inset:0;background:#dde3e0}
+.basemaps{position:absolute;top:12px;right:12px;z-index:600;display:flex;background:var(--surface);border:1px solid var(--line);border-radius:var(--r-sm);overflow:hidden;box-shadow:0 2px 8px rgba(20,40,50,.15)}
+.basemaps button{border:0;background:none;padding:6px 11px;font-size:13.5px}
+.basemaps button+button{border-left:1px solid var(--line)}
+.basemaps button[aria-pressed="true"]{background:var(--ink);color:var(--panel)}
+.mapnote{position:absolute;top:12px;left:56px;z-index:600;background:var(--ink);color:var(--panel);padding:6px 12px;border-radius:var(--r-sm);font-size:13.5px;display:none}
+.mapnote.on{display:block}
+
+/* replay bar: scrub through the trail */
+.replay{position:absolute;left:16px;right:16px;bottom:22px;z-index:600;display:flex;align-items:center;gap:12px;background:var(--surface);border:1px solid var(--line);border-radius:var(--r-lg);padding:8px 14px 8px 8px;box-shadow:0 4px 18px rgba(20,40,50,.18);max-width:760px;margin:0 auto}
+.replay .play{width:38px;height:38px;border-radius:50%;border:0;background:var(--c,var(--ink));color:#fff;display:grid;place-items:center;flex:none}
+.replay .play svg{width:16px;height:16px}
+.replay .clock{flex:none;min-width:118px;font-variant-numeric:tabular-nums;line-height:1.15}
+.replay .clock b{display:block;font-size:17px}
+.replay .clock span{font-size:12.5px;color:var(--muted)}
+.replay input[type=range]{flex:1;accent-color:var(--c,var(--ink));min-width:0}
+.replay[hidden]{display:none}
+
+.stopicon{width:26px;height:26px;border-radius:50%;background:var(--stop);color:#fff;font:700 12px/26px "Hind Siliguri",sans-serif;text-align:center;border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.35)}
+.nowicon{width:18px;height:18px;border-radius:50%;background:var(--c);border:3px solid #fff;box-shadow:0 0 0 0 var(--c);animation:pulse 2s infinite}
+.replayicon{width:20px;height:20px;border-radius:50%;background:#fff;border:5px solid var(--c);box-shadow:0 1px 6px rgba(0,0,0,.4)}
+@keyframes pulse{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--c) 60%,transparent)}70%{box-shadow:0 0 0 14px transparent}100%{box-shadow:0 0 0 0 transparent}}
+@media (prefers-reduced-motion: reduce){.nowicon{animation:none}}
+.placelabel{background:var(--surface);color:var(--ink);border:1px solid var(--line);font:600 12px "Hind Siliguri",sans-serif;padding:1px 7px;border-radius:4px;box-shadow:none}
+.placelabel::before{display:none}
+.leaflet-popup-content{font-family:"Hind Siliguri",sans-serif;font-size:14px;margin:10px 14px}
+.leaflet-container.picking{cursor:crosshair}
+.handle{display:none}
+
+/* ---------- mobile: panel becomes a bottom sheet ---------- */
+@media (max-width: 760px){
+  body{display:block}
+  #mapwrap{position:fixed;inset:0}
+  #panel{position:fixed;left:0;right:0;bottom:0;height:46vh;border-right:0;border-top:1px solid var(--line);border-radius:var(--r-lg) var(--r-lg) 0 0;box-shadow:0 -6px 24px rgba(20,40,50,.2);transition:height .25s ease;padding-bottom:env(safe-area-inset-bottom)}
+  #panel.full{height:88vh}
+  #panel.mini{height:118px}
+  .handle{display:block;width:100%;border:0;background:none;padding:8px 0 0}
+  .handle::before{content:"";display:block;width:44px;height:5px;border-radius:3px;background:var(--line);margin:0 auto}
+  .head{padding:6px 16px 6px}
+  .brand{font-size:19px}
+  .tags,.range,.custom{padding-left:16px;padding-right:16px}
+  .tabpane{padding:12px 16px 30px}
+  .replay{bottom:calc(46vh + 10px);left:10px;right:10px;padding:6px 10px 6px 6px}
+  body.sheet-full .replay{display:none}
+  body.sheet-mini .replay{bottom:128px}
+  .basemaps{top:calc(10px + env(safe-area-inset-top))}
+}
+</style>
+</head>
+<body>
+<aside id="panel" aria-label="TagTrail panel">
+  <button class="handle" id="handle" aria-label="Resize panel"></button>
+  <div class="head">
+    <div class="brand">
+      <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M5 25 C11 25 9 9 17 9 S23 21 27 7" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-dasharray="1 5.5"/><circle cx="27" cy="7" r="4" fill="#d9383a"/><circle cx="5" cy="25" r="3" fill="currentColor"/></svg>
+      TagTrail
+    </div>
+    <div class="status" id="status"><span class="dot"></span>Loading…</div>
+  </div>
+
+  <div class="tags" id="tags" role="group" aria-label="Tags"></div>
+
+  <div class="range" id="range" role="group" aria-label="Time range">
+    <button data-h="24" aria-pressed="false">24h</button>
+    <button data-h="72" aria-pressed="true">72h</button>
+    <button data-h="168" aria-pressed="false">7d</button>
+    <button data-h="720" aria-pressed="false">30d</button>
+    <button data-h="custom" aria-pressed="false">Custom</button>
+  </div>
+  <div class="custom" id="custom">
+    <input type="datetime-local" id="cfrom" aria-label="From"> to
+    <input type="datetime-local" id="cto" aria-label="To">
+    <button class="btn small" id="capply">Show</button>
+  </div>
+
+  <nav class="tabs" role="tablist">
+    <button role="tab" data-tab="trail" aria-selected="true">Trail</button>
+    <button role="tab" data-tab="places" aria-selected="false">Places</button>
+    <button role="tab" data-tab="alerts" aria-selected="false">Alerts <span class="badge" id="badge" hidden>0</span></button>
+    <button role="tab" data-tab="settings" aria-selected="false">Settings</button>
+  </nav>
+
+  <section class="tabpane" id="tab-trail" role="tabpanel"></section>
+  <section class="tabpane" id="tab-places" role="tabpanel" hidden></section>
+  <section class="tabpane" id="tab-alerts" role="tabpanel" hidden></section>
+  <section class="tabpane" id="tab-settings" role="tabpanel" hidden></section>
+</aside>
+
+<main id="mapwrap">
+  <div id="map" aria-label="Map"></div>
+  <div class="basemaps" id="basemaps" role="group" aria-label="Map style">
+    <button data-b="roadmap" aria-pressed="true">Map</button>
+    <button data-b="satellite" aria-pressed="false">Satellite</button>
+    <button data-b="hybrid" aria-pressed="false">Hybrid</button>
+    <button data-b="osm" aria-pressed="false">OSM</button>
+  </div>
+  <div class="mapnote" id="mapnote">Click on the map to set the place</div>
+  <div class="replay" id="replay" hidden>
+    <button class="play" id="play" aria-label="Replay the trail"></button>
+    <div class="clock" id="clock"><b>--:--</b><span>&nbsp;</span></div>
+    <input type="range" id="scrub" min="0" max="1000" value="1000" aria-label="Trail time">
+  </div>
+</main>
+
+<script>
+/* ======================================================================
+   TagTrail UI
+   ====================================================================== */
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const api = async (path, opts={}) => {
+  const r = await fetch(path, {headers:{"Content-Type":"application/json"}, ...opts,
+                               body: opts.body ? JSON.stringify(opts.body) : undefined});
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data.error || `Request failed (${r.status})`);
+  return data;
+};
+
+const S = {
+  devices: [], selected: null, visible: new Set(), hours: 72, from: null, to: null,
+  tracks: {}, places: [], settings: {}, alerts: [], base: "roadmap",
+  newest: null, unseen: 0, notify: false, picking: false, pendingPlace: null,
+};
+
+/* ---------- time helpers ---------- */
+const pad = n => String(n).padStart(2, "0");
+const hm = ts => { const d = new Date(ts*1000); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+const dayname = ts => new Date(ts*1000).toLocaleDateString("en-GB", {weekday:"short", day:"numeric", month:"short"});
+const dur = min => min < 60 ? `${Math.round(min)} min` : `${Math.floor(min/60)} h ${pad(Math.round(min%60))} m`;
+const ago = ts => { const s = Date.now()/1000 - ts;
+  if (s < 90) return "just now"; if (s < 3600) return `${Math.round(s/60)} min ago`;
+  if (s < 86400) return `${Math.round(s/3600)} h ago`; return `${Math.round(s/86400)} days ago`; };
+const km = m => m >= 1000 ? `${(m/1000).toFixed(1)} km` : `${Math.round(m)} m`;
+function hav(a, b){ const R=6371008.8, r=Math.PI/180, dp=(b.lat-a.lat)*r, dl=(b.lon-a.lon)*r;
+  const x=Math.sin(dp/2)**2+Math.cos(a.lat*r)*Math.cos(b.lat*r)*Math.sin(dl/2)**2; return 2*R*Math.asin(Math.sqrt(x)); }
+
+/* ---------- map ---------- */
+const map = L.map("map", {zoomControl:true, preferCanvas:false}).setView([22.8456, 89.5403], 13);
+const BASE_FREE = {
+  roadmap:  ["https://mt{s}.google.com/vt/lyrs=m&x={x}&y={y}&z={z}", "Map data &copy; Google"],
+  satellite:["https://mt{s}.google.com/vt/lyrs=s&x={x}&y={y}&z={z}", "Imagery &copy; Google"],
+  hybrid:   ["https://mt{s}.google.com/vt/lyrs=y&x={x}&y={y}&z={z}", "Imagery &copy; Google"],
+  osm:      ["https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", "&copy; OpenStreetMap contributors"],
+};
+let baseLayer = null;
+async function setBase(kind){
+  S.base = kind;
+  document.querySelectorAll("#basemaps button").forEach(b => b.setAttribute("aria-pressed", b.dataset.b === kind));
+  let url = BASE_FREE[kind][0], attr = BASE_FREE[kind][1], subs = kind === "osm" ? "abc" : "0123";
+  if (kind !== "osm" && S.settings.maps_api_key) {         // official Google Maps Platform tiles
+    try { const t = await api(`/api/tiles/${kind}`); if (t.url) { url = t.url; attr = t.attribution; } } catch(e){}
+  }
+  if (baseLayer) map.removeLayer(baseLayer);
+  baseLayer = L.tileLayer(url, {subdomains: subs, maxZoom: 20, attribution: attr}).addTo(map);
+}
+document.querySelectorAll("#basemaps button").forEach(b => b.onclick = () => setBase(b.dataset.b));
+
+const trailLayer = L.layerGroup().addTo(map);
+const placeLayer = L.layerGroup().addTo(map);
+let replayMarker = null, progressLine = null;
+
+const devColor = id => (S.devices.find(d => d.id === id) || {}).color || "#1f6feb";
+const devName = id => (S.devices.find(d => d.id === id) || {}).name || "Tag";
+
+function drawPlaces(){
+  placeLayer.clearLayers();
+  for (const p of S.places) {
+    L.circle([p.lat, p.lon], {radius:p.radius_m, color:"#5b6b72", weight:1.5, dashArray:"4 5",
+      fillOpacity:.06, interactive:false}).addTo(placeLayer);
+    L.marker([p.lat, p.lon], {opacity:0, interactive:false, keyboard:false})
+      .bindTooltip(esc(p.name) + (p.alert ? " 🔔" : ""), {permanent:true, direction:"top", className:"placelabel", offset:[0,-2]})
+      .addTo(placeLayer);
+  }
+}
+
+function drawTrails(){
+  trailLayer.clearLayers();
+  const ids = [...S.visible].filter(id => S.tracks[id]);
+  // draw non-selected tags first so the selected one sits on top
+  ids.sort((a, b) => (a === S.selected) - (b === S.selected));
+  for (const id of ids) drawTrail(id, id === S.selected);
+  resetReplay();
+}
+
+function drawTrail(id, main){
+  const tr = S.tracks[id], color = devColor(id);
+  const pts = tr.points.filter(p => p.lat != null);
+  if (!pts.length) return;
+  const t0 = pts[0].ts, t1 = pts[pts.length-1].ts, span = Math.max(1, t1 - t0);
+  // path with fade: older segments are lighter. long gaps are dashed (no reports in between)
+  for (let i = 1; i < pts.length; i++) {
+    const a = pts[i-1], b = pts[i], age = (b.ts - t0) / span;
+    const gap = b.ts - a.ts > 2*3600;
+    L.polyline([[a.lat,a.lon],[b.lat,b.lon]], {
+      color, weight: main ? 4 : 3, opacity: (main ? .18 : .1) + age * (main ? .75 : .45),
+      dashArray: gap ? "2 8" : null, lineCap:"round", interactive:false}).addTo(trailLayer);
+  }
+  if (main) {
+    for (const p of pts) {
+      if (!p.own_report) continue;               // green dot = my own phone saw the tag
+      L.circleMarker([p.lat,p.lon], {radius:4, color:"#fff", weight:1.5, fillColor:"#2f9e44", fillOpacity:1})
+        .bindPopup(`<b>Own phone report</b><br>${dayname(p.ts)}, ${hm(p.ts)}`).addTo(trailLayer);
+    }
+    tr.stops.forEach((s, i) => {
+      L.marker([s.lat, s.lon], {icon: L.divIcon({className:"", html:`<div class="stopicon">${i+1}</div>`, iconSize:[26,26]}),
+        zIndexOffset: 500, title: `Stop ${i+1}`})
+       .bindPopup(`<b>Stop ${i+1}${s.place ? " - " + esc(s.place) : ""}</b><br>${dayname(s.start)} ${hm(s.start)} - ${hm(s.end)}<br>${dur(s.minutes)}, ${s.reports} reports`)
+       .addTo(trailLayer);
+    });
+  }
+  const last = pts[pts.length-1];
+  L.marker([last.lat,last.lon], {icon: L.divIcon({className:"", html:`<div class="nowicon" style="--c:${color}"></div>`, iconSize:[18,18]}), zIndexOffset: 900})
+    .bindPopup(`<b>${esc(devName(id))}</b><br>Last seen ${ago(last.ts)}<br>${dayname(last.ts)}, ${hm(last.ts)}`)
+    .addTo(trailLayer);
+}
+
+function fitAll(){
+  const ll = [];
+  for (const id of S.visible) (S.tracks[id]?.points || []).forEach(p => p.lat != null && ll.push([p.lat,p.lon]));
+  if (!ll.length) return;
+  const bottom = mobile() ? $("#panel").offsetHeight + 80 : 90;   // keep the trail clear of the sheet / replay bar
+  map.fitBounds(L.latLngBounds(ll), {maxZoom: 16, paddingTopLeft: [30, 60], paddingBottomRight: [30, bottom]});
+}
+
+/* ---------- replay ---------- */
+let playing = null;
+function resetReplay(){
+  stopPlay();
+  const tr = S.tracks[S.selected], pts = tr ? tr.points.filter(p => p.lat != null) : [];
+  const bar = $("#replay");
+  bar.hidden = pts.length < 2;
+  bar.style.setProperty("--c", devColor(S.selected));
+  if (replayMarker) { map.removeLayer(replayMarker); replayMarker = null; }
+  if (progressLine) { map.removeLayer(progressLine); progressLine = null; }
+  $("#scrub").value = 1000;
+  showClock(pts.length ? pts[pts.length-1].ts : null, true);
+  setPlayIcon(false);
+}
+function showClock(ts, idle){
+  const c = $("#clock");
+  if (!ts) { c.innerHTML = "<b>--:--</b><span>&nbsp;</span>"; return; }
+  c.innerHTML = `<b>${hm(ts)}</b><span>${idle ? "Latest - " : ""}${dayname(ts)}</span>`;
+}
+function scrubTo(v){
+  const pts = S.tracks[S.selected].points.filter(p => p.lat != null);
+  const t0 = pts[0].ts, t1 = pts[pts.length-1].ts, t = t0 + (t1 - t0) * v / 1000;
+  let i = pts.findIndex(p => p.ts >= t); if (i <= 0) i = 1;
+  const a = pts[i-1], b = pts[i], f = b.ts === a.ts ? 1 : Math.min(1, Math.max(0, (t - a.ts) / (b.ts - a.ts)));
+  const pos = [a.lat + (b.lat - a.lat) * f, a.lon + (b.lon - a.lon) * f];
+  const color = devColor(S.selected);
+  if (!replayMarker) replayMarker = L.marker(pos, {icon: L.divIcon({className:"", html:`<div class="replayicon" style="--c:${color}"></div>`, iconSize:[20,20]}), zIndexOffset:1000, interactive:false}).addTo(map);
+  replayMarker.setLatLng(pos);
+  const done = pts.slice(0, i).map(p => [p.lat, p.lon]).concat([pos]);
+  if (!progressLine) progressLine = L.polyline(done, {color, weight:6, opacity:.95, lineCap:"round", interactive:false}).addTo(map);
+  else progressLine.setLatLngs(done);
+  showClock(Math.round(t), false);
+}
+function setPlayIcon(on){
+  $("#play").innerHTML = on
+    ? '<svg viewBox="0 0 16 16"><rect x="3" y="2" width="3.5" height="12" fill="currentColor"/><rect x="9.5" y="2" width="3.5" height="12" fill="currentColor"/></svg>'
+    : '<svg viewBox="0 0 16 16"><path d="M4 2 L14 8 L4 14 Z" fill="currentColor"/></svg>';
+  $("#play").setAttribute("aria-label", on ? "Pause replay" : "Replay the trail");
+}
+function stopPlay(){ if (playing) cancelAnimationFrame(playing); playing = null; setPlayIcon(false); }
+$("#play").onclick = () => {
+  if (playing) return stopPlay();
+  const s = $("#scrub"); if (+s.value >= 1000) s.value = 0;
+  setPlayIcon(true);
+  let last = performance.now();
+  const step = now => {                          // whole window plays in ~25 seconds
+    s.value = Math.min(1000, +s.value + (now - last) / 25);
+    last = now; scrubTo(+s.value);
+    if (+s.value >= 1000) return stopPlay();
+    playing = requestAnimationFrame(step);
+  };
+  playing = requestAnimationFrame(step);
+};
+$("#scrub").oninput = e => { stopPlay(); scrubTo(+e.target.value); };
+
+/* ---------- data loading ---------- */
+function windowQuery(){
+  return S.hours === "custom" && S.from ? `from=${S.from}&to=${S.to}` : `hours=${S.hours}`;
+}
+async function loadTracks(fit){
+  const ids = [...S.visible];
+  const res = await Promise.all(ids.map(id => api(`/api/track?device=${encodeURIComponent(id)}&${windowQuery()}`)));
+  S.tracks = {}; ids.forEach((id, i) => S.tracks[id] = res[i]);
+  drawTrails(); renderTrail();
+  if (fit) fitAll();
+}
+async function loadAll(){
+  [S.devices, S.places, S.settings] = await Promise.all([api("/api/devices"), api("/api/places"), api("/api/settings")]);
+  const shown = S.devices.filter(d => !d.hidden);
+  if (!S.selected || !S.devices.some(d => d.id === S.selected)) S.selected = shown[0]?.id || null;
+  if (!S.visible.size && S.selected) S.visible.add(S.selected);
+  renderTags(); drawPlaces(); renderPlaces(); renderSettings();
+  await setBase(S.base);
+  await loadTracks(true);
+  await loadAlerts();
+}
+
+/* ---------- tags ---------- */
+function renderTags(){
+  const box = $("#tags");
+  box.innerHTML = S.devices.filter(d => !d.hidden).map(d => `
+    <div class="tag" style="--c:${d.color}" aria-pressed="${d.id === S.selected}">
+      <button class="sel" data-id="${esc(d.id)}" style="border:0;background:none;display:flex;align-items:center;gap:7px;padding:0">
+        <span class="sw"></span>${esc(d.name)}</button>
+      <button class="eye ${S.visible.has(d.id) ? "" : "off"}" data-eye="${esc(d.id)}" title="Show on map" aria-label="Show ${esc(d.name)} on map">map</button>
+    </div>`).join("");
+  box.querySelectorAll(".sel").forEach(b => b.onclick = () => { S.selected = b.dataset.id; S.visible.add(b.dataset.id); renderTags(); loadTracks(true); });
+  box.querySelectorAll(".eye").forEach(b => b.onclick = () => {
+    const id = b.dataset.eye;
+    if (S.visible.has(id) && id !== S.selected) S.visible.delete(id); else S.visible.add(id);
+    renderTags(); loadTracks(false);
+  });
+}
+
+/* ---------- time range ---------- */
+document.querySelectorAll("#range button").forEach(b => b.onclick = () => {
+  document.querySelectorAll("#range button").forEach(x => x.setAttribute("aria-pressed", x === b));
+  const custom = b.dataset.h === "custom";
+  $("#custom").classList.toggle("on", custom);
+  if (custom) {
+    const toISO = d => new Date(d - d.getTimezoneOffset()*60000).toISOString().slice(0,16);
+    if (!$("#cfrom").value) { $("#cfrom").value = toISO(new Date(Date.now()-86400000)); $("#cto").value = toISO(new Date()); }
+    return;
+  }
+  S.hours = +b.dataset.h; loadTracks(true);
+});
+$("#capply").onclick = () => {
+  const f = new Date($("#cfrom").value).getTime()/1000, t = new Date($("#cto").value).getTime()/1000;
+  if (!f || !t || f >= t) return alert("Pick a start time before the end time.");
+  S.hours = "custom"; S.from = Math.round(f); S.to = Math.round(t); loadTracks(true);
+};
+
+/* ---------- trail tab ---------- */
+function renderTrail(){
+  const pane = $("#tab-trail");
+  if (!S.devices.length) {
+    pane.innerHTML = `<div class="empty"><p><b>No tags yet.</b></p>
+      <p>To try the app with sample data, run <code>python demo_data.py</code> and reload.</p>
+      <p>To track a real tag, start the collector: <code>python collector.py</code> (setup steps are in README.md).</p></div>`;
+    return;
+  }
+  const tr = S.tracks[S.selected];
+  if (!tr) { pane.innerHTML = `<div class="empty">Choose a tag above.</div>`; return; }
+  const color = devColor(S.selected), sm = tr.summary;
+  const dev = S.devices.find(d => d.id === S.selected);
+  let html = "";
+  if (dev?.last_ts) {
+    const lp = dev.last, place = lp?.semantic || placeAt(lp);
+    html += `<div class="lastseen" style="--c:${color}"><strong>${esc(dev.name)}</strong> was last seen ${ago(dev.last_ts)}<br>
+      <span class="note">${place ? "at " + esc(place) + ", " : ""}${dayname(dev.last_ts)} ${hm(dev.last_ts)}${lp?.own_report ? ", by your own phone" : ""}</span></div>`;
+  }
+  html += `<div class="summary">
+    <div><b>${km(sm.distance_m)}</b>moved</div>
+    <div><b>${sm.stops}</b>stops</div>
+    <div><b>${sm.geo_points}</b>reports</div></div>`;
+
+  if (!sm.geo_points) {
+    html += `<div class="empty">No location reports in this time range. Tags only report when an Android phone passes nearby, so quiet periods are normal. Try a longer range.</div>`;
+  } else {
+    html += buildTimeline(tr, color);
+  }
+  const q = `device=${encodeURIComponent(S.selected)}&${windowQuery()}`;
+  html += `<div class="exports"><div class="row">
+      <a class="btn small" href="/api/export?${q}&format=csv" download>Download CSV</a>
+      <a class="btn small" href="/api/export?${q}&format=gpx" download>Download GPX</a></div>
+      <p class="note">Stops are places where the tag stayed within ${tr.params.radius_m} m for at least ${tr.params.min_minutes} min. Change this in Settings.</p></div>`;
+  pane.innerHTML = html;
+
+  pane.querySelectorAll("[data-fly]").forEach(el => el.onclick = e => {
+    if (e.target.closest("[data-save]")) return;
+    const [lat, lon, z] = el.dataset.fly.split(",").map(Number);
+    map.flyTo([lat, lon], z || 16, {duration:.6});
+    closeSheetOnMobile();
+  });
+  pane.querySelectorAll("[data-save]").forEach(b => b.onclick = () => {
+    const [lat, lon] = b.dataset.save.split(",").map(Number);
+    switchTab("places"); openPlaceForm({lat, lon});
+  });
+}
+function placeAt(p){
+  if (!p || p.lat == null) return null;
+  let best = null, bd = Infinity;
+  for (const pl of S.places) { const d = hav(p, pl); if (d <= pl.radius_m && d < bd) { bd = d; best = pl.name; } }
+  return best;
+}
+function buildTimeline(tr, color){
+  const pts = tr.points.filter(p => p.lat != null), stops = tr.stops;
+  const items = [];
+  const moveBetween = (tA, tB) => {
+    const seg = pts.filter(p => p.ts >= tA && p.ts <= tB);
+    if (seg.length < 2) return null;
+    let d = 0; for (let i = 1; i < seg.length; i++) d += hav(seg[i-1], seg[i]);
+    const mid = seg[Math.floor(seg.length/2)];
+    return {type:"move", start: seg[0].ts, end: seg[seg.length-1].ts, dist: d, lat: mid.lat, lon: mid.lon};
+  };
+  let cursor = pts[0].ts;
+  stops.forEach((s, i) => {
+    const mv = moveBetween(cursor, s.start); if (mv && mv.dist > 50) items.push(mv);
+    items.push({type:"stop", n: i+1, ...s}); cursor = s.end;
+  });
+  const tail = moveBetween(cursor, pts[pts.length-1].ts); if (tail && tail.dist > 50) items.push(tail);
+
+  // newest first, grouped by day
+  items.reverse();
+  let html = "", day = null;
+  for (const it of items) {
+    const d = dayname(it.start);
+    if (d !== day) { if (day !== null) html += "</ul>"; html += `<div class="dayhead">${d}</div><ul class="timeline" style="--c:${color}">`; day = d; }
+    if (it.type === "stop") {
+      html += `<li data-fly="${it.lat},${it.lon},17"><span class="mk">${it.n}</span>
+        <div class="t">${it.place ? esc(it.place) : "Stop " + it.n}</div>
+        <div class="s">${hm(it.start)} - ${hm(it.end)}, ${dur(it.minutes)}</div>
+        ${it.place ? "" : `<button class="act" data-save="${it.lat},${it.lon}">Save as a place</button>`}</li>`;
+    } else {
+      html += `<li class="move" data-fly="${it.lat},${it.lon},14"><span class="mk"></span>
+        <div class="t">Moved ${km(it.dist)}</div>
+        <div class="s">${hm(it.start)} - ${hm(it.end)}, ${dur((it.end - it.start)/60)}</div></li>`;
+    }
+  }
+  return html + "</ul>";
+}
+
+/* ---------- places tab ---------- */
+function renderPlaces(){
+  const pane = $("#tab-places");
+  let html = `<div class="row" style="margin-bottom:14px"><button class="btn primary" id="addplace">Add a place</button></div>
+    <div id="placeform"></div>`;
+  if (!S.places.length) html += `<div class="empty">Name the places you go often, like Home or Office. Stops inside a place show its name, and you can get an alert when a tag arrives or leaves.</div>`;
+  html += `<ul class="list">` + S.places.map(p => `
+    <li data-id="${p.id}">
+      <div class="row"><input type="text" value="${esc(p.name)}" data-f="name" aria-label="Place name">
+        <button class="btn small" data-go="${p.lat},${p.lon}">Show</button></div>
+      <div class="row" style="margin-top:6px">
+        <label class="meta row" style="gap:4px">Radius <input type="number" min="20" max="5000" step="10" value="${Math.round(p.radius_m)}" data-f="radius_m" style="width:80px"> m</label>
+        <label class="meta row" style="gap:4px;margin-left:auto"><input type="checkbox" data-f="alert" ${p.alert ? "checked" : ""}> Alert on arrive / leave</label>
+      </div>
+      <div class="row" style="margin-top:6px;justify-content:flex-end"><button class="btn small danger" data-del="${p.id}">Delete</button></div>
+    </li>`).join("") + `</ul>`;
+  pane.innerHTML = html;
+  $("#addplace").onclick = () => startPicking();
+  pane.querySelectorAll("[data-f]").forEach(inp => inp.onchange = async () => {
+    const id = inp.closest("li").dataset.id, f = inp.dataset.f;
+    const v = f === "alert" ? inp.checked : f === "radius_m" ? +inp.value : inp.value;
+    S.places = await api(`/api/places/${id}`, {method:"PATCH", body:{[f]: v}});
+    drawPlaces(); loadTracks(false);
+  });
+  pane.querySelectorAll("[data-go]").forEach(b => b.onclick = () => { const [a, o] = b.dataset.go.split(",").map(Number); map.flyTo([a, o], 16); closeSheetOnMobile(); });
+  pane.querySelectorAll("[data-del]").forEach(b => b.onclick = async () => {
+    if (!confirm("Delete this place?")) return;
+    S.places = await api(`/api/places/${b.dataset.del}`, {method:"DELETE"});
+    renderPlaces(); drawPlaces(); loadTracks(false);
+  });
+}
+function startPicking(){
+  S.picking = true; $("#mapnote").classList.add("on"); map.getContainer().classList.add("picking");
+  closeSheetOnMobile();
+}
+map.on("click", e => {
+  if (!S.picking) return;
+  S.picking = false; $("#mapnote").classList.remove("on"); map.getContainer().classList.remove("picking");
+  openPlaceForm({lat: e.latlng.lat, lon: e.latlng.lng});
+  openSheetOnMobile();
+});
+let previewCircle = null;
+function openPlaceForm({lat, lon}){
+  const box = $("#placeform");
+  box.innerHTML = `<div class="placeform form">
+    <label>Name<input id="pf-name" placeholder="Home, Office, KUET..." autofocus></label>
+    <label>Radius (m)<input id="pf-r" type="number" value="150" min="20" max="5000" step="10"></label>
+    <label class="chk"><input id="pf-alert" type="checkbox"> Alert me when a tag arrives or leaves</label>
+    <div class="row"><button class="btn primary" id="pf-save">Save place</button><button class="btn" id="pf-cancel">Cancel</button></div></div>`;
+  if (previewCircle) map.removeLayer(previewCircle);
+  previewCircle = L.circle([lat, lon], {radius:150, color:"#d9383a", weight:2, fillOpacity:.1}).addTo(map);
+  $("#pf-r").oninput = e => previewCircle.setRadius(+e.target.value || 150);
+  const close = () => { box.innerHTML = ""; if (previewCircle) { map.removeLayer(previewCircle); previewCircle = null; } };
+  $("#pf-cancel").onclick = close;
+  $("#pf-save").onclick = async () => {
+    const name = $("#pf-name").value.trim();
+    if (!name) { $("#pf-name").focus(); return; }
+    S.places = await api("/api/places", {method:"POST", body:{name, lat, lon, radius_m: +$("#pf-r").value, alert: $("#pf-alert").checked}});
+    close(); renderPlaces(); drawPlaces(); loadTracks(false);
+  };
+  $("#pf-name").focus();
+}
+
+/* ---------- alerts tab ---------- */
+async function loadAlerts(){
+  S.alerts = await api("/api/alerts");
+  const unseen = S.alerts.filter(a => !a.seen).length;
+  $("#badge").hidden = !unseen; $("#badge").textContent = unseen;
+  renderAlerts();
+}
+function renderAlerts(){
+  const pane = $("#tab-alerts");
+  const canNotify = "Notification" in window;
+  let html = `<div class="row" style="margin-bottom:14px;flex-wrap:wrap">
+    <button class="btn small" id="seen">Mark all as read</button>
+    ${canNotify ? `<button class="btn small" id="bnotify">${Notification.permission === "granted" ? "Browser alerts on" : "Turn on browser alerts"}</button>` : ""}</div>`;
+  if (!S.alerts.length) html += `<div class="empty">No alerts yet. In Places, tick "Alert on arrive / leave" for a place. For phone notifications, add a notification URL in Settings.</div>`;
+  html += `<ul class="list">` + S.alerts.map(a => `
+    <li class="alert-item ${a.seen ? "" : "unseen"}"><div class="name">${esc(a.message)}</div>
+    <div class="meta">${a.event === "enter" ? "Arrived" : "Left"}, ${ago(a.ts)}</div></li>`).join("") + `</ul>`;
+  pane.innerHTML = html;
+  $("#seen").onclick = async () => { await api("/api/alerts/seen", {method:"POST"}); loadAlerts(); };
+  if (canNotify) $("#bnotify").onclick = async () => { await Notification.requestPermission(); renderAlerts(); };
+}
+
+/* ---------- settings tab ---------- */
+function renderSettings(){
+  const s = S.settings, pane = $("#tab-settings");
+  pane.innerHTML = `<div class="form">
+    <h3>Stop detection</h3>
+    <label>Stop radius (m)<span>Reports closer than this count as the same place.</span><input id="s-radius" type="number" min="10" max="1000" value="${esc(s.stop_radius_m)}"></label>
+    <label>Minimum stop time (min)<span>Shorter stays are treated as passing by.</span><input id="s-min" type="number" min="1" max="600" value="${esc(s.stop_min_minutes)}"></label>
+    <h3>Collector</h3>
+    <label>Check every (min)<input id="s-poll" type="number" min="1" max="120" value="${esc(s.poll_minutes)}"></label>
+    <label>Keep history for (days)<span>0 keeps everything.</span><input id="s-ret" type="number" min="0" max="3650" value="${esc(s.retention_days)}"></label>
+    <h3>Notifications</h3>
+    <label>Notification URL<span>An ntfy.sh topic such as https://ntfy.sh/your-secret-topic, or any webhook.</span><input id="s-notify" type="url" value="${esc(s.notify_url)}" placeholder="https://ntfy.sh/..."></label>
+    <div class="row"><button class="btn small" id="s-test">Send a test</button><span class="note" id="s-testres"></span></div>
+    <h3>Google Maps</h3>
+    <label>Maps Platform API key<span>Optional. With a key, the map uses the official Map Tiles API. Use this for a public deploy.</span><input id="s-key" type="text" value="${esc(s.maps_api_key)}" placeholder="AIza..." autocomplete="off"></label>
+    <div class="row"><button class="btn primary" id="s-save">Save settings</button><span class="note" id="s-saved"></span></div>
+    ${window.TagTrailApp ? `<h3>Phone app</h3>
+    <div class="row"><button class="btn small" id="s-server">Change server address</button></div>` : ""}
+    <h3>Tags</h3>
+    <ul class="list">${S.devices.map(d => `<li data-id="${esc(d.id)}"><div class="row">
+        <input type="color" value="${d.color}" data-d="color" aria-label="Color" style="width:38px;height:30px;padding:0;border:0;background:none">
+        <input type="text" value="${esc(d.name)}" data-d="name" aria-label="Tag name">
+        <label class="meta row" style="gap:4px;white-space:nowrap"><input type="checkbox" data-d="hidden" ${d.hidden ? "checked" : ""}> Hide</label></div>
+        <div class="meta">${d.n_points} reports saved</div></li>`).join("") || `<li class="empty">No tags yet.</li>`}</ul>
+  </div>`;
+  $("#s-save").onclick = async () => {
+    S.settings = await api("/api/settings", {method:"POST", body:{
+      stop_radius_m: $("#s-radius").value, stop_min_minutes: $("#s-min").value, poll_minutes: $("#s-poll").value,
+      retention_days: $("#s-ret").value, notify_url: $("#s-notify").value, maps_api_key: $("#s-key").value}});
+    $("#s-saved").textContent = "Saved";
+    setTimeout(() => $("#s-saved").textContent = "", 2000);
+    await setBase(S.base); loadTracks(false);
+  };
+  if (window.TagTrailApp) $("#s-server").onclick = () => window.TagTrailApp.changeServer();
+  $("#s-test").onclick = async () => {
+    await api("/api/settings", {method:"POST", body:{notify_url: $("#s-notify").value}});
+    try { await api("/api/alerts/test", {method:"POST"}); $("#s-testres").textContent = "Sent. Check your phone."; }
+    catch(e){ $("#s-testres").textContent = e.message; }
+  };
+  pane.querySelectorAll("[data-d]").forEach(inp => inp.onchange = async () => {
+    const id = inp.closest("li").dataset.id, f = inp.dataset.d;
+    const v = f === "hidden" ? inp.checked : inp.value;
+    S.devices = await api(`/api/devices/${encodeURIComponent(id)}`, {method:"PATCH", body:{[f]: v}});
+    if (f === "hidden" && v) { S.visible.delete(id); if (S.selected === id) S.selected = S.devices.find(d => !d.hidden)?.id || null; if (S.selected) S.visible.add(S.selected); }
+    renderTags(); loadTracks(false);
+  });
+}
+
+/* ---------- tabs ---------- */
+function switchTab(name){
+  document.querySelectorAll("nav.tabs button").forEach(b => b.setAttribute("aria-selected", b.dataset.tab === name));
+  document.querySelectorAll(".tabpane").forEach(p => p.hidden = p.id !== "tab-" + name);
+  if (name === "settings") renderSettings();
+}
+document.querySelectorAll("nav.tabs button").forEach(b => b.onclick = () => switchTab(b.dataset.tab));
+
+/* ---------- mobile sheet ---------- */
+const mobile = () => matchMedia("(max-width: 760px)").matches;
+function sheet(mode){
+  const p = $("#panel"); p.classList.toggle("full", mode === "full"); p.classList.toggle("mini", mode === "mini");
+  document.body.classList.toggle("sheet-full", mode === "full"); document.body.classList.toggle("sheet-mini", mode === "mini");
+  setTimeout(() => map.invalidateSize(), 300);
+}
+$("#handle").onclick = () => { const p = $("#panel"); sheet(p.classList.contains("mini") ? "half" : p.classList.contains("full") ? "mini" : "full"); };
+function closeSheetOnMobile(){ if (mobile()) sheet("mini"); }
+function openSheetOnMobile(){ if (mobile()) sheet("half"); }
+
+/* ---------- status + auto refresh ---------- */
+async function poll(first){
+  let st;
+  try { st = await api("/api/status"); } catch(e) {
+    $("#status").className = "status bad"; $("#status").innerHTML = `<span class="dot"></span>Server not reachable`; return;
+  }
+  const c = st.collector || {}, el = $("#status");
+  const lastRun = +c.last_run || 0, pollMin = +S.settings.poll_minutes || 5;
+  if (c.mode === "demo") { el.className = "status idle"; el.innerHTML = `<span class="dot"></span>Demo data`; }
+  else if (c.last_error) { el.className = "status bad"; el.innerHTML = `<span class="dot"></span>Collector error<br>${esc(c.last_error).slice(0, 60)}`; }
+  else if (!lastRun) { el.className = "status idle"; el.innerHTML = `<span class="dot"></span>Collector not started`; }
+  else if (Date.now()/1000 - lastRun > pollMin*60*3 + 120) { el.className = "status idle"; el.innerHTML = `<span class="dot"></span>Collector stopped<br>last check ${ago(lastRun)}`; }
+  else { el.className = "status"; el.innerHTML = `<span class="dot"></span>Collecting<br>checked ${ago(lastRun)}`; }
+
+  if (!first && st.newest_received && st.newest_received !== S.newest) {   // new data arrived -> refresh
+    S.devices = await api("/api/devices"); renderTags(); await loadTracks(false);
+  }
+  S.newest = st.newest_received;
+  if (!first && st.unseen_alerts > S.unseen) {
+    await loadAlerts();
+    const fresh = S.alerts.filter(a => !a.seen).slice(0, st.unseen_alerts - S.unseen);
+    if ("Notification" in window && Notification.permission === "granted")
+      fresh.forEach(a => new Notification("TagTrail", {body: a.message}));
+  }
+  S.unseen = st.unseen_alerts;
+}
+
+(async () => {
+  setPlayIcon(false);
+  if (mobile()) { $("#panel").classList.remove("full","mini"); }
+  try { await loadAll(); } catch(e) { $("#tab-trail").innerHTML = `<div class="empty">Could not load data: ${esc(e.message)}. Is server.py running?</div>`; }
+  await poll(true);
+  setInterval(() => poll(false), 60000);
+})();
+</script>
+</body>
+</html>
