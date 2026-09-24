@@ -94,10 +94,12 @@ nav.tabs .badge{display:inline-block;min-width:18px;padding:0 5px;border-radius:
 .timeline .s{font-size:13px;color:var(--muted)}
 .timeline li:hover .t{text-decoration:underline}
 .timeline .act{font-size:12.5px;border:0;background:none;color:var(--focus);padding:0;margin-top:2px}
-.dayhead{font-size:13px;font-weight:600;color:var(--muted);margin:6px 0 10px}
+.dayhead{font-size:13px;font-weight:600;color:var(--muted);margin:6px 0 10px;display:flex;justify-content:space-between;align-items:center}
+.dayplay{border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:1px 10px;font-size:12px;color:var(--ink);font-weight:500}
 
 .row{display:flex;gap:8px;align-items:center}
 .btn{border:1px solid var(--line);background:var(--surface);border-radius:var(--r-sm);padding:6px 12px;font-size:14px}
+a.btn{color:var(--ink);text-decoration:none;display:inline-block}
 .btn.primary{background:var(--ink);color:var(--panel);border-color:var(--ink)}
 .btn.small{padding:3px 9px;font-size:13px}
 .btn.danger{color:var(--stop)}
@@ -129,6 +131,8 @@ nav.tabs .badge{display:inline-block;min-width:18px;padding:0 5px;border-radius:
 .basemaps button{border:0;background:none;padding:6px 11px;font-size:13.5px}
 .basemaps button+button{border-left:1px solid var(--line)}
 .basemaps button[aria-pressed="true"]{background:var(--ink);color:var(--panel)}
+.pathmode{position:absolute;top:52px;right:12px;z-index:600;border:1px solid var(--line);background:var(--surface);border-radius:var(--r-sm);padding:5px 11px;font-size:13px;box-shadow:0 2px 8px rgba(20,40,50,.15)}
+.pathmode.raw{background:var(--ink);color:var(--panel)}
 .mapnote{position:absolute;top:12px;left:56px;z-index:600;background:var(--ink);color:var(--panel);padding:6px 12px;border-radius:var(--r-sm);font-size:13.5px;display:none}
 .mapnote.on{display:block}
 
@@ -227,6 +231,7 @@ nav.tabs .badge{display:inline-block;min-width:18px;padding:0 5px;border-radius:
     <button data-b="hybrid" aria-pressed="false">Hybrid</button>
     <button data-b="osm" aria-pressed="false">OSM</button>
   </div>
+  <button class="pathmode" id="pathmode" title="Switch between the cleaned path and every raw report">Clean path</button>
   <div class="mapnote" id="mapnote">Click on the map to set the place</div>
   <div class="replay" id="replay" hidden>
     <button class="play" id="play" aria-label="Replay the trail"></button>
@@ -253,7 +258,7 @@ const api = async (path, opts={}) => {
 const S = {
   devices: [], selected: null, visible: new Set(), hours: 72, from: null, to: null,
   tracks: {}, places: [], settings: {}, alerts: [], base: "roadmap",
-  newest: null, unseen: 0, notify: false, picking: false, pendingPlace: null,
+  newest: null, unseen: 0, notify: false, picking: false, pendingPlace: null, raw: false,
 };
 
 /* ---------- time helpers ---------- */
@@ -304,11 +309,18 @@ async function setBase(kind){
   baseLayer = L.tileLayer(url, {subdomains: subs, maxZoom: 20, attribution: attr}).addTo(map);
 }
 document.querySelectorAll("#basemaps button").forEach(b => b.onclick = () => setBase(b.dataset.b));
+$("#pathmode").onclick = () => {
+  S.raw = !S.raw;
+  $("#pathmode").textContent = S.raw ? "Raw reports" : "Clean path";
+  $("#pathmode").classList.toggle("raw", S.raw);
+  drawTrails(); renderTrail();
+};
 
 const trailLayer = L.layerGroup().addTo(map);
 const placeLayer = L.layerGroup().addTo(map);
 let replayMarker = null, progressLine = null;
 
+const trackPts = tr => S.raw ? tr.points.filter(p => p.lat != null) : (tr.clean || []);   // clean path by default
 const devColor = id => (S.devices.find(d => d.id === id) || {}).color || "#1f6feb";
 const devName = id => (S.devices.find(d => d.id === id) || {}).name || "Tag";
 
@@ -334,19 +346,20 @@ function drawTrails(){
 
 function drawTrail(id, main){
   const tr = S.tracks[id], color = devColor(id);
-  const pts = tr.points.filter(p => p.lat != null);
+  const pts = trackPts(tr);
   if (!pts.length) return;
   const t0 = pts[0].ts, t1 = pts[pts.length-1].ts, span = Math.max(1, t1 - t0);
   // path with fade: older segments are lighter. long gaps are dashed (no reports in between)
   for (let i = 1; i < pts.length; i++) {
     const a = pts[i-1], b = pts[i], age = (b.ts - t0) / span;
-    const gap = b.ts - a.ts > 2*3600;
+    const gap = S.raw ? b.ts - a.ts > 2*3600 : b.gap_before;
     L.polyline([[a.lat,a.lon],[b.lat,b.lon]], {
-      color, weight: main ? 4 : 3, opacity: (main ? .18 : .1) + age * (main ? .75 : .45),
-      dashArray: gap ? "2 8" : null, lineCap:"round", interactive:false}).addTo(trailLayer);
+      color, weight: gap ? 2 : (main ? 4 : 3),
+      opacity: gap ? .25 : (main ? .18 : .1) + age * (main ? .75 : .45),
+      dashArray: gap ? "1 9" : null, lineCap:"round", interactive:false}).addTo(trailLayer);
   }
   if (main) {
-    for (const p of pts) {
+    for (const p of (S.raw ? pts : [])) {       // report dots only in raw view, keeps the clean map tidy
       if (!p.own_report) continue;               // green dot = my own phone saw the tag
       L.circleMarker([p.lat,p.lon], {radius:4, color:"#fff", weight:1.5, fillColor:"#2f9e44", fillOpacity:1})
         .bindPopup(`<b>Own phone report</b><br>${dayname(p.ts)}, ${hm(p.ts)}`).addTo(trailLayer);
@@ -383,7 +396,7 @@ $("#speed").onclick = () => {
 };
 function resetReplay(){
   stopPlay();
-  const tr = S.tracks[S.selected], pts = tr ? tr.points.filter(p => p.lat != null) : [];
+  const tr = S.tracks[S.selected], pts = tr ? trackPts(tr) : [];
   const bar = $("#replay");
   bar.hidden = pts.length < 2;
   bar.style.setProperty("--c", devColor(S.selected));
@@ -393,13 +406,13 @@ function resetReplay(){
   showClock(pts.length ? pts[pts.length-1].ts : null, true);
   setPlayIcon(false);
 }
-function showClock(ts, idle){
+function showClock(ts, idle, label){
   const c = $("#clock");
   if (!ts) { c.innerHTML = "<b>--:--</b><span>&nbsp;</span>"; return; }
-  c.innerHTML = `<b>${hm(ts)}</b><span>${idle ? "Latest - " : ""}${dayname(ts)}</span>`;
+  c.innerHTML = `<b>${hm(ts)}</b><span>${idle ? "Latest - " : ""}${dayname(ts)}${label ? " - " + esc(label) : ""}</span>`;
 }
 function scrubTo(v){
-  const pts = S.tracks[S.selected].points.filter(p => p.lat != null);
+  const pts = trackPts(S.tracks[S.selected]);
   const t0 = pts[0].ts, t1 = pts[pts.length-1].ts, t = t0 + (t1 - t0) * v / 1000;
   let i = pts.findIndex(p => p.ts >= t); if (i <= 0) i = 1;
   const a = pts[i-1], b = pts[i], f = b.ts === a.ts ? 1 : Math.min(1, Math.max(0, (t - a.ts) / (b.ts - a.ts)));
@@ -411,7 +424,10 @@ function scrubTo(v){
   const done = pts.slice(0, i).map(p => [p.lat, p.lon]).concat([pos]);
   if (!progressLine) progressLine = L.polyline(done, {color, weight:6, opacity:.95, lineCap:"round", interactive:false}).addTo(map);
   else progressLine.setLatLngs(done);
-  showClock(Math.round(t), false);
+  const tr = S.tracks[S.selected];
+  const si = tr.stops.findIndex(s => t >= s.start && t <= s.end);
+  showClock(Math.round(t), false, si >= 0 ? (tr.stops[si].place || `Stop ${si + 1}`) : "moving");
+  if (playing && !map.getBounds().pad(-0.15).contains(pos)) map.panTo(pos);   // follow the marker
 }
 function setPlayIcon(on){
   $("#play").innerHTML = on
@@ -534,6 +550,16 @@ function renderTrail(){
     map.flyTo([lat, lon], z || 16, {duration:.6});
     closeSheetOnMobile();
   });
+  pane.querySelectorAll("[data-day]").forEach(b => b.onclick = async () => {
+    const from = +b.dataset.day, to = from + 86400;
+    const toISO = ts => { const d = new Date(ts * 1000); return new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16); };
+    document.querySelectorAll("#range button").forEach(x => x.setAttribute("aria-pressed", x.dataset.h === "custom"));
+    $("#custom").classList.add("on"); $("#cfrom").value = toISO(from); $("#cto").value = toISO(to);
+    S.hours = "custom"; S.from = from; S.to = to;
+    await loadTracks(true);
+    closeSheetOnMobile();
+    if (!$("#replay").hidden) { $("#scrub").value = 0; $("#play").click(); }
+  });
   pane.querySelectorAll("[data-save]").forEach(b => b.onclick = () => {
     const [lat, lon] = b.dataset.save.split(",").map(Number);
     switchTab("places"); openPlaceForm({lat, lon});
@@ -546,7 +572,7 @@ function placeAt(p){
   return best;
 }
 function buildTimeline(tr, color){
-  const pts = tr.points.filter(p => p.lat != null), stops = tr.stops;
+  const pts = trackPts(tr), stops = tr.stops;
   const items = [];
   const moveBetween = (tA, tB) => {
     const seg = pts.filter(p => p.ts >= tA && p.ts <= tB);
@@ -567,7 +593,12 @@ function buildTimeline(tr, color){
   let html = "", day = null;
   for (const it of items) {
     const d = dayname(it.start);
-    if (d !== day) { if (day !== null) html += "</ul>"; html += `<div class="dayhead">${d}</div><ul class="timeline" style="--c:${color}">`; day = d; }
+    if (d !== day) {
+      if (day !== null) html += "</ul>";
+      const d0 = new Date(it.start * 1000); d0.setHours(0, 0, 0, 0);
+      html += `<div class="dayhead"><span>${d}</span><button class="dayplay" data-day="${Math.round(d0.getTime() / 1000)}">&#9654; Replay this day</button></div><ul class="timeline" style="--c:${color}">`;
+      day = d;
+    }
     if (it.type === "stop") {
       html += `<li data-fly="${it.lat},${it.lon},17"><span class="mk">${it.n}</span>
         <div class="t">${it.place ? esc(it.place) : "Stop " + it.n}</div>
@@ -661,7 +692,7 @@ function renderAlerts(){
   if (!S.alerts.length) html += `<div class="empty">No alerts yet. In Places, tick "Alert on arrive / leave" for a place. For phone notifications, add a notification URL in Settings.</div>`;
   html += `<ul class="list">` + S.alerts.map(a => `
     <li class="alert-item ${a.seen ? "" : "unseen"}"><div class="name">${esc(a.message)}</div>
-    <div class="meta">${a.event === "enter" ? "Arrived" : "Left"}, ${ago(a.ts)}</div></li>`).join("") + `</ul>`;
+    <div class="meta">${a.event === "enter" ? "Arrived" : a.event === "move" ? "Moved" : "Left"}, ${ago(a.ts)}</div></li>`).join("") + `</ul>`;
   pane.innerHTML = html;
   $("#seen").onclick = async () => { await api("/api/alerts/seen", {method:"POST"}); loadAlerts(); };
   if (canNotify) $("#bnotify").onclick = async () => { await Notification.requestPermission(); renderAlerts(); };
@@ -680,6 +711,15 @@ function renderSettings(){
     <h3>Notifications</h3>
     <label>Notification URL<span>An ntfy.sh topic such as https://ntfy.sh/your-secret-topic, or any webhook.</span><input id="s-notify" type="url" value="${esc(s.notify_url)}" placeholder="https://ntfy.sh/..."></label>
     <div class="row"><button class="btn small" id="s-test">Send a test</button><span class="note" id="s-testres"></span></div>
+    <label>Movement alert (m)<span>Anti-theft: alert when a tag moves more than this far from its last position. 0 = off. 200-300 works well for a bike.</span><input id="s-move" type="number" min="0" max="50000" step="50" value="${esc(s.move_alert_m || 0)}"></label>
+    <h3>Path cleaning</h3>
+    <label>Max speed (km/h)<span>Jumps faster than this are treated as wrong reports and removed.</span><input id="s-maxv" type="number" min="10" max="500" value="${esc(s.path_max_speed_kmh || 120)}"></label>
+    <label>Max report error (m)<span>Reports less accurate than this are ignored.</span><input id="s-maxacc" type="number" min="20" max="5000" value="${esc(s.path_max_accuracy_m || 200)}"></label>
+    <label>Break the line after (min)<span>No straight line is drawn across a gap longer than this.</span><input id="s-gap" type="number" min="5" max="1440" value="${esc(s.path_gap_minutes || 30)}"></label>
+    <div class="row"><button class="btn primary" id="s-save2">Save path settings</button></div>
+    <h3>Backup</h3>
+    <div class="row"><a class="btn small" href="/api/backup" download>Download database backup</a></div>
+    <p class="note" style="margin:0">Saves all history, places and settings as one file. Do this once a month and keep the file on your PC.</p>
     <h3>Google Maps</h3>
     <label>Maps Platform API key<span>Optional. With a key, the map uses the official Map Tiles API. Use this for a public deploy.</span><input id="s-key" type="text" value="${esc(s.maps_api_key)}" placeholder="AIza..." autocomplete="off"></label>
     <div class="row"><button class="btn primary" id="s-save">Save settings</button><span class="note" id="s-saved"></span></div>
@@ -698,12 +738,18 @@ function renderSettings(){
   $("#s-save").onclick = async () => {
     S.settings = await api("/api/settings", {method:"POST", body:{
       stop_radius_m: $("#s-radius").value, stop_min_minutes: $("#s-min").value, poll_seconds: Math.max(10, +$("#s-poll").value || 10),
-      retention_days: $("#s-ret").value, notify_url: $("#s-notify").value, maps_api_key: $("#s-key").value}});
+      retention_days: $("#s-ret").value, notify_url: $("#s-notify").value, maps_api_key: $("#s-key").value,
+      move_alert_m: Math.max(0, +$("#s-move").value || 0)}});
     $("#s-saved").textContent = "Saved";
     setTimeout(() => $("#s-saved").textContent = "", 2000);
     await setBase(S.base); loadTracks(false);
   };
   if (window.TagTrailApp) $("#s-server").onclick = () => window.TagTrailApp.changeServer();
+  $("#s-save2").onclick = async () => {
+    S.settings = await api("/api/settings", {method:"POST", body:{
+      path_max_speed_kmh: $("#s-maxv").value, path_max_accuracy_m: $("#s-maxacc").value, path_gap_minutes: $("#s-gap").value}});
+    loadTracks(false);
+  };
   $("#s-test").onclick = async () => {
     await api("/api/settings", {method:"POST", body:{notify_url: $("#s-notify").value}});
     try { await api("/api/alerts/test", {method:"POST"}); $("#s-testres").textContent = "Sent. Check your phone."; }

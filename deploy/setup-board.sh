@@ -26,6 +26,43 @@ if ! python3 -c 'import sys; sys.exit(0 if sys.version_info >= (3,9) else 1)'; t
   exit 1
 fi
 
+echo "== 1b   Internet (HTTPS) check"
+if curl -4 -s -m 15 -o /dev/null https://www.google.com; then
+  echo "HTTPS works."
+else
+  IFACE=$(ip route show default | awk '{print $5; exit}')
+  echo "HTTPS does not work on $IFACE - trying a smaller MTU (common with Bangladeshi ISPs)..."
+  FIXED=""
+  for M in 1400 1300 1200; do
+    sudo ip link set "$IFACE" mtu "$M"
+    if curl -4 -s -m 15 -o /dev/null https://www.google.com; then
+      echo "MTU $M works - making it permanent."
+      sudo tee /etc/systemd/system/tagtrail-mtu.service >/dev/null <<UNIT
+[Unit]
+Description=Lower $IFACE MTU so HTTPS works (TagTrail)
+BindsTo=sys-subsystem-net-devices-$IFACE.device
+After=sys-subsystem-net-devices-$IFACE.device
+
+[Service]
+Type=oneshot
+ExecStart=/usr/sbin/ip link set $IFACE mtu $M
+RemainAfterExit=yes
+
+[Install]
+WantedBy=sys-subsystem-net-devices-$IFACE.device multi-user.target
+UNIT
+      sudo systemctl daemon-reload
+      sudo systemctl enable tagtrail-mtu.service
+      FIXED=1
+      break
+    fi
+  done
+  if [ -z "$FIXED" ]; then
+    echo "HTTPS still does not work. Check the WiFi/router (see the guide, section 9) and run this script again."
+    exit 1
+  fi
+fi
+
 echo "== 2/6  Google login file"
 if [ ! -s GoogleFindMyTools/Auth/secrets.json ]; then
   echo "secrets.json is missing. Copy it from the PC to:"

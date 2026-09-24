@@ -110,3 +110,88 @@ def geofence_events(points, places, state):
                 state[pl["id"]] = inside
                 events.append((pl, "enter" if inside else "exit", p["ts"]))
     return events
+
+
+# ---------------------------------------------------------------- path cleaning
+def _dist(a, b):
+    return haversine(a["lat"], a["lon"], b["lat"], b["lon"])
+
+
+def _speed(a, b):
+    return _dist(a, b) / max(1, b["ts"] - a["ts"])
+
+
+def clean_track(points, stops, max_speed_kmh=120, max_accuracy_m=200, merge_m=150, gap_minutes=30):
+    """Turn noisy crowdsourced reports into a readable path.
+
+    1. drop reports with a very poor accuracy
+    2. snap every report inside a stop to the stop centre
+    3. drop spikes: a point reached at an impossible speed from the last good point,
+       while the next report is back closer, or a single far report between two reports
+       from the same place a few minutes apart (a wrong report, e.g. from a far-away phone)
+    4. merge wobble: consecutive reports within `merge_m` become one point (their average),
+       so a tag lying at home is one dot, not a star of lines
+    5. mark long gaps, so the map does not draw a straight line across unknown time
+    """
+    max_v = max_speed_kmh / 3.6
+    pts = [dict(p) for p in geo_points(points)]
+    pts.sort(key=lambda p: p["ts"])
+
+    # 1. accuracy
+    pts = [p for p in pts if not p.get("accuracy") or p["accuracy"] <= max_accuracy_m]
+
+    # 2. snap to stops
+    for p in pts:
+        for st in stops:
+            if st["start"] <= p["ts"] <= st["end"]:
+                p["lat"], p["lon"] = st["lat"], st["lon"]
+                break
+
+    # 3. spikes, repeated until nothing changes (handles several outliers in a row)
+    changed = True
+    while changed and len(pts) >= 3:
+        changed = False
+        keep = [pts[0]]
+        for i in range(1, len(pts) - 1):
+            a, p, b = keep[-1], pts[i], pts[i + 1]
+            # p is reached impossibly fast from the last good point, and the next point
+            # lies closer to that good point than p does: p is a detour = wrong report
+            detour = _speed(a, p) > max_v and _dist(a, b) < _dist(a, p)
+            # a single far report between two reports from the same place, a few minutes apart
+            blip = (_dist(a, b) < merge_m and min(_dist(a, p), _dist(p, b)) > 3 * merge_m
+                    and b["ts"] - a["ts"] < 45 * 60)
+            if detour or blip:
+                changed = True
+                continue
+            keep.append(p)
+        keep.append(pts[-1])
+        pts = keep
+    # the last point has no "next" neighbour: drop it if it was reached impossibly fast
+    while len(pts) >= 2 and _speed(pts[-2], pts[-1]) > max_v:
+        pts.pop()
+
+    # 4. merge wobble into clusters
+    out, cl = [], None
+    for p in pts:
+        if cl and haversine(cl["lat"], cl["lon"], p["lat"], p["lon"]) < merge_m:
+            n = cl["_n"] + 1
+            cl["lat"] += (p["lat"] - cl["lat"]) / n
+            cl["lon"] += (p["lon"] - cl["lon"]) / n
+            cl["_n"], cl["ts_end"] = n, p["ts"]
+            cl["own_report"] = cl.get("own_report") or p.get("own_report")
+            continue
+        cl = dict(p, _n=1, ts_end=p["ts"])
+        out.append(cl)
+    for c in out:
+        c.pop("_n", None)
+
+    # 5. gaps
+    gap_s = gap_minutes * 60
+    for i, p in enumerate(out):
+        p["gap_before"] = bool(i and p["ts"] - out[i - 1]["ts_end"] > gap_s)
+    return out
+
+
+def path_distance(track):
+    """Distance along the cleaned path, not counting jumps across long gaps."""
+    return sum(_dist(a, b) for a, b in zip(track, track[1:]) if not b.get("gap_before"))

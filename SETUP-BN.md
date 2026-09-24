@@ -45,7 +45,9 @@ Real tag চালালে demo data নিজে থেকেই মুছে 
 ## Features
 
 - **Trail map**: 24h / 72h / 7d / 30d / custom range এর পুরো path. পুরনো অংশ হালকা, নতুন অংশ গাঢ় (fade). ২ ঘণ্টার বেশি gap হলে dashed line.
-- **Replay**: নিচের bar দিয়ে সময় ধরে scrub করা যায়, বা play চাপলে পুরো trail animate হয়.
+- **Replay**: নিচের bar দিয়ে সময় ধরে scrub করা যায়, বা play চাপলে পুরো trail animate হয় (1x-16x speed). Timeline এ প্রতিটা দিনের পাশে "Replay this day".
+- **Movement alert**: Settings এ দূরত্ব দিলে (যেমন 250 m) tag তার চেয়ে বেশি সরলে alert আসে (বাইক চুরি ঠেকাতে).
+- **Backup**: Settings > Backup > Download database backup.
 - **Stop / parking detection**: লাল number marker. radius আর minimum time Settings থেকে বদলানো যায় (default 60 m / 10 min).
 - **Timeline**: দিন অনুযায়ী "Home 18:17 - 08:00", "Moved 10.4 km" এভাবে list. click করলে map সেখানে যায়.
 - **Named places**: Home, Office, KUET ইত্যাদি. stop কোনো place এর ভেতরে পড়লে নাম দেখায়. timeline থেকে "Save as a place" দিয়েও বানানো যায়.

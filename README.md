@@ -9,13 +9,15 @@ Everything runs on your own machine. Location reports are end-to-end encrypted b
 ## Features
 
 - **Trail map** for the last 24 h, 72 h, 7 d, 30 d or a custom range. Older parts of the path fade out; long gaps without reports are dashed.
-- **Replay** the trail with a time slider.
+- **Replay** the trail with a time slider at 1x-16x speed, or replay a single day from the timeline. The map follows the marker and shows where the tag was (place, stop or moving).
 - **Stop / parking detection** with adjustable radius and minimum time.
 - **Daily timeline** of stops and moves.
 - **Named places** (Home, Office ...) that label the stops.
 - **Geofence alerts** when a tag arrives at or leaves a place, as browser notifications or phone push via [ntfy](https://ntfy.sh) / any webhook.
 - **Multiple tags**, each with its own color.
-- **CSV and GPX export**.
+- **Movement (anti-theft) alert** when a tag moves farther than a set distance.
+- **CSV and GPX export**, and a one-click **database backup** in Settings.
+- **Live refresh ring** that shows the real countdown to the next data check.
 - **Basemaps**: Google Map / Satellite / Hybrid or OpenStreetMap; optional Google Maps Platform key for the official Map Tiles API.
 - Mobile-friendly UI, optional password, one-click install on Windows.
 

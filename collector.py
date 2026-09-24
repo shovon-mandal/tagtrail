@@ -195,6 +195,7 @@ def run_round(client, devices):
             new = db.insert_points(c, cid, pts)
             dev_name = c.execute("SELECT name FROM devices WHERE id=?", (cid,)).fetchone()["name"]
             events.handle_new_points(c, cid, dev_name, new)
+            db.set_status(c, last_run=int(time.time()), mode="live")   # heartbeat for the web page
         print(f"[collector]   {len(pts)} reports, {len(new)} new")
         total_new += len(new)
     with db.session() as c:

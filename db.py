@@ -25,6 +25,10 @@ DEFAULT_SETTINGS = {
     "retention_days": "90",       # older points are pruned
     "poll_seconds": "10",         # collector interval (seconds, minimum 10)
     "notify_url": "",             # optional: ntfy.sh topic URL or any webhook (POST text)
+    "move_alert_m": "0",
+    "path_max_speed_kmh": "120",  # path cleaning: faster jumps are treated as bad reports
+    "path_max_accuracy_m": "200", # path cleaning: reports less accurate than this are ignored
+    "path_gap_minutes": "30",     # path cleaning: no line across gaps longer than this          # anti-theft: alert when a tag moves more than this many metres (0 = off)
     "maps_api_key": "",           # optional: Google Maps Platform key (Map Tiles API)
 }
 

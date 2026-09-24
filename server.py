@@ -118,8 +118,13 @@ def build_track(c, device_id, since, until):
     places = db.list_places(c)
     for st in stops:
         st["place"] = analysis.label_place(st["lat"], st["lon"], places)
-    return {"device": device_id, "from": since, "to": until, "points": points, "stops": stops,
-            "summary": analysis.summarize(points, stops), "params": {"radius_m": radius, "min_minutes": minutes}}
+    num = lambda k, d: float(s.get(k) or d)
+    clean = analysis.clean_track(points, stops, num("path_max_speed_kmh", 120),
+                                 num("path_max_accuracy_m", 200), 150, num("path_gap_minutes", 30))
+    summary = analysis.summarize(points, stops)
+    summary["distance_m"] = round(analysis.path_distance(clean))
+    return {"device": device_id, "from": since, "to": until, "points": points, "clean": clean, "stops": stops,
+            "summary": summary, "params": {"radius_m": radius, "min_minutes": minutes}}
 
 
 @app.get("/api/track")
@@ -172,6 +177,29 @@ def api_export():
                     p["lat"], p["lon"], p["alt"], p["accuracy"], p["own_report"], p["semantic"] or ""])
     return Response(buf.getvalue(), mimetype="text/csv",
                     headers={"Content-Disposition": f"attachment; filename=tagtrail_{safe}_{stamp}.csv"})
+
+
+# ---------------------------------------------------------------- backup
+@app.get("/api/backup")
+@protected
+def api_backup():
+    """A consistent copy of the whole database (history, places, alerts, settings)."""
+    import sqlite3
+    import tempfile
+    fd, tmp = tempfile.mkstemp(suffix=".db")
+    os.close(fd)
+    try:
+        src, dst = db.connect(), sqlite3.connect(tmp)
+        src.backup(dst)
+        dst.close()
+        src.close()
+        with open(tmp, "rb") as f:
+            data = f.read()
+    finally:
+        os.unlink(tmp)
+    name = f"tagtrail-backup-{time.strftime('%Y%m%d-%H%M')}.db"
+    return Response(data, mimetype="application/octet-stream",
+                    headers={"Content-Disposition": f"attachment; filename={name}"})
 
 
 # ---------------------------------------------------------------- places
