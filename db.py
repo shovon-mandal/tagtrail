@@ -31,6 +31,11 @@ DEFAULT_SETTINGS = {
     "path_gap_minutes": "30",     # path cleaning: no line across gaps longer than this          # anti-theft: alert when a tag moves more than this many metres (0 = off)
     "maps_api_key": "",           # optional: Google Maps Platform key (Map Tiles API)
     "my_phone": "",               # device id of the owner's own phone, used for "distance from your phone"
+    "idle_poll_seconds": "300",   # adaptive polling: tags that have not moved are checked this often
+    "silent_hours": "12",         # alert when a tag sends no report for this long (0 = off)
+    "watch_radius_m": "150",      # Watch mode: alert when the tag moves farther than this from where it was parked
+    "daily_summary": "1",         # send yesterday's summary every morning (1 = on)
+    "summary_hour": "8",          # local hour for the daily summary
 }
 
 SCHEMA = """
@@ -82,6 +87,12 @@ CREATE TABLE IF NOT EXISTS settings (
     key   TEXT PRIMARY KEY,
     value TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS shares (
+    token       TEXT PRIMARY KEY,           -- secret part of the public link /s/<token>
+    device_id   TEXT NOT NULL,
+    created_at  INTEGER NOT NULL,
+    expires_at  INTEGER NOT NULL
+);
 CREATE TABLE IF NOT EXISTS status (
     key   TEXT PRIMARY KEY,
     value TEXT NOT NULL
@@ -118,6 +129,15 @@ def init():
             c.execute("ALTER TABLE devices ADD COLUMN removed INTEGER NOT NULL DEFAULT 0")
         if "last_error" not in cols:
             c.execute("ALTER TABLE devices ADD COLUMN last_error TEXT NOT NULL DEFAULT ''")
+        for col, ddl in (("watch_on", "INTEGER NOT NULL DEFAULT 0"), ("watch_lat", "REAL"), ("watch_lon", "REAL"),
+                         ("watch_radius", "REAL"), ("watch_since", "INTEGER"), ("watch_alerted", "INTEGER NOT NULL DEFAULT 0"),
+                         ("silent_alerted", "INTEGER")):
+            if col not in cols:
+                c.execute(f"ALTER TABLE devices ADD COLUMN {col} {ddl}")
+        acols = [r[1] for r in c.execute("PRAGMA table_info(alerts)")]
+        for col in ("lat", "lon"):
+            if col not in acols:
+                c.execute(f"ALTER TABLE alerts ADD COLUMN {col} REAL")
         if "last_result" not in cols:
             c.execute("ALTER TABLE devices ADD COLUMN last_result TEXT NOT NULL DEFAULT ''")
         if "last_check" not in cols:
@@ -284,9 +304,9 @@ def delete_place(c, place_id):
 
 
 # ---------------------------------------------------------------- alerts
-def add_alert(c, device_id, place_id, event, ts, message):
-    c.execute("INSERT INTO alerts(device_id, place_id, event, ts, message) VALUES (?,?,?,?,?)",
-              (device_id, place_id, event, ts, message))
+def add_alert(c, device_id, place_id, event, ts, message, lat=None, lon=None):
+    c.execute("INSERT INTO alerts(device_id, place_id, event, ts, message, lat, lon) VALUES (?,?,?,?,?,?,?)",
+              (device_id, place_id, event, ts, message, lat, lon))
 
 
 def list_alerts(c, limit=50):
@@ -295,3 +315,40 @@ def list_alerts(c, limit=50):
 
 def mark_alerts_seen(c):
     c.execute("UPDATE alerts SET seen=1 WHERE seen=0")
+
+
+# ---------------------------------------------------------------- watch mode
+def set_watch(c, device_id, on, lat=None, lon=None, radius=None):
+    if on:
+        c.execute("UPDATE devices SET watch_on=1, watch_lat=?, watch_lon=?, watch_radius=?, watch_since=?, "
+                  "watch_alerted=0 WHERE id=?", (lat, lon, radius, int(time.time()), device_id))
+    else:
+        c.execute("UPDATE devices SET watch_on=0, watch_alerted=0 WHERE id=?", (device_id,))
+
+
+def get_device(c, device_id):
+    r = c.execute("SELECT * FROM devices WHERE id=?", (device_id,)).fetchone()
+    return dict(r) if r else None
+
+
+# ---------------------------------------------------------------- share links
+def add_share(c, token, device_id, hours):
+    now = int(time.time())
+    c.execute("INSERT INTO shares(token, device_id, created_at, expires_at) VALUES (?,?,?,?)",
+              (token, device_id, now, now + int(hours * 3600)))
+
+
+def list_shares(c):
+    c.execute("DELETE FROM shares WHERE expires_at < ?", (int(time.time()) - 86400,))
+    return [dict(r) for r in c.execute(
+        "SELECT s.*, d.name FROM shares s JOIN devices d ON d.id = s.device_id "
+        "WHERE s.expires_at > ? ORDER BY s.created_at DESC", (int(time.time()),))]
+
+
+def get_share(c, token):
+    r = c.execute("SELECT * FROM shares WHERE token=? AND expires_at > ?", (token, int(time.time()))).fetchone()
+    return dict(r) if r else None
+
+
+def delete_share(c, token):
+    c.execute("DELETE FROM shares WHERE token=?", (token,))

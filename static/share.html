@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Shared location - TagTrail</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&family=Sora:wght@600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/static/vendor/leaflet/leaflet.css">
+<script src="/static/vendor/leaflet/leaflet.js"></script>
+<style>
+:root{--ink:#14302b;--ink-2:#4d6560;--mist:#e6eee9;--surface:#fbfcf8;--river:#0e7c66;--signal:#d1495b;
+  --shadow:0 10px 32px rgba(20,48,43,.16),0 2px 6px rgba(20,48,43,.08);font-family:"Figtree",system-ui,sans-serif;color:var(--ink)}
+@media (prefers-color-scheme: dark){:root{--ink:#e3ece8;--ink-2:#95aaa4;--mist:#22302d;--surface:#18221f;--river:#3fbf9f;--shadow:0 10px 32px rgba(0,0,0,.45)}}
+*{box-sizing:border-box} html,body{height:100%;margin:0;overflow:hidden}
+#map{position:fixed;inset:0;background:#dfe7e2}
+.leaflet-control-attribution{font-size:10px}
+.card{position:fixed;z-index:700;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));max-width:440px;margin:0 auto;background:var(--surface);border-radius:22px;box-shadow:var(--shadow);padding:16px 18px}
+.top{display:flex;align-items:center;gap:12px}
+.av{width:46px;height:46px;border-radius:50%;background:var(--c,#1f6feb);flex:none;display:grid;place-items:center}
+.av i{width:14px;height:14px;border-radius:50%;background:#fff}
+h1{font-family:"Sora",sans-serif;font-size:20px;margin:0;line-height:1.15}
+p{margin:2px 0 0;color:var(--ink-2);font-size:14px}
+.row{display:flex;gap:8px;margin-top:14px}
+a.btn{flex:1;text-align:center;text-decoration:none;border-radius:999px;padding:10px 12px;font-weight:600;font-size:14.5px;background:var(--mist);color:var(--ink)}
+a.btn.primary{background:var(--river);color:#fff}
+.foot{margin-top:10px;font-size:12px;color:var(--ink-2);text-align:center}
+.gone{position:fixed;inset:0;display:grid;place-items:center;padding:24px;text-align:center;background:var(--surface);z-index:800}
+.gone h1{margin-bottom:6px}
+.now{width:20px;height:20px;border-radius:50%;background:var(--c);border:3px solid #fff;box-shadow:0 1px 6px rgba(0,0,0,.35)}
+</style>
+</head>
+<body>
+<div id="map" aria-label="Map"></div>
+<div class="card" id="card" hidden>
+  <div class="top"><div class="av" id="av"><i></i></div><div><h1 id="name"></h1><p id="line"></p></div></div>
+  <div class="row"><a class="btn primary" id="nav" target="_blank" rel="noopener">Navigate</a><a class="btn" id="open" target="_blank" rel="noopener">Open in Maps</a></div>
+  <div class="foot" id="foot"></div>
+</div>
+<script>
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const pad = n => String(n).padStart(2, "0");
+const hm = ts => { const d = new Date(ts * 1000); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+const ago = ts => { const s = Date.now() / 1000 - ts;
+  if (s < 90) return "just now"; if (s < 3600) return `${Math.round(s / 60)} min ago`;
+  if (s < 86400) return `${Math.round(s / 3600)} h ago`; return `${Math.round(s / 86400)} days ago`; };
+const map = L.map("map", {zoomControl: false}).setView([22.8456, 89.5403], 14);
+L.tileLayer("https://mt{s}.google.com/vt/lyrs=m&x={x}&y={y}&z={z}", {subdomains: "0123", maxZoom: 20, attribution: "Map data &copy; Google"}).addTo(map);
+const layer = L.layerGroup().addTo(map);
+let first = true;
+
+async function load(){
+  let d;
+  try {
+    const r = await fetch(location.pathname.replace(/\/$/, "") + "/data");
+    d = await r.json();
+    if (!r.ok) throw new Error(d.error || "Not available");
+  } catch (e) {
+    document.body.insertAdjacentHTML("beforeend", `<div class="gone"><div><h1>Link not available</h1><p>${esc(e.message)}</p></div></div>`);
+    clearInterval(timer);
+    return;
+  }
+  document.title = `${d.name} - shared location`;
+  $("#card").hidden = false;
+  $("#card").style.setProperty("--c", d.color);
+  $("#av").style.setProperty("--c", d.color);
+  $("#name").textContent = d.name;
+  const e = d.estimate;
+  if (!e) { $("#line").textContent = "No location yet."; return; }
+  $("#line").innerHTML = `${d.place ? `At <b>${esc(d.place)}</b>, ` : "Seen "}${ago(e.ts)} (${hm(e.ts)}), within about ${Math.round(e.radius)} m`;
+  const q = `${e.lat.toFixed(6)},${e.lon.toFixed(6)}`;
+  $("#nav").href = `https://www.google.com/maps/dir/?api=1&destination=${q}`;
+  $("#open").href = `https://www.google.com/maps/search/?api=1&query=${q}`;
+  const left = d.expires_at - d.now;
+  $("#foot").textContent = `Updates by itself. Link ends ${left < 86400 ? "at " + hm(d.expires_at) : "in " + Math.round(left / 86400) + " days"}.`;
+  layer.clearLayers();
+  if (d.trail.length > 1) L.polyline(d.trail.map(p => [p[0], p[1]]), {color: d.color, weight: 4, opacity: .55}).addTo(layer);
+  L.circle([e.lat, e.lon], {radius: e.radius, color: d.color, weight: 1.5, dashArray: "5 5", fillOpacity: .12}).addTo(layer);
+  L.marker([e.lat, e.lon], {icon: L.divIcon({className: "", html: `<div class="now" style="--c:${d.color}"></div>`, iconSize: [20, 20]})}).addTo(layer);
+  if (first) { map.setView([e.lat, e.lon], 16); map.panBy([0, 90]); first = false; }
+}
+const timer = setInterval(load, 30000);
+load();
+</script>
+</body>
+</html>

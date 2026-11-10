@@ -26,6 +26,7 @@ import traceback
 
 import db
 import events
+import features
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 GFMT_DIR = os.environ.get("GFMT_DIR", os.path.join(HERE, "GoogleFindMyTools"))
@@ -300,13 +301,26 @@ def refresh_requested():
     return st.get("refresh_devices") == "1"
 
 
-def wait_for_next_round():
-    """Sleep until the next check. Re-reads the setting every 2 s, so a new
-    interval saved in the web UI takes effect right away. Wakes up early when
-    the web UI asks for a tag-list refresh."""
-    start = time.time()
-    while time.time() - start < poll_seconds():
+def wait_until_due(next_due):
+    """Sleep until the next tag is due. Wakes up early for a tag-list refresh or for
+    "Check now" in the web UI (which makes every tag due). Writes a heartbeat so the
+    web UI knows the collector is alive while parked tags are checked only every few minutes."""
+    last_beat = 0
+    while True:
         if refresh_requested():
+            return
+        now = time.time()
+        with db.session() as c:
+            if db.get_status(c).get("locate_now") == "1":
+                db.set_status(c, locate_now="0")
+                for k in next_due:
+                    next_due[k] = 0
+                print("[collector] check now requested from the web page")
+                return
+            if now - last_beat >= 20:
+                db.set_status(c, alive=int(now))
+                last_beat = now
+        if not next_due or min(next_due.values()) <= now:
             return
         time.sleep(2)
 
@@ -401,20 +415,35 @@ def main():
         db.set_status(c, refresh_devices="0")
     print(f"[collector] tracking {len(devices)} tag(s): " + ", ".join(n for n, _ in devices))
     last_refresh = time.time()
+    next_due = {}          # device id -> unix time of its next check (adaptive polling)
 
     while True:
         try:
             if refresh_requested() or time.time() - last_refresh > DEVICE_REFRESH_S:
                 devices = refresh_devices(client, devices)
                 last_refresh = time.time()
-            run_round(client, devices)
+            now = time.time()
+            due = [(n, cid) for n, cid in devices if next_due.get(cid, 0) <= now]
+            if due:
+                run_round(client, due)
+                with db.session() as c:
+                    for _, cid in due:
+                        next_due[cid] = time.time() + features.poll_interval(c, cid)
+            for _, cid in devices:
+                next_due.setdefault(cid, 0)
+            for gone in set(next_due) - {cid for _, cid in devices}:
+                next_due.pop(gone)
+            with db.session() as c:
+                features.check_silent(c)
+                features.daily_summary(c)
         except Exception as e:
             traceback.print_exc()
             with db.session() as c:
                 db.set_status(c, last_error=f"{time.strftime('%Y-%m-%d %H:%M')} {e}")
+            time.sleep(5)
         if args.once:
             break
-        wait_for_next_round()
+        wait_until_due(next_due)
 
 
 if __name__ == "__main__":

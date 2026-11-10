@@ -8,21 +8,27 @@ Everything runs on your own machine. Location reports are end-to-end encrypted b
 
 ## Features
 
-- **Trail map** for the last 24 h, 72 h, 7 d, 30 d or a custom range. Older parts of the path fade out; long gaps without reports are dashed.
-- **Replay** the trail with a time slider at 1x-16x speed, or replay a single day from the timeline. The map follows the marker and shows where the tag was (place, stop or moving).
-- **Stop / parking detection** with adjustable radius and minimum time.
-- **Daily timeline** of stops and moves.
-- **Named places** (Home, Office ...) that label the stops.
-- **Geofence alerts** when a tag arrives at or leaves a place, as browser notifications or phone push via [ntfy](https://ntfy.sh) / any webhook.
-- **Multiple tags**, each with its own color.
-- **Movement (anti-theft) alert** when a tag moves farther than a set distance.
-- **CSV and GPX export**, and a one-click **database backup** in Settings.
-- **Live refresh ring** that shows the real countdown to the next data check.
-- **Basemaps**: Google Map / Satellite / Hybrid or OpenStreetMap; optional Google Maps Platform key for the official Map Tiles API.
-- **New interface**: full-screen map, floating tag chips, a card for the selected tag with a ring that shows how fresh its last sighting is, and app-style bottom navigation.
-- **System page** that checks the collector, Google login, every tag, storage and auto-update, and says in plain words what is wrong and how to fix it, with a one-click collector restart.
-- **Day view** with previous / next day buttons, and a "where is it now" button on the map.
-- Mobile-friendly UI (swipe the bottom sheet), optional password, one-click install on Windows.
+**Find it**
+- **Navigate** straight to a tag in Google Maps, and **Find nearby** (Find Hub) for the last metres.
+- **Best estimate**: the latest burst of nearby reports combined by accuracy into one small circle. A report is the finder phone's own GPS position (Google sends no Bluetooth distance), so the circle never goes below 15 m.
+- **Report details**: who saw the tag (your phone or another Android phone), accuracy, when, how late it reached TagTrail, and distance from your own phone.
+- **Share a live link** with family for 1 hour to 3 days. They see only that tag; the link stops by itself.
+
+**Protect it**
+- **Watch mode**: park, tap Watch, and get an urgent alert with a map link when the tag moves away; then updates every 2 minutes while it keeps moving.
+- **Silent tag alert** when a tag sends nothing for a set number of hours.
+- **Geofence alerts** when a tag arrives at or leaves a named place, and a **big move** alert.
+- **Phone alerts in one tap** through the free ntfy app (private random topic, tap opens the map).
+
+**Understand it**
+- Trail map for a day, 24 h, 3, 7 or 30 days or any range, with **replay** at 1x-16x.
+- **Timeline** of stops and moves, **daily summary** every morning, and **place suggestions** for spots your tags visit again and again.
+- CSV / GPX export and one-click database backup.
+
+**Runs by itself**
+- **Adaptive polling**: moving or watched tags are checked often, parked ones every few minutes, which keeps the Google login safe. **Check now** on demand.
+- **System page** that checks collector, Google login, phone alerts, every tag, storage and auto-update, and says how to fix each problem; one-click collector restart.
+- Full-screen map, floating tag chips, app-style navigation, swipeable sheet on phones, dark mode, optional password.
 
 ## How it works
 
@@ -74,9 +80,11 @@ The APK is built by GitHub Actions (`.github/workflows/android.yml`) and attache
 | `collector.py` | polls Find Hub, decrypts reports, stores new points, checks geofences |
 | `db.py` | SQLite schema and queries |
 | `analysis.py` | distance, stop detection, geofence logic |
-| `events.py` | alerts and push notifications |
+| `events.py` | alerts and push notifications (geofence, big move, Watch mode) |
+| `features.py` | adaptive polling, silent-tag alert, daily summary, place suggestions |
 | `server.py` | Flask web server and JSON API |
 | `static/index.html` | map UI (Leaflet) |
+| `static/share.html` | public page for a shared live link |
 | `demo_data.py` | sample movement around Khulna for trying the UI |
 
 ## Privacy and responsible use

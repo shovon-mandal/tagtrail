@@ -195,3 +195,30 @@ def clean_track(points, stops, max_speed_kmh=120, max_accuracy_m=200, merge_m=15
 def path_distance(track):
     """Distance along the cleaned path, not counting jumps across long gaps."""
     return sum(_dist(a, b) for a, b in zip(track, track[1:]) if not b.get("gap_before"))
+
+
+# ---------------------------------------------------------------- best estimate
+BURST_S, BURST_M, BLE_M = 20 * 60, 400, 15
+
+
+def best_estimate(points):
+    """A report is the finder phone's own GPS position (no Bluetooth distance is sent).
+    Combine the latest burst of nearby reports, weighted by 1/accuracy^2.
+    Same rule as the web UI. Returns dict(lat, lon, radius, n, ts) or None."""
+    pts = sorted(geo_points(points), key=lambda p: p["ts"])
+    if not pts:
+        return None
+    last = pts[-1]
+    burst = [p for p in pts if last["ts"] - p["ts"] <= BURST_S and _dist(p, last) <= BURST_M]
+    sw = la = lo = 0.0
+    for p in burst:
+        a = max(p.get("accuracy") or 50, 5)
+        w = 1 / (a * a)
+        sw += w
+        la += p["lat"] * w
+        lo += p["lon"] * w
+    return {"lat": la / sw, "lon": lo / sw, "radius": max(BLE_M, 1 / math.sqrt(sw)), "n": len(burst), "ts": last["ts"]}
+
+
+def maps_link(lat, lon):
+    return f"https://www.google.com/maps/search/?api=1&query={lat:.6f},{lon:.6f}"

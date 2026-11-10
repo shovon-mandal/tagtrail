@@ -9,6 +9,7 @@ import csv
 import io
 import json
 import os
+import secrets
 import shutil
 import subprocess
 import time
@@ -264,7 +265,7 @@ def api_alerts_test():
         url = db.get_settings(c).get("notify_url", "")
     if not url:
         return jsonify({"ok": False, "error": "Add a notification URL first"}), 400
-    ok = events.send_notification(url, "TagTrail", "Test notification from TagTrail")
+    ok = events.send_notification(url, "TagTrail works", "Phone alerts are set up. You will get a message here when a tag needs attention.")
     return jsonify({"ok": ok, "error": "" if ok else "Could not reach the notification URL"})
 
 
@@ -295,6 +296,130 @@ def api_status():
                     "unseen_alerts": unseen, "newest_received": newest})
 
 
+# ---------------------------------------------------------------- watch mode
+@app.post("/api/devices/<device_id>/watch")
+@protected
+def api_device_watch(device_id):
+    """Park & watch: remember where the tag is now; the collector alerts when it leaves."""
+    b = body()
+    with db.session() as c:
+        if b.get("on"):
+            est = analysis.best_estimate(db.get_points(c, device_id, int(time.time()) - 6 * 3600))
+            if not est:
+                last = c.execute("SELECT lat, lon FROM points WHERE device_id=? AND lat IS NOT NULL ORDER BY ts DESC LIMIT 1",
+                                 (device_id,)).fetchone()
+                est = dict(last) if last else None
+            if not est:
+                return jsonify({"error": "This tag has no location yet, so there is nothing to watch."}), 400
+            radius = float(b.get("radius") or db.setting_float(c, "watch_radius_m"))
+            db.set_watch(c, device_id, True, est["lat"], est["lon"], max(30.0, radius))
+            db.set_status(c, locate_now="1")            # check it right away and keep checking often
+        else:
+            db.set_watch(c, device_id, False)
+        return jsonify(db.list_devices(c))
+
+
+# ---------------------------------------------------------------- check now
+@app.post("/api/locate-now")
+@protected
+def api_locate_now():
+    with db.session() as c:
+        db.set_status(c, locate_now="1")
+    return jsonify({"ok": True})
+
+
+# ---------------------------------------------------------------- share links (public, read-only, expiring)
+@app.get("/api/shares")
+@protected
+def api_shares():
+    with db.session() as c:
+        return jsonify(db.list_shares(c))
+
+
+@app.post("/api/shares")
+@protected
+def api_share_create():
+    b = body()
+    hours = min(max(float(b.get("hours") or 24), 0.25), 24 * 30)
+    with db.session() as c:
+        if not db.get_device(c, b.get("device", "")):
+            return jsonify({"error": "Unknown tag"}), 400
+        token = secrets.token_urlsafe(16)
+        db.add_share(c, token, b["device"], hours)
+        return jsonify({"token": token, "shares": db.list_shares(c)})
+
+
+@app.delete("/api/shares/<token>")
+@protected
+def api_share_delete(token):
+    with db.session() as c:
+        db.delete_share(c, token)
+        return jsonify(db.list_shares(c))
+
+
+@app.get("/s/<token>")
+def share_page(token):
+    """Public page for a share link. No password: the random token is the key."""
+    return send_from_directory(app.static_folder, "share.html")
+
+
+@app.get("/s/<token>/data")
+def share_data(token):
+    with db.session() as c:
+        sh = db.get_share(c, token)
+        if not sh:
+            return jsonify({"error": "This link has expired or was stopped."}), 404
+        d = db.get_device(c, sh["device_id"])
+        pts = db.get_points(c, sh["device_id"], int(time.time()) - 6 * 3600)
+        geo = analysis.geo_points(pts)
+        last = c.execute("SELECT ts, lat, lon, accuracy, own_report FROM points WHERE device_id=? AND lat IS NOT NULL "
+                         "ORDER BY ts DESC LIMIT 1", (sh["device_id"],)).fetchone()
+        places = db.list_places(c)
+    est = analysis.best_estimate(pts) or (dict(last) | {"radius": last["accuracy"] or 50} if last else None)
+    return jsonify({"name": d["name"], "color": d["color"], "icon": d.get("icon"), "expires_at": sh["expires_at"],
+                    "last": dict(last) if last else None, "estimate": est,
+                    "place": analysis.label_place(est["lat"], est["lon"], places) if est else None,
+                    "trail": [[p["lat"], p["lon"], p["ts"]] for p in geo][-300:], "now": int(time.time())})
+
+
+# ---------------------------------------------------------------- phone alerts, summary, suggestions
+@app.post("/api/notify/setup")
+@protected
+def api_notify_setup():
+    """Create a private ntfy.sh topic for this TagTrail (random name = only you know it)."""
+    topic = "tagtrail-" + secrets.token_hex(6)
+    url = f"https://ntfy.sh/{topic}"
+    with db.session() as c:
+        db.set_settings(c, {"notify_url": url})
+        return jsonify({"url": url, "topic": topic, "settings": db.get_settings(c)})
+
+
+@app.post("/api/summary/send")
+@protected
+def api_summary_send():
+    import features
+    with db.session() as c:
+        text = features.daily_summary(c, force=True)
+    return jsonify({"ok": True, "text": text})
+
+
+@app.get("/api/places/suggest")
+@protected
+def api_places_suggest():
+    import features
+    with db.session() as c:
+        return jsonify(features.suggest_places(c))
+
+
+@app.post("/api/places/suggest/dismiss")
+@protected
+def api_places_suggest_dismiss():
+    import features
+    with db.session() as c:
+        features.dismiss_place(c, body().get("key", ""))
+        return jsonify(features.suggest_places(c))
+
+
 # ---------------------------------------------------------------- health
 GFMT_DIR = os.environ.get("GFMT_DIR", os.path.join(HERE, "GoogleFindMyTools"))
 
@@ -318,13 +443,15 @@ def api_health():
         poll = db.setting_float(c, "poll_seconds")
         devices = db.list_devices(c)
         n_points = c.execute("SELECT COUNT(*) FROM points").fetchone()[0]
+        db_settings = db.get_settings(c)
     du = shutil.disk_usage(HERE)
     head = _run("git", "rev-parse", "--short", "HEAD")
     upstream = _run("git", "rev-parse", "--short", "@{u}")
     return jsonify({
         "now": now,
         "mode": st.get("mode", ""),
-        "collector": {"last_run": int(st.get("last_run") or 0), "last_error": st.get("last_error", ""),
+        "collector": {"last_run": int(st.get("last_run") or 0), "alive": int(st.get("alive") or 0),
+                      "last_error": st.get("last_error", ""),
                       "poll_seconds": poll, "can_restart": os.name != "nt"},
         "tags": [{"id": d["id"], "name": d["name"], "last_ts": d["last_ts"], "last_check": d.get("last_check"),
                   "last_error": d.get("last_error") or "", "last_result": d.get("last_result") or "",
@@ -338,6 +465,7 @@ def api_health():
                     "upstream": upstream,
                     "auto_update": _run("systemctl", "is-active", "tagtrail-update.timer")},
         "refresh": {"result": st.get("refresh_result", ""), "at": int(st.get("refresh_at") or 0)},
+        "notify": bool(db_settings.get("notify_url")),
     })
 
 

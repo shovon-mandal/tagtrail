@@ -121,6 +121,7 @@ svg{flex:none}
 .legend span{display:inline-flex;align-items:center;gap:5px}
 .legend .src{width:9px;height:9px;border-radius:50%}
 #panel.mini .facts{display:none}
+#panel.mini .actions{margin-bottom:6px}
 .hero .flag{display:inline-block;margin-top:5px;font-size:12.5px;font-weight:600;color:var(--signal);background:color-mix(in srgb,var(--signal) 12%,transparent);border-radius:999px;padding:1px 10px;border:0;cursor:pointer}
 
 .range{display:flex;gap:4px;margin:0 20px 10px;background:var(--mist);border-radius:999px;padding:4px}
@@ -213,6 +214,74 @@ a.btn{color:var(--ink);text-decoration:none;display:inline-block}
 .checks .d{grid-column:2;font-size:13.5px;color:var(--ink-2)}
 .checks .fix{grid-column:2;font-size:13.5px;background:var(--mist);border-radius:var(--r-sm);padding:8px 10px;margin-top:4px}
 
+/* ---------- actions under the tag card ---------- */
+.actions{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:0 20px 12px}
+.actions a,.actions button{border:0;background:var(--mist);border-radius:var(--r-md);padding:9px 4px 7px;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:12.5px;font-weight:600;color:var(--ink);text-decoration:none;line-height:1.1}
+.actions svg{width:21px;height:21px}
+.actions .primary{background:var(--river);color:#fff}
+.actions .on{background:var(--signal);color:#fff}
+.actions [aria-disabled="true"]{opacity:.45;pointer-events:none}
+.watchchip{display:inline-flex;align-items:center;gap:6px;margin-top:5px;font-size:12.5px;font-weight:600;color:var(--signal);background:color-mix(in srgb,var(--signal) 11%,transparent);border-radius:999px;padding:1px 10px}
+.watchchip::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--signal);animation:blink 1.6s infinite}
+@keyframes blink{50%{opacity:.25}}
+@media (prefers-reduced-motion: reduce){.watchchip::before{animation:none}}
+
+/* toast + dialogs */
+.toast{position:fixed;left:50%;top:22px;transform:translate(-50%,-12px);opacity:0;background:var(--ink);color:var(--surface);padding:10px 18px;border-radius:999px;z-index:900;transition:opacity .25s,transform .25s;font-size:14px;box-shadow:var(--shadow);pointer-events:none;max-width:92vw;text-align:center}
+.toast.on{opacity:1;transform:translate(-50%,0)}
+dialog.sheet{border:0;border-radius:var(--r-lg);padding:0;width:min(460px,94vw);max-height:90vh;background:var(--surface);color:var(--ink);box-shadow:var(--shadow)}
+dialog.sheet::backdrop{background:rgba(20,48,43,.38)}
+.dlg-h{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:18px 20px 4px}
+.dlg-h h2{font-family:var(--display);font-size:20px;margin:0;line-height:1.2}
+.dlg-b{padding:6px 20px 20px;font-size:14px}
+.close{width:36px;height:36px;border-radius:50%;border:0;background:var(--mist);font-size:20px;line-height:1;flex:none}
+.choices{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0 14px}
+.choices button{border:2px solid var(--line);background:var(--surface);border-radius:999px;padding:6px 14px;font-size:13.5px}
+.choices button[aria-pressed="true"]{border-color:var(--river);background:var(--river-soft);font-weight:600}
+.linkbox{display:flex;gap:8px;align-items:center;background:var(--mist);border-radius:var(--r-sm);padding:8px 8px 8px 12px;font-size:13px;margin:10px 0}
+.linkbox code{flex:1;word-break:break-all;font-size:12.5px}
+.callout{background:color-mix(in srgb,var(--amber) 13%,var(--surface));border-radius:var(--r-sm);padding:9px 12px;font-size:13px;margin:10px 0}
+
+/* settings cards */
+.card{border:1px solid var(--line);border-radius:var(--r-md);padding:4px 14px;margin:12px 0}
+.card > h3{font-family:var(--display);font-size:16.5px;margin:12px 0 2px;font-weight:700}
+.card > p.note{margin:0 0 6px}
+.field{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:11px 0;border-top:1px solid var(--line)}
+.card > h3 + .field,.card > p + .field{border-top:0}
+.field .lbl{min-width:0}
+.field .lbl b{display:block;font-size:14px;font-weight:600}
+.field .lbl span{display:block;font-size:12.5px;color:var(--ink-2);line-height:1.35}
+.field input[type=number],.field input[type=text],.field input[type=url],.field select{width:96px;border:1px solid var(--line);background:var(--surface);border-radius:var(--r-sm);padding:6px 8px;text-align:right;flex:none}
+.field.wide{flex-direction:column;align-items:stretch;gap:6px}
+.field.wide input{width:100%;text-align:left}
+.field .unit{font-size:12.5px;color:var(--ink-2);margin-left:-6px}
+input.tgl{appearance:none;-webkit-appearance:none;width:44px;height:26px;border-radius:999px;background:var(--line);position:relative;cursor:pointer;flex:none;transition:background .2s;margin:0}
+input.tgl::after{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#fff;transition:left .2s;box-shadow:0 1px 3px rgba(0,0,0,.25)}
+input.tgl:checked{background:var(--river)} input.tgl:checked::after{left:21px}
+.steps{counter-reset:st;list-style:none;padding:0;margin:6px 0 10px}
+.steps li{counter-increment:st;padding-left:32px;position:relative;margin:10px 0;font-size:14px}
+.steps li::before{content:counter(st);position:absolute;left:0;top:0;width:22px;height:22px;border-radius:50%;background:var(--river);color:#fff;font-size:12px;font-weight:700;display:grid;place-items:center}
+.okline{display:flex;align-items:center;gap:8px;font-weight:600;margin:6px 0}
+.okline::before{content:"✓";width:22px;height:22px;border-radius:50%;background:var(--own);color:#fff;display:grid;place-items:center;font-size:12px}
+
+/* alerts + suggestions */
+.alist{list-style:none;margin:0;padding:0}
+.alist li{display:grid;grid-template-columns:36px 1fr;gap:2px 12px;padding:12px 0;border-bottom:1px solid var(--line)}
+.alist li[data-lat]{cursor:pointer}
+.alist .ai{grid-row:span 2;width:36px;height:36px;border-radius:50%;display:grid;place-items:center;background:var(--mist);color:var(--ink-2)}
+.alist .ai svg{width:19px;height:19px}
+.alist .ai.watch,.alist .ai.watchmove{background:var(--signal);color:#fff}
+.alist .ai.silent,.alist .ai.move{background:color-mix(in srgb,var(--amber) 20%,var(--surface));color:var(--amber)}
+.alist .ai.enter,.alist .ai.exit{background:var(--river-soft);color:var(--river)}
+.alist .msg{font-weight:500;white-space:pre-line;line-height:1.4}
+.alist li.unseen .msg{font-weight:700}
+.alist .meta{font-size:12.5px;color:var(--ink-2)}
+.sugg{border:1px dashed var(--river);border-radius:var(--r-md);padding:12px 14px;margin:0 0 10px}
+.sugg b{display:block}
+.sugg .row{margin-top:8px}
+
+#panel:not([data-tab="trail"]) .range,#panel:not([data-tab="trail"]) .daypick,#panel:not([data-tab="trail"]) .custom{display:none!important}
+
 /* ---------- map overlays ---------- */
 .mapnote{position:fixed;top:76px;left:50%;transform:translateX(-50%);z-index:750;background:var(--ink);color:var(--surface);padding:8px 16px;border-radius:999px;font-size:14px;display:none;box-shadow:var(--shadow)}
 .mapnote.on{display:block}
@@ -269,6 +338,13 @@ a.btn{color:var(--ink);text-decoration:none;display:inline-block}
   body.sheet-mini .replay{bottom:calc(var(--mini,170px) + 10px)}
   body.sheet-mini .locate{bottom:calc(var(--mini,170px) + 74px)}
   .mapnote{top:calc(120px + env(safe-area-inset-top))}
+  /* the whole sheet scrolls as one; the handle and the bottom navigation stay put */
+  #panel{display:block;overflow-y:auto;overscroll-behavior:contain}
+  #panel.mini{overflow:hidden}
+  #panel .tabpane{overflow:visible;min-height:45vh;border-top:1px solid var(--line)}
+  .handle{position:sticky;top:0;background:var(--surface);z-index:3}
+  nav.tabs{position:sticky;bottom:0;z-index:3}
+  .toast{top:calc(118px + env(safe-area-inset-top))}
 }
 </style>
 </head>
@@ -278,7 +354,7 @@ a.btn{color:var(--ink);text-decoration:none;display:inline-block}
 <div id="topbar">
   <div class="cluster">
     <button class="pill status" id="status"><span class="dot"></span><span><span data-t="Loading…">Loading…</span></span></button>
-    <button class="round refresh" id="refresh" data-t-title="Next update - click to check now" title="Next update - click to check now">
+    <button class="round refresh" id="refresh" data-t-title="Check now" title="Check now">
       <svg class="ring" viewBox="0 0 42 42"><circle class="track" cx="21" cy="21" r="17"/><circle class="bar" cx="21" cy="21" r="17"/></svg>
       <span class="num">10</span></button>
     <button class="round" id="layersbtn" data-t-title="Map style" title="Map style">
@@ -305,11 +381,14 @@ a.btn{color:var(--ink);text-decoration:none;display:inline-block}
   <button class="speed" id="speed" aria-label="Playback speed" title="Playback speed">1x</button>
 </div>
 
-<aside id="panel" aria-label="TagTrail">
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<dialog class="sheet" id="dlg"></dialog>
+<aside id="panel" aria-label="TagTrail" data-tab="trail">
   <button class="handle" id="handle" aria-label="Resize panel"></button>
   <div class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M5 25 C11 25 9 9 17 9 S23 21 27 7" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-dasharray="1 5.5"/><circle cx="27" cy="7" r="4" fill="#d1495b"/><circle cx="5" cy="25" r="3" fill="currentColor"/></svg>TagTrail</div>
   <div class="head hero" id="hero"></div>
   <div class="facts" id="facts"></div>
+  <div class="actions" id="actions"></div>
 
   <div class="range" id="range" role="group" aria-label="Time range">
     <button data-h="day" aria-pressed="false" data-t="Day">Day</button>
@@ -485,6 +564,12 @@ function drawTrail(id, main){
       L.circleMarker([p.lat,p.lon], {radius:5, color:"#fff", weight:1.5, fillColor: s === "own" ? "#2f9e44" : "#7b5cd6", fillOpacity:1})
         .bindPopup(reportPopup(p)).addTo(trailLayer);
     }
+    const dv = S.devices.find(x => x.id === id);
+    if (dv?.watch_on && dv.watch_lat != null) {
+      L.circle([dv.watch_lat, dv.watch_lon], {radius: dv.watch_radius || 150, color:"#d1495b", weight:2, dashArray:"2 6", fillOpacity:.04, interactive:false}).addTo(trailLayer);
+      L.marker([dv.watch_lat, dv.watch_lon], {opacity:0, interactive:false, keyboard:false})
+        .bindTooltip("Parked here", {permanent:true, direction:"top", className:"placelabel", offset:[0,-4]}).addTo(trailLayer);
+    }
     const e = estimate(tr.points);
     if (e && e.radius < 5000) {
       L.circle([e.lat, e.lon], {radius: e.radius, color, weight:1.5, dashArray:"5 5", opacity:.8, fillOpacity:.1})
@@ -608,6 +693,84 @@ async function loadAll(){
   await loadAlerts();
 }
 
+/* ---------- toast ---------- */
+let toastTimer = null;
+function toast(msg, ms = 3200){
+  const el = $("#toast"); el.textContent = msg; el.classList.add("on");
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove("on"), ms);
+}
+const UI = {
+  nav: '<path d="M3 11 21 3l-8 18-2-8z"/>',
+  watch: '<path d="M12 3 4 6v6c0 4.5 3.4 8.2 8 9 4.6-.8 8-4.5 8-9V6z"/><path d="m9 12 2 2 4-4"/>',
+  share: '<circle cx="18" cy="5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="19" r="2.5"/><path d="m8.2 10.8 7.6-4.6M8.2 13.2l7.6 4.6"/>',
+  near: '<circle cx="12" cy="12" r="2"/><path d="M7.8 7.8a6 6 0 0 0 0 8.4M16.2 7.8a6 6 0 0 1 0 8.4M4.9 4.9a10 10 0 0 0 0 14.2M19.1 4.9a10 10 0 0 1 0 14.2"/>',
+  house: '<path d="M3 11 12 4l9 7"/><path d="M5 10v10h14V10"/>',
+  walk: '<circle cx="13" cy="4" r="2"/><path d="m9 21 2-7 3 3v5M7 12l3-4 4 1 2 4"/>',
+  arrow: '<path d="M5 12h14M13 6l6 6-6 6"/>',
+  moon: '<path d="M20 15A8 8 0 0 1 9 4a8 8 0 1 0 11 11z"/>',
+  cal: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
+  bell: '<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 21h4"/>',
+};
+const ui = (k, w = 2) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${UI[k]}</svg>`;
+const mapsDir = p => `https://www.google.com/maps/dir/?api=1&destination=${p.lat.toFixed(6)},${p.lon.toFixed(6)}`;
+
+function bestPoint(d){
+  const e = estFor(d.id);
+  return e || (d.last && d.last.lat != null ? d.last : null);
+}
+function renderActions(){
+  const box = $("#actions"), d = S.devices.find(x => x.id === S.selected);
+  if (!d) { box.innerHTML = ""; return; }
+  const p = bestPoint(d), none = p ? "" : ' aria-disabled="true"';
+  box.innerHTML = `
+    <a class="primary" href="${p ? mapsDir(p) : "#"}" target="_blank" rel="noopener"${none}>${ui("nav")}Navigate</a>
+    <button id="act-watch" class="${d.watch_on ? "on" : ""}"${none} aria-pressed="${!!d.watch_on}">${ui("watch")}${d.watch_on ? "Watching" : "Watch"}</button>
+    <button id="act-share"${none}>${ui("share")}Share</button>
+    <a href="https://www.google.com/android/find/" target="_blank" rel="noopener">${ui("near")}Find nearby</a>`;
+  $("#act-watch").onclick = () => toggleWatch(d);
+  $("#act-share").onclick = () => openShare(d);
+}
+async function toggleWatch(d){
+  try {
+    S.devices = await api(`/api/devices/${encodeURIComponent(d.id)}/watch`, {method:"POST", body:{on: !d.watch_on}});
+  } catch(e) { return toast(e.message, 5000); }
+  renderTags(); drawTrails();
+  if (!d.watch_on) toast(`Watching ${d.name}. You get an alert if it moves more than ${Math.round(+S.settings.watch_radius_m || 150)} m.` + (S.health && !S.health.notify ? " Turn on phone alerts in Settings." : ""), 5500);
+  else toast(`Stopped watching ${d.name}.`);
+}
+
+/* ---------- share a live link ---------- */
+const privateHost = h => /^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.)/.test(h) || h.endsWith(".local") || h.endsWith(".ts.net");
+async function openShare(d){
+  const dlg = $("#dlg");
+  let hours = 8, made = null;
+  const draw = async () => {
+    const shares = (await api("/api/shares")).filter(x => x.device_id === d.id);
+    const link = made ? `${location.origin}/s/${made}` : null;
+    dlg.innerHTML = `<div class="dlg-h"><h2>Share ${esc(d.name)}</h2><button class="close" data-x aria-label="Close">&times;</button></div>
+      <div class="dlg-b">
+        <p style="margin:0">Anyone with the link sees where this tag is, live, until the link expires. They cannot see your other tags, history or settings.</p>
+        ${link ? `<div class="linkbox"><code>${esc(link)}</code><button class="btn small primary" data-copy>Copy</button></div>
+          ${navigator.share ? `<button class="btn" data-native style="width:100%">Send with…</button>` : ""}`
+        : `<div class="choices">${[[1, "1 hour"], [8, "8 hours"], [24, "1 day"], [72, "3 days"]].map(([h, l]) => `<button data-h="${h}" aria-pressed="${h === hours}">${l}</button>`).join("")}</div>
+          <button class="btn primary" data-make style="width:100%">Create link</button>`}
+        ${privateHost(location.hostname) ? `<div class="callout">This address (${esc(location.host)}) only works inside your home network or Tailscale. To share with someone outside, open TagTrail through an address they can reach, for example with Tailscale Funnel.</div>` : ""}
+        ${shares.length ? `<h3 style="font-family:var(--display);margin:16px 0 4px">Active links</h3><ul class="list">${shares.map(x => `<li class="row" style="justify-content:space-between"><span class="meta">Made ${ago(x.created_at)}, ends ${dayname(x.expires_at)} ${hm(x.expires_at)}</span><button class="btn small danger" data-stop="${esc(x.token)}">Stop</button></li>`).join("")}</ul>` : ""}
+      </div>`;
+    dlg.querySelector("[data-x]").onclick = () => dlg.close();
+    dlg.querySelectorAll("[data-h]").forEach(b => b.onclick = () => { hours = +b.dataset.h; draw(); });
+    const mk = dlg.querySelector("[data-make]");
+    if (mk) mk.onclick = async () => { made = (await api("/api/shares", {method:"POST", body:{device: d.id, hours}})).token; draw(); };
+    const cp = dlg.querySelector("[data-copy]");
+    if (cp) cp.onclick = async () => { try { await navigator.clipboard.writeText(link); toast("Link copied"); } catch(e) { prompt("Copy this link", link); } };
+    const nv = dlg.querySelector("[data-native]");
+    if (nv) nv.onclick = () => navigator.share({title: `${d.name} on TagTrail`, url: link}).catch(() => {});
+    dlg.querySelectorAll("[data-stop]").forEach(b => b.onclick = async () => { await api(`/api/shares/${b.dataset.stop}`, {method:"DELETE"}); if (b.dataset.stop === made) made = null; toast("Link stopped"); draw(); });
+  };
+  await draw();
+  dlg.showModal();
+}
+
 /* ---------- tags ---------- */
 const EYE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
 const avatar = d => `<span class="av${d.last_error ? " err" : ""}" style="--c:${d.color}">${iconSvg(d.icon, "#fff") || '<span class="blank"></span>'}</span>`;
@@ -668,10 +831,10 @@ function renderFacts(){
     me ? [km(hav(estFor(S.selected) || p, me.last)), `From ${esc(me.name)}`] : [delayTxt(p) || "-", "Reached TagTrail"],
   ];
   box.innerHTML = cells.map(([v, k]) => `<div title="${esc(k)}"><b>${v}</b>${k}</div>`).join("")
-    + `<a class="btn small findhub" href="https://www.google.com/android/find/" target="_blank" rel="noopener">Close by? Use "Find nearby" in Find Hub</a>`;
+;
 }
 function renderHero(){
-  renderFacts();
+  renderFacts(); renderActions();
   const h = $("#hero"), d = S.devices.find(x => x.id === S.selected);
   if (!d) { h.innerHTML = `<div class="who"><h1>${t("No tags yet.")}</h1></div>`; return; }
   const age = d.last_ts ? Date.now()/1000 - d.last_ts : Infinity;
@@ -683,7 +846,7 @@ function renderHero(){
   h.innerHTML = `<div class="ringav" style="--c:${d.color}" title="${esc(d.last_ts ? dayname(d.last_ts) + " " + hm(d.last_ts) : "")}">
       <svg class="fresh" viewBox="0 0 64 64" aria-hidden="true"><circle class="bg" cx="32" cy="32" r="29"/><circle class="fg" cx="32" cy="32" r="29" stroke-dasharray="${C.toFixed(1)}" stroke-dashoffset="${(C * (1 - fresh)).toFixed(1)}"/></svg>
       ${avatar({...d, last_error: ""})}</div>
-    <div class="who"><h1>${esc(d.name)}</h1><p>${line}</p>${d.last_error ? `<button class="flag" data-gosys>${t("Tag problem")}</button>` : ""}</div>`;
+    <div class="who"><h1>${esc(d.name)}</h1><p>${line}</p>${d.watch_on ? `<span class="watchchip">${d.watch_alerted ? "Moved while watched" : "Watching since " + hm(d.watch_since)}</span>` : ""}${d.last_error ? `<button class="flag" data-gosys>${t("Tag problem")}</button>` : ""}</div>`;
   h.querySelectorAll("[data-gosys]").forEach(b => b.onclick = () => { switchTab("system"); if (mobile()) sheet("half"); });
 }
 
@@ -849,8 +1012,8 @@ function buildTimeline(tr, color){
 /* ---------- places tab ---------- */
 function renderPlaces(){
   const pane = $("#tab-places");
-  let html = `<div class="row" style="margin-bottom:14px"><button class="btn primary" id="addplace">${t("Add a place")}</button></div>
-    <div id="placeform"></div>`;
+  let html = `<div class="row" style="margin:12px 0 14px"><button class="btn primary" id="addplace">${t("Add a place")}</button></div>
+    <div id="placeform"></div><div id="sugg"></div>`;
   if (!S.places.length) html += `<div class="empty">${t("Name the places you go often, like Home or Office. Stops inside a place show its name, and you can get an alert when a tag arrives or leaves.")}</div>`;
   html += `<ul class="list">` + S.places.map(p => `
     <li data-id="${p.id}">
@@ -864,6 +1027,7 @@ function renderPlaces(){
     </li>`).join("") + `</ul>`;
   pane.innerHTML = html;
   $("#addplace").onclick = () => startPicking();
+  loadSuggestions();
   pane.querySelectorAll("[data-f]").forEach(inp => inp.onchange = async () => {
     const id = inp.closest("li").dataset.id, f = inp.dataset.f;
     const v = f === "alert" ? inp.checked : f === "radius_m" ? +inp.value : inp.value;
@@ -876,6 +1040,17 @@ function renderPlaces(){
     S.places = await api(`/api/places/${b.dataset.del}`, {method:"DELETE"});
     renderPlaces(); drawPlaces(); loadTracks(false);
   });
+}
+async function loadSuggestions(){
+  let list = [];
+  try { list = await api("/api/places/suggest"); } catch(e) {}
+  const box = $("#sugg"); if (!box) return;
+  box.innerHTML = list.map(x => `<div class="sugg"><b>Your tags often stop here</b>
+      <span class="meta">${x.visits} visits in 30 days, ${dur(x.minutes)} in total</span>
+      <div class="row"><button class="btn small primary" data-name="${x.lat},${x.lon}">Name this place</button><button class="btn small" data-look="${x.lat},${x.lon}">Show</button><button class="btn small" data-dismiss="${x.key}">Not useful</button></div></div>`).join("");
+  box.querySelectorAll("[data-name]").forEach(b => b.onclick = () => { const [lat, lon] = b.dataset.name.split(",").map(Number); map.flyTo([lat, lon], 17); openPlaceForm({lat, lon}); });
+  box.querySelectorAll("[data-look]").forEach(b => b.onclick = () => { const [lat, lon] = b.dataset.look.split(",").map(Number); map.flyTo([lat, lon], 17); closeSheetOnMobile(); });
+  box.querySelectorAll("[data-dismiss]").forEach(b => b.onclick = async () => { await api("/api/places/suggest/dismiss", {method:"POST", body:{key: b.dataset.dismiss}}); loadSuggestions(); });
 }
 function startPicking(){
   S.picking = true; $("#mapnote").classList.add("on"); map.getContainer().classList.add("picking");
@@ -904,7 +1079,7 @@ function openPlaceForm({lat, lon}){
     const name = $("#pf-name").value.trim();
     if (!name) { $("#pf-name").focus(); return; }
     S.places = await api("/api/places", {method:"POST", body:{name, lat, lon, radius_m: +$("#pf-r").value, alert: $("#pf-alert").checked}});
-    close(); renderPlaces(); drawPlaces(); loadTracks(false);
+    close(); renderPlaces(); drawPlaces(); loadTracks(false); toast(`Saved ${name}`);
   };
   $("#pf-name").focus();
 }
@@ -916,79 +1091,128 @@ async function loadAlerts(){
   $("#badge").hidden = !unseen; $("#badge").textContent = unseen;
   renderAlerts();
 }
+const AL = {enter:["house","Arrived"], exit:["walk","Left"], move:["arrow","Moved"], watch:["watch","Moved while parked"],
+            watchmove:["watch","Still moving"], silent:["moon","No reports"], summary:["cal","Daily summary"]};
 function renderAlerts(){
   const pane = $("#tab-alerts");
   const canNotify = "Notification" in window;
-  let html = `<div class="row" style="margin-bottom:14px;flex-wrap:wrap">
+  let html = "";
+  if (S.health && !S.health.notify) html += `<div class="sugg" style="margin-top:12px"><b>Get alerts on your phone</b><span class="meta">Takes a minute with the free ntfy app.</span><div class="row"><button class="btn small primary" data-gonotify>Set up phone alerts</button></div></div>`;
+  html += `<div class="row" style="margin:12px 0 4px;flex-wrap:wrap">
     <button class="btn small" id="seen">${t("Mark all as read")}</button>
-    ${canNotify ? `<button class="btn small" id="bnotify">${Notification.permission === "granted" ? t("Browser alerts on") : t("Turn on browser alerts")}</button>` : ""}</div>`;
-  if (!S.alerts.length) html += `<div class="empty">${t('No alerts yet. In Places, tick "Alert on arrive / leave" for a place. For phone notifications, add a notification URL in Settings.')}</div>`;
-  html += `<ul class="list">` + S.alerts.map(a => `
-    <li class="alert-item ${a.seen ? "" : "unseen"}"><div class="name">${esc(a.message)}</div>
-    <div class="meta">${a.event === "enter" ? t("Arrived") : a.event === "move" ? t("Moved") : t("Left")}, ${ago(a.ts)}</div></li>`).join("") + `</ul>`;
+    ${canNotify && Notification.permission !== "granted" ? `<button class="btn small" id="bnotify">${t("Turn on browser alerts")}</button>` : ""}</div>`;
+  if (!S.alerts.length) html += `<div class="empty">No alerts yet. You get one when a watched tag moves, a tag arrives at or leaves a place with alerts on, a tag goes silent, and every morning with yesterday's summary.</div>`;
+  html += `<ul class="alist">` + S.alerts.map(a => { const [ic, lbl] = AL[a.event] || ["bell", "Alert"]; return `
+    <li class="${a.seen ? "" : "unseen"}" ${a.lat != null ? `data-lat="${a.lat}" data-lon="${a.lon}"` : ""}>
+      <span class="ai ${a.event}">${ui(ic)}</span><span class="msg">${esc(a.message)}</span>
+      <span class="meta">${lbl}, ${ago(a.ts)}${a.lat != null ? ", tap to see on the map" : ""}</span></li>`; }).join("") + `</ul>`;
   pane.innerHTML = html;
   $("#seen").onclick = async () => { await api("/api/alerts/seen", {method:"POST"}); loadAlerts(); };
-  if (canNotify) $("#bnotify").onclick = async () => { await Notification.requestPermission(); renderAlerts(); };
+  const bn = $("#bnotify"); if (bn) bn.onclick = async () => { await Notification.requestPermission(); renderAlerts(); };
+  const gn = pane.querySelector("[data-gonotify]"); if (gn) gn.onclick = () => switchTab("settings");
+  pane.querySelectorAll("li[data-lat]").forEach(li => li.onclick = () => {
+    const ll = [+li.dataset.lat, +li.dataset.lon];
+    map.flyTo(ll, 17, {duration:.6});
+    L.popup().setLatLng(ll).setContent(`<b>${esc(li.querySelector(".msg").textContent)}</b>`).openOn(map);
+    closeSheetOnMobile();
+  });
 }
 
 /* ---------- settings tab ---------- */
+function num(key, label, help, unit, attrs = ""){
+  return `<div class="field"><div class="lbl"><b>${label}</b>${help ? `<span>${help}</span>` : ""}</div>
+    <div class="row" style="gap:10px;flex:none"><input type="number" data-s="${key}" value="${esc(S.settings[key] ?? "")}" ${attrs}>${unit ? `<span class="unit">${unit}</span>` : ""}</div></div>`;
+}
 function renderSettings(){
   const s = S.settings, pane = $("#tab-settings");
-  pane.innerHTML = `<div class="form">
-    <h3>${t("Stop detection")}</h3>
-    <label>${t("Stop radius (m)")}<span>${t("Reports closer than this count as the same place.")}</span><input id="s-radius" type="number" min="10" max="1000" value="${esc(s.stop_radius_m)}"></label>
-    <label>${t("Minimum stop time (min)")}<span>${t("Shorter stays are treated as passing by.")}</span><input id="s-min" type="number" min="1" max="600" value="${esc(s.stop_min_minutes)}"></label>
-    <h3>${t("Collector")}</h3>
-    <label>${t("Check every (seconds)")}<span>${t("Minimum 10. Very short intervals do not bring more data (tags report only when a phone passes by) and may get the Google login blocked. 60 or more is safer.")}</span><input id="s-poll" type="number" min="10" max="7200" step="5" value="${esc(s.poll_seconds)}"></label>
-    <label>${t("Keep history for (days)")}<span>${t("0 keeps everything.")}</span><input id="s-ret" type="number" min="0" max="3650" value="${esc(s.retention_days)}"></label>
-    <h3>${t("Notifications")}</h3>
-    <label>${t("Notification URL")}<span>${t("An ntfy.sh topic such as https://ntfy.sh/your-secret-topic, or any webhook.")}</span><input id="s-notify" type="url" value="${esc(s.notify_url)}" placeholder="https://ntfy.sh/..."></label>
-    <div class="row"><button class="btn small" id="s-test">${t("Send a test")}</button><span class="note" id="s-testres"></span></div>
-    <label>${t("Movement alert (m)")}<span>${t("Anti-theft: alert when a tag moves more than this far from its last position. 0 = off. 200-300 works well for a bike.")}</span><input id="s-move" type="number" min="0" max="50000" step="50" value="${esc(s.move_alert_m || 0)}"></label>
-    <h3>${t("Path cleaning")}</h3>
-    <label>${t("Max speed (km/h)")}<span>${t("Jumps faster than this are treated as wrong reports and removed.")}</span><input id="s-maxv" type="number" min="10" max="500" value="${esc(s.path_max_speed_kmh || 120)}"></label>
-    <label>${t("Max report error (m)")}<span>${t("Reports less accurate than this are ignored.")}</span><input id="s-maxacc" type="number" min="20" max="5000" value="${esc(s.path_max_accuracy_m || 200)}"></label>
-    <label>${t("Break the line after (min)")}<span>${t("No straight line is drawn across a gap longer than this.")}</span><input id="s-gap" type="number" min="5" max="1440" value="${esc(s.path_gap_minutes || 30)}"></label>
-    <div class="row"><button class="btn primary" id="s-save2">${t("Save path settings")}</button></div>
-    <h3>${t("Backup")}</h3>
-    <div class="row"><a class="btn small" href="/api/backup" download>${t("Download database backup")}</a></div>
-    <p class="note" style="margin:0">${t("Saves all history, places and settings as one file. Do this once a month and keep the file on your PC.")}</p>
-    <h3>Google Maps</h3>
-    <label>${t("Maps Platform API key")}<span>${t("Optional. With a key, the map uses the official Map Tiles API. Use this for a public deploy.")}</span><input id="s-key" type="text" value="${esc(s.maps_api_key)}" placeholder="AIza..." autocomplete="off"></label>
-    <div class="row"><button class="btn primary" id="s-save">${t("Save settings")}</button><span class="note" id="s-saved"></span></div>
-    ${window.TagTrailApp ? `<h3>${t("Phone app")}</h3>
-    <div class="row"><button class="btn small" id="s-server">${t("Change server address")}</button></div>` : ""}
-    <h3>${t("Tags")}</h3>
+  const topic = (s.notify_url || "").match(/^https:\/\/ntfy\.sh\/([\w-]+)$/)?.[1];
+  const hours = Array.from({length: 24}, (_, h) => `<option value="${h}" ${+s.summary_hour === h ? "selected" : ""}>${pad(h)}:00</option>`).join("");
+  pane.innerHTML = `
+  <section class="card"><h3>Phone alerts</h3>
+    ${s.notify_url ? `<div class="okline">Phone alerts are on</div>
+      <p class="note" style="margin:0 0 8px">${topic ? `ntfy topic <code>${esc(topic)}</code>. To add another phone, subscribe to the same topic in its ntfy app.` : `Sending to ${esc(s.notify_url)}`}</p>
+      <div class="row" style="margin-bottom:12px;flex-wrap:wrap"><button class="btn small primary" id="s-test">Send a test</button>${topic ? `<a class="btn small" href="ntfy://ntfy.sh/${esc(topic)}">Open in ntfy</a>` : ""}<button class="btn small" id="s-notify-new">New topic</button></div>`
+    : `<p class="note">Alerts appear in the Alerts tab. To get them as phone notifications, even when TagTrail is closed, use the free ntfy app:</p>
+      <ol class="steps">
+        <li>Install <a href="https://play.google.com/store/apps/details?id=io.heckel.ntfy" target="_blank" rel="noopener">ntfy from Play Store</a>.</li>
+        <li><button class="btn small primary" id="s-notify-setup">Create my alert topic</button></li>
+        <li>Open the topic in ntfy, then send a test.</li>
+      </ol>`}
+  </section>
+
+  <section class="card"><h3>Alerts</h3>
+    ${num("watch_radius_m", "Watch distance", "With Watch on, alert when the tag moves farther than this from where it was parked.", "m", 'min="30" max="5000" step="10"')}
+    ${num("silent_hours", "Silent tag", "Alert when a tag sends no report for this many hours. 0 turns it off.", "h", 'min="0" max="240" step="1"')}
+    ${num("move_alert_m", "Big move", "Alert whenever a tag jumps this far from its previous report. 0 turns it off.", "m", 'min="0" max="50000" step="50"')}
+  </section>
+
+  <section class="card"><h3>Daily summary</h3>
+    <div class="field"><div class="lbl"><b>Morning summary</b><span>Yesterday's distance, stops and places for every tag.</span></div><input type="checkbox" class="tgl" data-s="daily_summary" ${s.daily_summary === "1" ? "checked" : ""}></div>
+    <div class="field"><div class="lbl"><b>Send at</b><span>Time on the board.</span></div><select data-s="summary_hour">${hours}</select></div>
+    <div class="field"><div class="lbl"><b>Try it</b><span>Send yesterday's summary now.</span></div><button class="btn small" id="s-summary">Send now</button></div>
+  </section>
+
+  <section class="card"><h3>Tracking</h3>
+    <p class="note">Each check is one request to Google. Parked tags are checked less often, which keeps the Google login safe.</p>
+    ${num("poll_seconds", "Moving or watched tags", "Checked this often.", "s", 'min="10" max="3600" step="5"')}
+    ${num("idle_poll_seconds", "Parked tags", "Checked this often when they have not moved for 30 minutes.", "s", 'min="30" max="7200" step="30"')}
+    ${num("retention_days", "Keep history", "0 keeps everything.", "days", 'min="0" max="3650"')}
+  </section>
+
+  <section class="card"><h3>Tags</h3>
     <ul class="list">${S.devices.map(d => `<li data-id="${esc(d.id)}"><div class="row">
-        <input type="color" value="${d.color}" data-d="color" aria-label="${t("Color")}" style="width:38px;height:30px;padding:0;border:0;background:none">
-        <input type="text" value="${esc(d.name)}" data-d="name" aria-label="${t("Tag name")}">
-        <label class="meta row" style="gap:4px;white-space:nowrap"><input type="checkbox" data-d="hidden" ${d.hidden ? "checked" : ""}> ${t("Hide")}</label></div>
-        <label class="meta row" style="gap:6px;margin-top:6px"><input type="radio" name="myphone" data-myphone="${esc(d.id)}" ${S.settings.my_phone === d.id ? "checked" : ""}> This is my phone (show distances from it)</label>
-        <div class="iconpick" style="--c:${d.color}">${Object.keys(ICONS).map(k => `<button data-icon="${k}" aria-pressed="${(d.icon || "dot") === k}" title="${t(ICONS[k][0])}" aria-label="${t(ICONS[k][0])}">${iconSvg(k) || '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="5" fill="currentColor"/></svg>'}</button>`).join("")}</div>
-        <div class="row" style="justify-content:space-between;margin-top:4px"><span class="meta">${t("{0} reports saved", d.n_points)}${d.last_error ? ` · <b style="color:#c92a2a" title="${esc(d.last_error)}">${t("error")}</b>` : ""}</span><button class="btn small danger" data-remove="${esc(d.id)}">${t("Remove")}</button></div></li>`).join("") || `<li class="empty">${t("No tags yet.")}</li>`}</ul>
-    <div class="row" style="margin-top:10px"><button class="btn small" id="s-refresh">${t("Check Google for new tags")}</button><span class="note" id="s-refreshres"></span></div>
+        <input type="color" value="${d.color}" data-d="color" aria-label="Color" style="width:38px;height:32px;padding:0;border:0;background:none;flex:none">
+        <input type="text" value="${esc(d.name)}" data-d="name" aria-label="Tag name">
+        <label class="meta row" style="gap:4px;white-space:nowrap"><input type="checkbox" data-d="hidden" ${d.hidden ? "checked" : ""}> Hide</label></div>
+        <div class="iconpick" style="--c:${d.color}">${Object.keys(ICONS).map(k => `<button data-icon="${k}" aria-pressed="${(d.icon || "dot") === k}" title="${ICONS[k][0]}" aria-label="${ICONS[k][0]}">${iconSvg(k) || '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="5" fill="currentColor"/></svg>'}</button>`).join("")}</div>
+        <label class="meta row" style="gap:6px;margin-top:8px"><input type="radio" name="myphone" data-myphone="${esc(d.id)}" ${s.my_phone === d.id ? "checked" : ""}> This is my phone (distances are measured from it)</label>
+        <div class="row" style="justify-content:space-between;margin-top:6px"><span class="meta">${d.n_points} reports saved${d.last_error ? ` · <b style="color:var(--signal)" title="${esc(d.last_error)}">error</b>` : ""}</span><button class="btn small danger" data-remove="${esc(d.id)}">Remove</button></div></li>`).join("") || `<li class="empty">No tags yet.</li>`}</ul>
+    <div class="row" style="margin:10px 0 12px;flex-wrap:wrap"><button class="btn small" id="s-refresh">Check Google for new tags</button><span class="note" id="s-refreshres"></span></div>
     <div id="s-removed"></div>
-  </div>`;
-  $("#s-save").onclick = async () => {
-    S.settings = await api("/api/settings", {method:"POST", body:{
-      stop_radius_m: $("#s-radius").value, stop_min_minutes: $("#s-min").value, poll_seconds: Math.max(10, +$("#s-poll").value || 10),
-      retention_days: $("#s-ret").value, notify_url: $("#s-notify").value, maps_api_key: $("#s-key").value,
-      move_alert_m: Math.max(0, +$("#s-move").value || 0)}});
-    $("#s-saved").textContent = t("Saved");
-    setTimeout(() => $("#s-saved").textContent = "", 2000);
-    await setBase(S.base); loadTracks(false);
+  </section>
+
+  <section class="card"><h3>Stops and path</h3>
+    ${num("stop_radius_m", "Stop radius", "Reports closer than this count as the same place.", "m", 'min="10" max="1000"')}
+    ${num("stop_min_minutes", "Minimum stop", "Shorter stays count as passing by.", "min", 'min="1" max="600"')}
+    ${num("path_max_speed_kmh", "Max speed", "Faster jumps are treated as wrong reports.", "km/h", 'min="10" max="500"')}
+    ${num("path_max_accuracy_m", "Max report error", "Less accurate reports are left out of the path.", "m", 'min="20" max="5000"')}
+    ${num("path_gap_minutes", "Break the line after", "No straight line across a longer gap.", "min", 'min="5" max="1440"')}
+  </section>
+
+  <section class="card"><h3>Backup</h3>
+    <div class="field"><div class="lbl"><b>Database backup</b><span>All history, places and settings in one file. Keep a copy on your PC once a month.</span></div><a class="btn small" href="/api/backup" download>Download</a></div>
+  </section>
+
+  <section class="card"><h3>Advanced</h3>
+    <div class="field wide"><div class="lbl"><b>Notification URL</b><span>Set by "Create my alert topic". Any ntfy topic or webhook that accepts a POST works.</span></div><input type="url" data-s="notify_url" value="${esc(s.notify_url)}" placeholder="https://ntfy.sh/..."></div>
+    <div class="field wide"><div class="lbl"><b>Google Maps Platform key</b><span>Optional. Uses the official Map Tiles API instead of the free map tiles.</span></div><input type="text" data-s="maps_api_key" value="${esc(s.maps_api_key)}" placeholder="AIza..." autocomplete="off"></div>
+    ${window.TagTrailApp ? `<div class="field"><div class="lbl"><b>Server address</b><span>Where this app connects to.</span></div><button class="btn small" id="s-server">Change</button></div>` : ""}
+  </section>`;
+
+  // auto-save every setting as soon as it changes
+  pane.querySelectorAll("[data-s]").forEach(inp => inp.onchange = async () => {
+    const k = inp.dataset.s, v = inp.type === "checkbox" ? (inp.checked ? "1" : "0") : inp.value.trim();
+    try { S.settings = await api("/api/settings", {method:"POST", body:{[k]: v}}); toast("Saved"); }
+    catch(e) { return toast(e.message, 5000); }
+    if (k === "maps_api_key") setBase(S.base);
+    if (/^(stop_|path_)/.test(k)) loadTracks(false);
+    if (k === "notify_url") { loadHealth(); renderSettings(); }
+  });
+  const setup = $("#s-notify-setup"), renew = $("#s-notify-new");
+  const makeTopic = async () => {
+    const r = await api("/api/notify/setup", {method:"POST"}); S.settings = r.settings; loadHealth(); renderSettings();
+    toast("Topic created. Now open it in ntfy.", 4500);
   };
+  if (setup) setup.onclick = makeTopic;
+  if (renew) renew.onclick = () => { if (confirm("Make a new topic? Phones subscribed to the old one stop getting alerts.")) makeTopic(); };
+  const test = $("#s-test");
+  if (test) test.onclick = async () => { try { await api("/api/alerts/test", {method:"POST"}); toast("Test sent. Check your phone."); } catch(e) { toast(e.message, 5000); } };
+  $("#s-summary").onclick = async () => { const r = await api("/api/summary/send", {method:"POST"}); toast("Summary sent"); loadAlerts(); };
   if (window.TagTrailApp) $("#s-server").onclick = () => window.TagTrailApp.changeServer();
-  $("#s-save2").onclick = async () => {
-    S.settings = await api("/api/settings", {method:"POST", body:{
-      path_max_speed_kmh: $("#s-maxv").value, path_max_accuracy_m: $("#s-maxacc").value, path_gap_minutes: $("#s-gap").value}});
-    loadTracks(false);
-  };
-  $("#s-test").onclick = async () => {
-    await api("/api/settings", {method:"POST", body:{notify_url: $("#s-notify").value}});
-    try { await api("/api/alerts/test", {method:"POST"}); $("#s-testres").textContent = t("Sent. Check your phone."); }
-    catch(e){ $("#s-testres").textContent = e.message; }
-  };
+  pane.querySelectorAll("[data-myphone]").forEach(r => r.onchange = async () => {
+    S.settings = await api("/api/settings", {method:"POST", body:{my_phone: r.dataset.myphone}});
+    toast("Saved"); renderHero(); renderTrail(); drawTrails();
+  });
   pane.querySelectorAll("[data-icon]").forEach(b => b.onclick = async () => {
     const id = b.closest("li").dataset.id;
     S.devices = await api(`/api/devices/${encodeURIComponent(id)}`, {method:"PATCH", body:{icon: b.dataset.icon}});
@@ -996,7 +1220,7 @@ function renderSettings(){
   });
   pane.querySelectorAll("[data-remove]").forEach(b => b.onclick = async () => {
     const d = S.devices.find(x => x.id === b.dataset.remove);
-    if (!confirm(t("Remove \"{0}\"?\n\nIts saved location history will be deleted and TagTrail will stop tracking it. You can add it back later.", d.name))) return;
+    if (!confirm(`Remove "${d.name}"?\n\nIts saved location history will be deleted and TagTrail will stop tracking it. You can add it back later.`)) return;
     S.devices = await api(`/api/devices/${encodeURIComponent(d.id)}`, {method:"DELETE"});
     S.visible.delete(d.id);
     if (S.selected === d.id) { S.selected = S.devices.find(x => !x.hidden)?.id || null; if (S.selected) S.visible.add(S.selected); }
@@ -1006,8 +1230,8 @@ function renderSettings(){
     const btn = $("#s-refresh"), res = $("#s-refreshres");
     btn.disabled = true;
     await api("/api/devices/refresh", {method:"POST"});
-    res.textContent = t("Checking Google for tags...");
-    const until = Date.now() + 3 * 60 * 1000;   // the collector may be busy locating a tag (up to ~1 min)
+    res.textContent = "Checking Google for tags...";
+    const until = Date.now() + 3 * 60 * 1000;
     while (Date.now() < until) {
       await new Promise(r => setTimeout(r, 3000));
       let c;
@@ -1015,33 +1239,28 @@ function renderSettings(){
       if (c.refresh_devices !== "1") {
         S.devices = await api("/api/devices");
         renderTags(); renderSettings();
-        const r = $("#s-refreshres");
-        if (r) r.textContent = c.refresh_result ? t("Done: {0}", c.refresh_result) : t("Done.");
+        toast(c.refresh_result ? "Done: " + c.refresh_result : "Done");
         return;
       }
     }
     btn.disabled = false;
-    res.textContent = t("The collector did not answer in 3 minutes. Is it running?");
+    res.textContent = "The collector did not answer in 3 minutes. See the System tab.";
   };
   api("/api/devices/removed").then(list => {
     const box = $("#s-removed");
     if (!box || !list.length) return;
-    box.innerHTML = `<h3>${t("Removed tags")}</h3><ul class="list">` + list.map(d => `<li><div class="row" style="justify-content:space-between"><span>${esc(d.name)}</span><button class="btn small" data-restore="${esc(d.id)}">${t("Add back")}</button></div></li>`).join("") + `</ul>`;
+    box.innerHTML = `<p class="note" style="margin:6px 0 0">Removed tags</p><ul class="list">` + list.map(d => `<li><div class="row" style="justify-content:space-between"><span>${esc(d.name)}</span><button class="btn small" data-restore="${esc(d.id)}">Add back</button></div></li>`).join("") + `</ul>`;
     box.querySelectorAll("[data-restore]").forEach(b => b.onclick = async () => {
       S.devices = await api(`/api/devices/${encodeURIComponent(b.dataset.restore)}/restore`, {method:"POST"});
       renderTags(); renderSettings(); loadTracks(false);
     });
-  });
-  pane.querySelectorAll("[data-myphone]").forEach(r => r.onchange = async () => {
-    S.settings = await api("/api/settings", {method:"POST", body:{my_phone: r.dataset.myphone}});
-    renderHero(); renderTrail(); drawTrails();
   });
   pane.querySelectorAll("[data-d]").forEach(inp => inp.onchange = async () => {
     const id = inp.closest("li").dataset.id, f = inp.dataset.d;
     const v = f === "hidden" ? inp.checked : inp.value;
     S.devices = await api(`/api/devices/${encodeURIComponent(id)}`, {method:"PATCH", body:{[f]: v}});
     if (f === "hidden" && v) { S.visible.delete(id); if (S.selected === id) S.selected = S.devices.find(d => !d.hidden)?.id || null; if (S.selected) S.visible.add(S.selected); }
-    renderTags(); loadTracks(false);
+    toast("Saved"); renderTags(); loadTracks(false);
   });
 }
 
@@ -1062,12 +1281,12 @@ function lastAnswer(g){
 function healthChecks(){
   const h = S.health, out = [];
   if (!h || h.error) return {level: "bad", items: [{level:"bad", title: t("Collector (data collection)"), detail: t("Could not reach the server. Is TagTrail running?")}]};
-  const now = h.now, c = h.collector, stale = c.poll_seconds * 3 + 180;
+  const now = h.now, c = h.collector, stale = 180, beat = Math.max(c.last_run || 0, c.alive || 0);
   // collector
   if (h.mode === "demo") out.push({level:"warn", title:t("Collector (data collection)"), detail:t("Demo mode: showing sample data, not your real tag.")});
   else if (!c.last_run) out.push({level:"bad", title:t("Collector (data collection)"), detail:t("It has never run on this machine."),
       fix: c.can_restart ? t("Restart it with the button below. If it stops again, open the log on the board: <code>journalctl -u tagtrail-collector -n 50</code>") : t("On the board run: <code>sudo systemctl restart tagtrail-collector</code>. On Windows, start TagTrail from the Desktop shortcut."), restart: c.can_restart});
-  else if (now - c.last_run > stale) out.push({level:"bad", title:t("Collector (data collection)"), detail:t("Not running. Last check {0}.", ago(c.last_run)),
+  else if (now - beat > stale) out.push({level:"bad", title:t("Collector (data collection)"), detail:t("Not running. Last check {0}.", ago(c.last_run)),
       fix: c.can_restart ? t("Restart it with the button below. If it stops again, open the log on the board: <code>journalctl -u tagtrail-collector -n 50</code>") : t("On the board run: <code>sudo systemctl restart tagtrail-collector</code>. On Windows, start TagTrail from the Desktop shortcut."), restart: c.can_restart});
   else if (c.last_error) out.push({level:"warn", title:t("Collector (data collection)"), detail:t("Running, last check {0}.", ago(c.last_run)) + " " + t("Last error: {0}", esc(c.last_error)),
       fix: t("Restart it with the button below. If it stops again, open the log on the board: <code>journalctl -u tagtrail-collector -n 50</code>"), restart: c.can_restart});
@@ -1077,6 +1296,8 @@ function healthChecks(){
     if (!h.login.gfmt) out.push({level:"bad", title:t("Google login"), detail:t("GoogleFindMyTools is missing."), fix:t("Run <code>./install.sh</code> (board) or <code>install.bat</code> (Windows) again.")});
     else if (!h.login.secrets) out.push({level:"bad", title:t("Google login"), detail:t("The login file secrets.json is missing."), fix:t("Log in on the PC once (double-click TagTrail), then copy <code>GoogleFindMyTools/Auth/secrets.json</code> to the same folder on the board.")});
     else out.push({level:"ok", title:t("Google login"), detail:t("Login file (secrets.json) is in place.")});
+    out.push(h.notify ? {level:"ok", title:"Phone alerts", detail:"On. Alerts are pushed to your phone."}
+                      : {level:"warn", title:"Phone alerts", detail:"Off. Alerts only show inside TagTrail.", fix:"Settings, Phone alerts: create your alert topic (takes a minute)."});
   }
   // tags
   for (const g of h.tags) {
@@ -1141,12 +1362,19 @@ $("#locate").onclick = () => {
 
 /* ---------- tabs ---------- */
 function switchTab(name){
+  $("#panel").dataset.tab = name;
   document.querySelectorAll("nav.tabs button").forEach(b => b.setAttribute("aria-selected", b.dataset.tab === name));
   document.querySelectorAll(".tabpane").forEach(p => p.hidden = p.id !== "tab-" + name);
   if (name === "settings") renderSettings();
   if (name === "system") { renderSystem(); loadHealth(); }
 }
-document.querySelectorAll("nav.tabs button").forEach(b => b.onclick = () => { switchTab(b.dataset.tab); if (mobile() && $("#panel").classList.contains("mini")) sheet("half"); });
+document.querySelectorAll("nav.tabs button").forEach(b => b.onclick = () => {
+  const tab = b.dataset.tab;
+  switchTab(tab);
+  if (!mobile()) return;
+  if (tab !== "trail") sheet("full"); else if ($("#panel").classList.contains("mini")) sheet("half");
+  setTimeout(() => { const pane = $("#tab-" + tab); $("#panel").scrollTo({top: tab === "trail" ? 0 : pane.offsetTop - 30, behavior: "smooth"}); }, 330);
+});
 
 /* ---------- mobile sheet ---------- */
 const mobile = () => matchMedia("(max-width: 760px)").matches;
@@ -1180,11 +1408,11 @@ async function poll(first){
     $("#status").className = "pill status bad"; $("#status").innerHTML = `<span class="dot"></span><span>${t("Server not reachable")}</span>`; return;
   }
   const c = st.collector || {}, el = $("#status");
-  const lastRun = +c.last_run || 0, pollSec = +S.settings.poll_seconds || 10;
+  const lastRun = +c.last_run || 0, beat = Math.max(lastRun, +c.alive || 0);
   const tagErr = S.devices.some(d => d.last_error);
   if (c.mode === "demo") { el.className = "pill status idle"; el.innerHTML = `<span class="dot"></span><span>${t("Demo data")}</span>`; }
   else if (!lastRun) { el.className = "pill status idle"; el.innerHTML = `<span class="dot"></span><span>${t("Collector not started")}</span>`; }
-  else if (Date.now()/1000 - lastRun > pollSec*3 + 180) { el.className = "pill status bad"; el.innerHTML = `<span class="dot"></span><span>${t("Collector stopped")}<small>${t("last check {0}", ago(lastRun))}</small></span>`; }
+  else if (Date.now()/1000 - beat > 180) { el.className = "pill status bad"; el.innerHTML = `<span class="dot"></span><span>${t("Collector stopped")}<small>${t("last check {0}", ago(lastRun))}</small></span>`; }
   else if (c.last_error) { el.className = "pill status bad"; el.innerHTML = `<span class="dot"></span><span>${t("Collector error")}<small>${esc(c.last_error).slice(0, 40)}</small></span>`; }
   else if (tagErr) { el.className = "pill status idle"; el.innerHTML = `<span class="dot"></span><span>${t("Tag problem")}<small>${t("checked {0}", secAgo(lastRun))}</small></span>`; }
   else { el.className = "pill status"; el.innerHTML = `<span class="dot"></span><span>${t("Collecting")}<small>${t("checked {0}", secAgo(lastRun))}</small></span>`; }
@@ -1224,7 +1452,11 @@ function drawRing(){
   $("#refresh .num").textContent = Math.ceil(left / 1000);
   requestAnimationFrame(drawRing);
 }
-$("#refresh").onclick = () => { clearTimeout(pollTimer); tick(false); };
+$("#refresh").onclick = async () => {
+  clearTimeout(pollTimer);
+  try { await api("/api/locate-now", {method:"POST"}); toast("Asking Google for fresh locations. New reports show up within a minute."); } catch(e) {}
+  tick(false);
+};
 
 (async () => {
   setPlayIcon(false);
