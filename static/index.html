@@ -1449,6 +1449,7 @@ function renderSettings(){
 
   <section class="card"><h3>Advanced</h3>
     <div class="field wide"><div class="lbl"><b>Notification URL</b><span>Set by "Create my alert topic". Any ntfy topic or webhook that accepts a POST works.</span></div><input type="url" data-s="notify_url" value="${esc(s.notify_url)}" placeholder="https://ntfy.sh/..."></div>
+    <div class="field wide"><div class="lbl"><b>Password hint</b><span>Shown on the login page when you press Cancel, for anyone who opens TagTrail. Use something only you understand, never the password itself.</span></div><input type="text" data-s="password_hint" value="${esc(s.password_hint || "")}" placeholder="for example Q9" autocomplete="off"></div>
     <div class="field wide"><div class="lbl"><b>Public address</b><span>Set by <code>bash deploy/funnel.sh</code> on the board. Share links use it so people outside your home network can open them.</span></div><input type="url" data-s="public_url" value="${esc(s.public_url)}" placeholder="https://tinkerboard.tailxxxx.ts.net"></div>
     <div class="field wide"><div class="lbl"><b>Google Maps Platform key</b><span>Optional. Uses the official Map Tiles API instead of the free map tiles.</span></div><input type="text" data-s="maps_api_key" value="${esc(s.maps_api_key)}" placeholder="AIza..." autocomplete="off"></div>
     ${window.TagTrailApp ? `<div class="field"><div class="lbl"><b>Server address</b><span>Where this app connects to.</span></div><button class="btn small" id="s-server">Change</button></div>` : ""}

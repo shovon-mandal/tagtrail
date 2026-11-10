@@ -41,6 +41,7 @@ DEFAULT_SETTINGS = {
     "quiet_hours": "0",           # 1 = ordinary alerts arrive silently at night (theft alerts never do)
     "quiet_start": "23",
     "quiet_end": "7",
+    "password_hint": "",          # shown on the login page after Cancel (keep it cryptic)
     "public_url": "",             # address people outside can open (Tailscale Funnel), used for share links
 }
 

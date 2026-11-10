@@ -6,12 +6,14 @@ TagTrail - web server + JSON API.
     TAGTRAIL_PASSWORD=secret python server.py   (asks for a password, use this on a VPS)
 """
 import csv
+import hmac
 import io
 import json
 import os
 import secrets
 import shutil
 import subprocess
+import threading
 import time
 import urllib.request
 from functools import wraps
@@ -29,13 +31,83 @@ MAX_HOURS = 24 * 90
 
 
 # ---------------------------------------------------------------- auth
+MAX_FAILS = 5                 # wrong passwords allowed per address ...
+FAIL_WINDOW_S = 15 * 60       # ... within this time; then that address is locked
+LOCK_S = 15 * 60
+_fails = {}                   # client address -> [timestamps of wrong passwords]
+_locked = {}                  # client address -> unix time the lock ends
+_auth_lock = threading.Lock()
+
+
+def client_ip():
+    """Real client address. Tailscale Funnel / Serve proxies from 127.0.0.1 and adds X-Forwarded-For."""
+    ip = request.remote_addr or "?"
+    if ip in ("127.0.0.1", "::1") and request.headers.get("X-Forwarded-For"):
+        ip = request.headers["X-Forwarded-For"].split(",")[0].strip()
+    return ip
+
+
+def _wrong_password(ip):
+    now = time.time()
+    with _auth_lock:
+        recent = [t for t in _fails.get(ip, []) if now - t < FAIL_WINDOW_S] + [now]
+        _fails[ip] = recent
+        if len(recent) < MAX_FAILS:
+            return False
+        _locked[ip] = now + LOCK_S
+        _fails.pop(ip, None)
+    try:                      # tell the owner; never let this break the request
+        import events
+        with db.session() as c:
+            events.emit(c, "*", None, "system", int(now),
+                        f"Someone typed a wrong TagTrail password {MAX_FAILS} times from {ip}. That address is blocked for "
+                        f"{LOCK_S // 60} minutes. If it was not you, change the password.")
+    except Exception as e:
+        print(f"[auth] could not send the alert: {e}")
+    return True
+
+
+def _login_page(status, message):
+    """Plain page shown when the browser's password box is cancelled or the address is locked.
+    Shows the owner's password hint, if one is set."""
+    try:
+        with db.session() as c:
+            hint = db.get_settings(c).get("password_hint", "").strip()
+    except Exception:
+        hint = ""
+    html = ('<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><title>TagTrail</title>'
+            '<body style="font-family:system-ui,sans-serif;display:grid;place-items:center;min-height:90vh;margin:0;'
+            'background:#f1f5f2;color:#14302b"><div style="text-align:center;padding:24px;max-width:360px">'
+            f'<h1 style="font-size:22px;margin:0 0 8px">TagTrail</h1><p style="margin:0 0 14px">{escape(message)}</p>'
+            + (f'<p style="background:#e6eee9;border-radius:10px;padding:10px 14px;margin:0 0 16px">Password hint: '
+               f'<b>{escape(hint)}</b></p>' if hint else "")
+            + ('<a href="/" style="display:inline-block;background:#0e7c66;color:#fff;border-radius:999px;padding:10px 20px;'
+               'text-decoration:none;font-weight:600">Try again</a>' if status == 401 else "")
+            + '</div></body>')
+    headers = {"WWW-Authenticate": 'Basic realm="TagTrail"'} if status == 401 else {}
+    return Response(html, status, headers, mimetype="text/html")
+
+
 def protected(fn):
     @wraps(fn)
     def wrapper(*a, **kw):
         if PASSWORD:
+            ip = client_ip()
+            with _auth_lock:
+                until = _locked.get(ip, 0)
+            if until > time.time():
+                mins = int((until - time.time()) // 60) + 1
+                r = _login_page(429, f"Too many wrong passwords. Try again in {mins} minute{'s' if mins > 1 else ''}.")
+                r.headers["Retry-After"] = str(int(until - time.time()))
+                return r
             auth = request.authorization
-            if not auth or auth.password != PASSWORD:
-                return Response("Password required", 401, {"WWW-Authenticate": 'Basic realm="TagTrail"'})
+            given = (auth.password or "") if auth else ""
+            if not auth or not hmac.compare_digest(given.encode(), PASSWORD.encode()):
+                if auth:                                   # no credentials yet is not a wrong password
+                    _wrong_password(ip)
+                return _login_page(401, "Password required. Any user name works; only the password is checked.")
+            with _auth_lock:
+                _fails.pop(ip, None)
         return fn(*a, **kw)
     return wrapper
 
