@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="bn">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -7,232 +7,289 @@
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><path d='M5 25 C11 25 9 9 17 9 S23 21 27 7' fill='none' stroke='%231f6feb' stroke-width='4' stroke-linecap='round'/><circle cx='27' cy='7' r='4' fill='%23d9383a'/></svg>">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/static/vendor/leaflet/leaflet.css">
 <script src="/static/vendor/leaflet/leaflet.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&family=Sora:wght@600;700&display=swap" rel="stylesheet">
 <style>
+/* TagTrail - river palette: Rupsha water greens, signal red for trouble */
 :root{
-  --panel:#eef2f0; --surface:#ffffff; --ink:#17262e; --muted:#5b6b72; --line:#d3dcd8;
-  --stop:#d9383a; --own:#2f9e44; --focus:#1f6feb; --warn:#b35c00;
-  --r-sm:6px; --r-lg:14px;
-  font-family:"Hind Siliguri", "Segoe UI", system-ui, sans-serif;
-  color:var(--ink); background:var(--panel);
+  --ink:#14302b; --ink-2:#4d6560; --mist:#e6eee9; --line:#d6e1db; --surface:#fbfcf8; --page:#f1f5f2;
+  --river:#0e7c66; --river-soft:#d7ece5; --signal:#d1495b; --amber:#d98e1f; --own:#2f9e44;
+  --stop:#d1495b; --focus:#0e7c66; --warn:#d98e1f; --muted:var(--ink-2); --panel:var(--surface);
+  --shadow:0 10px 32px rgba(20,48,43,.16), 0 2px 6px rgba(20,48,43,.08);
+  --r-sm:10px; --r-md:14px; --r-lg:24px;
+  --display:"Sora","Figtree",system-ui,sans-serif;
+  font-family:"Figtree","Segoe UI",system-ui,sans-serif;
+  color:var(--ink); background:var(--page);
 }
-.lang{border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:2px 10px;font-size:13px;font-weight:600;flex:none}
-.head .status{cursor:pointer}
-.tag .sub{display:block;font-size:11.5px;color:var(--muted);line-height:1.1;font-weight:400}
-.tag .errdot{width:8px;height:8px;border-radius:50%;background:var(--stop);flex:none}
-.daypick{display:none;gap:6px;padding:0 20px 12px;align-items:center}
-.daypick.on{display:flex}
-.daypick input{flex:1;min-width:0;border:1px solid var(--line);background:var(--surface);border-radius:var(--r-sm);padding:5px 6px;text-align:center}
-.daypick .btn{padding:5px 12px}
-.daypick .more{border:0;background:none;color:var(--focus);font-size:13px;padding:0 4px;white-space:nowrap}
-.locate{position:absolute;right:12px;bottom:110px;z-index:600;width:44px;height:44px;border-radius:50%;border:1px solid var(--line);background:var(--surface);box-shadow:0 2px 8px rgba(20,40,50,.2);display:grid;place-items:center;padding:0}
-.locate svg{width:22px;height:22px}
-.problem{border:1px solid #e0a8a8;background:color-mix(in srgb,var(--stop) 8%,var(--surface));border-radius:var(--r-sm);padding:10px 12px;margin-bottom:14px;font-size:14px}
-.problem b{color:var(--stop)}
-.wait{border:1px solid var(--line);background:var(--surface);border-radius:var(--r-sm);padding:10px 12px;margin-bottom:14px;font-size:14px}
-.checks{list-style:none;margin:0 0 16px;padding:0}
-.checks li{display:grid;grid-template-columns:22px 1fr;gap:4px 8px;padding:10px 0;border-bottom:1px solid var(--line)}
-.checks .ic{width:18px;height:18px;border-radius:50%;margin-top:2px;display:grid;place-items:center;color:#fff;font-size:12px;font-weight:700}
-.checks .ok .ic{background:var(--own)} .checks .warn .ic{background:var(--warn)} .checks .bad .ic{background:var(--stop)}
-.checks .t{font-weight:600}
-.checks .d{grid-column:2;font-size:13.5px;color:var(--muted)}
-.checks .fix{grid-column:2;font-size:13.5px;background:var(--surface);border:1px solid var(--line);border-radius:var(--r-sm);padding:6px 9px;margin-top:2px}
-.checks code,.fix code{background:var(--panel);padding:1px 5px;border-radius:4px;font-size:12.5px;word-break:break-all}
-.overall{border-radius:var(--r-lg);padding:14px 16px;margin-bottom:16px;color:#fff;font-weight:600;font-size:16px}
-.overall.ok{background:var(--own)} .overall.warn{background:var(--warn)} .overall.bad{background:var(--stop)}
-.overall span{display:block;font-weight:400;font-size:13.5px;opacity:.92}
 @media (prefers-color-scheme: dark){
-  :root{ --panel:#121a1e; --surface:#1a252b; --ink:#e4ebe8; --muted:#94a4a8; --line:#2c3a40; --focus:#6ea8fe; --warn:#f0a040; }
+  :root{ --ink:#e3ece8; --ink-2:#95aaa4; --mist:#22302d; --line:#2e3e3a; --surface:#18221f; --page:#101815;
+         --river:#3fbf9f; --river-soft:#1d3a33; --focus:#3fbf9f; --shadow:0 10px 32px rgba(0,0,0,.45); }
 }
 *{box-sizing:border-box}
-html,body{height:100%;margin:0}
-body{display:grid;grid-template-columns:minmax(320px,380px) 1fr;height:100%;overflow:hidden;font-size:15px;line-height:1.45}
+html,body{height:100%;margin:0;overflow:hidden}
+body{font-size:15px;line-height:1.5}
 button,input,select{font:inherit;color:inherit}
 button{cursor:pointer}
+button:disabled{opacity:.5;cursor:default}
 :focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+svg{flex:none}
 
-/* ---------- panel ---------- */
-#panel{display:flex;flex-direction:column;min-height:0;border-right:1px solid var(--line);background:var(--panel);z-index:500}
-.head{padding:18px 20px 10px;display:flex;align-items:center;gap:10px}
-.brand{display:flex;align-items:center;gap:8px;font-weight:700;font-size:22px;letter-spacing:-.01em}
-.brand svg{width:30px;height:30px}
-.head .status{margin-left:auto;font-size:12.5px;color:var(--muted);text-align:right;line-height:1.25}
-.refresh{flex:none;width:32px;height:32px;border:0;background:none;padding:0;position:relative;display:grid;place-items:center}
-.refresh svg{width:32px;height:32px;transform:rotate(-90deg)}
-.refresh .track{fill:none;stroke:var(--line);stroke-width:3}
-.refresh .bar{fill:none;stroke:var(--own);stroke-width:3;stroke-linecap:round;stroke-dasharray:81.7;stroke-dashoffset:81.7}
-.refresh .num{position:absolute;font-size:10.5px;font-weight:600;color:var(--muted);font-variant-numeric:tabular-nums}
-.refresh.busy .bar{stroke:var(--focus)}
+/* ---------- map fills the screen ---------- */
+#mapwrap{position:fixed;inset:0}
+#map{position:absolute;inset:0;background:#dfe7e2}
+.leaflet-control-zoom{display:none}
+.leaflet-control-attribution{font-size:10px;background:rgba(251,252,248,.75)!important}
+
+/* ---------- floating top bar: status + tag chips ---------- */
+#topbar{position:fixed;z-index:700;top:16px;left:432px;right:16px;display:flex;gap:10px;align-items:flex-start;pointer-events:none}
+#topbar > *{pointer-events:auto}
+.tags{display:flex;gap:8px;flex:1;min-width:0;overflow-x:auto;scrollbar-width:none;padding:4px 6px 16px;margin:-4px -6px -16px}
+.tags::-webkit-scrollbar{display:none}
+.tag{flex:none;display:flex;align-items:center;gap:8px;background:var(--surface);border-radius:999px;padding:5px 8px 5px 5px;box-shadow:var(--shadow);border:2px solid transparent}
+.tag[aria-pressed="true"]{border-color:var(--c)}
+.tag .sel{border:0;background:none;display:flex;align-items:center;gap:9px;padding:0;text-align:left}
+.tag .nm{font-weight:600;font-size:14.5px;line-height:1.15;display:block;white-space:nowrap}
+.tag .sub{display:block;font-size:12px;color:var(--ink-2);line-height:1.2;white-space:nowrap}
+.tag .eye{width:28px;height:28px;border-radius:50%;border:0;background:var(--mist);display:grid;place-items:center;padding:0;color:var(--ink-2)}
+.tag .eye svg{width:16px;height:16px}
+.tag .eye.off{background:none;opacity:.55}
+.av{position:relative;width:34px;height:34px;border-radius:50%;background:var(--c);display:grid;place-items:center;color:#fff;flex:none}
+.av svg{width:18px;height:18px}
+.av .blank{width:12px;height:12px;border-radius:50%;background:#fff}
+.av.err::after{content:"";position:absolute;right:-2px;top:-2px;width:11px;height:11px;border-radius:50%;background:var(--signal);border:2px solid var(--surface)}
+.cluster{display:flex;gap:8px;align-items:center;flex:none}
+.pill{height:42px;border-radius:999px;background:var(--surface);box-shadow:var(--shadow);border:0;display:flex;align-items:center;gap:8px;padding:0 14px;font-size:13.5px;white-space:nowrap}
+.round{width:42px;height:42px;border-radius:50%;background:var(--surface);box-shadow:var(--shadow);border:0;display:grid;place-items:center;padding:0;position:relative}
+.round svg{width:20px;height:20px}
+.lang{font-weight:600;font-size:13.5px}
+.status{line-height:1.15}
+.status .dot{width:9px;height:9px;border-radius:50%;background:var(--own);flex:none;box-shadow:0 0 0 4px color-mix(in srgb,var(--own) 22%,transparent)}
+.status.bad .dot{background:var(--signal);box-shadow:0 0 0 4px color-mix(in srgb,var(--signal) 22%,transparent)}
+.status.idle .dot{background:var(--amber);box-shadow:0 0 0 4px color-mix(in srgb,var(--amber) 22%,transparent)}
+.status small{display:block;font-size:11.5px;color:var(--ink-2)}
+.refresh svg.ring{width:42px;height:42px;transform:rotate(-90deg);position:absolute;inset:0}
+.refresh .track{fill:none;stroke:var(--mist);stroke-width:3}
+.refresh .bar{fill:none;stroke:var(--river);stroke-width:3;stroke-linecap:round;stroke-dasharray:106.8;stroke-dashoffset:106.8}
+.refresh .num{font-size:12px;font-weight:600;color:var(--ink-2);font-variant-numeric:tabular-nums}
+.refresh.busy .bar{stroke:var(--amber)}
 .refresh.flash{animation:flash .9s ease-out}
-@keyframes flash{0%{transform:scale(1.35)}100%{transform:scale(1)}}
-.status .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--own);margin-right:5px;vertical-align:1px}
-.status.bad .dot{background:var(--stop)}
-.status.idle .dot{background:var(--warn)}
+@keyframes flash{0%{transform:scale(1.2)}100%{transform:scale(1)}}
 
-.tags{display:flex;gap:6px;flex-wrap:wrap;padding:4px 20px 12px}
-.tag{display:flex;align-items:center;gap:7px;border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:4px 12px 4px 6px;font-size:14px}
-.tag .sw{width:18px;height:18px;border-radius:50%;border:3px solid var(--c);background:transparent}
-.tag .sw.ic{width:24px;height:24px;border:0;background:var(--c);display:grid;place-items:center}
-.tag .sw.ic svg{width:15px;height:15px}
-.iconpick{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}
-.iconpick button{width:34px;height:34px;border-radius:50%;border:1px solid var(--line);background:var(--surface);display:grid;place-items:center;padding:0;color:var(--ink)}
-.iconpick button svg{width:18px;height:18px}
-.iconpick button[aria-pressed="true"]{background:var(--c);border-color:var(--c);color:#fff}
-.tag[aria-pressed="true"]{border-color:var(--c);box-shadow:inset 0 0 0 1px var(--c)}
-.tag[aria-pressed="true"] .sw{background:var(--c)}
-.tag .eye{opacity:.5;font-size:12px;margin-left:2px;padding:0 2px;border:0;background:none}
-.tag .eye.off{text-decoration:line-through}
+/* layers popover (map style + path mode) */
+.layers-pop{position:fixed;z-index:800;top:68px;right:16px;background:var(--surface);border-radius:var(--r-md);box-shadow:var(--shadow);padding:12px;display:none;width:220px}
+.layers-pop.on{display:block}
+.basemaps{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.basemaps button{border:2px solid var(--line);background:var(--surface);border-radius:var(--r-sm);padding:8px 4px;font-size:13.5px}
+.basemaps button[aria-pressed="true"]{border-color:var(--river);background:var(--river-soft);font-weight:600}
+.pathmode{margin-top:8px;width:100%;border:2px solid var(--line);background:var(--surface);border-radius:var(--r-sm);padding:8px;font-size:13.5px}
+.pathmode.raw{border-color:var(--river);background:var(--river-soft);font-weight:600}
 
-.range{display:flex;padding:0 20px 12px;gap:0}
-.range button{flex:1;border:1px solid var(--line);background:var(--surface);padding:6px 0;font-size:14px}
-.range button:first-child{border-radius:var(--r-sm) 0 0 var(--r-sm)}
-.range button:last-child{border-radius:0 var(--r-sm) var(--r-sm) 0}
-.range button+button{border-left:0}
-.range button[aria-pressed="true"]{background:var(--ink);color:var(--panel);border-color:var(--ink)}
-.custom{display:none;gap:6px;padding:0 20px 12px;align-items:center;font-size:13px}
-.custom.on{display:flex}
-.custom input{flex:1;min-width:0;border:1px solid var(--line);background:var(--surface);border-radius:var(--r-sm);padding:4px 6px}
+/* ---------- the sheet (floating card on desktop, bottom sheet on phone) ---------- */
+#panel{position:fixed;z-index:650;left:16px;top:16px;bottom:16px;width:400px;background:var(--surface);border-radius:var(--r-lg);box-shadow:var(--shadow);display:flex;flex-direction:column;overflow:hidden}
+.handle{display:none}
+.brand{display:flex;align-items:center;gap:8px;font-family:var(--display);font-weight:700;font-size:19px;padding:16px 20px 0;color:var(--ink)}
+.brand svg{width:24px;height:24px;color:var(--river)}
+.head.hero{padding:14px 20px 12px;display:flex;align-items:center;gap:14px;min-height:84px}
+.ringav{position:relative;width:64px;height:64px;flex:none;display:grid;place-items:center}
+.ringav svg.fresh{position:absolute;inset:0;width:64px;height:64px;transform:rotate(-90deg)}
+.ringav .fresh .bg{fill:none;stroke:var(--mist);stroke-width:4}
+.ringav .fresh .fg{fill:none;stroke:var(--c);stroke-width:4;stroke-linecap:round;transition:stroke-dashoffset .8s ease}
+.ringav .av{width:48px;height:48px}
+.ringav .av svg{width:24px;height:24px}
+.ringav .av .blank{width:16px;height:16px}
+.hero .who{min-width:0;flex:1}
+.hero h1{font-family:var(--display);font-size:24px;line-height:1.1;margin:0;font-weight:700;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hero p{margin:3px 0 0;color:var(--ink-2);font-size:14px;line-height:1.35}
+.hero p b{color:var(--ink);font-weight:600}
+.hero .flag{display:inline-block;margin-top:5px;font-size:12.5px;font-weight:600;color:var(--signal);background:color-mix(in srgb,var(--signal) 12%,transparent);border-radius:999px;padding:1px 10px;border:0;cursor:pointer}
 
-nav.tabs{display:flex;border-bottom:1px solid var(--line);padding:0 12px;overflow-x:auto;scrollbar-width:none}
-nav.tabs button{border:0;background:none;padding:8px 9px;white-space:nowrap;flex:none;color:var(--muted);border-bottom:2px solid transparent;margin-bottom:-1px;font-weight:500}
-nav.tabs button[aria-selected="true"]{color:var(--ink);border-color:var(--ink)}
-nav.tabs .badge{display:inline-block;min-width:18px;padding:0 5px;border-radius:9px;background:var(--stop);color:#fff;font-size:11.5px;line-height:18px;text-align:center;margin-left:3px}
-.tabpane{flex:1;overflow:auto;padding:14px 20px 90px;min-height:0}
+.range{display:flex;gap:4px;margin:0 20px 10px;background:var(--mist);border-radius:999px;padding:4px}
+.range button{flex:1;border:0;background:none;border-radius:999px;padding:6px 0;font-size:13.5px;color:var(--ink-2);white-space:nowrap}
+.range button[aria-pressed="true"]{background:var(--surface);color:var(--ink);font-weight:600;box-shadow:0 1px 4px rgba(20,48,43,.14)}
+.daypick,.custom{display:none;gap:6px;margin:0 20px 10px;align-items:center;font-size:13.5px}
+.daypick.on,.custom.on{display:flex}
+.daypick input,.custom input{flex:1;min-width:0;border:1px solid var(--line);background:var(--surface);border-radius:var(--r-sm);padding:6px 8px;text-align:center}
+.daypick .nav{width:36px;height:36px;border-radius:50%;border:1px solid var(--line);background:var(--surface);font-size:20px;line-height:1;padding:0}
+.daypick .more{border:0;background:none;color:var(--river);font-size:13px;padding:0 2px;white-space:nowrap;font-weight:500}
+
+.tabpane{flex:1;overflow:auto;padding:6px 20px 24px;min-height:0;border-top:1px solid var(--line)}
 .tabpane[hidden]{display:none}
+.tabpane h2{font-family:var(--display);font-size:20px;margin:12px 0 10px;font-weight:700}
 
-.summary{display:flex;gap:18px;margin:2px 0 14px;font-size:13px;color:var(--muted)}
-.summary b{display:block;font-size:20px;color:var(--ink);font-weight:600;line-height:1.1;font-variant-numeric:tabular-nums}
-.lastseen{background:var(--surface);border:1px solid var(--line);border-left:4px solid var(--c,var(--ink));border-radius:var(--r-sm);padding:10px 12px;margin-bottom:16px;font-size:14px}
-.lastseen strong{font-size:16px}
+/* bottom navigation */
+nav.tabs{display:flex;border-top:1px solid var(--line);padding:4px 6px calc(4px + env(safe-area-inset-bottom));background:var(--surface)}
+nav.tabs button{flex:1;border:0;background:none;display:flex;flex-direction:column;align-items:center;gap:1px;padding:6px 0 4px;font-size:11.5px;color:var(--ink-2);position:relative;border-radius:var(--r-sm)}
+nav.tabs button svg{width:22px;height:22px}
+nav.tabs button[aria-selected="true"]{color:var(--river);font-weight:600}
+nav.tabs button[aria-selected="true"] svg{stroke-width:2.4}
+nav.tabs .badge{position:absolute;top:2px;left:calc(50% + 6px);min-width:17px;padding:0 4px;border-radius:9px;background:var(--signal);color:#fff;font-size:10.5px;line-height:17px;text-align:center;font-weight:600}
 
-/* timeline: the day as a trail of stops and moves */
-.timeline{list-style:none;margin:0;padding:0;position:relative}
-.timeline li{position:relative;padding:0 0 14px 34px;cursor:pointer}
-.timeline li::before{content:"";position:absolute;left:11px;top:22px;bottom:-2px;border-left:2px solid var(--line)}
+/* trail content */
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:12px 0 16px}
+.stats div{background:var(--mist);border-radius:var(--r-md);padding:10px 12px;font-size:12.5px;color:var(--ink-2)}
+.stats b{display:block;font-family:var(--display);font-size:22px;line-height:1.1;color:var(--ink);font-weight:700;font-variant-numeric:tabular-nums}
+.summary{display:none}
+.timeline{list-style:none;margin:0 0 6px;padding:0;position:relative}
+.timeline li{position:relative;padding:0 0 14px 38px;cursor:pointer}
+.timeline li::before{content:"";position:absolute;left:13px;top:26px;bottom:-2px;border-left:2px solid var(--line)}
 .timeline li.move::before{border-left-style:dashed}
 .timeline li:last-child::before{display:none}
-.timeline .mk{position:absolute;left:0;top:1px;width:24px;height:24px;border-radius:50%;display:grid;place-items:center;font-size:12px;font-weight:700;color:#fff;background:var(--stop)}
-.timeline li.move .mk{background:transparent;border:2px solid var(--c,var(--muted));width:14px;height:14px;left:5px;top:5px}
+.timeline .mk{position:absolute;left:0;top:1px;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;font-size:12.5px;font-weight:700;color:#fff;background:var(--signal)}
+.timeline li.move .mk{background:var(--surface);border:2px solid var(--c,var(--ink-2));width:14px;height:14px;left:7px;top:7px}
 .timeline .t{font-weight:600}
-.timeline .s{font-size:13px;color:var(--muted)}
-.timeline li:hover .t{text-decoration:underline}
-.timeline .act{font-size:12.5px;border:0;background:none;color:var(--focus);padding:0;margin-top:2px}
-.dayhead{font-size:13px;font-weight:600;color:var(--muted);margin:6px 0 10px;display:flex;justify-content:space-between;align-items:center}
-.dayplay{border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:1px 10px;font-size:12px;color:var(--ink);font-weight:500}
+.timeline li.move .t{font-weight:500;color:var(--ink-2)}
+.timeline .s{font-size:13px;color:var(--ink-2)}
+.timeline li:hover .t{color:var(--river)}
+.timeline .act{font-size:12.5px;border:0;background:none;color:var(--river);padding:0;margin-top:2px;font-weight:500}
+.dayhead{font-family:var(--display);font-size:16px;font-weight:700;margin:6px 0 12px;display:flex;justify-content:space-between;align-items:center;gap:8px}
+.dayplay{border:0;background:var(--river-soft);color:var(--river);border-radius:999px;padding:3px 12px;font-size:12.5px;font-weight:600;font-family:"Figtree",sans-serif;white-space:nowrap}
 
 .row{display:flex;gap:8px;align-items:center}
-.btn{border:1px solid var(--line);background:var(--surface);border-radius:var(--r-sm);padding:6px 12px;font-size:14px}
+.btn{border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:7px 16px;font-size:14px;font-weight:500}
 a.btn{color:var(--ink);text-decoration:none;display:inline-block}
-.btn.primary{background:var(--ink);color:var(--panel);border-color:var(--ink)}
-.btn.small{padding:3px 9px;font-size:13px}
-.btn.danger{color:var(--stop)}
-.exports{margin-top:18px;padding-top:14px;border-top:1px solid var(--line)}
-.empty{color:var(--muted);font-size:14px;padding:10px 0}
-.empty code{background:var(--surface);padding:1px 5px;border-radius:4px;font-size:13px}
+.btn.primary{background:var(--river);color:#fff;border-color:var(--river)}
+.btn.small{padding:5px 13px;font-size:13px}
+.btn.danger{color:var(--signal)}
+.exports{margin-top:16px;padding-top:14px;border-top:1px solid var(--line)}
+.empty{color:var(--ink-2);font-size:14px;padding:10px 0}
+.empty code,.fix code,.checks code{background:var(--mist);padding:1px 6px;border-radius:5px;font-size:12.5px;word-break:break-all}
+.problem{background:color-mix(in srgb,var(--signal) 9%,var(--surface));border-radius:var(--r-md);padding:12px 14px;margin:12px 0 4px;font-size:14px}
+.problem b{color:var(--signal)}
+.wait{background:var(--mist);border-radius:var(--r-md);padding:12px 14px;margin:12px 0 4px;font-size:14px}
+.lastseen{display:none}
 
 .list{list-style:none;margin:0;padding:0}
-.list li{padding:10px 0;border-bottom:1px solid var(--line)}
-.list li:first-child{padding-top:0}
+.list li{padding:12px 0;border-bottom:1px solid var(--line)}
 .list .name{font-weight:600}
-.list .meta{font-size:13px;color:var(--muted)}
-.list input[type=text],.list input[type=number]{border:1px solid var(--line);background:var(--surface);border-radius:var(--r-sm);padding:3px 6px;width:100%}
-.alert-item.unseen .name::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--stop);margin-right:6px;vertical-align:1px}
+.list .meta{font-size:13px;color:var(--ink-2)}
+.list input[type=text],.list input[type=number]{border:1px solid var(--line);background:var(--surface);border-radius:var(--r-sm);padding:5px 8px;width:100%}
+.alert-item.unseen .name::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--signal);margin-right:6px;vertical-align:1px}
 
-.form{display:grid;gap:12px}
-.form label{display:grid;gap:3px;font-size:13.5px;font-weight:500}
-.form label span{font-weight:400;color:var(--muted);font-size:12.5px}
-.form input{border:1px solid var(--line);background:var(--surface);border-radius:var(--r-sm);padding:6px 8px}
-.form h3{margin:10px 0 0;font-size:15px}
-.chk{display:flex !important;grid-template-columns:none;align-items:center;gap:8px;flex-direction:row}
-.note{font-size:13px;color:var(--muted)}
-.placeform{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-sm);padding:12px;margin-bottom:14px}
+.form{display:grid;gap:12px;padding-top:6px}
+.form label{display:grid;gap:3px;font-size:14px;font-weight:600}
+.form label span{font-weight:400;color:var(--ink-2);font-size:12.5px}
+.form input{border:1px solid var(--line);background:var(--surface);border-radius:var(--r-sm);padding:7px 10px;font-weight:400}
+.form h3{font-family:var(--display);margin:14px 0 0;font-size:17px;font-weight:700}
+.chk{display:flex !important;align-items:center;gap:8px;flex-direction:row}
+.note{font-size:13px;color:var(--ink-2)}
+.placeform{background:var(--mist);border-radius:var(--r-md);padding:14px;margin-bottom:14px}
+.iconpick{display:flex;flex-wrap:wrap;gap:5px;margin-top:8px}
+.iconpick button{width:36px;height:36px;border-radius:50%;border:1px solid var(--line);background:var(--surface);display:grid;place-items:center;padding:0;color:var(--ink)}
+.iconpick button svg{width:18px;height:18px}
+.iconpick button[aria-pressed="true"]{background:var(--c);border-color:var(--c);color:#fff}
 
-/* ---------- map ---------- */
-#mapwrap{position:relative;min-width:0}
-#map{position:absolute;inset:0;background:#dde3e0}
-.basemaps{position:absolute;top:12px;right:12px;z-index:600;display:flex;background:var(--surface);border:1px solid var(--line);border-radius:var(--r-sm);overflow:hidden;box-shadow:0 2px 8px rgba(20,40,50,.15)}
-.basemaps button{border:0;background:none;padding:6px 11px;font-size:13.5px}
-.basemaps button+button{border-left:1px solid var(--line)}
-.basemaps button[aria-pressed="true"]{background:var(--ink);color:var(--panel)}
-.pathmode{position:absolute;top:52px;right:12px;z-index:600;border:1px solid var(--line);background:var(--surface);border-radius:var(--r-sm);padding:5px 11px;font-size:13px;box-shadow:0 2px 8px rgba(20,40,50,.15)}
-.pathmode.raw{background:var(--ink);color:var(--panel)}
-.mapnote{position:absolute;top:12px;left:56px;z-index:600;background:var(--ink);color:var(--panel);padding:6px 12px;border-radius:var(--r-sm);font-size:13.5px;display:none}
+/* system page */
+.overall{border-radius:var(--r-md);padding:14px 16px;margin:12px 0 8px;font-family:var(--display);font-weight:700;font-size:18px;display:flex;gap:12px;align-items:center}
+.overall .big{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;color:#fff;font-size:18px;flex:none}
+.overall span.sub{display:block;font-family:"Figtree",sans-serif;font-weight:400;font-size:13px;color:var(--ink-2)}
+.overall.ok{background:color-mix(in srgb,var(--own) 12%,var(--surface))} .overall.ok .big{background:var(--own)}
+.overall.warn{background:color-mix(in srgb,var(--amber) 14%,var(--surface))} .overall.warn .big{background:var(--amber)}
+.overall.bad{background:color-mix(in srgb,var(--signal) 12%,var(--surface))} .overall.bad .big{background:var(--signal)}
+.checks{list-style:none;margin:0 0 16px;padding:0}
+.checks li{display:grid;grid-template-columns:24px 1fr;gap:3px 10px;padding:12px 0;border-bottom:1px solid var(--line)}
+.checks .ic{width:20px;height:20px;border-radius:50%;margin-top:2px;display:grid;place-items:center;color:#fff;font-size:12px;font-weight:700}
+.checks .ok .ic{background:var(--own)} .checks .warn .ic{background:var(--amber)} .checks .bad .ic{background:var(--signal)}
+.checks .t{font-weight:600}
+.checks .d{grid-column:2;font-size:13.5px;color:var(--ink-2)}
+.checks .fix{grid-column:2;font-size:13.5px;background:var(--mist);border-radius:var(--r-sm);padding:8px 10px;margin-top:4px}
+
+/* ---------- map overlays ---------- */
+.mapnote{position:fixed;top:76px;left:50%;transform:translateX(-50%);z-index:750;background:var(--ink);color:var(--surface);padding:8px 16px;border-radius:999px;font-size:14px;display:none;box-shadow:var(--shadow)}
 .mapnote.on{display:block}
-
-/* replay bar: scrub through the trail */
-.replay{position:absolute;left:16px;right:16px;bottom:22px;z-index:600;display:flex;align-items:center;gap:12px;background:var(--surface);border:1px solid var(--line);border-radius:var(--r-lg);padding:8px 14px 8px 8px;box-shadow:0 4px 18px rgba(20,40,50,.18);max-width:760px;margin:0 auto}
-.replay .play{width:38px;height:38px;border-radius:50%;border:0;background:var(--c,var(--ink));color:#fff;display:grid;place-items:center;flex:none}
+.locate{position:fixed;z-index:640;right:16px;bottom:104px}
+.replay{position:fixed;z-index:640;left:432px;right:16px;bottom:20px;display:flex;align-items:center;gap:12px;background:var(--surface);border-radius:999px;padding:6px 8px 6px 6px;box-shadow:var(--shadow);max-width:680px;margin:0 auto}
+.replay .play{width:42px;height:42px;border-radius:50%;border:0;background:var(--c,var(--river));color:#fff;display:grid;place-items:center;flex:none}
 .replay .play svg{width:16px;height:16px}
-.replay .clock{flex:none;min-width:118px;font-variant-numeric:tabular-nums;line-height:1.15}
-.replay .clock b{display:block;font-size:17px}
-.replay .clock span{font-size:12.5px;color:var(--muted)}
-.replay input[type=range]{flex:1;accent-color:var(--c,var(--ink));min-width:0}
-.replay .speed{flex:none;min-width:50px;border:1px solid var(--line);background:var(--panel);border-radius:999px;padding:4px 10px;font-weight:600;font-variant-numeric:tabular-nums}
+.replay .clock{flex:none;min-width:112px;font-variant-numeric:tabular-nums;line-height:1.15}
+.replay .clock b{display:block;font-family:var(--display);font-size:18px}
+.replay .clock span{font-size:12px;color:var(--ink-2)}
+.replay input[type=range]{flex:1;accent-color:var(--c,var(--river));min-width:0}
+.replay .speed{flex:none;min-width:48px;height:34px;border:0;background:var(--mist);border-radius:999px;font-weight:600;font-variant-numeric:tabular-nums}
 .replay[hidden]{display:none}
 
-.stopicon{width:26px;height:26px;border-radius:50%;background:var(--stop);color:#fff;font:700 12px/26px "Hind Siliguri",sans-serif;text-align:center;border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.35)}
-.nowicon{width:18px;height:18px;border-radius:50%;background:var(--c);border:3px solid #fff;box-shadow:0 0 0 0 var(--c);animation:pulse 2s infinite}
+.stopicon{width:28px;height:28px;border-radius:50%;background:var(--stop);color:#fff;font:700 12.5px/24px "Figtree",sans-serif;text-align:center;border:2px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.3)}
+.nowicon{width:20px;height:20px;border-radius:50%;background:var(--c);border:3px solid #fff;box-shadow:0 0 0 0 var(--c);animation:pulse 2s infinite}
 .replayicon{width:20px;height:20px;border-radius:50%;background:#fff;border:5px solid var(--c);box-shadow:0 1px 6px rgba(0,0,0,.4)}
-.nowicon.ic,.replayicon.ic{width:34px;height:34px;display:grid;place-items:center;background:var(--c);border:3px solid #fff}
+.nowicon.ic,.replayicon.ic{width:36px;height:36px;display:grid;place-items:center;background:var(--c);border:3px solid #fff}
 .nowicon.ic svg,.replayicon.ic svg{width:18px;height:18px}
-@keyframes pulse{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--c) 60%,transparent)}70%{box-shadow:0 0 0 14px transparent}100%{box-shadow:0 0 0 0 transparent}}
-@media (prefers-reduced-motion: reduce){.nowicon{animation:none}}
-.placelabel{background:var(--surface);color:var(--ink);border:1px solid var(--line);font:600 12px "Hind Siliguri",sans-serif;padding:1px 7px;border-radius:4px;box-shadow:none}
+@keyframes pulse{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--c) 60%,transparent)}70%{box-shadow:0 0 0 16px transparent}100%{box-shadow:0 0 0 0 transparent}}
+@media (prefers-reduced-motion: reduce){.nowicon{animation:none}.ringav .fresh .fg{transition:none}}
+.placelabel{background:var(--surface);color:var(--ink);border:0;font:600 12px "Figtree",sans-serif;padding:2px 9px;border-radius:999px;box-shadow:0 1px 4px rgba(20,48,43,.25)}
 .placelabel::before{display:none}
-.leaflet-popup-content{font-family:"Hind Siliguri",sans-serif;font-size:14px;margin:10px 14px}
+.leaflet-popup-content-wrapper{border-radius:var(--r-md)}
+.leaflet-popup-content{font-family:"Figtree",sans-serif;font-size:14px;margin:10px 14px}
 .leaflet-container.picking{cursor:crosshair}
-.handle{display:none}
 
-/* ---------- mobile: panel becomes a bottom sheet ---------- */
+/* ---------- phone ---------- */
 @media (max-width: 760px){
-  body{display:block}
-  #mapwrap{position:fixed;inset:0}
-  #panel{position:fixed;left:0;right:0;bottom:0;height:46vh;border-right:0;border-top:1px solid var(--line);border-radius:var(--r-lg) var(--r-lg) 0 0;box-shadow:0 -6px 24px rgba(20,40,50,.2);transition:height .25s ease;padding-bottom:env(safe-area-inset-bottom)}
+  #topbar{top:calc(10px + env(safe-area-inset-top));left:10px;right:10px;flex-direction:column;gap:8px}
+  .cluster{width:100%}
+  .cluster .status{flex:1;min-width:0}
+  .status small{overflow:hidden;text-overflow:ellipsis}
+  .tags{width:100%;flex:none}
+  .layers-pop{top:calc(62px + env(safe-area-inset-top));right:10px}
+  #panel{left:0;right:0;top:auto;bottom:0;width:auto;height:52vh;border-radius:var(--r-lg) var(--r-lg) 0 0;transition:height .28s cubic-bezier(.2,.8,.2,1)}
   #panel.full{height:88vh}
-  #panel.mini{height:118px}
-  .handle{display:block;width:100%;border:0;background:none;padding:8px 0 0}
-  .handle::before{content:"";display:block;width:44px;height:5px;border-radius:3px;background:var(--line);margin:0 auto}
-  .head{padding:6px 16px 6px}
-  .brand{font-size:19px}
-  .tags,.range,.custom{padding-left:16px;padding-right:16px}
-  .tabpane{padding:12px 16px 30px}
-  .replay{bottom:calc(46vh + 10px);left:10px;right:10px;padding:6px 10px 6px 6px}
-  body.sheet-full .replay{display:none}
-  body.sheet-mini .replay{bottom:128px}
-  .basemaps{top:calc(10px + env(safe-area-inset-top))}
-  .tags,.range,.custom,.daypick{padding-left:16px;padding-right:16px}
-  .range button{padding:9px 0}
-  nav.tabs{overflow-x:auto;scrollbar-width:none}
-  nav.tabs button{padding:11px 10px;white-space:nowrap}
-  .tag{padding:6px 12px 6px 6px}
-  .btn.small{padding:6px 11px}
-  .locate{bottom:calc(46vh + 78px)}
-  body.sheet-mini .locate{bottom:196px}
-  body.sheet-full .locate{display:none}
+  #panel.mini{height:auto}
+  #panel.mini .range,#panel.mini .daypick,#panel.mini .custom,#panel.mini .tabpane{display:none}
   #panel.dragging{transition:none}
-  .handle{padding:10px 0 4px;touch-action:none}
+  .handle{display:block;width:100%;border:0;background:none;padding:10px 0 2px;touch-action:none}
+  .handle::before{content:"";display:block;width:42px;height:5px;border-radius:3px;background:var(--line);margin:0 auto}
+  .brand{display:none}
+  .head.hero{padding:6px 16px 10px;min-height:0}
+  .ringav{width:56px;height:56px}.ringav svg.fresh{width:56px;height:56px}.ringav .av{width:42px;height:42px}
+  .hero h1{font-size:21px}
+  .range,.daypick,.custom{margin-left:16px;margin-right:16px}
+  .range button{padding:8px 0}
+  .tabpane{padding:4px 16px 20px}
+  .replay{left:10px;right:10px;bottom:calc(52vh + 10px);border-radius:var(--r-lg)}
+  .replay .clock{min-width:96px}
+  .locate{right:10px;bottom:calc(52vh + 74px)}
+  body.sheet-full .replay,body.sheet-full .locate,body.sheet-full #topbar{display:none}
+  body.sheet-mini .replay{bottom:calc(var(--mini,170px) + 10px)}
+  body.sheet-mini .locate{bottom:calc(var(--mini,170px) + 74px)}
+  .mapnote{top:calc(120px + env(safe-area-inset-top))}
 }
 </style>
 </head>
 <body>
-<aside id="panel" aria-label="TagTrail panel">
-  <button class="handle" id="handle" aria-label="Resize panel"></button>
-  <div class="head">
-    <div class="brand">
-      <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M5 25 C11 25 9 9 17 9 S23 21 27 7" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-dasharray="1 5.5"/><circle cx="27" cy="7" r="4" fill="#d9383a"/><circle cx="5" cy="25" r="3" fill="currentColor"/></svg>
-      TagTrail
-    </div>
-    <div class="status" id="status" role="button" tabindex="0"><span class="dot"></span><span data-t="Loading…">Loading…</span></div>
-    <button class="lang" id="lang" aria-label="Language">EN</button>
-    <button class="refresh" id="refresh" data-t-title="Next update - click to check now" title="Next update - click to check now" aria-label="Check for new data now">
-      <svg viewBox="0 0 32 32"><circle class="track" cx="16" cy="16" r="13"/><circle class="bar" cx="16" cy="16" r="13"/></svg>
-      <span class="num">10</span>
-    </button>
-  </div>
+<main id="mapwrap"><div id="map" aria-label="Map"></div></main>
 
+<div id="topbar">
+  <div class="cluster">
+    <button class="pill status" id="status"><span class="dot"></span><span><span data-t="Loading…">Loading…</span></span></button>
+    <button class="round refresh" id="refresh" data-t-title="Next update - click to check now" title="Next update - click to check now">
+      <svg class="ring" viewBox="0 0 42 42"><circle class="track" cx="21" cy="21" r="17"/><circle class="bar" cx="21" cy="21" r="17"/></svg>
+      <span class="num">10</span></button>
+    <button class="round" id="layersbtn" data-t-title="Map style" title="Map style">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3 2 8l10 5 10-5z"/><path d="m2 13 10 5 10-5"/></svg></button>
+  </div>
   <div class="tags" id="tags" role="group" aria-label="Tags"></div>
+</div>
+<div class="layers-pop" id="layerspop">
+  <div class="basemaps" id="basemaps" role="group" aria-label="Map style">
+    <button data-b="roadmap" aria-pressed="true" data-t="Map">Map</button>
+    <button data-b="satellite" aria-pressed="false" data-t="Satellite">Satellite</button>
+    <button data-b="hybrid" aria-pressed="false" data-t="Hybrid">Hybrid</button>
+    <button data-b="osm" aria-pressed="false">OSM</button>
+  </div>
+  <button class="pathmode" id="pathmode" data-t-title="Switch between the cleaned path and every raw report" title="Switch between the cleaned path and every raw report" data-t="Clean path">Clean path</button>
+</div>
+<div class="mapnote" id="mapnote" data-t="Click on the map to set the place">Click on the map to set the place</div>
+<button class="round locate" id="locate" data-t-title="Where is it now?" title="Where is it now?">
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg></button>
+<div class="replay" id="replay" hidden>
+  <button class="play" id="play" aria-label="Replay the trail"></button>
+  <div class="clock" id="clock"><b>--:--</b><span>&nbsp;</span></div>
+  <input type="range" id="scrub" min="0" max="1000" step="any" value="1000" aria-label="Trail time">
+  <button class="speed" id="speed" aria-label="Playback speed" title="Playback speed">1x</button>
+</div>
+
+<aside id="panel" aria-label="TagTrail">
+  <button class="handle" id="handle" aria-label="Resize panel"></button>
+  <div class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M5 25 C11 25 9 9 17 9 S23 21 27 7" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-dasharray="1 5.5"/><circle cx="27" cy="7" r="4" fill="#d1495b"/><circle cx="5" cy="25" r="3" fill="currentColor"/></svg>TagTrail</div>
+  <div class="head hero" id="hero"></div>
 
   <div class="range" id="range" role="group" aria-label="Time range">
     <button data-h="day" aria-pressed="false" data-t="Day">Day</button>
@@ -242,9 +299,9 @@ a.btn{color:var(--ink);text-decoration:none;display:inline-block}
     <button data-h="720" aria-pressed="false" data-t="30 days">30 days</button>
   </div>
   <div class="daypick" id="daypick">
-    <button class="btn" id="dprev" aria-label="Previous day">&#8249;</button>
+    <button class="nav" id="dprev" aria-label="Previous day">&#8249;</button>
     <input type="date" id="dday" aria-label="Day">
-    <button class="btn" id="dnext" aria-label="Next day">&#8250;</button>
+    <button class="nav" id="dnext" aria-label="Next day">&#8250;</button>
     <button class="more" id="dmore" data-t="Exact time…">Exact time…</button>
   </div>
   <div class="custom" id="custom">
@@ -253,40 +310,20 @@ a.btn{color:var(--ink);text-decoration:none;display:inline-block}
     <button class="btn small" id="capply" data-t="Show">Show</button>
   </div>
 
-  <nav class="tabs" role="tablist">
-    <button role="tab" data-tab="trail" aria-selected="true"><span data-t="Trail">Trail</span></button>
-    <button role="tab" data-tab="places" aria-selected="false"><span data-t="Places">Places</span></button>
-    <button role="tab" data-tab="alerts" aria-selected="false"><span data-t="Alerts">Alerts</span> <span class="badge" id="badge" hidden>0</span></button>
-    <button role="tab" data-tab="system" aria-selected="false"><span data-t="System">System</span> <span class="badge" id="sysbadge" hidden>!</span></button>
-    <button role="tab" data-tab="settings" aria-selected="false"><span data-t="Settings">Settings</span></button>
-  </nav>
-
   <section class="tabpane" id="tab-trail" role="tabpanel"></section>
   <section class="tabpane" id="tab-places" role="tabpanel" hidden></section>
   <section class="tabpane" id="tab-alerts" role="tabpanel" hidden></section>
   <section class="tabpane" id="tab-system" role="tabpanel" hidden></section>
   <section class="tabpane" id="tab-settings" role="tabpanel" hidden></section>
-</aside>
 
-<main id="mapwrap">
-  <div id="map" aria-label="Map"></div>
-  <div class="basemaps" id="basemaps" role="group" aria-label="Map style">
-    <button data-b="roadmap" aria-pressed="true" data-t="Map">Map</button>
-    <button data-b="satellite" aria-pressed="false" data-t="Satellite">Satellite</button>
-    <button data-b="hybrid" aria-pressed="false" data-t="Hybrid">Hybrid</button>
-    <button data-b="osm" aria-pressed="false">OSM</button>
-  </div>
-  <button class="pathmode" id="pathmode" data-t-title="Switch between the cleaned path and every raw report" title="Switch between the cleaned path and every raw report" data-t="Clean path">Clean path</button>
-  <div class="mapnote" id="mapnote" data-t="Click on the map to set the place">Click on the map to set the place</div>
-  <button class="locate" id="locate" data-t-title="Where is it now?" title="Where is it now?" aria-label="Where is it now?">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg></button>
-  <div class="replay" id="replay" hidden>
-    <button class="play" id="play" aria-label="Replay the trail"></button>
-    <div class="clock" id="clock"><b>--:--</b><span>&nbsp;</span></div>
-    <input type="range" id="scrub" min="0" max="1000" step="any" value="1000" aria-label="Trail time">
-    <button class="speed" id="speed" aria-label="Playback speed" title="Playback speed">1x</button>
-  </div>
-</main>
+  <nav class="tabs" role="tablist">
+    <button role="tab" data-tab="trail" aria-selected="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 19c4 0 3-12 8-12s4 8 8 5"/><circle cx="4" cy="19" r="1.6" fill="currentColor"/><circle cx="20" cy="12" r="2"/></svg><span data-t="Trail">Trail</span></button>
+    <button role="tab" data-tab="places" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg><span data-t="Places">Places</span></button>
+    <button role="tab" data-tab="alerts" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 21h4"/></svg><span data-t="Alerts">Alerts</span><span class="badge" id="badge" hidden>0</span></button>
+    <button role="tab" data-tab="system" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l2-6 4 12 2-6h6"/></svg><span data-t="System">System</span><span class="badge" id="sysbadge" hidden>!</span></button>
+    <button role="tab" data-tab="settings" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg><span data-t="Settings">Settings</span></button>
+  </nav>
+</aside>
 
 <script>
 /* ======================================================================
@@ -302,135 +339,11 @@ const api = async (path, opts={}) => {
   return data;
 };
 
-/* ---------- language: Bangla by default, English with the toggle ---------- */
-let LANG = "bn";
-try { LANG = localStorage.getItem("tt-lang") || "bn"; } catch(e) {}
-const BN = {
-  "Loading…":"লোড হচ্ছে…", "Next update - click to check now":"পরের update - এখনই দেখতে click করুন",
-  "Day":"দিন", "24h":"২৪ ঘণ্টা", "3 days":"৩ দিন", "7 days":"৭ দিন", "30 days":"৩০ দিন",
-  "Exact time…":"নির্দিষ্ট সময়…", "to":"থেকে", "Show":"দেখাও",
-  "Trail":"পথ", "Places":"জায়গা", "Alerts":"Alert", "System":"সিস্টেম", "Settings":"Settings",
-  "Map":"Map", "Satellite":"Satellite", "Hybrid":"Hybrid",
-  "Clean path":"পরিষ্কার পথ", "Raw reports":"সব report",
-  "Switch between the cleaned path and every raw report":"পরিষ্কার পথ আর সব আসল report-এর মধ্যে বদলান",
-  "Click on the map to set the place":"জায়গাটা ঠিক করতে map-এ click করুন",
-  "Where is it now?":"এখন কোথায়?",
-  "just now":"এইমাত্র", "{0} min ago":"{0} মিনিট আগে", "{0} h ago":"{0} ঘণ্টা আগে", "{0} days ago":"{0} দিন আগে",
-  "{0}s ago":"{0} সেকেন্ড আগে", "{0} min":"{0} মিনিট", "{0} h {1} m":"{0} ঘ {1} মি",
-  "Today":"আজ", "Yesterday":"গতকাল", "never":"কখনো না",
-  "Own phone report":"নিজের phone-এর report", "Stop {0}":"থামা {0}", "{0} reports":"{0}টা report",
-  "Last seen {0}":"শেষ দেখা {0}", "Latest":"সর্বশেষ", "moving":"চলছে",
-  "Replay the trail":"পথ replay করুন", "Pause replay":"Replay থামান",
-  "No tags yet.":"এখনো কোনো tag নেই।",
-  "To try the app with sample data, run <code>python demo_data.py</code> and reload.":"Sample data দিয়ে দেখতে <code>python demo_data.py</code> চালিয়ে page reload করুন।",
-  "To track a real tag, start the collector: <code>python collector.py</code> (setup steps are in README.md).":"আসল tag track করতে collector চালু করুন: <code>python collector.py</code> (README.md দেখুন)।",
-  "Choose a tag above.":"উপরে একটা tag বাছাই করুন।",
-  "{0} was last seen {1}":"{0} শেষ দেখা গেছে {1}",
-  "at {0}":"{0}-এ", "by your own phone":"আপনার নিজের phone-এ",
-  "moved":"চলেছে", "stops":"থামা", "reports":"report",
-  "TagTrail cannot read this tag right now.":"TagTrail এই tag-টা এখন পড়তে পারছে না।",
-  "Open System page":"সিস্টেম page খুলুন",
-  "Waiting for the first report.":"প্রথম report-এর অপেক্ষায়।",
-  "Google was last asked {0}.":"Google-কে শেষবার জিজ্ঞেস করা হয়েছে {0}।",
-  "The collector has not checked this tag yet.":"Collector এখনো এই tag check করেনি।",
-  "A new tag shows up once an Android phone passes near it.":"কোনো Android phone tag-এর কাছ দিয়ে গেলেই প্রথম location আসবে।",
-  "No location reports in this time range. Tags only report when an Android phone passes nearby, so quiet periods are normal. Try a longer range.":"এই সময়ের মধ্যে কোনো location report নেই। Android phone কাছ দিয়ে গেলেই শুধু tag report করে, তাই মাঝে মাঝে ফাঁকা থাকা স্বাভাবিক। লম্বা সময় বেছে দেখুন।",
-  "Download CSV":"CSV download", "Download GPX":"GPX download",
-  "Stops are places where the tag stayed within {0} m for at least {1} min. Change this in Settings.":"Tag যেখানে {0} m-এর মধ্যে অন্তত {1} মিনিট ছিল, সেটাকে থামা ধরা হয়। Settings থেকে বদলানো যায়।",
-  "Replay this day":"এই দিন replay", "Save as a place":"জায়গা হিসেবে save", "Moved {0}":"{0} চলেছে",
-  "Add a place":"জায়গা যোগ করুন",
-  "Name the places you go often, like Home or Office. Stops inside a place show its name, and you can get an alert when a tag arrives or leaves.":"যেসব জায়গায় প্রায়ই যান (বাসা, অফিস) সেগুলোর নাম দিন। থামার জায়গায় নামটা দেখাবে, আর tag পৌঁছালে বা বের হলে alert পেতে পারবেন।",
-  "Place name":"জায়গার নাম", "Radius":"ব্যাসার্ধ", "Alert on arrive / leave":"পৌঁছালে / বের হলে alert",
-  "Delete":"মুছুন", "Delete this place?":"জায়গাটা মুছবেন?",
-  "Name":"নাম", "Home, Office, KUET...":"বাসা, অফিস, KUET...", "Radius (m)":"ব্যাসার্ধ (m)",
-  "Alert me when a tag arrives or leaves":"Tag পৌঁছালে বা বের হলে আমাকে জানাও",
-  "Save place":"জায়গা save করুন", "Cancel":"বাতিল",
-  "Mark all as read":"সব পড়া হয়েছে", "Browser alerts on":"Browser alert চালু", "Turn on browser alerts":"Browser alert চালু করুন",
-  "No alerts yet. In Places, tick \"Alert on arrive / leave\" for a place. For phone notifications, add a notification URL in Settings.":"এখনো কোনো alert নেই। জায়গা tab-এ কোনো জায়গার \"পৌঁছালে / বের হলে alert\" চালু করুন। Phone-এ notification পেতে Settings-এ notification URL দিন।",
-  "Arrived":"পৌঁছেছে", "Moved":"সরেছে", "Left":"বের হয়েছে",
-  "Server not reachable":"Server-এ যোগাযোগ হচ্ছে না", "Demo data":"Demo data", "Collector error":"Collector-এ সমস্যা",
-  "Collector not started":"Collector চালু হয়নি", "Collector stopped":"Collector বন্ধ", "last check {0}":"শেষ check {0}",
-  "Collecting":"চলছে", "checked {0}":"check {0}", "Tag problem":"Tag-এ সমস্যা",
-  "Could not load data: {0}. Is server.py running?":"Data load হয়নি: {0}। server.py চলছে তো?",
-  "Language":"ভাষা",
-  /* settings */
-  "Stop detection":"থামা চেনা", "Stop radius (m)":"থামার ব্যাসার্ধ (m)", "Reports closer than this count as the same place.":"এর চেয়ে কাছের report-গুলো একই জায়গা ধরা হয়।",
-  "Minimum stop time (min)":"কমপক্ষে থামার সময় (মিনিট)", "Shorter stays are treated as passing by.":"এর চেয়ে কম সময় থাকলে পাশ দিয়ে যাওয়া ধরা হয়।",
-  "Collector":"Collector", "Check every (seconds)":"কত সেকেন্ড পর পর check",
-  "Minimum 10. Very short intervals do not bring more data (tags report only when a phone passes by) and may get the Google login blocked. 60 or more is safer.":"কমপক্ষে ১০। খুব ঘন ঘন check করলে বেশি data আসে না (phone কাছে গেলেই শুধু report আসে), উল্টো Google login block হতে পারে। ৬০ বা তার বেশি নিরাপদ।",
-  "Keep history for (days)":"History কত দিন রাখবে", "0 keeps everything.":"০ দিলে সব রাখবে।",
-  "Notifications":"Notification", "Notification URL":"Notification URL",
-  "An ntfy.sh topic such as https://ntfy.sh/your-secret-topic, or any webhook.":"ntfy.sh topic (যেমন https://ntfy.sh/your-secret-topic) বা যেকোনো webhook।",
-  "Send a test":"Test পাঠান", "Sent. Check your phone.":"পাঠানো হয়েছে। Phone দেখুন।",
-  "Movement alert (m)":"সরে গেলে alert (m)",
-  "Anti-theft: alert when a tag moves more than this far from its last position. 0 = off. 200-300 works well for a bike.":"চুরি ঠেকাতে: tag শেষ জায়গা থেকে এর বেশি সরে গেলে alert। ০ = বন্ধ। Bike-এর জন্য ২০০-৩০০ ভালো।",
-  "Path cleaning":"পথ পরিষ্কার", "Max speed (km/h)":"সর্বোচ্চ গতি (km/h)",
-  "Jumps faster than this are treated as wrong reports and removed.":"এর চেয়ে দ্রুত লাফ ভুল report ধরে বাদ দেওয়া হয়।",
-  "Max report error (m)":"Report-এর সর্বোচ্চ ভুল (m)", "Reports less accurate than this are ignored.":"এর চেয়ে কম নির্ভুল report বাদ দেওয়া হয়।",
-  "Break the line after (min)":"কত মিনিট ফাঁক হলে লাইন ভাঙবে", "No straight line is drawn across a gap longer than this.":"এর চেয়ে লম্বা ফাঁকের উপর সোজা লাইন আঁকা হয় না।",
-  "Save path settings":"পথের settings save", "Backup":"Backup", "Download database backup":"Database backup download",
-  "Saves all history, places and settings as one file. Do this once a month and keep the file on your PC.":"সব history, জায়গা আর settings একটা file-এ save হয়। মাসে একবার করে file-টা PC-তে রেখে দিন।",
-  "Google Maps":"Google Maps", "Maps Platform API key":"Maps Platform API key",
-  "Optional. With a key, the map uses the official Map Tiles API. Use this for a public deploy.":"ঐচ্ছিক। Key দিলে map official Map Tiles API ব্যবহার করবে।",
-  "Save settings":"Settings save", "Saved":"Save হয়েছে",
-  "Phone app":"Phone app", "Change server address":"Server address বদলান",
-  "Tags":"Tag", "Color":"রং", "Tag name":"Tag-এর নাম", "Hide":"লুকাও",
-  "{0} reports saved":"{0}টা report save আছে", "error":"সমস্যা", "Remove":"সরান",
-  "Check Google for new tags":"Google-এ নতুন tag খুঁজুন", "Checking Google for tags...":"Google-এ tag খোঁজা হচ্ছে...",
-  "Done: {0}":"শেষ: {0}", "Done.":"শেষ।",
-  "The collector did not answer in 3 minutes. Is it running?":"৩ মিনিটেও collector উত্তর দেয়নি। চলছে তো? সিস্টেম tab দেখুন।",
-  "Remove \"{0}\"?\n\nIts saved location history will be deleted and TagTrail will stop tracking it. You can add it back later.":"\"{0}\" সরাবেন?\n\nএর সব location history মুছে যাবে আর TagTrail এটা track করা বন্ধ করবে। পরে আবার যোগ করা যাবে।",
-  "Removed tags":"সরানো tag", "Add back":"আবার যোগ করুন",
-  "Pick a start time before the end time.":"শেষ সময়ের আগের একটা শুরুর সময় দিন।",
-  "Dot":"বিন্দু", "Person":"মানুষ", "Bicycle":"সাইকেল", "Motorbike":"মোটরবাইক", "Car":"গাড়ি", "Bag":"ব্যাগ", "Keys":"চাবি", "Pet":"পোষা প্রাণী",
-  /* system page */
-  "Everything is working":"সব ঠিকঠাক চলছে", "Something needs attention":"কিছু জিনিস দেখা দরকার", "TagTrail is not collecting":"TagTrail data নিচ্ছে না",
-  "Checked {0}":"Check করা হয়েছে {0}",
-  "Collector (data collection)":"Collector (data সংগ্রহ)",
-  "Running, last check {0}.":"চলছে, শেষ check {0}।",
-  "Demo mode: showing sample data, not your real tag.":"Demo mode: আসল tag না, sample data দেখাচ্ছে।",
-  "Not running. Last check {0}.":"চলছে না। শেষ check {0}।",
-  "It has never run on this machine.":"এই machine-এ কখনো চলেনি।",
-  "Restart it with the button below. If it stops again, open the log on the board: <code>journalctl -u tagtrail-collector -n 50</code>":"নিচের button দিয়ে restart করুন। আবার বন্ধ হলে board-এ log দেখুন: <code>journalctl -u tagtrail-collector -n 50</code>",
-  "On the board run: <code>sudo systemctl restart tagtrail-collector</code>. On Windows, start TagTrail from the Desktop shortcut.":"Board-এ চালান: <code>sudo systemctl restart tagtrail-collector</code>। Windows-এ Desktop-এর TagTrail shortcut দিয়ে চালু করুন।",
-  "Last error: {0}":"শেষ error: {0}",
-  "Restart collector":"Collector restart", "Restarting… this page updates in about 30 seconds.":"Restart হচ্ছে… ৩০ সেকেন্ডের মতো লাগবে।",
-  "Google login":"Google login",
-  "Login file (secrets.json) is in place.":"Login file (secrets.json) আছে।",
-  "GoogleFindMyTools is missing.":"GoogleFindMyTools নেই।",
-  "Run <code>./install.sh</code> (board) or <code>install.bat</code> (Windows) again.":"আবার <code>./install.sh</code> (board) বা <code>install.bat</code> (Windows) চালান।",
-  "The login file secrets.json is missing.":"Login file secrets.json নেই।",
-  "Log in on the PC once (double-click TagTrail), then copy <code>GoogleFindMyTools/Auth/secrets.json</code> to the same folder on the board.":"PC-তে একবার login করুন (TagTrail-এ double-click), তারপর <code>GoogleFindMyTools/Auth/secrets.json</code> file-টা board-এর একই folder-এ copy করুন।",
-  "Tag: {0}":"Tag: {0}",
-  "Last location {0}, {1} reports saved.":"শেষ location {0}, {1}টা report save আছে।",
-  "No location yet. Google was last asked {0}.":"এখনো কোনো location আসেনি। Google-কে শেষবার জিজ্ঞেস করা হয়েছে {0}।",
-  "No location for {0}.":"{0} ধরে কোনো location নেই।",
-  "Normal if the tag is somewhere with no Android phones around. If it is with you, check that Bluetooth and Find Hub are on in your phone.":"আশেপাশে Android phone না থাকলে এটা স্বাভাবিক। Tag আপনার কাছে থাকলে phone-এ Bluetooth আর Find Hub চালু আছে কিনা দেখুন।",
-  "Error: {0}":"Error: {0}",
-  "Press \"Restart collector\". If the error stays, log in again on the PC and copy the new secrets.json to the board.":"\"Collector restart\" চাপুন। Error থেকে গেলে PC-তে আবার login করে নতুন secrets.json board-এ copy করুন।",
-  "New tag or missing tag? Press \"Check Google for new tags\".":"নতুন tag আসছে না? \"Google-এ নতুন tag খুঁজুন\" চাপুন।",
-  "Storage":"Storage", "{0} free, history database {1} ({2} reports).":"{0} খালি আছে, history database {1} ({2}টা report)।",
-  "Storage is almost full.":"Storage প্রায় ভরে গেছে।",
-  "Lower \"Keep history for\" in Settings, or download a backup and delete old files on the board.":"Settings-এ \"History কত দিন রাখবে\" কমান, অথবা backup নিয়ে board-এর পুরনো file মুছুন।",
-  "Software version":"Software version", "Version {0}, from {1}.":"Version {0}, {1}-এর।",
-  "Auto-update from GitHub is on.":"GitHub থেকে auto-update চালু।",
-  "An update ({0}) is waiting and will be installed within 2 minutes.":"নতুন update ({0}) এসেছে, ২ মিনিটের মধ্যে install হবে।",
-  "Auto-update is off.":"Auto-update বন্ধ।",
-  "On the board run <code>bash deploy/setup-board.sh</code> once to turn it on, or update by hand: <code>git pull && sudo systemctl restart tagtrail-collector tagtrail-web</code>":"চালু করতে board-এ একবার <code>bash deploy/setup-board.sh</code> চালান, অথবা হাতে update করুন: <code>git pull && sudo systemctl restart tagtrail-collector tagtrail-web</code>",
-  "Not a git folder, so updates are manual.":"এটা git folder না, তাই update হাতে করতে হবে।",
-  "Last tag search: {0} ({1})":"শেষ tag খোঁজা: {0} ({1})",
-  "Could not reach the server. Is TagTrail running?":"Server-এ পৌঁছানো যাচ্ছে না। TagTrail চলছে তো?",
-};
-BN["Last answer from Google: {0}"] = "Google-এর শেষ উত্তর: {0}";
-BN["{0} reports ({1} new)"] = "{0}টা report ({1}টা নতুন)";
-BN["no answer within 60 s"] = "৬০ সেকেন্ডে কোনো উত্তর আসেনি";
-BN["0 reports - Google has no location for this tag yet"] = "০টা report - Google-এর কাছে এই tag-এর কোনো location নেই";
-const t = (s, ...a) => { let r = (LANG === "bn" && BN[s]) || s; a.forEach((v, i) => r = r.split("{" + i + "}").join(v)); return r; };
+/* ---------- text helper: t("{0} min ago", 5) ---------- */
+const t = (s, ...a) => { let r = s; a.forEach((v, i) => r = r.split("{" + i + "}").join(v)); return r; };
 function applyStatic(){
-  document.documentElement.lang = LANG;
-  document.querySelectorAll("[data-t]").forEach(el => el.textContent = t(el.dataset.t));
-  document.querySelectorAll("[data-t-title]").forEach(el => { el.title = t(el.dataset.tTitle); el.setAttribute("aria-label", t(el.dataset.tTitle)); });
-  $("#lang").textContent = LANG === "bn" ? "EN" : "বাং";
+  document.querySelectorAll("[data-t]").forEach(el => el.textContent = el.dataset.t);
+  document.querySelectorAll("[data-t-title]").forEach(el => { el.title = el.dataset.tTitle; el.setAttribute("aria-label", el.dataset.tTitle); });
 }
 
 const S = {
@@ -442,14 +355,11 @@ const S = {
 /* ---------- time helpers ---------- */
 const pad = n => String(n).padStart(2, "0");
 const hm = ts => { const d = new Date(ts*1000); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; };
-const BN_DAYS = ["রবি","সোম","মঙ্গল","বুধ","বৃহস্পতি","শুক্র","শনি"];
-const BN_MON = ["জানু","ফেব্রু","মার্চ","এপ্রিল","মে","জুন","জুলাই","আগস্ট","সেপ্টে","অক্টো","নভে","ডিসে"];
 const dayStart = ts => { const d = new Date(ts*1000); d.setHours(0,0,0,0); return d.getTime()/1000; };
 const dayname = ts => {
   const today = dayStart(Date.now()/1000), d0 = dayStart(ts), d = new Date(ts*1000);
   const rel = d0 === today ? t("Today") : (today - d0 > 80000 && today - d0 < 90000) ? t("Yesterday") : "";
-  const full = LANG === "bn" ? `${BN_DAYS[d.getDay()]}, ${d.getDate()} ${BN_MON[d.getMonth()]}`
-                             : d.toLocaleDateString("en-GB", {weekday:"short", day:"numeric", month:"short"});
+  const full = d.toLocaleDateString("en-GB", {weekday:"short", day:"numeric", month:"short"});
   return rel ? `${rel} (${full})` : full;
 };
 const dur = min => min < 60 ? t("{0} min", Math.round(min)) : t("{0} h {1} m", Math.floor(min/60), pad(Math.round(min%60)));
@@ -457,7 +367,7 @@ const secAgo = ts => { const s = Math.max(0, Math.round(Date.now()/1000 - ts)); 
 const ago = ts => { if (!ts) return t("never"); const s = Date.now()/1000 - ts;
   if (s < 90) return t("just now"); if (s < 3600) return t("{0} min ago", Math.round(s/60));
   if (s < 86400) return t("{0} h ago", Math.round(s/3600)); return t("{0} days ago", Math.round(s/86400)); };
-const span = sec => sec < 3600 ? t("{0} min", Math.round(sec/60)) : sec < 86400 ? t("{0} h {1} m", Math.floor(sec/3600), pad(Math.round(sec%3600/60))) : t("{0} days ago", Math.round(sec/86400)).replace(/ ago| আগে/, "");
+const span = sec => sec < 3600 ? t("{0} min", Math.round(sec/60)) : sec < 86400 ? t("{0} h {1} m", Math.floor(sec/3600), pad(Math.round(sec%3600/60))) : t("{0} days ago", Math.round(sec/86400)).replace(" ago", "");
 const mb = m => m >= 1024 ? `${(m/1024).toFixed(1)} GB` : `${Math.round(m)} MB`;
 const km = m => m >= 1000 ? `${(m/1000).toFixed(1)} km` : `${Math.round(m)} m`;
 function hav(a, b){ const R=6371008.8, r=Math.PI/180, dp=(b.lat-a.lat)*r, dl=(b.lon-a.lon)*r;
@@ -479,7 +389,7 @@ const iconSvg = (name, color="currentColor") => ICONS[name] && ICONS[name][1]
 const devIcon = id => (S.devices.find(d => d.id === id) || {}).icon || "dot";
 
 /* ---------- map ---------- */
-const map = L.map("map", {zoomControl:true, preferCanvas:false}).setView([22.8456, 89.5403], 13);
+const map = L.map("map", {zoomControl:false, preferCanvas:false}).setView([22.8456, 89.5403], 13);
 const BASE_FREE = {
   roadmap:  ["https://mt{s}.google.com/vt/lyrs=m&x={x}&y={y}&z={z}", "Map data &copy; Google"],
   satellite:["https://mt{s}.google.com/vt/lyrs=s&x={x}&y={y}&z={z}", "Imagery &copy; Google"],
@@ -497,7 +407,9 @@ async function setBase(kind){
   if (baseLayer) map.removeLayer(baseLayer);
   baseLayer = L.tileLayer(url, {subdomains: subs, maxZoom: 20, attribution: attr}).addTo(map);
 }
-document.querySelectorAll("#basemaps button").forEach(b => b.onclick = () => setBase(b.dataset.b));
+document.querySelectorAll("#basemaps button").forEach(b => b.onclick = () => { setBase(b.dataset.b); $("#layerspop").classList.remove("on"); });
+$("#layersbtn").onclick = e => { e.stopPropagation(); $("#layerspop").classList.toggle("on"); };
+document.addEventListener("click", e => { if (!e.target.closest("#layerspop,#layersbtn")) $("#layerspop").classList.remove("on"); });
 $("#pathmode").onclick = () => {
   S.raw = !S.raw;
   $("#pathmode").dataset.t = S.raw ? "Raw reports" : "Clean path"; $("#pathmode").textContent = t($("#pathmode").dataset.t);
@@ -571,8 +483,8 @@ function fitAll(){
   const ll = [];
   for (const id of S.visible) (S.tracks[id]?.points || []).forEach(p => p.lat != null && ll.push([p.lat,p.lon]));
   if (!ll.length) return;
-  const bottom = mobile() ? $("#panel").offsetHeight + 80 : 90;   // keep the trail clear of the sheet / replay bar
-  map.fitBounds(L.latLngBounds(ll), {maxZoom: 16, paddingTopLeft: [30, 60], paddingBottomRight: [30, bottom]});
+  const m = mobile(), bottom = m ? $("#panel").offsetHeight + 80 : 90;   // keep the trail clear of the sheet / replay bar
+  map.fitBounds(L.latLngBounds(ll), {maxZoom: 16, paddingTopLeft: [m ? 30 : 450, m ? 130 : 90], paddingBottomRight: [30, bottom]});
 }
 
 /* ---------- replay ---------- */
@@ -665,15 +577,15 @@ async function loadAll(){
 }
 
 /* ---------- tags ---------- */
+const EYE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
+const avatar = d => `<span class="av${d.last_error ? " err" : ""}" style="--c:${d.color}">${iconSvg(d.icon, "#fff") || '<span class="blank"></span>'}</span>`;
 function renderTags(){
   const box = $("#tags");
   box.innerHTML = S.devices.filter(d => !d.hidden).map(d => `
     <div class="tag" style="--c:${d.color}" aria-pressed="${d.id === S.selected}">
-      <button class="sel" data-id="${esc(d.id)}" style="border:0;background:none;display:flex;align-items:center;gap:7px;padding:0;text-align:left">
-        <span class="sw${d.icon && d.icon !== "dot" ? " ic" : ""}">${iconSvg(d.icon, "#fff")}</span>
-        <span>${esc(d.name)}<span class="sub">${d.last_ts ? ago(d.last_ts) : t("Waiting for the first report.").replace(/[.।]$/, "")}</span></span></button>
-      ${d.last_error ? `<span class="errdot" title="${esc(t("Tag problem"))}"></span>` : ""}
-      <button class="eye ${S.visible.has(d.id) ? "" : "off"}" data-eye="${esc(d.id)}" title="${esc(t("Map"))}" aria-label="${esc(t("Map"))}: ${esc(d.name)}">${t("Map")}</button>
+      <button class="sel" data-id="${esc(d.id)}">${avatar(d)}
+        <span><span class="nm">${esc(d.name)}</span><span class="sub">${d.last_error ? t("Tag problem") : d.last_ts ? ago(d.last_ts) : "Waiting for first report"}</span></span></button>
+      ${d.id === S.selected ? "" : `<button class="eye ${S.visible.has(d.id) ? "" : "off"}" data-eye="${esc(d.id)}" title="${esc(t("Show on map"))}" aria-label="${esc(t("Show on map"))}: ${esc(d.name)}">${EYE}</button>`}
     </div>`).join("");
   box.querySelectorAll(".sel").forEach(b => b.onclick = () => { S.selected = b.dataset.id; S.visible.add(b.dataset.id); renderTags(); loadTracks(true); });
   box.querySelectorAll(".eye").forEach(b => b.onclick = () => {
@@ -681,6 +593,23 @@ function renderTags(){
     if (S.visible.has(id) && id !== S.selected) S.visible.delete(id); else S.visible.add(id);
     renderTags(); loadTracks(false);
   });
+  renderHero();
+}
+/* the hero: the selected tag, with a ring that empties as its last sighting gets older */
+function renderHero(){
+  const h = $("#hero"), d = S.devices.find(x => x.id === S.selected);
+  if (!d) { h.innerHTML = `<div class="who"><h1>${t("No tags yet.")}</h1></div>`; return; }
+  const age = d.last_ts ? Date.now()/1000 - d.last_ts : Infinity;
+  const fresh = age <= 900 ? 1 : Math.max(0, 1 - Math.log(age/900) / Math.log(172800/900));
+  const C = 2 * Math.PI * 29, place = d.last ? (d.last.semantic || placeAt(d.last)) : null;
+  const line = d.last_ts
+    ? (place ? t("At {0}, {1}", `<b>${esc(place)}</b>`, ago(d.last_ts)) : t("Last seen {0}", ago(d.last_ts))) + (d.last?.own_report ? ", " + t("by your own phone") : "")
+    : t("Waiting for the first report.");
+  h.innerHTML = `<div class="ringav" style="--c:${d.color}" title="${esc(d.last_ts ? dayname(d.last_ts) + " " + hm(d.last_ts) : "")}">
+      <svg class="fresh" viewBox="0 0 64 64" aria-hidden="true"><circle class="bg" cx="32" cy="32" r="29"/><circle class="fg" cx="32" cy="32" r="29" stroke-dasharray="${C.toFixed(1)}" stroke-dashoffset="${(C * (1 - fresh)).toFixed(1)}"/></svg>
+      ${avatar({...d, last_error: ""})}</div>
+    <div class="who"><h1>${esc(d.name)}</h1><p>${line}</p>${d.last_error ? `<button class="flag" data-gosys>${t("Tag problem")}</button>` : ""}</div>`;
+  h.querySelectorAll("[data-gosys]").forEach(b => b.onclick = () => { switchTab("system"); if (mobile()) sheet("half"); });
 }
 
 /* ---------- time range ---------- */
@@ -735,7 +664,7 @@ function renderTrail(){
     html += `<div class="lastseen" style="--c:${color}">${t("{0} was last seen {1}", `<strong>${esc(dev.name)}</strong>`, ago(dev.last_ts))}<br>
       <span class="note">${place ? t("at {0}", esc(place)) + ", " : ""}${dayname(dev.last_ts)} ${hm(dev.last_ts)}${lp?.own_report ? ", " + t("by your own phone") : ""}</span></div>`;
   }
-  html += `<div class="summary">
+  html += `<div class="stats">
     <div><b>${km(sm.distance_m)}</b>${t("moved")}</div>
     <div><b>${sm.stops}</b>${t("stops")}</div>
     <div><b>${sm.geo_points}</b>${t("reports")}</div></div>`;
@@ -911,8 +840,6 @@ function renderAlerts(){
 function renderSettings(){
   const s = S.settings, pane = $("#tab-settings");
   pane.innerHTML = `<div class="form">
-    <h3>${t("Language")}</h3>
-    <div class="row"><button class="btn small${LANG === "bn" ? " primary" : ""}" data-lang="bn">বাংলা</button><button class="btn small${LANG === "en" ? " primary" : ""}" data-lang="en">English</button></div>
     <h3>${t("Stop detection")}</h3>
     <label>${t("Stop radius (m)")}<span>${t("Reports closer than this count as the same place.")}</span><input id="s-radius" type="number" min="10" max="1000" value="${esc(s.stop_radius_m)}"></label>
     <label>${t("Minimum stop time (min)")}<span>${t("Shorter stays are treated as passing by.")}</span><input id="s-min" type="number" min="1" max="600" value="${esc(s.stop_min_minutes)}"></label>
@@ -956,7 +883,6 @@ function renderSettings(){
     await setBase(S.base); loadTracks(false);
   };
   if (window.TagTrailApp) $("#s-server").onclick = () => window.TagTrailApp.changeServer();
-  pane.querySelectorAll("[data-lang]").forEach(b => b.onclick = () => setLang(b.dataset.lang));
   $("#s-save2").onclick = async () => {
     S.settings = await api("/api/settings", {method:"POST", body:{
       path_max_speed_kmh: $("#s-maxv").value, path_max_accuracy_m: $("#s-maxacc").value, path_gap_minutes: $("#s-gap").value}});
@@ -1079,9 +1005,9 @@ function healthChecks(){
 }
 function renderSystem(){
   const pane = $("#tab-system"), {level, items} = healthChecks(), h = S.health || {};
-  const head = level === "ok" ? t("Everything is working") : level === "warn" ? t("Something needs attention") : t("TagTrail is not collecting");
   const mark = {ok:"✓", warn:"!", bad:"✕"};
-  let html = `<div class="overall ${level}">${head}<span>${h.now ? t("Checked {0}", ago(h.now)) : ""}</span></div><ul class="checks">`;
+  const head = level === "ok" ? t("Everything is working") : level === "warn" ? t("Something needs attention") : t("TagTrail is not collecting");
+  let html = `<div class="overall ${level}"><span class="big">${mark[level]}</span><div>${head}<span class="sub">${h.now ? t("Checked {0}", ago(h.now)) : ""}</span></div></div><ul class="checks">`;
   for (const it of items) html += `<li class="${it.level}"><span class="ic">${mark[it.level]}</span><span class="t">${it.title}</span>
     <span class="d">${it.detail}</span>${it.fix ? `<span class="fix">${it.fix}</span>` : ""}</li>`;
   html += `</ul><div class="row" style="flex-wrap:wrap">`;
@@ -1104,15 +1030,6 @@ function renderSystem(){
     $("#sys-refresh").disabled = false;
   };
 }
-function setLang(l){
-  LANG = l; try { localStorage.setItem("tt-lang", l); } catch(e) {}
-  applyStatic(); setPlayIcon(!!playing);
-  renderTags(); renderTrail(); renderPlaces(); renderAlerts(); renderSettings(); renderSystem(); drawTrails();
-  $("#pathmode").textContent = t($("#pathmode").dataset.t || "Clean path");
-  if (S.hours === "day") $("#dday").value = isoDay(S.day);
-  tick(false);
-}
-$("#lang").onclick = () => setLang(LANG === "bn" ? "en" : "bn");
 $("#status").onclick = () => { switchTab("system"); if (mobile()) sheet("half"); };
 $("#locate").onclick = () => {
   const tr = S.tracks[S.selected], dev = S.devices.find(d => d.id === S.selected);
@@ -1128,14 +1045,14 @@ function switchTab(name){
   if (name === "settings") renderSettings();
   if (name === "system") { renderSystem(); loadHealth(); }
 }
-document.querySelectorAll("nav.tabs button").forEach(b => b.onclick = () => switchTab(b.dataset.tab));
+document.querySelectorAll("nav.tabs button").forEach(b => b.onclick = () => { switchTab(b.dataset.tab); if (mobile() && $("#panel").classList.contains("mini")) sheet("half"); });
 
 /* ---------- mobile sheet ---------- */
 const mobile = () => matchMedia("(max-width: 760px)").matches;
 function sheet(mode){
   const p = $("#panel"); p.classList.toggle("full", mode === "full"); p.classList.toggle("mini", mode === "mini");
   document.body.classList.toggle("sheet-full", mode === "full"); document.body.classList.toggle("sheet-mini", mode === "mini");
-  setTimeout(() => map.invalidateSize(), 300);
+  setTimeout(() => { map.invalidateSize(); document.body.style.setProperty("--mini", p.offsetHeight + "px"); }, 320);
 }
 $("#handle").onclick = () => { const p = $("#panel"); sheet(p.classList.contains("mini") ? "half" : p.classList.contains("full") ? "mini" : "full"); };
 function closeSheetOnMobile(){ if (mobile()) sheet("mini"); }
@@ -1159,17 +1076,17 @@ function openSheetOnMobile(){ if (mobile()) sheet("half"); }
 async function poll(first){
   let st;
   try { st = await api("/api/status"); } catch(e) {
-    $("#status").className = "status bad"; $("#status").innerHTML = `<span class="dot"></span>${t("Server not reachable")}`; return;
+    $("#status").className = "pill status bad"; $("#status").innerHTML = `<span class="dot"></span><span>${t("Server not reachable")}</span>`; return;
   }
   const c = st.collector || {}, el = $("#status");
   const lastRun = +c.last_run || 0, pollSec = +S.settings.poll_seconds || 10;
   const tagErr = S.devices.some(d => d.last_error);
-  if (c.mode === "demo") { el.className = "status idle"; el.innerHTML = `<span class="dot"></span>${t("Demo data")}`; }
-  else if (!lastRun) { el.className = "status idle"; el.innerHTML = `<span class="dot"></span>${t("Collector not started")}`; }
-  else if (Date.now()/1000 - lastRun > pollSec*3 + 180) { el.className = "status bad"; el.innerHTML = `<span class="dot"></span>${t("Collector stopped")}<br>${t("last check {0}", ago(lastRun))}`; }
-  else if (c.last_error) { el.className = "status bad"; el.innerHTML = `<span class="dot"></span>${t("Collector error")}<br>${esc(c.last_error).slice(0, 40)}`; }
-  else if (tagErr) { el.className = "status idle"; el.innerHTML = `<span class="dot"></span>${t("Tag problem")}<br>${t("checked {0}", secAgo(lastRun))}`; }
-  else { el.className = "status"; el.innerHTML = `<span class="dot"></span>${t("Collecting")}<br>${t("checked {0}", secAgo(lastRun))}`; }
+  if (c.mode === "demo") { el.className = "pill status idle"; el.innerHTML = `<span class="dot"></span><span>${t("Demo data")}</span>`; }
+  else if (!lastRun) { el.className = "pill status idle"; el.innerHTML = `<span class="dot"></span><span>${t("Collector not started")}</span>`; }
+  else if (Date.now()/1000 - lastRun > pollSec*3 + 180) { el.className = "pill status bad"; el.innerHTML = `<span class="dot"></span><span>${t("Collector stopped")}<small>${t("last check {0}", ago(lastRun))}</small></span>`; }
+  else if (c.last_error) { el.className = "pill status bad"; el.innerHTML = `<span class="dot"></span><span>${t("Collector error")}<small>${esc(c.last_error).slice(0, 40)}</small></span>`; }
+  else if (tagErr) { el.className = "pill status idle"; el.innerHTML = `<span class="dot"></span><span>${t("Tag problem")}<small>${t("checked {0}", secAgo(lastRun))}</small></span>`; }
+  else { el.className = "pill status"; el.innerHTML = `<span class="dot"></span><span>${t("Collecting")}<small>${t("checked {0}", secAgo(lastRun))}</small></span>`; }
 
   if (!first && st.newest_received && st.newest_received !== S.newest) {   // new data arrived -> refresh
     $("#refresh").classList.add("flash");
@@ -1202,7 +1119,7 @@ async function tick(first){
 }
 function drawRing(){
   const left = Math.max(0, nextPollAt - Date.now());
-  $("#refresh .bar").style.strokeDashoffset = (81.7 * left / REFRESH_MS).toFixed(2);
+  $("#refresh .bar").style.strokeDashoffset = (106.8 * left / REFRESH_MS).toFixed(2);
   $("#refresh .num").textContent = Math.ceil(left / 1000);
   requestAnimationFrame(drawRing);
 }
