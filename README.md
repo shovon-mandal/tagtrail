@@ -29,6 +29,7 @@ Everything runs on your own machine. Location reports are end-to-end encrypted b
 - **Insights**: distance per day for 30 days (tap a day to open it), weekly and monthly totals, and where the tag spends its time.
 - **Trips** ("Home → KUET, 8.4 km in 38 min"), tap one to see only that trip, and a **heatmap** of where a tag spent the last 30 days.
 - **Timeline** of stops and moves, **daily summary** every morning, and **place suggestions** for spots your tags visit again and again.
+- **Archive** a tag you are not using: it leaves the map, lists and Settings with all its alerts and warnings, and is no longer checked; history is kept and Restore brings everything back.
 - CSV / GPX export.
 
 **Runs by itself**

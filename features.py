@@ -257,7 +257,7 @@ def record_check(c, ok, why="", device_id=""):
     fails = 0 if ok else int(st.get("fail_streak", "0") or 0) + 1
     tags = set() if ok else set(filter(None, st.get("fail_tags", "").split(","))) | {device_id}
     db.set_status(c, fail_streak=fails, fail_tags=",".join(sorted(tags)))
-    tracked = c.execute("SELECT COUNT(*) FROM devices WHERE removed=0").fetchone()[0]
+    tracked = c.execute("SELECT COUNT(*) FROM devices WHERE removed=0 AND archived=0").fetchone()[0]
     if not ok and fails >= FAIL_LIMIT and st.get("fail_alerted") != "1" and (len(tags) >= 2 or tracked <= 1):
         db.set_status(c, fail_alerted="1")
         hint = ("The Google login may have expired: log in again on the PC and copy the new secrets.json to the board."

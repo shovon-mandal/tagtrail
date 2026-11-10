@@ -88,6 +88,25 @@ def api_device_remove(device_id):
         return jsonify(db.list_devices(c))
 
 
+@app.get("/api/devices/archived")
+@protected
+def api_devices_archived():
+    with db.session() as c:
+        return jsonify(db.list_archived_devices(c))
+
+
+@app.post("/api/devices/<device_id>/archive")
+@protected
+def api_device_archive(device_id):
+    """archived: true -> stop tracking and hide everything about it (history kept); false -> bring it back."""
+    on = bool(body().get("archived", True))
+    with db.session() as c:
+        db.set_archived(c, device_id, on)
+        if not on:
+            db.set_status(c, locate_now="1")       # check it right away
+        return jsonify({"devices": db.list_devices(c), "archived": db.list_archived_devices(c)})
+
+
 @app.get("/api/devices/removed")
 @protected
 def api_devices_removed():
@@ -317,7 +336,7 @@ def api_settings_save():
 def api_status():
     with db.session() as c:
         st = db.get_status(c)
-        unseen = c.execute("SELECT COUNT(*) FROM alerts WHERE seen=0").fetchone()[0]
+        unseen = c.execute("SELECT COUNT(*) FROM alerts WHERE seen=0 AND device_id NOT IN (SELECT id FROM devices WHERE archived=1)").fetchone()[0]
         newest = c.execute("SELECT MAX(received_at) FROM points").fetchone()[0]
     return jsonify({"server_time": int(time.time()), "collector": st,
                     "unseen_alerts": unseen, "newest_received": newest})

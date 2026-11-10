@@ -1372,13 +1372,16 @@ function renderSettings(){
     <ul class="list">${S.devices.map(d => `<li data-id="${esc(d.id)}"><div class="row">
         <input type="color" value="${d.color}" data-d="color" aria-label="Color" style="width:38px;height:32px;padding:0;border:0;background:none;flex:none">
         <input type="text" value="${esc(d.name)}" data-d="name" aria-label="Tag name">
-        <label class="meta row" style="gap:4px;white-space:nowrap"><input type="checkbox" data-d="hidden" ${d.hidden ? "checked" : ""}> Hide</label></div>
+        </div>
         <div class="iconpick" style="--c:${d.color}">${Object.keys(ICONS).map(k => `<button data-icon="${k}" aria-pressed="${(d.icon || "dot") === k}" title="${ICONS[k][0]}" aria-label="${ICONS[k][0]}">${iconSvg(k) || '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="5" fill="currentColor"/></svg>'}</button>`).join("")}</div>
         <label class="meta row" style="gap:6px;margin-top:8px"><input type="radio" name="myphone" data-myphone="${esc(d.id)}" ${s.my_phone === d.id ? "checked" : ""}> This is my phone (distances are measured from it)</label>
-        <div class="row" style="justify-content:space-between;margin-top:6px"><span class="meta">${d.n_points} reports saved${d.last_error ? ` · <b style="color:var(--signal)" title="${esc(d.last_error)}">error</b>` : ""}</span><button class="btn small danger" data-remove="${esc(d.id)}">Remove</button></div></li>`).join("") || `<li class="empty">No tags yet.</li>`}</ul>
+        <div class="row" style="justify-content:space-between;margin-top:6px"><span class="meta">${d.n_points} reports saved${d.last_error ? ` · <b style="color:var(--signal)" title="${esc(d.last_error)}">error</b>` : ""}</span><span class="row" style="gap:6px"><button class="btn small" data-archive="${esc(d.id)}">Archive</button><button class="btn small danger" data-remove="${esc(d.id)}">Remove</button></span></div></li>`).join("") || `<li class="empty">No tags yet.</li>`}</ul>
+    <p class="note" style="margin:6px 0 0"><b>Archive</b> hides a tag you are not using, with its alerts, and stops checking it; its history is kept and you can bring it back. <b>Remove</b> also deletes its history.</p>
     <div class="row" style="margin:10px 0 12px;flex-wrap:wrap"><button class="btn small" id="s-refresh">Check Google for new tags</button><span class="note" id="s-refreshres"></span></div>
     <div id="s-removed"></div>
   </section>
+
+  <section class="card" id="s-archived" hidden></section>
 
   <section class="card"><h3>Stops and path</h3>
     ${num("stop_radius_m", "Stop radius", "Reports closer than this count as the same place.", "m", 'min="10" max="1000"')}
@@ -1435,6 +1438,8 @@ function renderSettings(){
     S.devices = await api(`/api/devices/${encodeURIComponent(id)}`, {method:"PATCH", body:{icon: b.dataset.icon}});
     renderTags(); renderSettings(); drawTrails();
   });
+  pane.querySelectorAll("[data-archive]").forEach(b => b.onclick = () => confirmArchive(S.devices.find(x => x.id === b.dataset.archive)));
+  loadArchived();
   pane.querySelectorAll("[data-remove]").forEach(b => b.onclick = async () => {
     const d = S.devices.find(x => x.id === b.dataset.remove);
     if (!confirm(`Remove "${d.name}"?\n\nIts saved location history will be deleted and TagTrail will stop tracking it. You can add it back later.`)) return;
@@ -1491,6 +1496,48 @@ async function loadBackups(){
   $("#s-backup-now").onclick = async () => { await api("/api/backups", {method:"POST"}); toast("Backup made"); loadBackups(); };
 }
 
+/* ---------- archive: hide a tag you are not using, with everything about it ---------- */
+function confirmArchive(d){
+  const dlg = $("#dlg");
+  dlg.innerHTML = `<div class="dlg-h"><h2>Archive ${esc(d.name)}?</h2><button class="close" data-x aria-label="Close">&times;</button></div>
+    <div class="dlg-b">
+      <ul style="margin:6px 0 14px;padding-left:20px;line-height:1.6">
+        <li>It disappears from the map, the tag list and Settings.</li>
+        <li>Its alerts and warnings are hidden too.</li>
+        <li>TagTrail stops checking it with Google${d.watch_on ? ", and Watch is turned off" : ""}.</li>
+        <li>Its history (${d.n_points} reports) is kept.</li>
+      </ul>
+      <p class="note" style="margin:0 0 16px">Bring it back any time from Settings, Archived tags.</p>
+      <div class="row" style="justify-content:flex-end"><button class="btn" data-x>Cancel</button><button class="btn primary" data-ok>Archive</button></div>
+    </div>`;
+  dlg.querySelectorAll("[data-x]").forEach(b => b.onclick = () => dlg.close());
+  dlg.querySelector("[data-ok]").onclick = async () => {
+    dlg.close();
+    const r = await api(`/api/devices/${encodeURIComponent(d.id)}/archive`, {method:"POST", body:{archived: true}});
+    S.devices = r.devices; S.visible.delete(d.id);
+    if (S.selected === d.id) { S.selected = S.devices[0]?.id || null; if (S.selected) S.visible.add(S.selected); }
+    renderTags(); renderSettings(); await loadTracks(true); loadAlerts(); loadHealth();
+    toast(`${d.name} archived`, 5000, {label: "Undo", fn: () => restoreArchived(d.id, d.name)});
+  };
+  dlg.showModal();
+}
+async function restoreArchived(id, name){
+  const r = await api(`/api/devices/${encodeURIComponent(id)}/archive`, {method:"POST", body:{archived: false}});
+  S.devices = r.devices; S.visible.add(id);
+  renderTags(); renderSettings(); await loadTracks(false); loadAlerts(); loadHealth();
+  toast(`${name} is back`);
+}
+async function loadArchived(){
+  const box = $("#s-archived"); if (!box) return;
+  let list = [];
+  try { list = await api("/api/devices/archived"); } catch(e) {}
+  box.hidden = !list.length;
+  if (!list.length) return;
+  box.innerHTML = `<details><summary style="cursor:pointer;padding:12px 0;font-family:var(--display);font-weight:700;font-size:16.5px">Archived tags (${list.length})</summary>
+    ${list.map(d => `<div class="field"><div class="lbl"><b>${esc(d.name)}</b><span>Archived ${d.archived_at ? ago(d.archived_at) : ""}. ${d.n_points} reports${d.n_alerts ? `, ${d.n_alerts} alerts` : ""} kept${d.last_ts ? `, last seen ${dayname(d.last_ts)}` : ""}.</span></div><button class="btn small primary" data-unarchive="${esc(d.id)}" data-name="${esc(d.name)}">Restore</button></div>`).join("")}</details>`;
+  box.querySelectorAll("[data-unarchive]").forEach(b => b.onclick = () => restoreArchived(b.dataset.unarchive, b.dataset.name));
+}
+
 /* ---------- system tab: plain-language health check ---------- */
 async function loadHealth(){
   try { S.health = await api("/api/health"); } catch(e) { S.health = {error: e.message}; }
@@ -1531,7 +1578,7 @@ function healthChecks(){
     const title = t("Tag: {0}", esc(g.name));
     if (g.last_error) out.push({level:"bad", title, detail:t("Error: {0}", esc(g.last_error)), fix:t("Press \"Restart collector\". If the error stays, log in again on the PC and copy the new secrets.json to the board."), restart: c.can_restart});
     else if (!g.n_points) out.push({level:"warn", title, detail:t("No location yet. Google was last asked {0}.", ago(g.last_check)) + " " + lastAnswer(g), fix:t("Normal if the tag is somewhere with no Android phones around. If it is with you, check that Bluetooth and Find Hub are on in your phone.")});
-    else if (now - g.last_ts > 2 * 86400) out.push({level:"warn", title, detail:t("No location for {0}.", span(now - g.last_ts)), fix:t("Normal if the tag is somewhere with no Android phones around. If it is with you, check that Bluetooth and Find Hub are on in your phone.")});
+    else if (now - g.last_ts > 2 * 86400) out.push({level:"warn", title, detail:t("No location for {0}.", span(now - g.last_ts)), fix:t("Normal if the tag is somewhere with no Android phones around. If it is with you, check that Bluetooth and Find Hub are on in your phone.") + " Not using this tag any more? Archive it in Settings, Tags."});
     else out.push({level:"ok", title, detail:t("Last location {0}, {1} reports saved.", ago(g.last_ts), g.n_points) + " " + lastAnswer(g)});
   }
   // the board itself

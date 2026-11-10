@@ -138,9 +138,12 @@ def init():
         for col, ddl in (("watch_on", "INTEGER NOT NULL DEFAULT 0"), ("watch_lat", "REAL"), ("watch_lon", "REAL"),
                          ("watch_radius", "REAL"), ("watch_since", "INTEGER"), ("watch_alerted", "INTEGER NOT NULL DEFAULT 0"),
                          ("silent_alerted", "INTEGER"), ("name_custom", "INTEGER NOT NULL DEFAULT 0"),
-                         ("night_guard", "INTEGER NOT NULL DEFAULT 0"), ("watch_auto", "INTEGER NOT NULL DEFAULT 0")):
+                         ("night_guard", "INTEGER NOT NULL DEFAULT 0"), ("watch_auto", "INTEGER NOT NULL DEFAULT 0"),
+                         ("archived", "INTEGER NOT NULL DEFAULT 0"), ("archived_at", "INTEGER")):
             if col not in cols:
                 c.execute(f"ALTER TABLE devices ADD COLUMN {col} {ddl}")
+        if "archived" not in cols:          # "Hide" was replaced by Archive: hidden tags become archived
+            c.execute("UPDATE devices SET archived=1, archived_at=?, hidden=0 WHERE hidden=1", (int(time.time()),))
         acols = [r[1] for r in c.execute("PRAGMA table_info(alerts)")]
         for col in ("lat", "lon"):
             if col not in acols:
@@ -205,7 +208,7 @@ def list_devices(c):
     rows = c.execute("""
         SELECT d.*, (SELECT MAX(ts) FROM points p WHERE p.device_id=d.id) AS last_ts,
                (SELECT COUNT(*) FROM points p WHERE p.device_id=d.id) AS n_points
-        FROM devices d WHERE d.removed=0 ORDER BY d.created_at
+        FROM devices d WHERE d.removed=0 AND d.archived=0 ORDER BY d.created_at
     """).fetchall()
     out = []
     for r in rows:
@@ -252,8 +255,27 @@ def restore_device(c, device_id):
 
 
 def is_removed(c, device_id):
-    r = c.execute("SELECT removed FROM devices WHERE id=?", (device_id,)).fetchone()
-    return bool(r and r["removed"])
+    """True when the tag is not tracked: removed (history deleted) or archived (history kept)."""
+    r = c.execute("SELECT removed, archived FROM devices WHERE id=?", (device_id,)).fetchone()
+    return bool(r and (r["removed"] or r["archived"]))
+
+
+# ---------------------------------------------------------------- archive
+def set_archived(c, device_id, on):
+    """Archive: stop tracking a tag and hide it, its alerts and warnings everywhere; keep its history."""
+    if on:
+        c.execute("UPDATE devices SET archived=1, archived_at=?, watch_on=0, watch_auto=0 WHERE id=?",
+                  (int(time.time()), device_id))
+    else:
+        c.execute("UPDATE devices SET archived=0, archived_at=NULL WHERE id=?", (device_id,))
+
+
+def list_archived_devices(c):
+    return [dict(r) for r in c.execute(
+        "SELECT d.id, d.name, d.color, d.icon, d.archived_at, (SELECT COUNT(*) FROM points p WHERE p.device_id=d.id) AS n_points, "
+        "(SELECT MAX(ts) FROM points p WHERE p.device_id=d.id) AS last_ts, "
+        "(SELECT COUNT(*) FROM alerts a WHERE a.device_id=d.id) AS n_alerts "
+        "FROM devices d WHERE d.archived=1 AND d.removed=0 ORDER BY d.archived_at DESC")]
 
 
 # ---------------------------------------------------------------- points
@@ -326,12 +348,12 @@ def add_alert(c, device_id, place_id, event, ts, message, lat=None, lon=None):
 
 def list_alerts(c, limit=100):
     """Kept (pinned) alerts first, then the newest."""
-    return [dict(r) for r in c.execute("SELECT * FROM alerts ORDER BY pinned DESC, id DESC LIMIT ?", (limit,))]
+    return [dict(r) for r in c.execute("SELECT * FROM alerts WHERE device_id NOT IN (SELECT id FROM devices WHERE archived=1) ORDER BY pinned DESC, id DESC LIMIT ?", (limit,))]
 
 
 def mark_alerts_seen(c, ids=None):
     if ids is None:
-        c.execute("UPDATE alerts SET seen=1 WHERE seen=0")
+        c.execute("UPDATE alerts SET seen=1 WHERE seen=0 AND device_id NOT IN (SELECT id FROM devices WHERE archived=1)")
     else:
         c.executemany("UPDATE alerts SET seen=1 WHERE id=?", [(int(i),) for i in ids])
 
@@ -349,7 +371,7 @@ def delete_alert(c, alert_id):
 
 def delete_read_alerts(c):
     """Clear everything already read, except alerts the owner chose to keep."""
-    return c.execute("DELETE FROM alerts WHERE seen=1 AND pinned=0").rowcount
+    return c.execute("DELETE FROM alerts WHERE seen=1 AND pinned=0 AND device_id NOT IN (SELECT id FROM devices WHERE archived=1)").rowcount
 
 
 # ---------------------------------------------------------------- watch mode
@@ -377,11 +399,12 @@ def list_shares(c):
     c.execute("DELETE FROM shares WHERE expires_at < ?", (int(time.time()) - 86400,))
     return [dict(r) for r in c.execute(
         "SELECT s.*, d.name FROM shares s JOIN devices d ON d.id = s.device_id "
-        "WHERE s.expires_at > ? ORDER BY s.created_at DESC", (int(time.time()),))]
+        "WHERE s.expires_at > ? AND d.archived=0 ORDER BY s.created_at DESC", (int(time.time()),))]
 
 
 def get_share(c, token):
-    r = c.execute("SELECT * FROM shares WHERE token=? AND expires_at > ?", (token, int(time.time()))).fetchone()
+    r = c.execute("SELECT s.* FROM shares s JOIN devices d ON d.id = s.device_id WHERE s.token=? AND s.expires_at > ? "
+                  "AND d.archived=0 AND d.removed=0", (token, int(time.time()))).fetchone()
     return dict(r) if r else None
 
 
