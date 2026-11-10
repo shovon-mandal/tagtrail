@@ -215,7 +215,7 @@ a.btn{color:var(--ink);text-decoration:none;display:inline-block}
 .checks .fix{grid-column:2;font-size:13.5px;background:var(--mist);border-radius:var(--r-sm);padding:8px 10px;margin-top:4px}
 
 /* ---------- actions under the tag card ---------- */
-.actions{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:0 20px 12px}
+.actions{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin:0 20px 12px}
 .actions a,.actions button{border:0;background:var(--mist);border-radius:var(--r-md);padding:9px 4px 7px;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:12.5px;font-weight:600;color:var(--ink);text-decoration:none;line-height:1.1}
 .actions svg{width:21px;height:21px}
 .actions .primary{background:var(--river);color:#fff}
@@ -229,6 +229,8 @@ a.btn{color:var(--ink);text-decoration:none;display:inline-block}
 /* toast + dialogs */
 .toast{position:fixed;left:50%;top:22px;transform:translate(-50%,-12px);opacity:0;background:var(--ink);color:var(--surface);padding:10px 18px;border-radius:999px;z-index:900;transition:opacity .25s,transform .25s;font-size:14px;box-shadow:var(--shadow);pointer-events:none;max-width:92vw;text-align:center}
 .toast.on{opacity:1;transform:translate(-50%,0)}
+.toast.act{pointer-events:auto}
+.toast .tact{border:0;background:none;color:#7fe0c6;font-weight:700;margin-left:10px;padding:2px 4px;font-size:14px}
 dialog.sheet{border:0;border-radius:var(--r-lg);padding:0;width:min(460px,94vw);max-height:90vh;background:var(--surface);color:var(--ink);box-shadow:var(--shadow)}
 dialog.sheet::backdrop{background:rgba(20,48,43,.38)}
 .dlg-h{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:18px 20px 4px}
@@ -266,21 +268,41 @@ input.tgl:checked{background:var(--river)} input.tgl:checked::after{left:21px}
 
 /* alerts + suggestions */
 .alist{list-style:none;margin:0;padding:0}
-.alist li{display:grid;grid-template-columns:36px 1fr;gap:2px 12px;padding:12px 0;border-bottom:1px solid var(--line)}
+.alist li{display:grid;grid-template-columns:36px 1fr auto;gap:2px 10px;padding:12px 0;border-bottom:1px solid var(--line);transition:background .4s}
+.alist li.unseen{background:color-mix(in srgb,var(--river) 7%,transparent);border-radius:var(--r-sm);margin:0 -8px;padding:12px 8px}
+.alist li.pinned .ai{box-shadow:0 0 0 2px var(--amber)}
+.alist .aact{grid-row:span 2;grid-column:3;display:flex;gap:2px;align-self:start}
+.alist .aact button{width:34px;height:34px;border-radius:50%;border:0;background:none;color:var(--ink-2);display:grid;place-items:center;padding:0}
+.alist .aact button:hover{background:var(--mist)}
+.alist .aact button svg{width:19px;height:19px}
+.alist .aact button[aria-pressed="true"]{color:var(--amber)}
+.alist .aact button[aria-pressed="true"] svg{fill:currentColor}
+.alist .new{display:inline-block;font-size:11px;font-weight:700;color:#fff;background:var(--river);border-radius:999px;padding:0 7px;margin-right:6px;vertical-align:1px}
+.ahead{font-family:var(--display);font-size:14.5px;font-weight:700;margin:16px 0 2px;color:var(--ink-2)}
 .alist li[data-lat]{cursor:pointer}
-.alist .ai{grid-row:span 2;width:36px;height:36px;border-radius:50%;display:grid;place-items:center;background:var(--mist);color:var(--ink-2)}
+.alist .ai{grid-row:span 2;grid-column:1;width:36px;height:36px;border-radius:50%;display:grid;place-items:center;background:var(--mist);color:var(--ink-2)}
 .alist .ai svg{width:19px;height:19px}
 .alist .ai.watch,.alist .ai.watchmove{background:var(--signal);color:#fff}
 .alist .ai.silent,.alist .ai.move{background:color-mix(in srgb,var(--amber) 20%,var(--surface));color:var(--amber)}
 .alist .ai.enter,.alist .ai.exit{background:var(--river-soft);color:var(--river)}
-.alist .msg{font-weight:500;white-space:pre-line;line-height:1.4}
+.alist .msg{grid-column:2;font-weight:500;white-space:pre-line;line-height:1.4}
 .alist li.unseen .msg{font-weight:700}
-.alist .meta{font-size:12.5px;color:var(--ink-2)}
+.alist .meta{grid-column:2;font-size:12.5px;color:var(--ink-2)}
 .sugg{border:1px dashed var(--river);border-radius:var(--r-md);padding:12px 14px;margin:0 0 10px}
 .sugg b{display:block}
 .sugg .row{margin-top:8px}
 
 #panel:not([data-tab="trail"]) .range,#panel:not([data-tab="trail"]) .daypick,#panel:not([data-tab="trail"]) .custom{display:none!important}
+
+/* insights */
+.ih{font-family:var(--display);font-size:15.5px;margin:4px 0 6px;font-weight:700}
+.chart{width:100%;height:130px;display:block;overflow:visible}
+.chart text{font-size:9px;fill:var(--ink-2);font-family:"Figtree",sans-serif}
+.chart .bar{cursor:pointer;outline:none}
+.chart .bar:hover rect + rect,.chart .bar:focus rect + rect{opacity:1;filter:brightness(1.12)}
+.places-bar{list-style:none;margin:0;padding:0}
+.places-bar li{display:grid;grid-template-columns:1fr auto;gap:2px 10px;padding:7px 0;font-size:14px}
+.places-bar i{grid-column:1 / 3;height:6px;border-radius:3px;display:block;opacity:.8}
 
 /* ---------- map overlays ---------- */
 .mapnote{position:fixed;top:76px;left:50%;transform:translateX(-50%);z-index:750;background:var(--ink);color:var(--surface);padding:8px 16px;border-radius:999px;font-size:14px;display:none;box-shadow:var(--shadow)}
@@ -570,10 +592,10 @@ function drawTrail(id, main){
       L.marker([dv.watch_lat, dv.watch_lon], {opacity:0, interactive:false, keyboard:false})
         .bindTooltip("Parked here", {permanent:true, direction:"top", className:"placelabel", offset:[0,-4]}).addTo(trailLayer);
     }
-    const e = estimate(tr.points);
-    if (e && e.radius < 5000) {
+    const e = dv?.estimate;     // latest position only, and only when the shown range reaches it
+    if (e && e.radius < 5000 && e.ts >= tr.from && e.ts <= tr.to) {
       L.circle([e.lat, e.lon], {radius: e.radius, color, weight:1.5, dashArray:"5 5", opacity:.8, fillOpacity:.1})
-        .bindPopup(`<b>Best estimate</b><br>Within about ${accTxt(e.radius).slice(1)} of this point<br>From ${e.n} report${e.n > 1 ? "s" : ""}, ${hm(e.from)}${e.n > 1 ? " - " + hm(e.to) : ""}${e.own ? "<br>Includes your own phone" : ""}<br><span class="note">Reports give the finder phone's position, so the tag is near it, not exactly on it.</span>`)
+        .bindPopup(`<b>Best estimate</b><br>Within about ${accTxt(e.radius).slice(1)} of this point<br>From ${e.n} report${e.n > 1 ? "s" : ""}, ${hm(e.ts)}<br><span class="note">Reports give the finder phone's position, so the tag is near it, not exactly on it.</span>`)
         .addTo(trailLayer);
     }
     tr.stops.forEach((s, i) => {
@@ -695,20 +717,26 @@ async function loadAll(){
 
 /* ---------- toast ---------- */
 let toastTimer = null;
-function toast(msg, ms = 3200){
-  const el = $("#toast"); el.textContent = msg; el.classList.add("on");
+function toast(msg, ms = 3200, action = null){
+  const el = $("#toast");
+  el.innerHTML = esc(msg) + (action ? ` <button class="tact">${esc(action.label)}</button>` : "");
+  el.classList.toggle("act", !!action); el.classList.add("on");
+  if (action) el.querySelector(".tact").onclick = () => { el.classList.remove("on"); action.fn(); };
   clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove("on"), ms);
 }
 const UI = {
   nav: '<path d="M3 11 21 3l-8 18-2-8z"/>',
   watch: '<path d="M12 3 4 6v6c0 4.5 3.4 8.2 8 9 4.6-.8 8-4.5 8-9V6z"/><path d="m9 12 2 2 4-4"/>',
   share: '<circle cx="18" cy="5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="19" r="2.5"/><path d="m8.2 10.8 7.6-4.6M8.2 13.2l7.6 4.6"/>',
+  ring: '<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 21h4M3 6a10 10 0 0 1 3-3M21 6a10 10 0 0 0-3-3"/>',
   near: '<circle cx="12" cy="12" r="2"/><path d="M7.8 7.8a6 6 0 0 0 0 8.4M16.2 7.8a6 6 0 0 1 0 8.4M4.9 4.9a10 10 0 0 0 0 14.2M19.1 4.9a10 10 0 0 1 0 14.2"/>',
   house: '<path d="M3 11 12 4l9 7"/><path d="M5 10v10h14V10"/>',
   walk: '<circle cx="13" cy="4" r="2"/><path d="m9 21 2-7 3 3v5M7 12l3-4 4 1 2 4"/>',
   arrow: '<path d="M5 12h14M13 6l6 6-6 6"/>',
   moon: '<path d="M20 15A8 8 0 0 1 9 4a8 8 0 1 0 11 11z"/>',
   cal: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
+  pin: '<path d="M6 3h12v18l-6-4-6 4z"/>',
+  trash: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
   bell: '<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 21h4"/>',
 };
 const ui = (k, w = 2) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${UI[k]}</svg>`;
@@ -724,19 +752,51 @@ function renderActions(){
   const p = bestPoint(d), none = p ? "" : ' aria-disabled="true"';
   box.innerHTML = `
     <a class="primary" href="${p ? mapsDir(p) : "#"}" target="_blank" rel="noopener"${none}>${ui("nav")}Navigate</a>
+    <button id="act-ring" class="${S.ringing === d.id ? "on" : ""}">${ui("ring")}${S.ringing === d.id ? "Stop" : "Ring"}</button>
     <button id="act-watch" class="${d.watch_on ? "on" : ""}"${none} aria-pressed="${!!d.watch_on}">${ui("watch")}${d.watch_on ? "Watching" : "Watch"}</button>
     <button id="act-share"${none}>${ui("share")}Share</button>
-    <a href="https://www.google.com/android/find/" target="_blank" rel="noopener">${ui("near")}Find nearby</a>`;
+    <a href="https://www.google.com/android/find/" target="_blank" rel="noopener">${ui("near")}Nearby</a>`;
+  $("#act-ring").onclick = () => ring(d);
   $("#act-watch").onclick = () => toggleWatch(d);
   $("#act-share").onclick = () => openShare(d);
+}
+async function ring(d){
+  const start = S.ringing !== d.id;
+  S.ringing = start ? d.id : null; renderActions();
+  await api(`/api/devices/${encodeURIComponent(d.id)}/sound`, {method:"POST", body:{start}});
+  toast(start ? `Asking ${d.name} to ring. It only rings when one of your phones is within Bluetooth range.` : "Stopping the sound", 6000);
+  const until = Date.now() + 90000;
+  while (Date.now() < until) {                    // the collector sends it; show what Google said
+    await new Promise(r => setTimeout(r, 2500));
+    const st = (await api("/api/status").catch(() => ({}))).collector || {};
+    if (st.sound_at && !st.sound_cmd) {
+      if (st.sound_result !== "ok") { toast("Could not ring: " + st.sound_result, 6000); S.ringing = null; renderActions(); }
+      else if (start) toast("Ring request sent. Listen for the tag.");
+      break;
+    }
+  }
+  if (start) setTimeout(() => { if (S.ringing === d.id) { S.ringing = null; renderActions(); } }, 60000);
 }
 async function toggleWatch(d){
   try {
     S.devices = await api(`/api/devices/${encodeURIComponent(d.id)}/watch`, {method:"POST", body:{on: !d.watch_on}});
   } catch(e) { return toast(e.message, 5000); }
   renderTags(); drawTrails();
-  if (!d.watch_on) toast(`Watching ${d.name}. You get an alert if it moves more than ${Math.round(+S.settings.watch_radius_m || 150)} m.` + (S.health && !S.health.notify ? " Turn on phone alerts in Settings." : ""), 5500);
+  const now = S.devices.find(x => x.id === d.id);
+  if (!d.watch_on) toast((now?.watch_lat == null
+      ? `Watch on. The last position is old, so the parked spot is set from the next report (usually within a few minutes).`
+      : `Watching ${d.name}. You get an alert if it moves more than ${Math.round(now.watch_radius || 150)} m.`)
+    + (S.health && !S.health.notify ? " Turn on phone alerts in Settings." : ""), 6000);
   else toast(`Stopped watching ${d.name}.`);
+}
+
+/* ---------- copy: clipboard API on https, old execCommand fallback on plain http ---------- */
+async function copyText(text){
+  try { if (navigator.clipboard && isSecureContext) { await navigator.clipboard.writeText(text); return true; } } catch(e) {}
+  const ta = document.createElement("textarea"); ta.value = text; ta.setAttribute("readonly", "");
+  ta.style.cssText = "position:fixed;top:-100px;opacity:0"; document.body.appendChild(ta); ta.select();
+  let ok = false; try { ok = document.execCommand("copy"); } catch(e) {}
+  ta.remove(); return ok;
 }
 
 /* ---------- share a live link ---------- */
@@ -762,7 +822,7 @@ async function openShare(d){
     const mk = dlg.querySelector("[data-make]");
     if (mk) mk.onclick = async () => { made = (await api("/api/shares", {method:"POST", body:{device: d.id, hours}})).token; draw(); };
     const cp = dlg.querySelector("[data-copy]");
-    if (cp) cp.onclick = async () => { try { await navigator.clipboard.writeText(link); toast("Link copied"); } catch(e) { prompt("Copy this link", link); } };
+    if (cp) cp.onclick = () => copyText(link).then(ok => ok ? toast("Link copied") : prompt("Copy this link", link));
     const nv = dlg.querySelector("[data-native]");
     if (nv) nv.onclick = () => navigator.share({title: `${d.name} on TagTrail`, url: link}).catch(() => {});
     dlg.querySelectorAll("[data-stop]").forEach(b => b.onclick = async () => { await api(`/api/shares/${b.dataset.stop}`, {method:"DELETE"}); if (b.dataset.stop === made) made = null; toast("Link stopped"); draw(); });
@@ -814,7 +874,7 @@ function estimate(pts){
   return {lat: la / sw, lon: lo / sw, radius: Math.max(BLE_M, sigma), n: burst.length,
           own: burst.some(p => p.own_report), from: burst[0].ts, to: last.ts};
 }
-const estFor = id => S.tracks[id] ? estimate(S.tracks[id].points) : null;
+const estFor = id => S.devices.find(d => d.id === id)?.estimate || null;
 function myPhone(){ const id = S.settings.my_phone; return id && id !== S.selected ? S.devices.find(d => d.id === id && d.last?.lat != null) : null; }
 function renderFacts(){
   const box = $("#facts"), d = S.devices.find(x => x.id === S.selected), p = d?.last;
@@ -846,7 +906,7 @@ function renderHero(){
   h.innerHTML = `<div class="ringav" style="--c:${d.color}" title="${esc(d.last_ts ? dayname(d.last_ts) + " " + hm(d.last_ts) : "")}">
       <svg class="fresh" viewBox="0 0 64 64" aria-hidden="true"><circle class="bg" cx="32" cy="32" r="29"/><circle class="fg" cx="32" cy="32" r="29" stroke-dasharray="${C.toFixed(1)}" stroke-dashoffset="${(C * (1 - fresh)).toFixed(1)}"/></svg>
       ${avatar({...d, last_error: ""})}</div>
-    <div class="who"><h1>${esc(d.name)}</h1><p>${line}</p>${d.watch_on ? `<span class="watchchip">${d.watch_alerted ? "Moved while watched" : "Watching since " + hm(d.watch_since)}</span>` : ""}${d.last_error ? `<button class="flag" data-gosys>${t("Tag problem")}</button>` : ""}</div>`;
+    <div class="who"><h1>${esc(d.name)}</h1><p>${line}</p>${d.watch_on ? `<span class="watchchip">${d.watch_alerted ? "Moved while watched" : d.watch_lat == null ? "Watch on, waiting for a fresh report" : "Watching since " + hm(d.watch_since)}</span>` : ""}${d.last_error ? `<button class="flag" data-gosys>${t("Tag problem")}</button>` : ""}</div>`;
   h.querySelectorAll("[data-gosys]").forEach(b => b.onclick = () => { switchTab("system"); if (mobile()) sheet("half"); });
 }
 
@@ -902,7 +962,7 @@ function renderTrail(){
     html += `<div class="lastseen" style="--c:${color}">${t("{0} was last seen {1}", `<strong>${esc(dev.name)}</strong>`, ago(dev.last_ts))}<br>
       <span class="note">${place ? t("at {0}", esc(place)) + ", " : ""}${dayname(dev.last_ts)} ${hm(dev.last_ts)}${lp?.own_report ? ", " + t("by your own phone") : ""}</span></div>`;
   }
-  html += `<div class="stats">
+  if ((S.view || "timeline") !== "insights") html += `<div class="stats">
     <div><b>${km(sm.distance_m)}</b>${t("moved")}</div>
     <div><b>${sm.stops}</b>${t("stops")}</div>
     <div><b>${sm.geo_points}</b>${t("reports")}</div></div>`;
@@ -912,11 +972,16 @@ function renderTrail(){
   } else if (dev && !dev.n_points) {
     html += `<div class="wait"><b>${t("Waiting for the first report.")}</b> ${dev.last_check ? t("Google was last asked {0}.", ago(dev.last_check)) : t("The collector has not checked this tag yet.")} ${t("A new tag shows up once an Android phone passes near it.")}</div>`;
   }
-  if (!sm.geo_points) {
+  const view = S.view || "timeline";
+  if (dev?.n_points) html += `<div class="seg" role="group">
+      <button data-view="timeline" aria-pressed="${view === "timeline"}">Timeline</button>
+      <button data-view="reports" aria-pressed="${view === "reports"}">Reports (${tr.points.length})</button>
+      <button data-view="insights" aria-pressed="${view === "insights"}">Insights</button></div>`;
+  if (view === "insights" && dev?.n_points) html += `<div id="insights"><div class="empty">Loading…</div></div>`;
+  else if (!sm.geo_points) {
     html += `<div class="empty">${t("No location reports in this time range. Tags only report when an Android phone passes nearby, so quiet periods are normal. Try a longer range.")}</div>`;
   } else {
-    html += `<div class="seg" role="group"><button data-view="timeline" aria-pressed="${S.view !== "reports"}">Timeline</button><button data-view="reports" aria-pressed="${S.view === "reports"}">All reports (${tr.points.length})</button></div>`;
-    html += S.view === "reports" ? buildReports(tr) : buildTimeline(tr, color);
+    html += view === "reports" ? buildReports(tr) : buildTimeline(tr, color);
   }
   const q = `device=${encodeURIComponent(S.selected)}&${windowQuery()}`;
   html += `<div class="exports"><div class="row">
@@ -926,6 +991,7 @@ function renderTrail(){
   pane.innerHTML = html;
   pane.querySelectorAll("[data-gosys]").forEach(b => b.onclick = () => switchTab("system"));
   pane.querySelectorAll("[data-view]").forEach(b => b.onclick = () => { S.view = b.dataset.view; renderTrail(); });
+  if (view === "insights" && dev?.n_points) loadInsights(dev, color);
   pane.querySelectorAll("[data-rep]").forEach(li => li.onclick = () => {
     const p = S.tracks[S.selected].points[+li.dataset.rep];
     map.flyTo([p.lat, p.lon], 17, {duration:.6});
@@ -947,6 +1013,34 @@ function renderTrail(){
   pane.querySelectorAll("[data-save]").forEach(b => b.onclick = () => {
     const [lat, lon] = b.dataset.save.split(",").map(Number);
     switchTab("places"); openPlaceForm({lat, lon});
+  });
+}
+async function loadInsights(dev, color){
+  let st;
+  try { st = await api(`/api/stats?device=${encodeURIComponent(dev.id)}&days=30`); }
+  catch(e) { const b = $("#insights"); if (b) b.innerHTML = `<div class="empty">${esc(e.message)}</div>`; return; }
+  const box = $("#insights"); if (!box || S.selected !== dev.id) return;
+  const max = Math.max(1, ...st.days.map(d => d.km));
+  const W = 340, H = 120, bw = W / st.days.length;
+  const bars = st.days.map((d, i) => {
+    const h = d.km ? Math.max(3, d.km / max * (H - 18)) : (d.reports ? 2 : 0);
+    const dt = new Date(d.day * 1000);
+    return `<g class="bar" data-day="${d.day}" tabindex="0" role="button" aria-label="${dayname(d.day)}: ${d.km} km">
+      <title>${dayname(d.day)}: ${d.km.toFixed(1)} km, ${d.stops} stops</title>
+      <rect x="${i * bw}" y="0" width="${bw}" height="${H}" fill="transparent"/>
+      <rect x="${i * bw + 1.5}" y="${H - 16 - h}" width="${Math.max(2, bw - 3)}" height="${h}" rx="2" fill="${color}" opacity="${i >= st.days.length - 7 ? 1 : .55}"/>
+      ${dt.getDate() === 1 || i === 0 || i === st.days.length - 1 ? `<text x="${i * bw + bw / 2}" y="${H - 3}" text-anchor="middle">${dt.getDate()} ${dt.toLocaleDateString("en-GB", {month: "short"})}</text>` : ""}</g>`;
+  }).join("");
+  const maxMin = Math.max(1, ...st.places.map(p => p.minutes));
+  box.innerHTML = `
+    <div class="stats"><div><b>${st.week_km} km</b>last 7 days</div><div><b>${st.total_km} km</b>30 days</div><div><b>${st.avg_km} km</b>per active day</div></div>
+    <h3 class="ih">Distance per day</h3>
+    <svg class="chart" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Distance per day, last 30 days">${bars}</svg>
+    <p class="note" style="margin:4px 0 14px">Tap a bar to open that day. ${st.active_days} of 30 days had reports${st.best ? `; longest day ${dayname(st.best.day)} with ${st.best.km.toFixed(1)} km` : ""}. Distance is a lower bound: tags report only when a phone passes by.</p>
+    ${st.places.length ? `<h3 class="ih">Where it spends time</h3><ul class="places-bar">${st.places.map(p => `<li><span>${esc(p.name)}</span><span class="meta">${dur(p.minutes)}</span><i style="width:${(p.minutes / maxMin * 100).toFixed(0)}%;background:${color}"></i></li>`).join("")}</ul>` : ""}`;
+  box.querySelectorAll(".bar").forEach(g => {
+    const go = () => { S.view = "timeline"; showDay(+g.dataset.day + 43200); };
+    g.onclick = go; g.onkeydown = e => { if (e.key === "Enter" || e.key === " ") go(); };
   });
 }
 function buildReports(tr){
@@ -1087,35 +1181,85 @@ function openPlaceForm({lat, lon}){
 /* ---------- alerts tab ---------- */
 async function loadAlerts(){
   S.alerts = await api("/api/alerts");
-  const unseen = S.alerts.filter(a => !a.seen).length;
-  $("#badge").hidden = !unseen; $("#badge").textContent = unseen;
+  updateBadge();
   renderAlerts();
 }
 const AL = {enter:["house","Arrived"], exit:["walk","Left"], move:["arrow","Moved"], watch:["watch","Moved while parked"],
             watchmove:["watch","Still moving"], silent:["moon","No reports"], summary:["cal","Daily summary"]};
+function alertItem(a){
+  const [ic, lbl] = AL[a.event] || ["bell", "Alert"], isNew = S.freshAlerts?.has(a.id);
+  return `<li class="${isNew ? "unseen" : ""} ${a.pinned ? "pinned" : ""}" data-id="${a.id}" ${a.lat != null ? `data-lat="${a.lat}" data-lon="${a.lon}"` : ""}>
+    <span class="ai ${a.event}">${ui(ic)}</span>
+    <span class="msg">${isNew ? '<span class="new">New</span>' : ""}${esc(a.message)}</span>
+    <span class="meta">${lbl}, ${ago(a.ts)}${a.lat != null ? ", tap to see on the map" : ""}</span>
+    <span class="aact">
+      <button data-pin aria-pressed="${!!a.pinned}" title="${a.pinned ? "Kept. Tap to stop keeping it" : "Keep this alert"}" aria-label="${a.pinned ? "Stop keeping" : "Keep"}">${ui("pin")}</button>
+      <button data-del title="Delete" aria-label="Delete">${ui("trash")}</button>
+    </span></li>`;
+}
 function renderAlerts(){
   const pane = $("#tab-alerts");
   const canNotify = "Notification" in window;
+  const kept = S.alerts.filter(a => a.pinned), rest = S.alerts.filter(a => !a.pinned);
+  const readCount = rest.filter(a => a.seen && !S.freshAlerts?.has(a.id)).length;
   let html = "";
   if (S.health && !S.health.notify) html += `<div class="sugg" style="margin-top:12px"><b>Get alerts on your phone</b><span class="meta">Takes a minute with the free ntfy app.</span><div class="row"><button class="btn small primary" data-gonotify>Set up phone alerts</button></div></div>`;
   html += `<div class="row" style="margin:12px 0 4px;flex-wrap:wrap">
-    <button class="btn small" id="seen">${t("Mark all as read")}</button>
-    ${canNotify && Notification.permission !== "granted" ? `<button class="btn small" id="bnotify">${t("Turn on browser alerts")}</button>` : ""}</div>`;
-  if (!S.alerts.length) html += `<div class="empty">No alerts yet. You get one when a watched tag moves, a tag arrives at or leaves a place with alerts on, a tag goes silent, and every morning with yesterday's summary.</div>`;
-  html += `<ul class="alist">` + S.alerts.map(a => { const [ic, lbl] = AL[a.event] || ["bell", "Alert"]; return `
-    <li class="${a.seen ? "" : "unseen"}" ${a.lat != null ? `data-lat="${a.lat}" data-lon="${a.lon}"` : ""}>
-      <span class="ai ${a.event}">${ui(ic)}</span><span class="msg">${esc(a.message)}</span>
-      <span class="meta">${lbl}, ${ago(a.ts)}${a.lat != null ? ", tap to see on the map" : ""}</span></li>`; }).join("") + `</ul>`;
+    ${readCount ? `<button class="btn small" id="clearread">Delete ${readCount} read</button>` : ""}
+    ${canNotify && Notification.permission !== "granted" ? `<button class="btn small" id="bnotify">${t("Turn on browser alerts")}</button>` : ""}</div>
+    <p class="note" style="margin:4px 0 0">Alerts are marked read once you see them. Tap the bookmark to keep one; kept alerts are never deleted automatically.</p>`;
+  if (!S.alerts.length) html += `<div class="empty">No alerts. You get one when a watched tag moves, a tag arrives at or leaves a place with alerts on, a tag goes silent, and every morning with yesterday's summary.</div>`;
+  if (kept.length) html += `<div class="ahead">Kept</div><ul class="alist">${kept.map(alertItem).join("")}</ul>`;
+  if (rest.length) html += `${kept.length ? `<div class="ahead">Recent</div>` : ""}<ul class="alist">${rest.map(alertItem).join("")}</ul>`;
   pane.innerHTML = html;
-  $("#seen").onclick = async () => { await api("/api/alerts/seen", {method:"POST"}); loadAlerts(); };
+
+  const cr = $("#clearread");
+  if (cr) cr.onclick = async () => {
+    if (!confirm(`Delete ${readCount} read alert${readCount > 1 ? "s" : ""}? Kept alerts stay.`)) return;
+    const r = await api("/api/alerts/clear-read", {method:"POST"}); S.alerts = r.alerts; renderAlerts(); toast(`Deleted ${r.deleted}`);
+  };
   const bn = $("#bnotify"); if (bn) bn.onclick = async () => { await Notification.requestPermission(); renderAlerts(); };
   const gn = pane.querySelector("[data-gonotify]"); if (gn) gn.onclick = () => switchTab("settings");
-  pane.querySelectorAll("li[data-lat]").forEach(li => li.onclick = () => {
-    const ll = [+li.dataset.lat, +li.dataset.lon];
-    map.flyTo(ll, 17, {duration:.6});
-    L.popup().setLatLng(ll).setContent(`<b>${esc(li.querySelector(".msg").textContent)}</b>`).openOn(map);
-    closeSheetOnMobile();
+  pane.querySelectorAll(".alist li").forEach(li => {
+    const id = +li.dataset.id;
+    li.querySelector("[data-pin]").onclick = async e => {
+      e.stopPropagation();
+      const a = S.alerts.find(x => x.id === id);
+      S.alerts = await api(`/api/alerts/${id}`, {method:"PATCH", body:{pinned: !a.pinned}});
+      renderAlerts(); toast(a.pinned ? "No longer kept" : "Kept");
+    };
+    li.querySelector("[data-del]").onclick = e => { e.stopPropagation(); deleteAlert(id); };
+    if (li.dataset.lat) li.onclick = () => {
+      const ll = [+li.dataset.lat, +li.dataset.lon];
+      map.flyTo(ll, 17, {duration:.6});
+      L.popup().setLatLng(ll).setContent(`<b>${esc(li.querySelector(".msg").textContent.replace(/^New/, ""))}</b>`).openOn(map);
+      closeSheetOnMobile();
+    };
   });
+  if (!$("#tab-alerts").hidden) markAlertsSeen();
+}
+/* delete now on screen, for real after 5 s unless Undo is tapped */
+function deleteAlert(id){
+  const i = S.alerts.findIndex(x => x.id === id); if (i < 0) return;
+  const [gone] = S.alerts.splice(i, 1); renderAlerts(); updateBadge();
+  const timer = setTimeout(() => api(`/api/alerts/${id}`, {method:"DELETE"}).catch(() => {}), 5000);
+  toast("Alert deleted", 5000, {label: "Undo", fn: () => { clearTimeout(timer); S.alerts.splice(i, 0, gone); S.alerts.sort((a, b) => b.pinned - a.pinned || b.id - a.id); renderAlerts(); updateBadge(); }});
+}
+/* everything visible in the open Alerts tab counts as read; keep the "New" mark until the tab is left */
+let seenTimer = null;
+function markAlertsSeen(){
+  const ids = S.alerts.filter(a => !a.seen).map(a => a.id);
+  if (!ids.length) return;
+  S.freshAlerts = new Set([...(S.freshAlerts || []), ...ids]);
+  clearTimeout(seenTimer);
+  seenTimer = setTimeout(async () => {
+    try { S.alerts = await api("/api/alerts/seen", {method:"POST", body:{ids}}); } catch(e) { return; }
+    S.unseen = Math.max(0, S.unseen - ids.length); updateBadge();
+  }, 1200);
+}
+function updateBadge(){
+  const n = S.alerts.filter(a => !a.seen).length;
+  $("#badge").hidden = !n; $("#badge").textContent = n;
 }
 
 /* ---------- settings tab ---------- */
@@ -1353,20 +1497,20 @@ function renderSystem(){
 }
 $("#status").onclick = () => { switchTab("system"); if (mobile()) sheet("half"); };
 $("#locate").onclick = () => {
-  const tr = S.tracks[S.selected], dev = S.devices.find(d => d.id === S.selected);
-  const pts = tr ? trackPts(tr) : [];
-  const e = tr ? estimate(tr.points) : null;
-  const last = e || (pts.length ? pts[pts.length-1] : (dev?.last?.lat != null ? dev.last : null));
+  const dev = S.devices.find(d => d.id === S.selected);
+  const last = dev ? bestPoint(dev) : null;
   if (last) { map.flyTo([last.lat, last.lon], 17, {duration:.6}); closeSheetOnMobile(); }
 };
 
 /* ---------- tabs ---------- */
 function switchTab(name){
+  if ($("#panel").dataset.tab === "alerts" && name !== "alerts") { S.freshAlerts = new Set(); renderAlerts(); }
   $("#panel").dataset.tab = name;
   document.querySelectorAll("nav.tabs button").forEach(b => b.setAttribute("aria-selected", b.dataset.tab === name));
   document.querySelectorAll(".tabpane").forEach(p => p.hidden = p.id !== "tab-" + name);
   if (name === "settings") renderSettings();
   if (name === "system") { renderSystem(); loadHealth(); }
+  if (name === "alerts") renderAlerts();
 }
 document.querySelectorAll("nav.tabs button").forEach(b => b.onclick = () => {
   const tab = b.dataset.tab;

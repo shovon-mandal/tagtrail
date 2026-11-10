@@ -167,3 +167,38 @@ def dismiss_place(c, key):
     if key not in cur:
         cur.append(key)
     db.set_status(c, dismissed_places="|".join(cur[-100:]))
+
+
+# ---------------------------------------------------------------- insights
+def stats(c, device_id, days=30):
+    """Per-day distance / stops / reports for the last `days` days, plus the places
+    where the tag spent most time. Days are local days of the board."""
+    s = db.get_settings(c)
+    places = db.list_places(c)
+    today = datetime.datetime.combine(datetime.date.today(), datetime.time())
+    first = today - datetime.timedelta(days=days - 1)
+    pts_all = db.get_points(c, device_id, int(first.timestamp()))
+    out, time_at = [], {}
+    for i in range(days):
+        start = first + datetime.timedelta(days=i)
+        a, b = int(start.timestamp()), int((start + datetime.timedelta(days=1)).timestamp())
+        pts = [p for p in pts_all if a <= p["ts"] < b]
+        geo = analysis.geo_points(pts)
+        km = stops_n = 0
+        if geo:
+            stops = analysis.detect_stops(pts, _num(s, "stop_radius_m", 60), _num(s, "stop_min_minutes", 10))
+            clean = analysis.clean_track(pts, stops, _num(s, "path_max_speed_kmh", 120),
+                                         _num(s, "path_max_accuracy_m", 200), 150, _num(s, "path_gap_minutes", 30))
+            km = analysis.path_distance(clean) / 1000
+            stops_n = len(stops)
+            for st in stops:
+                name = analysis.label_place(st["lat"], st["lon"], places) or "Unnamed places"
+                time_at[name] = time_at.get(name, 0) + st["minutes"]
+        out.append({"day": a, "km": round(km, 2), "stops": stops_n, "reports": len(geo)})
+    week = sum(d["km"] for d in out[-7:])
+    active = [d for d in out if d["reports"]]
+    top = sorted(time_at.items(), key=lambda kv: -kv[1])[:5]
+    return {"days": out, "total_km": round(sum(d["km"] for d in out), 1), "week_km": round(week, 1),
+            "active_days": len(active), "avg_km": round(sum(d["km"] for d in active) / len(active), 1) if active else 0,
+            "best": max(out, key=lambda d: d["km"]) if active else None,
+            "places": [{"name": n, "minutes": round(m)} for n, m in top]}

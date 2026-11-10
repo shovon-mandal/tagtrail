@@ -12,16 +12,19 @@ Everything runs on your own machine. Location reports are end-to-end encrypted b
 - **Navigate** straight to a tag in Google Maps, and **Find nearby** (Find Hub) for the last metres.
 - **Best estimate**: the latest burst of nearby reports combined by accuracy into one small circle. A report is the finder phone's own GPS position (Google sends no Bluetooth distance), so the circle never goes below 15 m.
 - **Report details**: who saw the tag (your phone or another Android phone), accuracy, when, how late it reached TagTrail, and distance from your own phone.
+- **Ring** the tag from TagTrail (works when one of your phones is within Bluetooth range).
 - **Share a live link** with family for 1 hour to 3 days. They see only that tag; the link stops by itself.
 
 **Protect it**
 - **Watch mode**: park, tap Watch, and get an urgent alert with a map link when the tag moves away; then updates every 2 minutes while it keeps moving.
 - **Silent tag alert** when a tag sends nothing for a set number of hours.
 - **Geofence alerts** when a tag arrives at or leaves a named place, and a **big move** alert.
+- **Alert inbox**: alerts are marked read once seen; keep the important ones (never auto-deleted), delete the rest one by one with undo, or clear everything read.
 - **Phone alerts in one tap** through the free ntfy app (private random topic, tap opens the map).
 
 **Understand it**
 - Trail map for a day, 24 h, 3, 7 or 30 days or any range, with **replay** at 1x-16x.
+- **Insights**: distance per day for 30 days (tap a day to open it), weekly and monthly totals, and where the tag spends its time.
 - **Timeline** of stops and moves, **daily summary** every morning, and **place suggestions** for spots your tags visit again and again.
 - CSV / GPX export and one-click database backup.
 

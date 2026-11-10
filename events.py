@@ -24,7 +24,7 @@ def send_notification(url, title, message, event=None, lat=None, lon=None):
     and a tap action that opens the location in Google Maps."""
     if not url:
         return False
-    headers = {"Title": title.encode("utf-8").decode("latin-1", "ignore") or "TagTrail",
+    headers = {"Title": title.encode("ascii", "ignore").decode() or "TagTrail",
                "Tags": TAGS.get(event, "round_pushpin"), "Priority": PRIORITY.get(event, "default")}
     if lat is not None and lon is not None:
         headers["Click"] = analysis.maps_link(lat, lon)
@@ -103,7 +103,15 @@ def watch_events(c, device_id, device_name, geo, places):
     """Watch mode. First report outside the parked area -> urgent alert. While it keeps
     moving, send a position update at most every 2 minutes so the owner can follow it."""
     d = db.get_device(c, device_id)
-    if not d or not d.get("watch_on") or not geo or d.get("watch_lat") is None:
+    if not d or not d.get("watch_on") or not geo:
+        return []
+    if d.get("watch_lat") is None:
+        # armed while the last known spot was old: the first fresh report becomes the parked spot
+        fresh = [p for p in geo if p["ts"] >= (d.get("watch_since") or 0) - 120]
+        if fresh:
+            est = analysis.best_estimate(fresh)
+            c.execute("UPDATE devices SET watch_lat=?, watch_lon=? WHERE id=?", (est["lat"], est["lon"], device_id))
+            print(f"[watch] {device_name}: parked spot set from a fresh report")
         return []
     radius = d.get("watch_radius") or 150
     out = []

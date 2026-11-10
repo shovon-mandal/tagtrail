@@ -144,6 +144,11 @@ class FindHubClient:
                 out.append((name or "Tag", cid))
         return out
 
+    def play_sound(self, canonic_id, start=True):
+        """Ask Google to ring the tag (works only when one of the owner's phones is in Bluetooth range)."""
+        from NovaApi.ExecuteAction.PlaySound.sound_request import create_sound_request
+        self._nova_request(self._scope, create_sound_request(start, canonic_id, self._fcm_token))
+
     def locate(self, canonic_id):
         uuid = self._uuid()
         with self._lock:
@@ -285,11 +290,35 @@ def poll_seconds():
         return max(MIN_POLL_S, db.setting_float(c, "poll_seconds"))
 
 
+CLIENT = None   # the FindHubClient, so web-page commands (play sound) can use the login
+
+
+def run_commands(st):
+    """Commands from the web page that need the Google login: play / stop sound."""
+    cmd = st.get("sound_cmd", "")
+    if not cmd or CLIENT is None:
+        return
+    action, _, cid = cmd.partition(":")
+    with db.session() as c:
+        db.set_status(c, sound_cmd="")
+    try:
+        CLIENT.play_sound(cid, action == "start")
+        result = "ok"
+        print(f"[collector] {action} sound on {cid}")
+    except BaseException as e:   # the library may call exit()
+        result = f"error: {e}"
+        print(f"[collector] sound failed: {e}")
+    with db.session() as c:
+        db.set_status(c, sound_result=result, sound_at=int(time.time()))
+
+
 def refresh_requested():
     """True when the web UI asked for a new tag list ("Check Google for new tags")
-    or for a collector restart. Also performs the restart."""
+    or for a collector restart. Also performs the restart and runs web-page commands."""
     with db.session() as c:
         st = db.get_status(c)
+    run_commands(st)
+    with db.session() as c:
         if st.get("restart_collector") == "1" and os.name != "nt":
             db.set_status(c, restart_collector="0")
             restart = True
@@ -350,13 +379,16 @@ def refresh_devices(client, devices):
 
 
 def run_round(client, devices):
-    total_new = 0
+    """Locate the given tags. Returns the ids that were actually checked
+    (a tag-list refresh can cut the round short)."""
+    total_new, done = 0, []
     for name, cid in devices:
         if refresh_requested():   # stop this round early; main loop refreshes the tag list first
             print("[collector] tag-list refresh requested, ending this round early")
             break
         with db.session() as c:
             if db.is_removed(c, cid):
+                done.append(cid)          # not tracked, but scheduled like the others (no busy loop)
                 continue
         print(f"[collector] {time.strftime('%H:%M:%S')} locating {name} ...")
         try:
@@ -385,12 +417,13 @@ def run_round(client, devices):
             db.set_status(c, last_run=int(time.time()), mode="live")   # heartbeat for the web page
         print(f"[collector]   {len(pts)} reports, {len(new)} new")
         total_new += len(new)
+        done.append(cid)
     with db.session() as c:
         pruned = db.prune(c)
         db.set_status(c, last_run=int(time.time()), last_new=total_new, last_error="", mode="live")
     if pruned:
         print(f"[collector] pruned {pruned} old points")
-    return total_new
+    return done
 
 
 def main():
@@ -400,8 +433,9 @@ def main():
     ap.add_argument("--list", action="store_true", help="list tags and exit")
     args = ap.parse_args()
 
+    global CLIENT
     db.init()
-    client = FindHubClient()   # first run opens Chrome for Google login (see README)
+    client = CLIENT = FindHubClient()   # first run opens Chrome for Google login (see README)
     devices = client.list_devices()
     if args.list:
         for name, cid in devices:
@@ -425,9 +459,9 @@ def main():
             now = time.time()
             due = [(n, cid) for n, cid in devices if next_due.get(cid, 0) <= now]
             if due:
-                run_round(client, due)
+                done = run_round(client, due)
                 with db.session() as c:
-                    for _, cid in due:
+                    for cid in done:
                         next_due[cid] = time.time() + features.poll_interval(c, cid)
             for _, cid in devices:
                 next_due.setdefault(cid, 0)

@@ -252,9 +252,36 @@ def api_alerts():
 @app.post("/api/alerts/seen")
 @protected
 def api_alerts_seen():
+    """Mark alerts as read: the ids given (alerts the owner has seen), or all of them."""
+    ids = body().get("ids")
     with db.session() as c:
-        db.mark_alerts_seen(c)
-    return jsonify({"ok": True})
+        db.mark_alerts_seen(c, ids if isinstance(ids, list) else None)
+        return jsonify(db.list_alerts(c))
+
+
+@app.patch("/api/alerts/<int:alert_id>")
+@protected
+def api_alert_update(alert_id):
+    b = body()
+    with db.session() as c:
+        db.update_alert(c, alert_id, b.get("seen"), b.get("pinned"))
+        return jsonify(db.list_alerts(c))
+
+
+@app.delete("/api/alerts/<int:alert_id>")
+@protected
+def api_alert_delete(alert_id):
+    with db.session() as c:
+        db.delete_alert(c, alert_id)
+        return jsonify(db.list_alerts(c))
+
+
+@app.post("/api/alerts/clear-read")
+@protected
+def api_alerts_clear_read():
+    with db.session() as c:
+        n = db.delete_read_alerts(c)
+        return jsonify({"deleted": n, "alerts": db.list_alerts(c)})
 
 
 @app.post("/api/alerts/test")
@@ -304,19 +331,38 @@ def api_device_watch(device_id):
     b = body()
     with db.session() as c:
         if b.get("on"):
+            # Only a fresh position can be the parked spot. If the newest one is older than
+            # 10 minutes (the tag was probably ridden since), wait for the next report instead.
             est = analysis.best_estimate(db.get_points(c, device_id, int(time.time()) - 6 * 3600))
-            if not est:
-                last = c.execute("SELECT lat, lon FROM points WHERE device_id=? AND lat IS NOT NULL ORDER BY ts DESC LIMIT 1",
-                                 (device_id,)).fetchone()
-                est = dict(last) if last else None
-            if not est:
-                return jsonify({"error": "This tag has no location yet, so there is nothing to watch."}), 400
-            radius = float(b.get("radius") or db.setting_float(c, "watch_radius_m"))
-            db.set_watch(c, device_id, True, est["lat"], est["lon"], max(30.0, radius))
+            radius = max(30.0, float(b.get("radius") or db.setting_float(c, "watch_radius_m")))
+            if est and time.time() - est["ts"] <= 600:
+                db.set_watch(c, device_id, True, est["lat"], est["lon"], radius)
+            else:
+                db.set_watch(c, device_id, True, None, None, radius)
             db.set_status(c, locate_now="1")            # check it right away and keep checking often
         else:
             db.set_watch(c, device_id, False)
         return jsonify(db.list_devices(c))
+
+
+# ---------------------------------------------------------------- play sound (done by the collector, it holds the Google login)
+@app.post("/api/devices/<device_id>/sound")
+@protected
+def api_device_sound(device_id):
+    start = bool(body().get("start", True))
+    with db.session() as c:
+        db.set_status(c, sound_cmd=f"{'start' if start else 'stop'}:{device_id}", sound_result="", sound_at=0)
+    return jsonify({"ok": True})
+
+
+# ---------------------------------------------------------------- insights
+@app.get("/api/stats")
+@protected
+def api_stats():
+    import features
+    days = int(min(max(float(request.args.get("days", 30)), 7), 90))
+    with db.session() as c:
+        return jsonify(features.stats(c, request.args.get("device", ""), days))
 
 
 # ---------------------------------------------------------------- check now
@@ -340,7 +386,10 @@ def api_shares():
 @protected
 def api_share_create():
     b = body()
-    hours = min(max(float(b.get("hours") or 24), 0.25), 24 * 30)
+    try:
+        hours = min(max(float(b.get("hours") or 24), 0.25), 24 * 30)
+    except (TypeError, ValueError):
+        return jsonify({"error": "Pick how long the link should work"}), 400
     with db.session() as c:
         if not db.get_device(c, b.get("device", "")):
             return jsonify({"error": "Unknown tag"}), 400

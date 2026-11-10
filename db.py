@@ -131,13 +131,15 @@ def init():
             c.execute("ALTER TABLE devices ADD COLUMN last_error TEXT NOT NULL DEFAULT ''")
         for col, ddl in (("watch_on", "INTEGER NOT NULL DEFAULT 0"), ("watch_lat", "REAL"), ("watch_lon", "REAL"),
                          ("watch_radius", "REAL"), ("watch_since", "INTEGER"), ("watch_alerted", "INTEGER NOT NULL DEFAULT 0"),
-                         ("silent_alerted", "INTEGER")):
+                         ("silent_alerted", "INTEGER"), ("name_custom", "INTEGER NOT NULL DEFAULT 0")):
             if col not in cols:
                 c.execute(f"ALTER TABLE devices ADD COLUMN {col} {ddl}")
         acols = [r[1] for r in c.execute("PRAGMA table_info(alerts)")]
         for col in ("lat", "lon"):
             if col not in acols:
                 c.execute(f"ALTER TABLE alerts ADD COLUMN {col} REAL")
+        if "pinned" not in acols:
+            c.execute("ALTER TABLE alerts ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0")
         if "last_result" not in cols:
             c.execute("ALTER TABLE devices ADD COLUMN last_result TEXT NOT NULL DEFAULT ''")
         if "last_check" not in cols:
@@ -177,8 +179,8 @@ def get_status(c):
 # ---------------------------------------------------------------- devices
 def upsert_device(c, device_id, name):
     row = c.execute("SELECT id FROM devices WHERE id=?", (device_id,)).fetchone()
-    if row:
-        c.execute("UPDATE devices SET name=? WHERE id=?", (name, device_id))
+    if row:   # keep a name the owner set in TagTrail; otherwise follow the name in Find Hub
+        c.execute("UPDATE devices SET name=? WHERE id=? AND name_custom=0", (name, device_id))
         return
     n = c.execute("SELECT COUNT(*) FROM devices").fetchone()[0]
     c.execute("INSERT INTO devices(id, name, color, created_at) VALUES (?,?,?,?)",
@@ -204,6 +206,9 @@ def list_devices(c):
         last = c.execute("SELECT ts, lat, lon, accuracy, semantic, own_report, received_at FROM points WHERE device_id=? ORDER BY ts DESC LIMIT 1",
                          (r["id"],)).fetchone()
         d["last"] = dict(last) if last else None
+        # best estimate from the latest reports (same rule as the UI); None when nothing in 6 h
+        import analysis
+        d["estimate"] = analysis.best_estimate(get_points(c, r["id"], int(time.time()) - 6 * 3600)) if last else None
         out.append(d)
     return out
 
@@ -215,7 +220,7 @@ def update_device(c, device_id, name=None, color=None, hidden=None, icon=None):
     if icon in ICONS:
         c.execute("UPDATE devices SET icon=? WHERE id=?", (icon, device_id))
     if name is not None:
-        c.execute("UPDATE devices SET name=? WHERE id=?", (name.strip()[:60] or "Tag", device_id))
+        c.execute("UPDATE devices SET name=?, name_custom=1 WHERE id=?", (name.strip()[:60] or "Tag", device_id))
     if color is not None:
         c.execute("UPDATE devices SET color=? WHERE id=?", (color, device_id))
     if hidden is not None:
@@ -275,6 +280,7 @@ def prune(c):
     if days <= 0:
         return 0
     cutoff = int(time.time() - days * 86400)
+    c.execute("DELETE FROM alerts WHERE ts < ? AND pinned=0", (cutoff,))   # kept alerts stay
     return c.execute("DELETE FROM points WHERE ts < ?", (cutoff,)).rowcount
 
 
@@ -309,12 +315,32 @@ def add_alert(c, device_id, place_id, event, ts, message, lat=None, lon=None):
               (device_id, place_id, event, ts, message, lat, lon))
 
 
-def list_alerts(c, limit=50):
-    return [dict(r) for r in c.execute("SELECT * FROM alerts ORDER BY id DESC LIMIT ?", (limit,))]
+def list_alerts(c, limit=100):
+    """Kept (pinned) alerts first, then the newest."""
+    return [dict(r) for r in c.execute("SELECT * FROM alerts ORDER BY pinned DESC, id DESC LIMIT ?", (limit,))]
 
 
-def mark_alerts_seen(c):
-    c.execute("UPDATE alerts SET seen=1 WHERE seen=0")
+def mark_alerts_seen(c, ids=None):
+    if ids is None:
+        c.execute("UPDATE alerts SET seen=1 WHERE seen=0")
+    else:
+        c.executemany("UPDATE alerts SET seen=1 WHERE id=?", [(int(i),) for i in ids])
+
+
+def update_alert(c, alert_id, seen=None, pinned=None):
+    if seen is not None:
+        c.execute("UPDATE alerts SET seen=? WHERE id=?", (1 if seen else 0, alert_id))
+    if pinned is not None:
+        c.execute("UPDATE alerts SET pinned=?, seen=1 WHERE id=?", (1 if pinned else 0, alert_id))
+
+
+def delete_alert(c, alert_id):
+    c.execute("DELETE FROM alerts WHERE id=?", (alert_id,))
+
+
+def delete_read_alerts(c):
+    """Clear everything already read, except alerts the owner chose to keep."""
+    return c.execute("DELETE FROM alerts WHERE seen=1 AND pinned=0").rowcount
 
 
 # ---------------------------------------------------------------- watch mode
