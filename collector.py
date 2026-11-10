@@ -41,6 +41,7 @@ def load_gfmt():
                  "Run: git clone https://github.com/leonboe1/GoogleFindMyTools")
     sys.path.insert(0, GFMT_DIR)
     patch_chrome()
+    patch_fcm()
 
 
 def patch_chrome():
@@ -52,6 +53,47 @@ def patch_chrome():
             importlib.import_module(name).create_driver = chrome_fix.create_driver
         except Exception as e:
             print(f"[collector] could not patch {name}: {e}")
+
+
+def b64_fix(value):
+    """FCM headers like crypto-key / encryption can arrive without base64 padding
+    and with extra ';'-separated parameters. Keep the first value and pad it."""
+    v = value.split(";")[0].split(",")[0].strip()
+    return v + "=" * (-len(v) % 4)
+
+
+def patch_fcm():
+    """Fix GoogleFindMyTools' push (FCM) client, which is how Google delivers locations.
+
+    1. Google now sends crypto-key / salt without base64 padding. The library's
+       urlsafe_b64decode then fails with "Incorrect padding".
+    2. Any error while handling one push message shuts the whole listener down, and
+       the message is never acknowledged, so Google re-sends it after every restart.
+       Result: no location answer ever arrives ("no answer from Google within 60s").
+    We pad the values and skip (but still acknowledge) a message that cannot be read."""
+    try:
+        from Auth.firebase_messaging import fcmpushclient as fp
+    except Exception as e:
+        print(f"[collector] could not patch the FCM client: {e}")
+        return
+    C = fp.FcmPushClient
+    if getattr(C, "_tagtrail_patched", False):
+        return
+    orig_decrypt = C._decrypt_raw_data          # a staticmethod, so this is the plain function
+    orig_handle = C._handle_data_message
+
+    def decrypt(credentials, crypto_key_str, salt_str, raw_data):
+        return orig_decrypt(credentials, b64_fix(crypto_key_str), b64_fix(salt_str), raw_data)
+
+    def handle(self, msg):
+        try:
+            return orig_handle(self, msg)
+        except Exception as e:
+            print(f"[collector] skipped one push message that could not be read: {e}")
+
+    C._decrypt_raw_data = staticmethod(decrypt)
+    C._handle_data_message = handle
+    C._tagtrail_patched = True
 
 
 class FindHubClient:
