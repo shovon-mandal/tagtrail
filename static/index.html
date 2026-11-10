@@ -284,7 +284,8 @@ input.tgl:checked{background:var(--river)} input.tgl:checked::after{left:21px}
 .alist .ai svg{width:19px;height:19px}
 .alist .ai.watch,.alist .ai.watchmove{background:var(--signal);color:#fff}
 .alist .ai.silent,.alist .ai.move{background:color-mix(in srgb,var(--amber) 20%,var(--surface));color:var(--amber)}
-.alist .ai.enter,.alist .ai.exit{background:var(--river-soft);color:var(--river)}
+.alist .ai.enter,.alist .ai.exit,.alist .ai.guard{background:var(--river-soft);color:var(--river)}
+.alist .ai.system{background:color-mix(in srgb,var(--signal) 14%,var(--surface));color:var(--signal)}
 .alist .msg{grid-column:2;font-weight:500;white-space:pre-line;line-height:1.4}
 .alist li.unseen .msg{font-weight:700}
 .alist .meta{grid-column:2;font-size:12.5px;color:var(--ink-2)}
@@ -391,6 +392,7 @@ input.tgl:checked{background:var(--river)} input.tgl:checked::after{left:21px}
     <button data-b="hybrid" aria-pressed="false" data-t="Hybrid">Hybrid</button>
     <button data-b="osm" aria-pressed="false">OSM</button>
   </div>
+  <button class="pathmode" id="heatbtn">Heatmap: where it was most (30 days)</button>
   <button class="pathmode" id="pathmode" data-t-title="Switch between the cleaned path and every raw report" title="Switch between the cleaned path and every raw report" data-t="Clean path">Clean path</button>
 </div>
 <div class="mapnote" id="mapnote" data-t="Click on the map to set the place">Click on the map to set the place</div>
@@ -529,6 +531,7 @@ async function setBase(kind){
   baseLayer = L.tileLayer(url, {subdomains: subs, maxZoom: 20, attribution: attr}).addTo(map);
 }
 document.querySelectorAll("#basemaps button").forEach(b => b.onclick = () => { setBase(b.dataset.b); $("#layerspop").classList.remove("on"); });
+$("#heatbtn").onclick = () => { S.heat = !S.heat; S.heatFor = S.selected; drawHeat(); if (S.heat) toast("Heatmap on: the redder, the more time the tag spent there."); };
 $("#layersbtn").onclick = e => { e.stopPropagation(); $("#layerspop").classList.toggle("on"); };
 document.addEventListener("click", e => { if (!e.target.closest("#layerspop,#layersbtn")) $("#layerspop").classList.remove("on"); });
 $("#pathmode").onclick = () => {
@@ -539,6 +542,19 @@ $("#pathmode").onclick = () => {
 };
 
 const trailLayer = L.layerGroup().addTo(map);
+const heatLayer = L.layerGroup().addTo(map);
+async function drawHeat(){
+  heatLayer.clearLayers();
+  $("#heatbtn").classList.toggle("raw", !!S.heat);
+  if (!S.heat || !S.selected) return;
+  const cells = await api(`/api/heat?device=${encodeURIComponent(S.selected)}&days=30`).catch(() => []);
+  const max = Math.max(1, ...cells.map(c => c[2]));
+  for (const [lat, lon, n] of cells) {
+    const f = Math.sqrt(n / max);
+    L.circle([lat, lon], {radius: 45, stroke: false, fillColor: f > .66 ? "#d1495b" : f > .33 ? "#e8790c" : "#f0b429", fillOpacity: .18 + .5 * f, interactive: false}).addTo(heatLayer);
+  }
+}
+
 const placeLayer = L.layerGroup().addTo(map);
 let replayMarker = null, progressLine = null;
 
@@ -558,6 +574,7 @@ function drawPlaces(){
 }
 
 function drawTrails(){
+  if (S.heat && S.heatFor !== S.selected) { S.heatFor = S.selected; drawHeat(); }
   trailLayer.clearLayers();
   const ids = [...S.visible].filter(id => S.tracks[id]);
   // draw non-selected tags first so the selected one sits on top
@@ -737,6 +754,8 @@ const UI = {
   cal: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
   pin: '<path d="M6 3h12v18l-6-4-6 4z"/>',
   trash: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
+  warn: '<path d="M12 3 2 20h20z"/><path d="M12 10v4M12 17h.01"/>',
+  route: '<circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="6" r="2.5"/><path d="M8.5 18H15a3 3 0 0 0 0-6H9a3 3 0 0 1 0-6h6.5"/>',
   bell: '<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 21h4"/>',
 };
 const ui = (k, w = 2) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${UI[k]}</svg>`;
@@ -806,7 +825,8 @@ async function openShare(d){
   let hours = 8, made = null;
   const draw = async () => {
     const shares = (await api("/api/shares")).filter(x => x.device_id === d.id);
-    const link = made ? `${location.origin}/s/${made}` : null;
+    const base = (S.settings.public_url || location.origin).replace(/\/$/, "");
+    const link = made ? `${base}/s/${made}` : null;
     dlg.innerHTML = `<div class="dlg-h"><h2>Share ${esc(d.name)}</h2><button class="close" data-x aria-label="Close">&times;</button></div>
       <div class="dlg-b">
         <p style="margin:0">Anyone with the link sees where this tag is, live, until the link expires. They cannot see your other tags, history or settings.</p>
@@ -814,7 +834,7 @@ async function openShare(d){
           ${navigator.share ? `<button class="btn" data-native style="width:100%">Send with…</button>` : ""}`
         : `<div class="choices">${[[1, "1 hour"], [8, "8 hours"], [24, "1 day"], [72, "3 days"]].map(([h, l]) => `<button data-h="${h}" aria-pressed="${h === hours}">${l}</button>`).join("")}</div>
           <button class="btn primary" data-make style="width:100%">Create link</button>`}
-        ${privateHost(location.hostname) ? `<div class="callout">This address (${esc(location.host)}) only works inside your home network or Tailscale. To share with someone outside, open TagTrail through an address they can reach, for example with Tailscale Funnel.</div>` : ""}
+        ${!S.settings.public_url && privateHost(location.hostname) ? `<div class="callout">This address (${esc(location.host)}) only works inside your home network or Tailscale. To share with people outside, run <code>bash deploy/funnel.sh</code> on the board once (Tailscale Funnel), then make the link again.</div>` : ""}
         ${shares.length ? `<h3 style="font-family:var(--display);margin:16px 0 4px">Active links</h3><ul class="list">${shares.map(x => `<li class="row" style="justify-content:space-between"><span class="meta">Made ${ago(x.created_at)}, ends ${dayname(x.expires_at)} ${hm(x.expires_at)}</span><button class="btn small danger" data-stop="${esc(x.token)}">Stop</button></li>`).join("")}</ul>` : ""}
       </div>`;
     dlg.querySelector("[data-x]").onclick = () => dlg.close();
@@ -906,7 +926,7 @@ function renderHero(){
   h.innerHTML = `<div class="ringav" style="--c:${d.color}" title="${esc(d.last_ts ? dayname(d.last_ts) + " " + hm(d.last_ts) : "")}">
       <svg class="fresh" viewBox="0 0 64 64" aria-hidden="true"><circle class="bg" cx="32" cy="32" r="29"/><circle class="fg" cx="32" cy="32" r="29" stroke-dasharray="${C.toFixed(1)}" stroke-dashoffset="${(C * (1 - fresh)).toFixed(1)}"/></svg>
       ${avatar({...d, last_error: ""})}</div>
-    <div class="who"><h1>${esc(d.name)}</h1><p>${line}</p>${d.watch_on ? `<span class="watchchip">${d.watch_alerted ? "Moved while watched" : d.watch_lat == null ? "Watch on, waiting for a fresh report" : "Watching since " + hm(d.watch_since)}</span>` : ""}${d.last_error ? `<button class="flag" data-gosys>${t("Tag problem")}</button>` : ""}</div>`;
+    <div class="who"><h1>${esc(d.name)}</h1><p>${line}</p>${d.watch_on ? `<span class="watchchip">${d.watch_alerted ? "Moved while watched" : d.watch_lat == null ? "Watch on, waiting for a fresh report" : (d.watch_auto ? "Night guard since " : "Watching since ") + hm(d.watch_since)}</span>` : ""}${d.last_error ? `<button class="flag" data-gosys>${t("Tag problem")}</button>` : ""}</div>`;
   h.querySelectorAll("[data-gosys]").forEach(b => b.onclick = () => { switchTab("system"); if (mobile()) sheet("half"); });
 }
 
@@ -976,12 +996,13 @@ function renderTrail(){
   if (dev?.n_points) html += `<div class="seg" role="group">
       <button data-view="timeline" aria-pressed="${view === "timeline"}">Timeline</button>
       <button data-view="reports" aria-pressed="${view === "reports"}">Reports (${tr.points.length})</button>
+      <button data-view="trips" aria-pressed="${view === "trips"}">Trips</button>
       <button data-view="insights" aria-pressed="${view === "insights"}">Insights</button></div>`;
   if (view === "insights" && dev?.n_points) html += `<div id="insights"><div class="empty">Loading…</div></div>`;
   else if (!sm.geo_points) {
     html += `<div class="empty">${t("No location reports in this time range. Tags only report when an Android phone passes nearby, so quiet periods are normal. Try a longer range.")}</div>`;
   } else {
-    html += view === "reports" ? buildReports(tr) : buildTimeline(tr, color);
+    html += view === "reports" ? buildReports(tr) : view === "trips" ? buildTrips(tr) : buildTimeline(tr, color);
   }
   const q = `device=${encodeURIComponent(S.selected)}&${windowQuery()}`;
   html += `<div class="exports"><div class="row">
@@ -991,6 +1012,13 @@ function renderTrail(){
   pane.innerHTML = html;
   pane.querySelectorAll("[data-gosys]").forEach(b => b.onclick = () => switchTab("system"));
   pane.querySelectorAll("[data-view]").forEach(b => b.onclick = () => { S.view = b.dataset.view; renderTrail(); });
+  pane.querySelectorAll("[data-trip]").forEach(li => li.onclick = async () => {
+    const [a, z] = li.dataset.trip.split(",").map(Number);
+    S.hours = "custom"; S.from = a - 120; S.to = z + 120; pressRange("none");
+    $("#daypick").classList.remove("on"); $("#custom").classList.remove("on");
+    S.view = "timeline"; await loadTracks(true); closeSheetOnMobile();
+    toast("Showing this trip. Pick a time range to go back.", 4000);
+  });
   if (view === "insights" && dev?.n_points) loadInsights(dev, color);
   pane.querySelectorAll("[data-rep]").forEach(li => li.onclick = () => {
     const p = S.tracks[S.selected].points[+li.dataset.rep];
@@ -1042,6 +1070,28 @@ async function loadInsights(dev, color){
     const go = () => { S.view = "timeline"; showDay(+g.dataset.day + 43200); };
     g.onclick = go; g.onkeydown = e => { if (e.key === "Enter" || e.key === " ") go(); };
   });
+}
+/* trips: every move between two stops, with where it started and ended */
+function buildTrips(tr){
+  const pts = trackPts(tr), stops = tr.stops;
+  if (pts.length < 2) return `<div class="empty">No trips in this time range.</div>`;
+  const label = (s, i) => s ? (s.place || `Stop ${i + 1}`) : null;
+  const trips = [];
+  const seg = (a, b) => { const p = pts.filter(x => x.ts >= a && x.ts <= b); let d = 0; for (let i = 1; i < p.length; i++) d += hav(p[i-1], p[i]); return {d, n: p.length}; };
+  let prev = null, prevEnd = pts[0].ts;
+  stops.forEach((s, i) => {
+    const m = seg(prevEnd, s.start);
+    if (m.n >= 2 && m.d > 200) trips.push({from: prev === null ? "Start of range" : label(stops[prev], prev), to: label(s, i), start: prevEnd, end: s.start, d: m.d});
+    prev = i; prevEnd = s.end;
+  });
+  const tail = seg(prevEnd, pts[pts.length - 1].ts);
+  if (tail.n >= 2 && tail.d > 200) trips.push({from: prev === null ? "Start of range" : label(stops[prev], prev), to: "Last report", start: prevEnd, end: pts[pts.length - 1].ts, d: tail.d});
+  if (!trips.length) return `<div class="empty">No trips in this time range. A trip is a move of more than 200 m between two stops.</div>`;
+  const total = trips.reduce((a, x) => a + x.d, 0);
+  return `<p class="note" style="margin:0 0 6px">${trips.length} trip${trips.length > 1 ? "s" : ""}, ${km(total)} in total. Tap one to see only that trip.</p><ul class="alist">` + trips.reverse().map(x => `
+    <li data-trip="${x.start},${x.end}" style="cursor:pointer"><span class="ai enter">${ui("route")}</span>
+      <span class="msg">${esc(x.from)} → ${esc(x.to)}</span>
+      <span class="meta">${dayname(x.start)}, ${hm(x.start)} - ${hm(x.end)}, ${km(x.d)} in ${dur((x.end - x.start) / 60)}</span></li>`).join("") + `</ul>`;
 }
 function buildReports(tr){
   const me = myPhone();
@@ -1185,7 +1235,8 @@ async function loadAlerts(){
   renderAlerts();
 }
 const AL = {enter:["house","Arrived"], exit:["walk","Left"], move:["arrow","Moved"], watch:["watch","Moved while parked"],
-            watchmove:["watch","Still moving"], silent:["moon","No reports"], summary:["cal","Daily summary"]};
+            watchmove:["watch","Still moving"], silent:["moon","No reports"], summary:["cal","Daily summary"],
+            system:["warn","TagTrail"], guard:["watch","Night guard"]};
 function alertItem(a){
   const [ic, lbl] = AL[a.event] || ["bell", "Alert"], isNew = S.freshAlerts?.has(a.id);
   return `<li class="${isNew ? "unseen" : ""} ${a.pinned ? "pinned" : ""}" data-id="${a.id}" ${a.lat != null ? `data-lat="${a.lat}" data-lon="${a.lon}"` : ""}>
@@ -1267,6 +1318,7 @@ function num(key, label, help, unit, attrs = ""){
   return `<div class="field"><div class="lbl"><b>${label}</b>${help ? `<span>${help}</span>` : ""}</div>
     <div class="row" style="gap:10px;flex:none"><input type="number" data-s="${key}" value="${esc(S.settings[key] ?? "")}" ${attrs}>${unit ? `<span class="unit">${unit}</span>` : ""}</div></div>`;
 }
+const hourOpts = v => Array.from({length: 24}, (_, h) => `<option value="${h}" ${+v === h ? "selected" : ""}>${pad(h)}:00</option>`).join("");
 function renderSettings(){
   const s = S.settings, pane = $("#tab-settings");
   const topic = (s.notify_url || "").match(/^https:\/\/ntfy\.sh\/([\w-]+)$/)?.[1];
@@ -1288,6 +1340,19 @@ function renderSettings(){
     ${num("watch_radius_m", "Watch distance", "With Watch on, alert when the tag moves farther than this from where it was parked.", "m", 'min="30" max="5000" step="10"')}
     ${num("silent_hours", "Silent tag", "Alert when a tag sends no report for this many hours. 0 turns it off.", "h", 'min="0" max="240" step="1"')}
     ${num("move_alert_m", "Big move", "Alert whenever a tag jumps this far from its previous report. 0 turns it off.", "m", 'min="0" max="50000" step="50"')}
+  </section>
+
+  <section class="card"><h3>Night guard</h3>
+    <p class="note">Watch turns on by itself at night for the tags you pick, and off again in the morning. You get an alert if one moves while you sleep.</p>
+    ${S.devices.map(d => `<div class="field"><div class="lbl"><b>${esc(d.name)}</b><span>${d.night_guard ? "Guarded every night" : "Not guarded"}</span></div><input type="checkbox" class="tgl" data-ng="${esc(d.id)}" ${d.night_guard ? "checked" : ""} aria-label="Night guard for ${esc(d.name)}"></div>`).join("")}
+    <div class="field"><div class="lbl"><b>From</b></div><select data-s="night_guard_start">${hourOpts(s.night_guard_start)}</select></div>
+    <div class="field"><div class="lbl"><b>Until</b></div><select data-s="night_guard_end">${hourOpts(s.night_guard_end)}</select></div>
+  </section>
+
+  <section class="card"><h3>Quiet hours</h3>
+    <div class="field"><div class="lbl"><b>Silent at night</b><span>Arrivals, departures and summaries come without sound. Theft alerts and problems with TagTrail always ring.</span></div><input type="checkbox" class="tgl" data-s="quiet_hours" ${s.quiet_hours === "1" ? "checked" : ""}></div>
+    <div class="field"><div class="lbl"><b>From</b></div><select data-s="quiet_start">${hourOpts(s.quiet_start)}</select></div>
+    <div class="field"><div class="lbl"><b>Until</b></div><select data-s="quiet_end">${hourOpts(s.quiet_end)}</select></div>
   </section>
 
   <section class="card"><h3>Daily summary</h3>
@@ -1324,11 +1389,14 @@ function renderSettings(){
   </section>
 
   <section class="card"><h3>Backup</h3>
-    <div class="field"><div class="lbl"><b>Database backup</b><span>All history, places and settings in one file. Keep a copy on your PC once a month.</span></div><a class="btn small" href="/api/backup" download>Download</a></div>
+    <p class="note">The board makes a copy of the database every day and keeps the last 7. Copies live on the same SD card, so download one to your PC now and then.</p>
+    <div id="s-backups"></div>
+    <div class="field"><div class="lbl"><b>Download everything now</b><span>All history, places and settings in one file.</span></div><a class="btn small" href="/api/backup" download>Download</a></div>
   </section>
 
   <section class="card"><h3>Advanced</h3>
     <div class="field wide"><div class="lbl"><b>Notification URL</b><span>Set by "Create my alert topic". Any ntfy topic or webhook that accepts a POST works.</span></div><input type="url" data-s="notify_url" value="${esc(s.notify_url)}" placeholder="https://ntfy.sh/..."></div>
+    <div class="field wide"><div class="lbl"><b>Public address</b><span>Set by <code>bash deploy/funnel.sh</code> on the board. Share links use it so people outside your home network can open them.</span></div><input type="url" data-s="public_url" value="${esc(s.public_url)}" placeholder="https://tinkerboard.tailxxxx.ts.net"></div>
     <div class="field wide"><div class="lbl"><b>Google Maps Platform key</b><span>Optional. Uses the official Map Tiles API instead of the free map tiles.</span></div><input type="text" data-s="maps_api_key" value="${esc(s.maps_api_key)}" placeholder="AIza..." autocomplete="off"></div>
     ${window.TagTrailApp ? `<div class="field"><div class="lbl"><b>Server address</b><span>Where this app connects to.</span></div><button class="btn small" id="s-server">Change</button></div>` : ""}
   </section>`;
@@ -1353,6 +1421,11 @@ function renderSettings(){
   if (test) test.onclick = async () => { try { await api("/api/alerts/test", {method:"POST"}); toast("Test sent. Check your phone."); } catch(e) { toast(e.message, 5000); } };
   $("#s-summary").onclick = async () => { const r = await api("/api/summary/send", {method:"POST"}); toast("Summary sent"); loadAlerts(); };
   if (window.TagTrailApp) $("#s-server").onclick = () => window.TagTrailApp.changeServer();
+  pane.querySelectorAll("[data-ng]").forEach(inp => inp.onchange = async () => {
+    S.devices = await api(`/api/devices/${encodeURIComponent(inp.dataset.ng)}`, {method:"PATCH", body:{night_guard: inp.checked}});
+    toast(inp.checked ? "Night guard on" : "Night guard off"); renderSettings();
+  });
+  loadBackups();
   pane.querySelectorAll("[data-myphone]").forEach(r => r.onchange = async () => {
     S.settings = await api("/api/settings", {method:"POST", body:{my_phone: r.dataset.myphone}});
     toast("Saved"); renderHero(); renderTrail(); drawTrails();
@@ -1408,6 +1481,16 @@ function renderSettings(){
   });
 }
 
+async function loadBackups(){
+  const box = $("#s-backups"); if (!box) return;
+  let list = [];
+  try { list = await api("/api/backups"); } catch(e) {}
+  box.innerHTML = (list.length ? list.map(b => `<div class="field"><div class="lbl"><b>${dayname(b.ts)}</b><span>${b.size_mb} MB, made ${hm(b.ts)}</span></div><a class="btn small" href="/api/backups/${encodeURIComponent(b.name)}" download>Download</a></div>`).join("")
+    : `<div class="field"><div class="lbl"><b>No copies yet</b><span>The first one is made within a minute of the collector running.</span></div></div>`)
+    + `<div class="field"><div class="lbl"><b>Make a copy now</b></div><button class="btn small" id="s-backup-now">Back up now</button></div>`;
+  $("#s-backup-now").onclick = async () => { await api("/api/backups", {method:"POST"}); toast("Backup made"); loadBackups(); };
+}
+
 /* ---------- system tab: plain-language health check ---------- */
 async function loadHealth(){
   try { S.health = await api("/api/health"); } catch(e) { S.health = {error: e.message}; }
@@ -1450,6 +1533,21 @@ function healthChecks(){
     else if (!g.n_points) out.push({level:"warn", title, detail:t("No location yet. Google was last asked {0}.", ago(g.last_check)) + " " + lastAnswer(g), fix:t("Normal if the tag is somewhere with no Android phones around. If it is with you, check that Bluetooth and Find Hub are on in your phone.")});
     else if (now - g.last_ts > 2 * 86400) out.push({level:"warn", title, detail:t("No location for {0}.", span(now - g.last_ts)), fix:t("Normal if the tag is somewhere with no Android phones around. If it is with you, check that Bluetooth and Find Hub are on in your phone.")});
     else out.push({level:"ok", title, detail:t("Last location {0}, {1} reports saved.", ago(g.last_ts), g.n_points) + " " + lastAnswer(g)});
+  }
+  // the board itself
+  const b = h.board || {};
+  if (b.temp_c != null || b.uptime_s != null) {
+    const hot = b.temp_c != null && b.temp_c >= 75;
+    out.push({level: hot ? "warn" : "ok", title:"Board",
+      detail:[b.temp_c != null ? `${b.temp_c} °C` : "", b.uptime_s != null ? `running for ${span(b.uptime_s)}` : "", h.started ? `TagTrail started ${ago(h.started)}` : ""].filter(Boolean).join(", ") + ".",
+      fix: hot ? "The board is hot. Give it air or a small heatsink / fan; very hot boards slow down or restart." : null});
+  }
+  // backups
+  if (h.mode !== "demo") {
+    const old = !h.backup.at || now - h.backup.at > 2 * 86400;
+    out.push({level: old ? "warn" : "ok", title:"Daily backup",
+      detail: h.backup.at ? `Last copy ${ago(h.backup.at)}, ${h.backup.count} kept on the board.` : "No copy yet.",
+      fix: old ? "Settings, Backup: press Back up now. If it fails, check free storage." : null});
   }
   // storage
   const low = h.disk.free_mb < 300;

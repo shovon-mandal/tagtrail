@@ -36,6 +36,12 @@ DEFAULT_SETTINGS = {
     "watch_radius_m": "150",      # Watch mode: alert when the tag moves farther than this from where it was parked
     "daily_summary": "1",         # send yesterday's summary every morning (1 = on)
     "summary_hour": "8",          # local hour for the daily summary
+    "night_guard_start": "23",    # Night guard: Watch turns on by itself at this hour ...
+    "night_guard_end": "7",       # ... and off again at this hour (for tags with Night guard on)
+    "quiet_hours": "0",           # 1 = ordinary alerts arrive silently at night (theft alerts never do)
+    "quiet_start": "23",
+    "quiet_end": "7",
+    "public_url": "",             # address people outside can open (Tailscale Funnel), used for share links
 }
 
 SCHEMA = """
@@ -131,7 +137,8 @@ def init():
             c.execute("ALTER TABLE devices ADD COLUMN last_error TEXT NOT NULL DEFAULT ''")
         for col, ddl in (("watch_on", "INTEGER NOT NULL DEFAULT 0"), ("watch_lat", "REAL"), ("watch_lon", "REAL"),
                          ("watch_radius", "REAL"), ("watch_since", "INTEGER"), ("watch_alerted", "INTEGER NOT NULL DEFAULT 0"),
-                         ("silent_alerted", "INTEGER"), ("name_custom", "INTEGER NOT NULL DEFAULT 0")):
+                         ("silent_alerted", "INTEGER"), ("name_custom", "INTEGER NOT NULL DEFAULT 0"),
+                         ("night_guard", "INTEGER NOT NULL DEFAULT 0"), ("watch_auto", "INTEGER NOT NULL DEFAULT 0")):
             if col not in cols:
                 c.execute(f"ALTER TABLE devices ADD COLUMN {col} {ddl}")
         acols = [r[1] for r in c.execute("PRAGMA table_info(alerts)")]
@@ -216,7 +223,9 @@ def list_devices(c):
 ICONS = ("dot", "person", "bicycle", "motorbike", "car", "bag", "key", "pet")
 
 
-def update_device(c, device_id, name=None, color=None, hidden=None, icon=None):
+def update_device(c, device_id, name=None, color=None, hidden=None, icon=None, night_guard=None):
+    if night_guard is not None:
+        c.execute("UPDATE devices SET night_guard=? WHERE id=?", (1 if night_guard else 0, device_id))
     if icon in ICONS:
         c.execute("UPDATE devices SET icon=? WHERE id=?", (icon, device_id))
     if name is not None:
@@ -349,7 +358,7 @@ def set_watch(c, device_id, on, lat=None, lon=None, radius=None):
         c.execute("UPDATE devices SET watch_on=1, watch_lat=?, watch_lon=?, watch_radius=?, watch_since=?, "
                   "watch_alerted=0 WHERE id=?", (lat, lon, radius, int(time.time()), device_id))
     else:
-        c.execute("UPDATE devices SET watch_on=0, watch_alerted=0 WHERE id=?", (device_id,))
+        c.execute("UPDATE devices SET watch_on=0, watch_alerted=0, watch_auto=0 WHERE id=?", (device_id,))
 
 
 def get_device(c, device_id):

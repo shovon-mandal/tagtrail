@@ -22,3 +22,6 @@ android/build/
 android/app/build/
 android/local.properties
 *.apk
+
+# --- daily database copies made on the board ---
+backups/

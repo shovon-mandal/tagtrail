@@ -76,7 +76,7 @@ def api_devices():
 def api_device_update(device_id):
     b = body()
     with db.session() as c:
-        db.update_device(c, device_id, b.get("name"), b.get("color"), b.get("hidden"), b.get("icon"))
+        db.update_device(c, device_id, b.get("name"), b.get("color"), b.get("hidden"), b.get("icon"), b.get("night_guard"))
         return jsonify(db.list_devices(c))
 
 
@@ -331,14 +331,8 @@ def api_device_watch(device_id):
     b = body()
     with db.session() as c:
         if b.get("on"):
-            # Only a fresh position can be the parked spot. If the newest one is older than
-            # 10 minutes (the tag was probably ridden since), wait for the next report instead.
-            est = analysis.best_estimate(db.get_points(c, device_id, int(time.time()) - 6 * 3600))
-            radius = max(30.0, float(b.get("radius") or db.setting_float(c, "watch_radius_m")))
-            if est and time.time() - est["ts"] <= 600:
-                db.set_watch(c, device_id, True, est["lat"], est["lon"], radius)
-            else:
-                db.set_watch(c, device_id, True, None, None, radius)
+            import features
+            features.arm_watch(c, device_id, b.get("radius"))
             db.set_status(c, locate_now="1")            # check it right away and keep checking often
         else:
             db.set_watch(c, device_id, False)
@@ -515,7 +509,64 @@ def api_health():
                     "auto_update": _run("systemctl", "is-active", "tagtrail-update.timer")},
         "refresh": {"result": st.get("refresh_result", ""), "at": int(st.get("refresh_at") or 0)},
         "notify": bool(db_settings.get("notify_url")),
+        "board": _board(),
+        "backup": {"at": int(st.get("backup_at") or 0), "count": len(__import__("features").list_backups())},
+        "started": int(st.get("started") or 0),
     })
+
+
+def _board():
+    """Temperature and uptime on Linux boards (Tinker Board, Raspberry Pi). None elsewhere."""
+    temp = up = None
+    try:
+        temps = []
+        for z in os.listdir("/sys/class/thermal"):
+            if z.startswith("thermal_zone"):
+                with open(f"/sys/class/thermal/{z}/temp") as f:
+                    temps.append(int(f.read().strip()) / 1000)
+        temp = round(max(temps), 1) if temps else None
+    except Exception:
+        pass
+    try:
+        with open("/proc/uptime") as f:
+            up = int(float(f.read().split()[0]))
+    except Exception:
+        pass
+    return {"temp_c": temp, "uptime_s": up}
+
+
+@app.get("/api/backups")
+@protected
+def api_backups():
+    import features
+    return jsonify(features.list_backups())
+
+
+@app.post("/api/backups")
+@protected
+def api_backup_now():
+    import features
+    with db.session() as c:
+        features.daily_backup(c, force=True)
+    return jsonify(features.list_backups())
+
+
+@app.get("/api/backups/<name>")
+@protected
+def api_backup_file(name):
+    import features
+    if not (name.startswith("tagtrail-") and name.endswith(".db")) or "/" in name or ".." in name:
+        return jsonify({"error": "Unknown backup"}), 404
+    return send_from_directory(features.BACKUP_DIR, name, as_attachment=True)
+
+
+@app.get("/api/heat")
+@protected
+def api_heat():
+    import features
+    days = int(min(max(float(request.args.get("days", 30)), 1), 365))
+    with db.session() as c:
+        return jsonify(features.heat(c, request.args.get("device", ""), days))
 
 
 @app.post("/api/collector/restart")

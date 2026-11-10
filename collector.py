@@ -412,6 +412,7 @@ def run_round(client, devices):
             if result.startswith("ok"):
                 result += f" {len(new)}"
             db.set_device_check(c, cid, err, result)
+            features.record_check(c, result.startswith("ok"), err or ("no answer from Google" if result == "noanswer" else ""), cid)
             dev_name = c.execute("SELECT name FROM devices WHERE id=?", (cid,)).fetchone()["name"]
             events.handle_new_points(c, cid, dev_name, new)
             db.set_status(c, last_run=int(time.time()), mode="live")   # heartbeat for the web page
@@ -447,6 +448,7 @@ def main():
         for name, cid in devices:
             db.upsert_device(c, cid, name)
         db.set_status(c, refresh_devices="0")
+        features.offline_check(c)
     print(f"[collector] tracking {len(devices)} tag(s): " + ", ".join(n for n, _ in devices))
     last_refresh = time.time()
     next_due = {}          # device id -> unix time of its next check (adaptive polling)
@@ -470,6 +472,9 @@ def main():
             with db.session() as c:
                 features.check_silent(c)
                 features.daily_summary(c)
+                features.night_guard(c)
+            with db.session() as c:
+                features.daily_backup(c)
         except Exception as e:
             traceback.print_exc()
             with db.session() as c:

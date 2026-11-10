@@ -14,18 +14,32 @@ import db
 
 
 PRIORITY = {"watch": "urgent", "silent": "high", "move": "high", "exit": "default", "enter": "default",
-            "watchmove": "high", "summary": "low"}
+            "watchmove": "high", "summary": "low", "system": "high", "guard": "low"}
 TAGS = {"watch": "rotating_light", "watchmove": "rotating_light", "silent": "zzz", "move": "warning",
-        "enter": "house", "exit": "walking", "summary": "spiral_calendar"}
+        "enter": "house", "exit": "walking", "summary": "spiral_calendar", "system": "warning", "guard": "shield"}
+URGENT = {"watch", "watchmove", "system"}      # never silenced by quiet hours
 
 
-def send_notification(url, title, message, event=None, lat=None, lon=None):
+def in_hours(hour, start, end):
+    """True if `hour` is inside [start, end), where the window may wrap past midnight."""
+    start, end = int(start) % 24, int(end) % 24
+    return start <= hour < end if start < end else (hour >= start or hour < end) if start != end else False
+
+
+def quiet_now(settings):
+    if settings.get("quiet_hours", "0") != "1":
+        return False
+    return in_hours(datetime.datetime.now().hour, settings.get("quiet_start", 23), settings.get("quiet_end", 7))
+
+
+def send_notification(url, title, message, event=None, lat=None, lon=None, quiet=False):
     """POST to ntfy.sh (or any webhook). ntfy reads the headers: priority, emoji tag,
     and a tap action that opens the location in Google Maps."""
     if not url:
         return False
     headers = {"Title": title.encode("ascii", "ignore").decode() or "TagTrail",
-               "Tags": TAGS.get(event, "round_pushpin"), "Priority": PRIORITY.get(event, "default")}
+               "Tags": TAGS.get(event, "round_pushpin"),
+               "Priority": "min" if quiet and event not in URGENT else PRIORITY.get(event, "default")}
     if lat is not None and lon is not None:
         headers["Click"] = analysis.maps_link(lat, lon)
         headers["Actions"] = f"view, Open map, {analysis.maps_link(lat, lon)}"
@@ -91,12 +105,13 @@ def emit(c, device_id, place_id, event, ts, text, lat=None, lon=None, url=None):
     msg = text if event == "summary" else f"{text} ({datetime.datetime.fromtimestamp(ts).strftime('%d %b %H:%M')})"
     db.add_alert(c, device_id, place_id, event, ts, msg, lat, lon)
     print(f"[alert] {msg}")
+    settings = db.get_settings(c)
     if url is None:
-        url = db.get_settings(c).get("notify_url", "")
+        url = settings.get("notify_url", "")
     if url:
         title = {"watch": "Moved while parked!", "watchmove": "Still moving", "silent": "Tag is silent",
-                 "summary": "Yesterday"}.get(event, "TagTrail")
-        send_notification(url, title, msg, event, lat, lon)
+                 "summary": "Yesterday", "system": "TagTrail needs attention", "guard": "Night guard"}.get(event, "TagTrail")
+        send_notification(url, title, msg, event, lat, lon, quiet=quiet_now(settings))
 
 
 def watch_events(c, device_id, device_name, geo, places):

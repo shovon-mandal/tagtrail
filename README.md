@@ -17,19 +17,24 @@ Everything runs on your own machine. Location reports are end-to-end encrypted b
 
 **Protect it**
 - **Watch mode**: park, tap Watch, and get an urgent alert with a map link when the tag moves away; then updates every 2 minutes while it keeps moving.
+- **Night guard**: Watch turns itself on every night for the tags you pick and off in the morning.
 - **Silent tag alert** when a tag sends nothing for a set number of hours.
 - **Geofence alerts** when a tag arrives at or leaves a named place, and a **big move** alert.
 - **Alert inbox**: alerts are marked read once seen; keep the important ones (never auto-deleted), delete the rest one by one with undo, or clear everything read.
+- **Quiet hours**: ordinary alerts arrive without sound at night; theft and system alerts always ring.
 - **Phone alerts in one tap** through the free ntfy app (private random topic, tap opens the map).
 
 **Understand it**
 - Trail map for a day, 24 h, 3, 7 or 30 days or any range, with **replay** at 1x-16x.
 - **Insights**: distance per day for 30 days (tap a day to open it), weekly and monthly totals, and where the tag spends its time.
+- **Trips** ("Home → KUET, 8.4 km in 38 min"), tap one to see only that trip, and a **heatmap** of where a tag spent the last 30 days.
 - **Timeline** of stops and moves, **daily summary** every morning, and **place suggestions** for spots your tags visit again and again.
-- CSV / GPX export and one-click database backup.
+- CSV / GPX export.
 
 **Runs by itself**
 - **Adaptive polling**: moving or watched tags are checked often, parked ones every few minutes, which keeps the Google login safe. **Check now** on demand.
+- **Tells you when TagTrail itself has a problem**: Google stops answering for every tag (expired login, no internet), or the board was off ("offline for 2 h, probably a power cut").
+- **Daily backup** of the database on the board (last 7 kept, downloadable from Settings).
 - **System page** that checks collector, Google login, phone alerts, every tag, storage and auto-update, and says how to fix each problem; one-click collector restart.
 - Full-screen map, floating tag chips, app-style navigation, swipeable sheet on phones, dark mode, optional password.
 
@@ -101,3 +106,14 @@ The APK is built by GitHub Actions (`.github/workflows/android.yml`) and attache
 
 - [GoogleFindMyTools](https://github.com/leonboe1/GoogleFindMyTools) by Leon Böttger
 - [Leaflet](https://leafletjs.com) for the map
+
+## Share links outside your home network
+
+Share links work for anyone who can reach TagTrail. If the board is only reachable at home or over Tailscale, turn on Tailscale Funnel once on the board:
+
+```bash
+bash deploy/funnel.sh        # asks for a web password first if there is none
+bash deploy/funnel.sh off    # turn it off again
+```
+
+TagTrail then has a public https address; new share links use it. Share links open without a password; everything else needs the TagTrail password.

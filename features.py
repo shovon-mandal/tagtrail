@@ -7,6 +7,9 @@ TagTrail - things the collector does between location checks:
   suggest_places()   places where the tags stop again and again, so the owner can name them
 """
 import datetime
+import glob
+import os
+import sqlite3
 import time
 
 import analysis
@@ -38,6 +41,8 @@ def poll_interval(c, device_id):
     d = db.get_device(c, device_id) or {}
     if d.get("watch_on"):
         return base
+    if d.get("last_result") in ("error", "noanswer"):
+        return max(idle, 300.0)        # a tag that keeps failing is retried every few minutes, not hammered
     now = time.time()
     recent = c.execute("SELECT lat, lon, ts FROM points WHERE device_id=? AND lat IS NOT NULL AND ts>=? ORDER BY ts",
                        (device_id, int(now - ACTIVE_WINDOW_S))).fetchall()
@@ -202,3 +207,126 @@ def stats(c, device_id, days=30):
             "active_days": len(active), "avg_km": round(sum(d["km"] for d in active) / len(active), 1) if active else 0,
             "best": max(out, key=lambda d: d["km"]) if active else None,
             "places": [{"name": n, "minutes": round(m)} for n, m in top]}
+
+
+# ---------------------------------------------------------------- watch helpers + night guard
+def arm_watch(c, device_id, radius=None, auto=False):
+    """Turn Watch on. Only a fresh position (10 min) can be the parked spot; with an older
+    one the next report becomes the parked spot (the tag was probably moved since)."""
+    est = analysis.best_estimate(db.get_points(c, device_id, int(time.time()) - 6 * 3600))
+    radius = max(30.0, float(radius or _num(db.get_settings(c), "watch_radius_m", 150)))
+    if est and time.time() - est["ts"] <= 600:
+        db.set_watch(c, device_id, True, est["lat"], est["lon"], radius)
+    else:
+        db.set_watch(c, device_id, True, None, None, radius)
+    if auto:
+        c.execute("UPDATE devices SET watch_auto=1 WHERE id=?", (device_id,))
+
+
+def night_guard(c):
+    """Turn Watch on at night_guard_start and off at night_guard_end for tags with Night guard on.
+    Acts on the change of state only, so a Watch you switch off at night stays off."""
+    s = db.get_settings(c)
+    on = events.in_hours(datetime.datetime.now().hour, _num(s, "night_guard_start", 23), _num(s, "night_guard_end", 7))
+    state = "on" if on else "off"
+    if db.get_status(c).get("night_state") == state:
+        return
+    db.set_status(c, night_state=state)
+    names = []
+    for d in db.list_devices(c):
+        if on and d.get("night_guard") and not d.get("watch_on"):
+            arm_watch(c, d["id"], auto=True)
+            names.append(d["name"])
+        elif not on and d.get("watch_auto"):
+            db.set_watch(c, d["id"], False)
+            names.append(d["name"])
+    if names:
+        verb = "is watching" if on else "stopped watching"
+        events.emit(c, "*", None, "guard", int(time.time()), f"Night guard {verb} {', '.join(names)}")
+
+
+# ---------------------------------------------------------------- health of the collector itself
+FAIL_LIMIT = 6        # this many failed checks in a row (about two rounds) -> tell the owner
+
+
+def record_check(c, ok, why="", device_id=""):
+    """Count failed checks in a row. When Google stops answering for every tag (expired login,
+    no internet, a broken listener), send one alert; send another when it works again.
+    One broken tag alone is shown on that tag, not reported as a TagTrail problem."""
+    st = db.get_status(c)
+    fails = 0 if ok else int(st.get("fail_streak", "0") or 0) + 1
+    tags = set() if ok else set(filter(None, st.get("fail_tags", "").split(","))) | {device_id}
+    db.set_status(c, fail_streak=fails, fail_tags=",".join(sorted(tags)))
+    tracked = c.execute("SELECT COUNT(*) FROM devices WHERE removed=0").fetchone()[0]
+    if not ok and fails >= FAIL_LIMIT and st.get("fail_alerted") != "1" and (len(tags) >= 2 or tracked <= 1):
+        db.set_status(c, fail_alerted="1")
+        hint = ("The Google login may have expired: log in again on the PC and copy the new secrets.json to the board."
+                if any(k in why.lower() for k in ("auth", "token", "401", "403", "login", "credential", "grant"))
+                else "Check the board's internet. If it stays like this, open the System page.")
+        events.emit(c, "*", None, "system", int(time.time()), f"TagTrail cannot get locations from Google ({why[:120]}). {hint}")
+    elif ok and st.get("fail_alerted") == "1":
+        db.set_status(c, fail_alerted="0")
+        events.emit(c, "*", None, "system", int(time.time()), "TagTrail is getting locations from Google again.")
+
+
+def offline_check(c):
+    """At start-up: if the last heartbeat is old, the board was off (power) or the collector was down."""
+    last = int(db.get_status(c).get("alive", "0") or 0)
+    gap = time.time() - last
+    if last and gap > 10 * 60:
+        since = datetime.datetime.fromtimestamp(last).strftime("%d %b %H:%M")
+        events.emit(c, "*", None, "system", int(time.time()),
+                    f"TagTrail was offline for {_fmt_dur(gap / 60)} (since {since}). Probably a power or internet cut. Tracking is back on.")
+    db.set_status(c, alive=int(time.time()), started=int(time.time()))
+
+
+# ---------------------------------------------------------------- daily backup on the board
+BACKUP_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "backups")
+KEEP_BACKUPS = 7
+
+
+def daily_backup(c, force=False):
+    """Copy the database once a day into backups/ and keep the last 7 copies."""
+    today = datetime.date.today().isoformat()
+    if not force and db.get_status(c).get("backup_date") == today:
+        return None
+    os.makedirs(BACKUP_DIR, exist_ok=True)
+    path = os.path.join(BACKUP_DIR, f"tagtrail-{today}.db")
+    src = sqlite3.connect(db.DB_PATH)
+    dst = sqlite3.connect(path)
+    try:
+        src.backup(dst)          # consistent copy even while the web server is writing
+    finally:
+        dst.close()
+        src.close()
+    for old in list_backups()[KEEP_BACKUPS:]:
+        os.remove(os.path.join(BACKUP_DIR, old["name"]))
+    db.set_status(c, backup_date=today, backup_at=int(time.time()))
+    print(f"[backup] {path}")
+    return path
+
+
+def list_backups():
+    out = []
+    for p in sorted(glob.glob(os.path.join(BACKUP_DIR, "tagtrail-*.db")), reverse=True):
+        out.append({"name": os.path.basename(p), "size_mb": round(os.path.getsize(p) / 2**20, 2), "ts": int(os.path.getmtime(p))})
+    return out
+
+
+# ---------------------------------------------------------------- heatmap
+def heat(c, device_id, days=30, cell_m=60):
+    """Where the tag was most: reports counted on a ~60 m grid."""
+    pts = analysis.geo_points(db.get_points(c, device_id, int(time.time() - days * 86400)))
+    if not pts:
+        return []
+    dlat = cell_m / 111320.0
+    cells = {}
+    for p in pts:
+        import math
+        dlon = cell_m / (111320.0 * max(0.2, math.cos(math.radians(p["lat"]))))
+        key = (round(p["lat"] / dlat), round(p["lon"] / dlon))
+        cl = cells.setdefault(key, [0, 0.0, 0.0])
+        cl[0] += 1
+        cl[1] += p["lat"]
+        cl[2] += p["lon"]
+    return sorted(([round(la / n, 6), round(lo / n, 6), n] for n, la, lo in cells.values()), key=lambda x: -x[2])[:800]
