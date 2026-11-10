@@ -769,9 +769,25 @@ function renderSettings(){
     renderTags(); renderSettings(); loadTracks(true);
   });
   $("#s-refresh").onclick = async () => {
+    const btn = $("#s-refresh"), res = $("#s-refreshres");
+    btn.disabled = true;
     await api("/api/devices/refresh", {method:"POST"});
-    $("#s-refreshres").textContent = "Checking... new tags appear within a minute.";
-    setTimeout(async () => { S.devices = await api("/api/devices"); renderTags(); renderSettings(); }, 30000);
+    res.textContent = "Checking Google for tags...";
+    const until = Date.now() + 3 * 60 * 1000;   // the collector may be busy locating a tag (up to ~1 min)
+    while (Date.now() < until) {
+      await new Promise(r => setTimeout(r, 3000));
+      let c;
+      try { c = (await api("/api/status")).collector || {}; } catch(e) { continue; }
+      if (c.refresh_devices !== "1") {
+        S.devices = await api("/api/devices");
+        renderTags(); renderSettings();
+        const r = $("#s-refreshres");
+        if (r) r.textContent = c.refresh_result ? "Done: " + c.refresh_result : "Done.";
+        return;
+      }
+    }
+    btn.disabled = false;
+    res.textContent = "The collector did not answer in 3 minutes. Is it running? (journalctl -u tagtrail-collector)";
   };
   api("/api/devices/removed").then(list => {
     const box = $("#s-removed");

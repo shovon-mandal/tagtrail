@@ -30,7 +30,7 @@ import events
 HERE = os.path.dirname(os.path.abspath(__file__))
 GFMT_DIR = os.environ.get("GFMT_DIR", os.path.join(HERE, "GoogleFindMyTools"))
 RESPONSE_TIMEOUT_S = 60      # how long to wait for Google's FCM answer per tag
-DEVICE_REFRESH_S = 6 * 3600  # re-read the tag list every 6 hours
+DEVICE_REFRESH_S = 15 * 60   # re-read the tag list every 15 minutes (one cheap request)
 
 
 def load_gfmt():
@@ -174,17 +174,53 @@ def poll_seconds():
         return max(MIN_POLL_S, db.setting_float(c, "poll_seconds"))
 
 
+def refresh_requested():
+    """True when the web UI asked for a new tag list ("Check Google for new tags")."""
+    with db.session() as c:
+        return db.get_status(c).get("refresh_devices") == "1"
+
+
 def wait_for_next_round():
     """Sleep until the next check. Re-reads the setting every 2 s, so a new
-    interval saved in the web UI takes effect right away."""
+    interval saved in the web UI takes effect right away. Wakes up early when
+    the web UI asks for a tag-list refresh."""
     start = time.time()
     while time.time() - start < poll_seconds():
+        if refresh_requested():
+            return
         time.sleep(2)
+
+
+def refresh_devices(client, devices):
+    """Re-read the tag list from Google. Always clears the refresh flag, so a
+    failed refresh can never block tracking; the result is shown in the web UI."""
+    known = {cid for _, cid in devices}
+    try:
+        fresh = client.list_devices()
+    except Exception as e:
+        traceback.print_exc()
+        with db.session() as c:
+            db.set_status(c, refresh_devices="0",
+                          refresh_result=f"error: {e}", refresh_at=int(time.time()))
+        return devices
+    if not fresh:
+        fresh = devices
+    added = [n for n, cid in fresh if cid not in known]
+    with db.session() as c:
+        for name, cid in fresh:
+            db.upsert_device(c, cid, name)
+        db.set_status(c, refresh_devices="0", refresh_at=int(time.time()),
+                      refresh_result=f"{len(fresh)} tag(s)" + (f", new: {', '.join(added)}" if added else ", no new tags"))
+    print(f"[collector] tag list refreshed: {len(fresh)} tag(s)" + (f", new: {', '.join(added)}" if added else ""))
+    return fresh
 
 
 def run_round(client, devices):
     total_new = 0
     for name, cid in devices:
+        if refresh_requested():   # stop this round early; main loop refreshes the tag list first
+            print("[collector] tag-list refresh requested, ending this round early")
+            break
         with db.session() as c:
             if db.is_removed(c, cid):
                 continue
@@ -222,21 +258,18 @@ def main():
         return
     if not devices:
         sys.exit("No Find Hub tags on this Google account.")
+    with db.session() as c:
+        for name, cid in devices:
+            db.upsert_device(c, cid, name)
+        db.set_status(c, refresh_devices="0")
     print(f"[collector] tracking {len(devices)} tag(s): " + ", ".join(n for n, _ in devices))
     last_refresh = time.time()
 
     while True:
         try:
-            with db.session() as c:
-                refresh_now = db.get_status(c).get("refresh_devices") == "1"
-            if refresh_now or time.time() - last_refresh > DEVICE_REFRESH_S:
-                devices = client.list_devices() or devices
+            if refresh_requested() or time.time() - last_refresh > DEVICE_REFRESH_S:
+                devices = refresh_devices(client, devices)
                 last_refresh = time.time()
-                with db.session() as c:
-                    for name, cid in devices:
-                        db.upsert_device(c, cid, name)
-                    db.set_status(c, refresh_devices="0")
-                print(f"[collector] tag list refreshed: {len(devices)} tag(s)")
             run_round(client, devices)
         except Exception as e:
             traceback.print_exc()
