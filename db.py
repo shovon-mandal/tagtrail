@@ -416,6 +416,12 @@ def pause_share(c, token, paused):
     c.execute("UPDATE shares SET paused=? WHERE token=?", (1 if paused else 0, token))
 
 
+def delete_all_shares(c, device_id=None):
+    if device_id:
+        return c.execute("DELETE FROM shares WHERE device_id=?", (device_id,)).rowcount
+    return c.execute("DELETE FROM shares").rowcount
+
+
 def pause_all_shares(c, paused):
     c.execute("UPDATE shares SET paused=? WHERE expires_at > ?", (1 if paused else 0, int(time.time())))
 

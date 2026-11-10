@@ -835,8 +835,8 @@ async function openShare(d){
         : `<div class="choices">${[[1, "1 hour"], [8, "8 hours"], [24, "1 day"], [72, "3 days"], ["forever", "Until I stop"]].map(([h, l]) => `<button data-h="${h}" aria-pressed="${String(h) === String(hours)}">${l}</button>`).join("")}</div>
           <button class="btn primary" data-make style="width:100%">Create link</button>`}
         ${!S.settings.public_url && privateHost(location.hostname) ? `<div class="callout">This address (${esc(location.host)}) only works inside your home network or Tailscale. To share with people outside, run <code>bash deploy/funnel.sh</code> on the board once (Tailscale Funnel), then make the link again.</div>` : ""}
-        ${shares.length ? `<div class="row" style="justify-content:space-between;margin:16px 0 4px"><h3 style="font-family:var(--display);margin:0">Your links</h3>${shares.some(x => !x.paused) ? `<button class="btn small" data-pauseall>Pause all</button>` : ""}</div>
-          <p class="note" style="margin:0 0 4px">Pause keeps the same link but shows nothing until you resume. Delete ends it for good.</p>
+        ${shares.length ? `<div class="row" style="justify-content:space-between;margin:16px 0 4px"><h3 style="font-family:var(--display);margin:0">Your links</h3><span class="row" style="gap:6px">${shares.some(x => !x.paused) ? `<button class="btn small" data-pauseall>Pause all</button>` : ""}<button class="btn small danger" data-delall>Delete all</button></span></div>
+          <p class="note" style="margin:0 0 4px">Pause keeps the same link but shows nothing until you resume. Delete ends a link for good; then make a new one.</p>
           <ul class="list">${shares.map(x => `<li><div class="row" style="justify-content:space-between;gap:6px">
             <span><b style="color:${x.paused ? "var(--ink-2)" : "var(--own)"}">${x.paused ? "Paused" : "Live"}</b><span class="meta" style="display:block">Made ${ago(x.created_at)}, ${x.expires_at - Date.now() / 1000 > 365 * 86400 ? "until you stop it" : "ends " + dayname(x.expires_at) + " " + hm(x.expires_at)}</span></span>
             <span class="row" style="gap:6px;flex:none"><button class="btn small ${x.paused ? "primary" : ""}" data-pause="${esc(x.token)}" data-p="${x.paused ? 0 : 1}">${x.paused ? "Resume" : "Pause"}</button><button class="btn small" data-copyold="${esc(x.token)}">Copy</button><button class="btn small danger" data-stop="${esc(x.token)}">Delete</button></span></div></li>`).join("")}</ul>` : ""}
@@ -857,6 +857,10 @@ async function openShare(d){
       await api(`/api/shares/${b.dataset.pause}`, {method:"PATCH", body:{paused: p}});
       toast(p ? "Paused. The link shows nothing until you resume." : "Resumed. The link shows your location again."); draw(); });
     dlg.querySelectorAll("[data-copyold]").forEach(b => b.onclick = () => { const l = `${base}/s/${b.dataset.copyold}`; copyText(l).then(ok => ok ? toast("Link copied") : prompt("Copy this link", l)); });
+    const da = dlg.querySelector("[data-delall]");
+    if (da) da.onclick = async () => {
+      if (!confirm(`Delete all ${shares.length} link${shares.length > 1 ? "s" : ""} of ${d.name} for good? Nobody can open them any more. You can make a new link right after.`)) return;
+      await api("/api/shares/delete-all", {method:"POST", body:{device: d.id}}); made = null; toast("All links deleted. Make a new one when you want."); draw(); };
     const pa = dlg.querySelector("[data-pauseall]");
     if (pa) pa.onclick = async () => { await api("/api/shares/pause-all", {method:"POST", body:{paused: true}}); toast("All links paused"); draw(); };
   };

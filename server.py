@@ -428,6 +428,15 @@ def api_shares_pause_all():
         return jsonify(db.list_shares(c))
 
 
+@app.post("/api/shares/delete-all")
+@protected
+def api_shares_delete_all():
+    """End every link (of one tag, or all tags) for good, e.g. before handing out new ones."""
+    with db.session() as c:
+        n = db.delete_all_shares(c, body().get("device") or None)
+        return jsonify({"deleted": n, "shares": db.list_shares(c)})
+
+
 @app.delete("/api/shares/<token>")
 @protected
 def api_share_delete(token):
