@@ -532,6 +532,11 @@ function renderTrail(){
     <div><b>${sm.stops}</b>stops</div>
     <div><b>${sm.geo_points}</b>reports</div></div>`;
 
+  if (dev?.last_error) {
+    html += `<div class="empty" style="border-color:#c92a2a;color:#c92a2a"><b>TagTrail cannot read this tag right now.</b><br>${esc(dev.last_error)}</div>`;
+  } else if (dev && !dev.n_points) {
+    html += `<div class="empty"><b>Waiting for the first report.</b> ${dev.last_check ? "Google was last asked " + ago(dev.last_check) + "." : "The collector has not checked this tag yet."} A new tag shows up once an Android phone passes near it.</div>`;
+  }
   if (!sm.geo_points) {
     html += `<div class="empty">No location reports in this time range. Tags only report when an Android phone passes nearby, so quiet periods are normal. Try a longer range.</div>`;
   } else {
@@ -731,7 +736,7 @@ function renderSettings(){
         <input type="text" value="${esc(d.name)}" data-d="name" aria-label="Tag name">
         <label class="meta row" style="gap:4px;white-space:nowrap"><input type="checkbox" data-d="hidden" ${d.hidden ? "checked" : ""}> Hide</label></div>
         <div class="iconpick" style="--c:${d.color}">${Object.keys(ICONS).map(k => `<button data-icon="${k}" aria-pressed="${(d.icon || "dot") === k}" title="${ICONS[k][0]}" aria-label="${ICONS[k][0]}">${iconSvg(k) || '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="5" fill="currentColor"/></svg>'}</button>`).join("")}</div>
-        <div class="row" style="justify-content:space-between;margin-top:4px"><span class="meta">${d.n_points} reports saved</span><button class="btn small danger" data-remove="${esc(d.id)}">Remove</button></div></li>`).join("") || `<li class="empty">No tags yet.</li>`}</ul>
+        <div class="row" style="justify-content:space-between;margin-top:4px"><span class="meta">${d.n_points} reports saved${d.last_error ? ` · <b style="color:#c92a2a" title="${esc(d.last_error)}">error</b>` : ""}</span><button class="btn small danger" data-remove="${esc(d.id)}">Remove</button></div></li>`).join("") || `<li class="empty">No tags yet.</li>`}</ul>
     <div class="row" style="margin-top:10px"><button class="btn small" id="s-refresh">Check Google for new tags</button><span class="note" id="s-refreshres"></span></div>
     <div id="s-removed"></div>
   </div>`;

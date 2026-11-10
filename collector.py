@@ -119,16 +119,56 @@ class FindHubClient:
                 self._pending.pop(uuid, None)
 
 
+class TagError(Exception):
+    """A problem with one tag. Shown next to that tag in the web UI; other tags keep working."""
+
+
+def identity_key_for(reg):
+    """Decrypt a tag's identity key with the account's owner key.
+
+    GoogleFindMyTools caches the owner key in secrets.json and calls exit(1) when
+    a tag cannot be decrypted, which killed the whole collector. A tag added
+    later can be encrypted with a newer owner key version, so on failure we fetch
+    the current owner key from Google once, update the cache and try again."""
+    from Auth.token_cache import set_cached_value
+    from KeyBackup.cloud_key_decryptor import decrypt_eik
+    from NovaApi.ExecuteAction.LocateTracker.decrypt_locations import is_mcu_tracker
+    from SpotApi.CreateBleDevice.util import flip_bits
+    from SpotApi.GetEidInfoForE2eeDevices import get_owner_key as gok
+
+    enc = flip_bits(reg.encryptedUserSecrets.encryptedIdentityKey, is_mcu_tracker(reg))
+    try:
+        return decrypt_eik(gok.get_owner_key(), enc)
+    except Exception:
+        pass
+    print("[collector] cached owner key does not fit this tag, fetching the current one from Google ...")
+    try:
+        fresh = gok._retrieve_owner_key()
+    except BaseException as e:   # the library may call exit()
+        raise TagError(f"could not fetch the owner key from Google: {e}")
+    try:
+        key = decrypt_eik(bytes.fromhex(fresh), enc)
+    except Exception:
+        raise TagError(
+            f"this tag was encrypted with owner key version {reg.encryptedUserSecrets.ownerKeyVersion} "
+            "and cannot be decrypted. If you reset Find Hub encryption, remove and re-add the tag "
+            "in the Find Hub app, or log in again on the PC and copy the new secrets.json.")
+    set_cached_value("owner_key", fresh)
+    print("[collector] owner key updated in secrets.json")
+    return key
+
+
 def decrypt_update(update):
     """Same logic as GoogleFindMyTools' decrypt_location_response_locations(),
     but returns a list of dicts."""
     from FMDNCrypto.foreign_tracker_cryptor import decrypt
     from KeyBackup.cloud_key_decryptor import decrypt_aes_gcm
-    from NovaApi.ExecuteAction.LocateTracker.decrypt_locations import retrieve_identity_key, is_mcu_tracker
     from ProtoDecoders import Common_pb2, DeviceUpdate_pb2
 
+    from NovaApi.ExecuteAction.LocateTracker.decrypt_locations import is_mcu_tracker
+
     reg = update.deviceMetadata.information.deviceRegistration
-    identity_key = retrieve_identity_key(reg)
+    identity_key = identity_key_for(reg)
     is_mcu = is_mcu_tracker(reg)
     lp = update.deviceMetadata.information.locationInformation.reports.recentLocationAndNetworkLocations
 
@@ -225,9 +265,20 @@ def run_round(client, devices):
             if db.is_removed(c, cid):
                 continue
         print(f"[collector] {time.strftime('%H:%M:%S')} locating {name} ...")
-        pts = client.locate(cid)
+        try:
+            pts = client.locate(cid)
+            err = ""
+        except (Exception, SystemExit) as e:   # one bad tag must never stop the others
+            traceback.print_exc()
+            if isinstance(e, SystemExit):
+                err = "Google library stopped while reading this tag (details in: journalctl -u tagtrail-collector)"
+            else:
+                err = str(e) or e.__class__.__name__
+            pts = []
+            print(f"[collector]   {name}: {err}")
         with db.session() as c:
             db.upsert_device(c, cid, name)
+            db.set_device_check(c, cid, err)
             new = db.insert_points(c, cid, pts)
             dev_name = c.execute("SELECT name FROM devices WHERE id=?", (cid,)).fetchone()["name"]
             events.handle_new_points(c, cid, dev_name, new)
