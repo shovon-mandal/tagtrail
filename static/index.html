@@ -878,7 +878,8 @@ function renderTags(){
       <button class="sel" data-id="${esc(d.id)}">${avatar(d)}
         <span><span class="nm">${esc(d.name)}</span><span class="sub">${d.last_error ? t("Tag problem") : d.last_ts ? ago(d.last_ts) : "Waiting for first report"}</span></span></button>
       ${d.id === S.selected ? "" : `<button class="eye ${S.visible.has(d.id) ? "" : "off"}" data-eye="${esc(d.id)}" title="${esc(t("Show on map"))}" aria-label="${esc(t("Show on map"))}: ${esc(d.name)}">${EYE}</button>`}
-    </div>`).join("");
+    </div>`).join("") + (S.devices.some(d => d.hidden) ? `<button class="tag" id="hiddenchip" style="padding:8px 14px;color:var(--ink-2)">${S.devices.filter(d => d.hidden).length} hidden</button>` : "");
+  const hc = $("#hiddenchip"); if (hc) hc.onclick = () => { switchTab("settings"); if (mobile()) sheet("full"); };
   box.querySelectorAll(".sel").forEach(b => b.onclick = () => { S.selected = b.dataset.id; S.visible.add(b.dataset.id); renderTags(); loadTracks(true); });
   box.querySelectorAll(".eye").forEach(b => b.onclick = () => {
     const id = b.dataset.eye;
@@ -1341,6 +1342,12 @@ function renderSettings(){
   const topic = (s.notify_url || "").match(/^https:\/\/ntfy\.sh\/([\w-]+)$/)?.[1];
   const hours = Array.from({length: 24}, (_, h) => `<option value="${h}" ${+s.summary_hour === h ? "selected" : ""}>${pad(h)}:00</option>`).join("");
   pane.innerHTML = `
+  ${window.TagTrailApp && s.public_url && location.origin.replace(/\/$/, "") !== s.public_url.replace(/\/$/, "") ? `<section class="card" style="border-color:var(--river)"><h3>Use TagTrail without VPN</h3>
+    <p class="note">This app connects to <code>${esc(location.host)}</code>, which needs your home Wi-Fi or Tailscale. Switch it to the internet address and it works anywhere, password protected:</p>
+    <div class="linkbox"><code>${esc(s.public_url)}</code><button class="btn small" id="s-copyurl">Copy</button></div>
+    <ol class="steps"><li>Tap Copy.</li><li>Tap <b>Change server</b>, paste the address, tap Connect.</li><li>Enter your TagTrail password once.</li></ol>
+    <div class="row" style="margin-bottom:12px"><button class="btn small primary" id="s-server2">Change server</button></div></section>` : ""}
+
   <section class="card"><h3>Phone alerts</h3>
     ${s.notify_url ? `<div class="okline">Phone alerts are on</div>
       <p class="note" style="margin:0 0 8px">${topic ? `ntfy topic <code>${esc(topic)}</code>. To add another phone, subscribe to the same topic in its ntfy app.` : `Sending to ${esc(s.notify_url)}`}</p>
@@ -1389,11 +1396,12 @@ function renderSettings(){
     <ul class="list">${S.devices.map(d => `<li data-id="${esc(d.id)}"><div class="row">
         <input type="color" value="${d.color}" data-d="color" aria-label="Color" style="width:38px;height:32px;padding:0;border:0;background:none;flex:none">
         <input type="text" value="${esc(d.name)}" data-d="name" aria-label="Tag name">
+        <label class="meta row" style="gap:5px;white-space:nowrap;flex:none" title="Hide from the map and tag list; it is still tracked and still alerts"><input type="checkbox" data-d="hidden" ${d.hidden ? "checked" : ""}> Hide</label>
         </div>
         <div class="iconpick" style="--c:${d.color}">${Object.keys(ICONS).map(k => `<button data-icon="${k}" aria-pressed="${(d.icon || "dot") === k}" title="${ICONS[k][0]}" aria-label="${ICONS[k][0]}">${iconSvg(k) || '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="5" fill="currentColor"/></svg>'}</button>`).join("")}</div>
         <label class="meta row" style="gap:6px;margin-top:8px"><input type="radio" name="myphone" data-myphone="${esc(d.id)}" ${s.my_phone === d.id ? "checked" : ""}> This is my phone (distances are measured from it)</label>
         <div class="row" style="justify-content:space-between;margin-top:6px"><span class="meta">${d.n_points} reports saved${d.last_error ? ` · <b style="color:var(--signal)" title="${esc(d.last_error)}">error</b>` : ""}</span><span class="row" style="gap:6px"><button class="btn small" data-archive="${esc(d.id)}">Archive</button><button class="btn small danger" data-remove="${esc(d.id)}">Remove</button></span></div></li>`).join("") || `<li class="empty">No tags yet.</li>`}</ul>
-    <p class="note" style="margin:6px 0 0"><b>Archive</b> hides a tag you are not using, with its alerts, and stops checking it; its history is kept and you can bring it back. <b>Remove</b> also deletes its history.</p>
+    <p class="note" style="margin:6px 0 0"><b>Hide</b> only takes a tag off the map and tag list; it is still tracked and still sends alerts. <b>Archive</b> hides a tag you are not using, with its alerts, and stops checking it; its history is kept and you can bring it back. <b>Remove</b> also deletes its history.</p>
     <div class="row" style="margin:10px 0 12px;flex-wrap:wrap"><button class="btn small" id="s-refresh">Check Google for new tags</button><span class="note" id="s-refreshres"></span></div>
     <div id="s-removed"></div>
   </section>
@@ -1441,6 +1449,8 @@ function renderSettings(){
   if (test) test.onclick = async () => { try { await api("/api/alerts/test", {method:"POST"}); toast("Test sent. Check your phone."); } catch(e) { toast(e.message, 5000); } };
   $("#s-summary").onclick = async () => { const r = await api("/api/summary/send", {method:"POST"}); toast("Summary sent"); loadAlerts(); };
   if (window.TagTrailApp) $("#s-server").onclick = () => window.TagTrailApp.changeServer();
+  const cu = $("#s-copyurl"); if (cu) cu.onclick = () => copyText(s.public_url).then(ok => ok ? toast("Address copied") : prompt("Copy this address", s.public_url));
+  const s2 = $("#s-server2"); if (s2) s2.onclick = () => window.TagTrailApp.changeServer();
   pane.querySelectorAll("[data-ng]").forEach(inp => inp.onchange = async () => {
     S.devices = await api(`/api/devices/${encodeURIComponent(inp.dataset.ng)}`, {method:"PATCH", body:{night_guard: inp.checked}});
     toast(inp.checked ? "Night guard on" : "Night guard off"); renderSettings();
@@ -1499,7 +1509,7 @@ function renderSettings(){
     const v = f === "hidden" ? inp.checked : inp.value;
     S.devices = await api(`/api/devices/${encodeURIComponent(id)}`, {method:"PATCH", body:{[f]: v}});
     if (f === "hidden" && v) { S.visible.delete(id); if (S.selected === id) S.selected = S.devices.find(d => !d.hidden)?.id || null; if (S.selected) S.visible.add(S.selected); }
-    toast("Saved"); renderTags(); loadTracks(false);
+    toast(f === "hidden" ? (v ? "Hidden from the map. Still tracked." : "Shown on the map again") : "Saved"); renderTags(); loadTracks(false);
   });
 }
 
