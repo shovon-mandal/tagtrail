@@ -421,6 +421,10 @@ const BN = {
   "Last tag search: {0} ({1})":"শেষ tag খোঁজা: {0} ({1})",
   "Could not reach the server. Is TagTrail running?":"Server-এ পৌঁছানো যাচ্ছে না। TagTrail চলছে তো?",
 };
+BN["Last answer from Google: {0}"] = "Google-এর শেষ উত্তর: {0}";
+BN["{0} reports ({1} new)"] = "{0}টা report ({1}টা নতুন)";
+BN["no answer within 60 s"] = "৬০ সেকেন্ডে কোনো উত্তর আসেনি";
+BN["0 reports - Google has no location for this tag yet"] = "০টা report - Google-এর কাছে এই tag-এর কোনো location নেই";
 const t = (s, ...a) => { let r = (LANG === "bn" && BN[s]) || s; a.forEach((v, i) => r = r.split("{" + i + "}").join(v)); return r; };
 function applyStatic(){
   document.documentElement.lang = LANG;
@@ -1023,6 +1027,12 @@ async function loadHealth(){
   $("#sysbadge").style.background = lvl === "bad" ? "var(--stop)" : "var(--warn)";
   if (!$("#tab-system").hidden) renderSystem();
 }
+function lastAnswer(g){
+  const r = g.last_result || "";
+  if (r === "noanswer") return t("Last answer from Google: {0}", t("no answer within 60 s"));
+  if (r.startsWith("ok")) { const [, n, k] = r.split(" "); return t("Last answer from Google: {0}", +n ? t("{0} reports ({1} new)", n, k || 0) : t("0 reports - Google has no location for this tag yet")); }
+  return "";
+}
 function healthChecks(){
   const h = S.health, out = [];
   if (!h || h.error) return {level: "bad", items: [{level:"bad", title: t("Collector (data collection)"), detail: t("Could not reach the server. Is TagTrail running?")}]};
@@ -1046,9 +1056,9 @@ function healthChecks(){
   for (const g of h.tags) {
     const title = t("Tag: {0}", esc(g.name));
     if (g.last_error) out.push({level:"bad", title, detail:t("Error: {0}", esc(g.last_error)), fix:t("Press \"Restart collector\". If the error stays, log in again on the PC and copy the new secrets.json to the board."), restart: c.can_restart});
-    else if (!g.n_points) out.push({level:"warn", title, detail:t("No location yet. Google was last asked {0}.", ago(g.last_check)), fix:t("Normal if the tag is somewhere with no Android phones around. If it is with you, check that Bluetooth and Find Hub are on in your phone.")});
+    else if (!g.n_points) out.push({level:"warn", title, detail:t("No location yet. Google was last asked {0}.", ago(g.last_check)) + " " + lastAnswer(g), fix:t("Normal if the tag is somewhere with no Android phones around. If it is with you, check that Bluetooth and Find Hub are on in your phone.")});
     else if (now - g.last_ts > 2 * 86400) out.push({level:"warn", title, detail:t("No location for {0}.", span(now - g.last_ts)), fix:t("Normal if the tag is somewhere with no Android phones around. If it is with you, check that Bluetooth and Find Hub are on in your phone.")});
-    else out.push({level:"ok", title, detail:t("Last location {0}, {1} reports saved.", ago(g.last_ts), g.n_points)});
+    else out.push({level:"ok", title, detail:t("Last location {0}, {1} reports saved.", ago(g.last_ts), g.n_points) + " " + lastAnswer(g)});
   }
   // storage
   const low = h.disk.free_mb < 300;

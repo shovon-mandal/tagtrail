@@ -113,10 +113,14 @@ class FindHubClient:
                     return decrypt_update(update)
                 time.sleep(0.2)
             print(f"[collector] no answer from Google within {RESPONSE_TIMEOUT_S}s")
-            return []
+            raise NoAnswer(f"Google did not answer within {RESPONSE_TIMEOUT_S} s")
         finally:
             with self._lock:
                 self._pending.pop(uuid, None)
+
+
+class NoAnswer(Exception):
+    """Google sent no location answer in time. Not an error by itself (it happens now and then)."""
 
 
 class TagError(Exception):
@@ -178,7 +182,7 @@ def decrypt_update(update):
         locs.append(lp.recentLocation)
         times.append(lp.recentLocationTimestamp)
 
-    out = []
+    out, skipped = [], []
     for loc, t in zip(locs, times):
         ts = int(t.seconds)
         try:
@@ -203,6 +207,9 @@ def decrypt_update(update):
                         "own_report": bool(enc.isOwnReport), "semantic": None})
         except Exception as e:
             print(f"[collector] skipped one report: {e}")
+            skipped.append(str(e) or e.__class__.__name__)
+    if skipped and not out:
+        raise TagError(f"Google sent {len(skipped)} report(s) but none could be decrypted: {skipped[0]}")
     return out
 
 
@@ -278,7 +285,11 @@ def run_round(client, devices):
         try:
             pts = client.locate(cid)
             err = ""
-        except (Exception, SystemExit) as e:   # one bad tag must never stop the others
+            result = f"ok {len(pts)}"
+        except NoAnswer as e:
+            pts, err, result = [], "", "noanswer"
+        except (Exception, SystemExit) as e:
+            result = "error"   # one bad tag must never stop the others
             traceback.print_exc()
             if isinstance(e, SystemExit):
                 err = "Google library stopped while reading this tag (details in: journalctl -u tagtrail-collector)"
@@ -288,8 +299,10 @@ def run_round(client, devices):
             print(f"[collector]   {name}: {err}")
         with db.session() as c:
             db.upsert_device(c, cid, name)
-            db.set_device_check(c, cid, err)
             new = db.insert_points(c, cid, pts)
+            if result.startswith("ok"):
+                result += f" {len(new)}"
+            db.set_device_check(c, cid, err, result)
             dev_name = c.execute("SELECT name FROM devices WHERE id=?", (cid,)).fetchone()["name"]
             events.handle_new_points(c, cid, dev_name, new)
             db.set_status(c, last_run=int(time.time()), mode="live")   # heartbeat for the web page

@@ -117,6 +117,8 @@ def init():
             c.execute("ALTER TABLE devices ADD COLUMN removed INTEGER NOT NULL DEFAULT 0")
         if "last_error" not in cols:
             c.execute("ALTER TABLE devices ADD COLUMN last_error TEXT NOT NULL DEFAULT ''")
+        if "last_result" not in cols:
+            c.execute("ALTER TABLE devices ADD COLUMN last_result TEXT NOT NULL DEFAULT ''")
         if "last_check" not in cols:
             c.execute("ALTER TABLE devices ADD COLUMN last_check INTEGER")
         if "icon" not in cols:
@@ -162,10 +164,11 @@ def upsert_device(c, device_id, name):
               (device_id, name, PALETTE[n % len(PALETTE)], int(time.time())))
 
 
-def set_device_check(c, device_id, error=""):
-    """Remember when the collector last asked Google for this tag, and what went wrong (if anything)."""
-    c.execute("UPDATE devices SET last_check=?, last_error=? WHERE id=?",
-              (int(time.time()), (error or "")[:300], device_id))
+def set_device_check(c, device_id, error="", result=""):
+    """Remember when the collector last asked Google for this tag and what came back:
+    result = "ok <reports> <new>" | "noanswer" | "error"."""
+    c.execute("UPDATE devices SET last_check=?, last_error=?, last_result=? WHERE id=?",
+              (int(time.time()), (error or "")[:300], result, device_id))
 
 
 def list_devices(c):
