@@ -19,7 +19,10 @@ Everything runs on your own machine. Location reports are end-to-end encrypted b
 - **CSV and GPX export**, and a one-click **database backup** in Settings.
 - **Live refresh ring** that shows the real countdown to the next data check.
 - **Basemaps**: Google Map / Satellite / Hybrid or OpenStreetMap; optional Google Maps Platform key for the official Map Tiles API.
-- Mobile-friendly UI, optional password, one-click install on Windows.
+- **Bangla interface** by default, English with one tap.
+- **System page** that checks the collector, Google login, every tag, storage and auto-update, and says in plain words what is wrong and how to fix it, with a one-click collector restart.
+- **Day view** with previous / next day buttons, and a "where is it now" button on the map.
+- Mobile-friendly UI (swipe the bottom sheet), optional password, one-click install on Windows.
 
 ## How it works
 

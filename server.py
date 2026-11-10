@@ -9,6 +9,8 @@ import csv
 import io
 import json
 import os
+import shutil
+import subprocess
 import time
 import urllib.request
 from functools import wraps
@@ -291,6 +293,59 @@ def api_status():
         newest = c.execute("SELECT MAX(received_at) FROM points").fetchone()[0]
     return jsonify({"server_time": int(time.time()), "collector": st,
                     "unseen_alerts": unseen, "newest_received": newest})
+
+
+# ---------------------------------------------------------------- health
+GFMT_DIR = os.environ.get("GFMT_DIR", os.path.join(HERE, "GoogleFindMyTools"))
+
+
+def _run(*cmd):
+    try:
+        r = subprocess.run(cmd, cwd=HERE, capture_output=True, text=True, timeout=5)
+        return r.stdout.strip() if r.returncode == 0 else None
+    except Exception:
+        return None
+
+
+@app.get("/api/health")
+@protected
+def api_health():
+    """Everything the 'System' page needs to say in plain words what is wrong and how to fix it.
+    Returns facts only; the UI turns them into sentences (Bangla or English)."""
+    now = int(time.time())
+    with db.session() as c:
+        st = db.get_status(c)
+        poll = db.setting_float(c, "poll_seconds")
+        devices = db.list_devices(c)
+        n_points = c.execute("SELECT COUNT(*) FROM points").fetchone()[0]
+    du = shutil.disk_usage(HERE)
+    head = _run("git", "rev-parse", "--short", "HEAD")
+    upstream = _run("git", "rev-parse", "--short", "@{u}")
+    return jsonify({
+        "now": now,
+        "mode": st.get("mode", ""),
+        "collector": {"last_run": int(st.get("last_run") or 0), "last_error": st.get("last_error", ""),
+                      "poll_seconds": poll, "can_restart": os.name != "nt"},
+        "tags": [{"id": d["id"], "name": d["name"], "last_ts": d["last_ts"], "last_check": d.get("last_check"),
+                  "last_error": d.get("last_error") or "", "n_points": d["n_points"]} for d in devices],
+        "login": {"gfmt": os.path.isdir(GFMT_DIR),
+                  "secrets": os.path.isfile(os.path.join(GFMT_DIR, "Auth", "secrets.json"))},
+        "disk": {"free_mb": du.free // 2**20, "total_mb": du.total // 2**20},
+        "db": {"size_mb": round(os.path.getsize(db.DB_PATH) / 2**20, 1) if os.path.exists(db.DB_PATH) else 0,
+               "points": n_points},
+        "version": {"commit": head, "date": _run("git", "log", "-1", "--format=%ct", "HEAD"),
+                    "upstream": upstream,
+                    "auto_update": _run("systemctl", "is-active", "tagtrail-update.timer")},
+        "refresh": {"result": st.get("refresh_result", ""), "at": int(st.get("refresh_at") or 0)},
+    })
+
+
+@app.post("/api/collector/restart")
+@protected
+def api_collector_restart():
+    with db.session() as c:
+        db.set_status(c, restart_collector="1")
+    return jsonify({"ok": True})
 
 
 # ---------------------------------------------------------------- Google Maps Platform tiles

@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="bn">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -18,6 +18,31 @@
   font-family:"Hind Siliguri", "Segoe UI", system-ui, sans-serif;
   color:var(--ink); background:var(--panel);
 }
+.lang{border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:2px 10px;font-size:13px;font-weight:600;flex:none}
+.head .status{cursor:pointer}
+.tag .sub{display:block;font-size:11.5px;color:var(--muted);line-height:1.1;font-weight:400}
+.tag .errdot{width:8px;height:8px;border-radius:50%;background:var(--stop);flex:none}
+.daypick{display:none;gap:6px;padding:0 20px 12px;align-items:center}
+.daypick.on{display:flex}
+.daypick input{flex:1;min-width:0;border:1px solid var(--line);background:var(--surface);border-radius:var(--r-sm);padding:5px 6px;text-align:center}
+.daypick .btn{padding:5px 12px}
+.daypick .more{border:0;background:none;color:var(--focus);font-size:13px;padding:0 4px;white-space:nowrap}
+.locate{position:absolute;right:12px;bottom:110px;z-index:600;width:44px;height:44px;border-radius:50%;border:1px solid var(--line);background:var(--surface);box-shadow:0 2px 8px rgba(20,40,50,.2);display:grid;place-items:center;padding:0}
+.locate svg{width:22px;height:22px}
+.problem{border:1px solid #e0a8a8;background:color-mix(in srgb,var(--stop) 8%,var(--surface));border-radius:var(--r-sm);padding:10px 12px;margin-bottom:14px;font-size:14px}
+.problem b{color:var(--stop)}
+.wait{border:1px solid var(--line);background:var(--surface);border-radius:var(--r-sm);padding:10px 12px;margin-bottom:14px;font-size:14px}
+.checks{list-style:none;margin:0 0 16px;padding:0}
+.checks li{display:grid;grid-template-columns:22px 1fr;gap:4px 8px;padding:10px 0;border-bottom:1px solid var(--line)}
+.checks .ic{width:18px;height:18px;border-radius:50%;margin-top:2px;display:grid;place-items:center;color:#fff;font-size:12px;font-weight:700}
+.checks .ok .ic{background:var(--own)} .checks .warn .ic{background:var(--warn)} .checks .bad .ic{background:var(--stop)}
+.checks .t{font-weight:600}
+.checks .d{grid-column:2;font-size:13.5px;color:var(--muted)}
+.checks .fix{grid-column:2;font-size:13.5px;background:var(--surface);border:1px solid var(--line);border-radius:var(--r-sm);padding:6px 9px;margin-top:2px}
+.checks code,.fix code{background:var(--panel);padding:1px 5px;border-radius:4px;font-size:12.5px;word-break:break-all}
+.overall{border-radius:var(--r-lg);padding:14px 16px;margin-bottom:16px;color:#fff;font-weight:600;font-size:16px}
+.overall.ok{background:var(--own)} .overall.warn{background:var(--warn)} .overall.bad{background:var(--stop)}
+.overall span{display:block;font-weight:400;font-size:13.5px;opacity:.92}
 @media (prefers-color-scheme: dark){
   :root{ --panel:#121a1e; --surface:#1a252b; --ink:#e4ebe8; --muted:#94a4a8; --line:#2c3a40; --focus:#6ea8fe; --warn:#f0a040; }
 }
@@ -70,8 +95,8 @@ button{cursor:pointer}
 .custom.on{display:flex}
 .custom input{flex:1;min-width:0;border:1px solid var(--line);background:var(--surface);border-radius:var(--r-sm);padding:4px 6px}
 
-nav.tabs{display:flex;border-bottom:1px solid var(--line);padding:0 12px}
-nav.tabs button{border:0;background:none;padding:8px 10px;color:var(--muted);border-bottom:2px solid transparent;margin-bottom:-1px;font-weight:500}
+nav.tabs{display:flex;border-bottom:1px solid var(--line);padding:0 12px;overflow-x:auto;scrollbar-width:none}
+nav.tabs button{border:0;background:none;padding:8px 9px;white-space:nowrap;flex:none;color:var(--muted);border-bottom:2px solid transparent;margin-bottom:-1px;font-weight:500}
 nav.tabs button[aria-selected="true"]{color:var(--ink);border-color:var(--ink)}
 nav.tabs .badge{display:inline-block;min-width:18px;padding:0 5px;border-radius:9px;background:var(--stop);color:#fff;font-size:11.5px;line-height:18px;text-align:center;margin-left:3px}
 .tabpane{flex:1;overflow:auto;padding:14px 20px 90px;min-height:0}
@@ -177,6 +202,17 @@ a.btn{color:var(--ink);text-decoration:none;display:inline-block}
   body.sheet-full .replay{display:none}
   body.sheet-mini .replay{bottom:128px}
   .basemaps{top:calc(10px + env(safe-area-inset-top))}
+  .tags,.range,.custom,.daypick{padding-left:16px;padding-right:16px}
+  .range button{padding:9px 0}
+  nav.tabs{overflow-x:auto;scrollbar-width:none}
+  nav.tabs button{padding:11px 10px;white-space:nowrap}
+  .tag{padding:6px 12px 6px 6px}
+  .btn.small{padding:6px 11px}
+  .locate{bottom:calc(46vh + 78px)}
+  body.sheet-mini .locate{bottom:196px}
+  body.sheet-full .locate{display:none}
+  #panel.dragging{transition:none}
+  .handle{padding:10px 0 4px;touch-action:none}
 }
 </style>
 </head>
@@ -188,8 +224,9 @@ a.btn{color:var(--ink);text-decoration:none;display:inline-block}
       <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M5 25 C11 25 9 9 17 9 S23 21 27 7" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-dasharray="1 5.5"/><circle cx="27" cy="7" r="4" fill="#d9383a"/><circle cx="5" cy="25" r="3" fill="currentColor"/></svg>
       TagTrail
     </div>
-    <div class="status" id="status"><span class="dot"></span>Loading…</div>
-    <button class="refresh" id="refresh" title="Next update - click to check now" aria-label="Check for new data now">
+    <div class="status" id="status" role="button" tabindex="0"><span class="dot"></span><span data-t="Loading…">Loading…</span></div>
+    <button class="lang" id="lang" aria-label="Language">EN</button>
+    <button class="refresh" id="refresh" data-t-title="Next update - click to check now" title="Next update - click to check now" aria-label="Check for new data now">
       <svg viewBox="0 0 32 32"><circle class="track" cx="16" cy="16" r="13"/><circle class="bar" cx="16" cy="16" r="13"/></svg>
       <span class="num">10</span>
     </button>
@@ -198,41 +235,51 @@ a.btn{color:var(--ink);text-decoration:none;display:inline-block}
   <div class="tags" id="tags" role="group" aria-label="Tags"></div>
 
   <div class="range" id="range" role="group" aria-label="Time range">
-    <button data-h="24" aria-pressed="false">24h</button>
-    <button data-h="72" aria-pressed="true">72h</button>
-    <button data-h="168" aria-pressed="false">7d</button>
-    <button data-h="720" aria-pressed="false">30d</button>
-    <button data-h="custom" aria-pressed="false">Custom</button>
+    <button data-h="day" aria-pressed="false" data-t="Day">Day</button>
+    <button data-h="24" aria-pressed="false" data-t="24h">24h</button>
+    <button data-h="72" aria-pressed="true" data-t="3 days">3 days</button>
+    <button data-h="168" aria-pressed="false" data-t="7 days">7 days</button>
+    <button data-h="720" aria-pressed="false" data-t="30 days">30 days</button>
+  </div>
+  <div class="daypick" id="daypick">
+    <button class="btn" id="dprev" aria-label="Previous day">&#8249;</button>
+    <input type="date" id="dday" aria-label="Day">
+    <button class="btn" id="dnext" aria-label="Next day">&#8250;</button>
+    <button class="more" id="dmore" data-t="Exact time…">Exact time…</button>
   </div>
   <div class="custom" id="custom">
-    <input type="datetime-local" id="cfrom" aria-label="From"> to
+    <input type="datetime-local" id="cfrom" aria-label="From"> <span data-t="to">to</span>
     <input type="datetime-local" id="cto" aria-label="To">
-    <button class="btn small" id="capply">Show</button>
+    <button class="btn small" id="capply" data-t="Show">Show</button>
   </div>
 
   <nav class="tabs" role="tablist">
-    <button role="tab" data-tab="trail" aria-selected="true">Trail</button>
-    <button role="tab" data-tab="places" aria-selected="false">Places</button>
-    <button role="tab" data-tab="alerts" aria-selected="false">Alerts <span class="badge" id="badge" hidden>0</span></button>
-    <button role="tab" data-tab="settings" aria-selected="false">Settings</button>
+    <button role="tab" data-tab="trail" aria-selected="true"><span data-t="Trail">Trail</span></button>
+    <button role="tab" data-tab="places" aria-selected="false"><span data-t="Places">Places</span></button>
+    <button role="tab" data-tab="alerts" aria-selected="false"><span data-t="Alerts">Alerts</span> <span class="badge" id="badge" hidden>0</span></button>
+    <button role="tab" data-tab="system" aria-selected="false"><span data-t="System">System</span> <span class="badge" id="sysbadge" hidden>!</span></button>
+    <button role="tab" data-tab="settings" aria-selected="false"><span data-t="Settings">Settings</span></button>
   </nav>
 
   <section class="tabpane" id="tab-trail" role="tabpanel"></section>
   <section class="tabpane" id="tab-places" role="tabpanel" hidden></section>
   <section class="tabpane" id="tab-alerts" role="tabpanel" hidden></section>
+  <section class="tabpane" id="tab-system" role="tabpanel" hidden></section>
   <section class="tabpane" id="tab-settings" role="tabpanel" hidden></section>
 </aside>
 
 <main id="mapwrap">
   <div id="map" aria-label="Map"></div>
   <div class="basemaps" id="basemaps" role="group" aria-label="Map style">
-    <button data-b="roadmap" aria-pressed="true">Map</button>
-    <button data-b="satellite" aria-pressed="false">Satellite</button>
-    <button data-b="hybrid" aria-pressed="false">Hybrid</button>
+    <button data-b="roadmap" aria-pressed="true" data-t="Map">Map</button>
+    <button data-b="satellite" aria-pressed="false" data-t="Satellite">Satellite</button>
+    <button data-b="hybrid" aria-pressed="false" data-t="Hybrid">Hybrid</button>
     <button data-b="osm" aria-pressed="false">OSM</button>
   </div>
-  <button class="pathmode" id="pathmode" title="Switch between the cleaned path and every raw report">Clean path</button>
-  <div class="mapnote" id="mapnote">Click on the map to set the place</div>
+  <button class="pathmode" id="pathmode" data-t-title="Switch between the cleaned path and every raw report" title="Switch between the cleaned path and every raw report" data-t="Clean path">Clean path</button>
+  <div class="mapnote" id="mapnote" data-t="Click on the map to set the place">Click on the map to set the place</div>
+  <button class="locate" id="locate" data-t-title="Where is it now?" title="Where is it now?" aria-label="Where is it now?">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg></button>
   <div class="replay" id="replay" hidden>
     <button class="play" id="play" aria-label="Replay the trail"></button>
     <div class="clock" id="clock"><b>--:--</b><span>&nbsp;</span></div>
@@ -255,8 +302,135 @@ const api = async (path, opts={}) => {
   return data;
 };
 
+/* ---------- language: Bangla by default, English with the toggle ---------- */
+let LANG = "bn";
+try { LANG = localStorage.getItem("tt-lang") || "bn"; } catch(e) {}
+const BN = {
+  "Loading…":"লোড হচ্ছে…", "Next update - click to check now":"পরের update - এখনই দেখতে click করুন",
+  "Day":"দিন", "24h":"২৪ ঘণ্টা", "3 days":"৩ দিন", "7 days":"৭ দিন", "30 days":"৩০ দিন",
+  "Exact time…":"নির্দিষ্ট সময়…", "to":"থেকে", "Show":"দেখাও",
+  "Trail":"পথ", "Places":"জায়গা", "Alerts":"Alert", "System":"সিস্টেম", "Settings":"Settings",
+  "Map":"Map", "Satellite":"Satellite", "Hybrid":"Hybrid",
+  "Clean path":"পরিষ্কার পথ", "Raw reports":"সব report",
+  "Switch between the cleaned path and every raw report":"পরিষ্কার পথ আর সব আসল report-এর মধ্যে বদলান",
+  "Click on the map to set the place":"জায়গাটা ঠিক করতে map-এ click করুন",
+  "Where is it now?":"এখন কোথায়?",
+  "just now":"এইমাত্র", "{0} min ago":"{0} মিনিট আগে", "{0} h ago":"{0} ঘণ্টা আগে", "{0} days ago":"{0} দিন আগে",
+  "{0}s ago":"{0} সেকেন্ড আগে", "{0} min":"{0} মিনিট", "{0} h {1} m":"{0} ঘ {1} মি",
+  "Today":"আজ", "Yesterday":"গতকাল", "never":"কখনো না",
+  "Own phone report":"নিজের phone-এর report", "Stop {0}":"থামা {0}", "{0} reports":"{0}টা report",
+  "Last seen {0}":"শেষ দেখা {0}", "Latest":"সর্বশেষ", "moving":"চলছে",
+  "Replay the trail":"পথ replay করুন", "Pause replay":"Replay থামান",
+  "No tags yet.":"এখনো কোনো tag নেই।",
+  "To try the app with sample data, run <code>python demo_data.py</code> and reload.":"Sample data দিয়ে দেখতে <code>python demo_data.py</code> চালিয়ে page reload করুন।",
+  "To track a real tag, start the collector: <code>python collector.py</code> (setup steps are in README.md).":"আসল tag track করতে collector চালু করুন: <code>python collector.py</code> (README.md দেখুন)।",
+  "Choose a tag above.":"উপরে একটা tag বাছাই করুন।",
+  "{0} was last seen {1}":"{0} শেষ দেখা গেছে {1}",
+  "at {0}":"{0}-এ", "by your own phone":"আপনার নিজের phone-এ",
+  "moved":"চলেছে", "stops":"থামা", "reports":"report",
+  "TagTrail cannot read this tag right now.":"TagTrail এই tag-টা এখন পড়তে পারছে না।",
+  "Open System page":"সিস্টেম page খুলুন",
+  "Waiting for the first report.":"প্রথম report-এর অপেক্ষায়।",
+  "Google was last asked {0}.":"Google-কে শেষবার জিজ্ঞেস করা হয়েছে {0}।",
+  "The collector has not checked this tag yet.":"Collector এখনো এই tag check করেনি।",
+  "A new tag shows up once an Android phone passes near it.":"কোনো Android phone tag-এর কাছ দিয়ে গেলেই প্রথম location আসবে।",
+  "No location reports in this time range. Tags only report when an Android phone passes nearby, so quiet periods are normal. Try a longer range.":"এই সময়ের মধ্যে কোনো location report নেই। Android phone কাছ দিয়ে গেলেই শুধু tag report করে, তাই মাঝে মাঝে ফাঁকা থাকা স্বাভাবিক। লম্বা সময় বেছে দেখুন।",
+  "Download CSV":"CSV download", "Download GPX":"GPX download",
+  "Stops are places where the tag stayed within {0} m for at least {1} min. Change this in Settings.":"Tag যেখানে {0} m-এর মধ্যে অন্তত {1} মিনিট ছিল, সেটাকে থামা ধরা হয়। Settings থেকে বদলানো যায়।",
+  "Replay this day":"এই দিন replay", "Save as a place":"জায়গা হিসেবে save", "Moved {0}":"{0} চলেছে",
+  "Add a place":"জায়গা যোগ করুন",
+  "Name the places you go often, like Home or Office. Stops inside a place show its name, and you can get an alert when a tag arrives or leaves.":"যেসব জায়গায় প্রায়ই যান (বাসা, অফিস) সেগুলোর নাম দিন। থামার জায়গায় নামটা দেখাবে, আর tag পৌঁছালে বা বের হলে alert পেতে পারবেন।",
+  "Place name":"জায়গার নাম", "Radius":"ব্যাসার্ধ", "Alert on arrive / leave":"পৌঁছালে / বের হলে alert",
+  "Delete":"মুছুন", "Delete this place?":"জায়গাটা মুছবেন?",
+  "Name":"নাম", "Home, Office, KUET...":"বাসা, অফিস, KUET...", "Radius (m)":"ব্যাসার্ধ (m)",
+  "Alert me when a tag arrives or leaves":"Tag পৌঁছালে বা বের হলে আমাকে জানাও",
+  "Save place":"জায়গা save করুন", "Cancel":"বাতিল",
+  "Mark all as read":"সব পড়া হয়েছে", "Browser alerts on":"Browser alert চালু", "Turn on browser alerts":"Browser alert চালু করুন",
+  "No alerts yet. In Places, tick \"Alert on arrive / leave\" for a place. For phone notifications, add a notification URL in Settings.":"এখনো কোনো alert নেই। জায়গা tab-এ কোনো জায়গার \"পৌঁছালে / বের হলে alert\" চালু করুন। Phone-এ notification পেতে Settings-এ notification URL দিন।",
+  "Arrived":"পৌঁছেছে", "Moved":"সরেছে", "Left":"বের হয়েছে",
+  "Server not reachable":"Server-এ যোগাযোগ হচ্ছে না", "Demo data":"Demo data", "Collector error":"Collector-এ সমস্যা",
+  "Collector not started":"Collector চালু হয়নি", "Collector stopped":"Collector বন্ধ", "last check {0}":"শেষ check {0}",
+  "Collecting":"চলছে", "checked {0}":"check {0}", "Tag problem":"Tag-এ সমস্যা",
+  "Could not load data: {0}. Is server.py running?":"Data load হয়নি: {0}। server.py চলছে তো?",
+  "Language":"ভাষা",
+  /* settings */
+  "Stop detection":"থামা চেনা", "Stop radius (m)":"থামার ব্যাসার্ধ (m)", "Reports closer than this count as the same place.":"এর চেয়ে কাছের report-গুলো একই জায়গা ধরা হয়।",
+  "Minimum stop time (min)":"কমপক্ষে থামার সময় (মিনিট)", "Shorter stays are treated as passing by.":"এর চেয়ে কম সময় থাকলে পাশ দিয়ে যাওয়া ধরা হয়।",
+  "Collector":"Collector", "Check every (seconds)":"কত সেকেন্ড পর পর check",
+  "Minimum 10. Very short intervals do not bring more data (tags report only when a phone passes by) and may get the Google login blocked. 60 or more is safer.":"কমপক্ষে ১০। খুব ঘন ঘন check করলে বেশি data আসে না (phone কাছে গেলেই শুধু report আসে), উল্টো Google login block হতে পারে। ৬০ বা তার বেশি নিরাপদ।",
+  "Keep history for (days)":"History কত দিন রাখবে", "0 keeps everything.":"০ দিলে সব রাখবে।",
+  "Notifications":"Notification", "Notification URL":"Notification URL",
+  "An ntfy.sh topic such as https://ntfy.sh/your-secret-topic, or any webhook.":"ntfy.sh topic (যেমন https://ntfy.sh/your-secret-topic) বা যেকোনো webhook।",
+  "Send a test":"Test পাঠান", "Sent. Check your phone.":"পাঠানো হয়েছে। Phone দেখুন।",
+  "Movement alert (m)":"সরে গেলে alert (m)",
+  "Anti-theft: alert when a tag moves more than this far from its last position. 0 = off. 200-300 works well for a bike.":"চুরি ঠেকাতে: tag শেষ জায়গা থেকে এর বেশি সরে গেলে alert। ০ = বন্ধ। Bike-এর জন্য ২০০-৩০০ ভালো।",
+  "Path cleaning":"পথ পরিষ্কার", "Max speed (km/h)":"সর্বোচ্চ গতি (km/h)",
+  "Jumps faster than this are treated as wrong reports and removed.":"এর চেয়ে দ্রুত লাফ ভুল report ধরে বাদ দেওয়া হয়।",
+  "Max report error (m)":"Report-এর সর্বোচ্চ ভুল (m)", "Reports less accurate than this are ignored.":"এর চেয়ে কম নির্ভুল report বাদ দেওয়া হয়।",
+  "Break the line after (min)":"কত মিনিট ফাঁক হলে লাইন ভাঙবে", "No straight line is drawn across a gap longer than this.":"এর চেয়ে লম্বা ফাঁকের উপর সোজা লাইন আঁকা হয় না।",
+  "Save path settings":"পথের settings save", "Backup":"Backup", "Download database backup":"Database backup download",
+  "Saves all history, places and settings as one file. Do this once a month and keep the file on your PC.":"সব history, জায়গা আর settings একটা file-এ save হয়। মাসে একবার করে file-টা PC-তে রেখে দিন।",
+  "Google Maps":"Google Maps", "Maps Platform API key":"Maps Platform API key",
+  "Optional. With a key, the map uses the official Map Tiles API. Use this for a public deploy.":"ঐচ্ছিক। Key দিলে map official Map Tiles API ব্যবহার করবে।",
+  "Save settings":"Settings save", "Saved":"Save হয়েছে",
+  "Phone app":"Phone app", "Change server address":"Server address বদলান",
+  "Tags":"Tag", "Color":"রং", "Tag name":"Tag-এর নাম", "Hide":"লুকাও",
+  "{0} reports saved":"{0}টা report save আছে", "error":"সমস্যা", "Remove":"সরান",
+  "Check Google for new tags":"Google-এ নতুন tag খুঁজুন", "Checking Google for tags...":"Google-এ tag খোঁজা হচ্ছে...",
+  "Done: {0}":"শেষ: {0}", "Done.":"শেষ।",
+  "The collector did not answer in 3 minutes. Is it running?":"৩ মিনিটেও collector উত্তর দেয়নি। চলছে তো? সিস্টেম tab দেখুন।",
+  "Remove \"{0}\"?\n\nIts saved location history will be deleted and TagTrail will stop tracking it. You can add it back later.":"\"{0}\" সরাবেন?\n\nএর সব location history মুছে যাবে আর TagTrail এটা track করা বন্ধ করবে। পরে আবার যোগ করা যাবে।",
+  "Removed tags":"সরানো tag", "Add back":"আবার যোগ করুন",
+  "Pick a start time before the end time.":"শেষ সময়ের আগের একটা শুরুর সময় দিন।",
+  "Dot":"বিন্দু", "Person":"মানুষ", "Bicycle":"সাইকেল", "Motorbike":"মোটরবাইক", "Car":"গাড়ি", "Bag":"ব্যাগ", "Keys":"চাবি", "Pet":"পোষা প্রাণী",
+  /* system page */
+  "Everything is working":"সব ঠিকঠাক চলছে", "Something needs attention":"কিছু জিনিস দেখা দরকার", "TagTrail is not collecting":"TagTrail data নিচ্ছে না",
+  "Checked {0}":"Check করা হয়েছে {0}",
+  "Collector (data collection)":"Collector (data সংগ্রহ)",
+  "Running, last check {0}.":"চলছে, শেষ check {0}।",
+  "Demo mode: showing sample data, not your real tag.":"Demo mode: আসল tag না, sample data দেখাচ্ছে।",
+  "Not running. Last check {0}.":"চলছে না। শেষ check {0}।",
+  "It has never run on this machine.":"এই machine-এ কখনো চলেনি।",
+  "Restart it with the button below. If it stops again, open the log on the board: <code>journalctl -u tagtrail-collector -n 50</code>":"নিচের button দিয়ে restart করুন। আবার বন্ধ হলে board-এ log দেখুন: <code>journalctl -u tagtrail-collector -n 50</code>",
+  "On the board run: <code>sudo systemctl restart tagtrail-collector</code>. On Windows, start TagTrail from the Desktop shortcut.":"Board-এ চালান: <code>sudo systemctl restart tagtrail-collector</code>। Windows-এ Desktop-এর TagTrail shortcut দিয়ে চালু করুন।",
+  "Last error: {0}":"শেষ error: {0}",
+  "Restart collector":"Collector restart", "Restarting… this page updates in about 30 seconds.":"Restart হচ্ছে… ৩০ সেকেন্ডের মতো লাগবে।",
+  "Google login":"Google login",
+  "Login file (secrets.json) is in place.":"Login file (secrets.json) আছে।",
+  "GoogleFindMyTools is missing.":"GoogleFindMyTools নেই।",
+  "Run <code>./install.sh</code> (board) or <code>install.bat</code> (Windows) again.":"আবার <code>./install.sh</code> (board) বা <code>install.bat</code> (Windows) চালান।",
+  "The login file secrets.json is missing.":"Login file secrets.json নেই।",
+  "Log in on the PC once (double-click TagTrail), then copy <code>GoogleFindMyTools/Auth/secrets.json</code> to the same folder on the board.":"PC-তে একবার login করুন (TagTrail-এ double-click), তারপর <code>GoogleFindMyTools/Auth/secrets.json</code> file-টা board-এর একই folder-এ copy করুন।",
+  "Tag: {0}":"Tag: {0}",
+  "Last location {0}, {1} reports saved.":"শেষ location {0}, {1}টা report save আছে।",
+  "No location yet. Google was last asked {0}.":"এখনো কোনো location আসেনি। Google-কে শেষবার জিজ্ঞেস করা হয়েছে {0}।",
+  "No location for {0}.":"{0} ধরে কোনো location নেই।",
+  "Normal if the tag is somewhere with no Android phones around. If it is with you, check that Bluetooth and Find Hub are on in your phone.":"আশেপাশে Android phone না থাকলে এটা স্বাভাবিক। Tag আপনার কাছে থাকলে phone-এ Bluetooth আর Find Hub চালু আছে কিনা দেখুন।",
+  "Error: {0}":"Error: {0}",
+  "Press \"Restart collector\". If the error stays, log in again on the PC and copy the new secrets.json to the board.":"\"Collector restart\" চাপুন। Error থেকে গেলে PC-তে আবার login করে নতুন secrets.json board-এ copy করুন।",
+  "New tag or missing tag? Press \"Check Google for new tags\".":"নতুন tag আসছে না? \"Google-এ নতুন tag খুঁজুন\" চাপুন।",
+  "Storage":"Storage", "{0} free, history database {1} ({2} reports).":"{0} খালি আছে, history database {1} ({2}টা report)।",
+  "Storage is almost full.":"Storage প্রায় ভরে গেছে।",
+  "Lower \"Keep history for\" in Settings, or download a backup and delete old files on the board.":"Settings-এ \"History কত দিন রাখবে\" কমান, অথবা backup নিয়ে board-এর পুরনো file মুছুন।",
+  "Software version":"Software version", "Version {0}, from {1}.":"Version {0}, {1}-এর।",
+  "Auto-update from GitHub is on.":"GitHub থেকে auto-update চালু।",
+  "An update ({0}) is waiting and will be installed within 2 minutes.":"নতুন update ({0}) এসেছে, ২ মিনিটের মধ্যে install হবে।",
+  "Auto-update is off.":"Auto-update বন্ধ।",
+  "On the board run <code>bash deploy/setup-board.sh</code> once to turn it on, or update by hand: <code>git pull && sudo systemctl restart tagtrail-collector tagtrail-web</code>":"চালু করতে board-এ একবার <code>bash deploy/setup-board.sh</code> চালান, অথবা হাতে update করুন: <code>git pull && sudo systemctl restart tagtrail-collector tagtrail-web</code>",
+  "Not a git folder, so updates are manual.":"এটা git folder না, তাই update হাতে করতে হবে।",
+  "Last tag search: {0} ({1})":"শেষ tag খোঁজা: {0} ({1})",
+  "Could not reach the server. Is TagTrail running?":"Server-এ পৌঁছানো যাচ্ছে না। TagTrail চলছে তো?",
+};
+const t = (s, ...a) => { let r = (LANG === "bn" && BN[s]) || s; a.forEach((v, i) => r = r.split("{" + i + "}").join(v)); return r; };
+function applyStatic(){
+  document.documentElement.lang = LANG;
+  document.querySelectorAll("[data-t]").forEach(el => el.textContent = t(el.dataset.t));
+  document.querySelectorAll("[data-t-title]").forEach(el => { el.title = t(el.dataset.tTitle); el.setAttribute("aria-label", t(el.dataset.tTitle)); });
+  $("#lang").textContent = LANG === "bn" ? "EN" : "বাং";
+}
+
 const S = {
-  devices: [], selected: null, visible: new Set(), hours: 72, from: null, to: null,
+  devices: [], selected: null, visible: new Set(), hours: 72, from: null, to: null, day: null, health: null,
   tracks: {}, places: [], settings: {}, alerts: [], base: "roadmap",
   newest: null, unseen: 0, notify: false, picking: false, pendingPlace: null, raw: false,
 };
@@ -264,12 +438,23 @@ const S = {
 /* ---------- time helpers ---------- */
 const pad = n => String(n).padStart(2, "0");
 const hm = ts => { const d = new Date(ts*1000); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; };
-const dayname = ts => new Date(ts*1000).toLocaleDateString("en-GB", {weekday:"short", day:"numeric", month:"short"});
-const dur = min => min < 60 ? `${Math.round(min)} min` : `${Math.floor(min/60)} h ${pad(Math.round(min%60))} m`;
-const secAgo = ts => { const s = Math.max(0, Math.round(Date.now()/1000 - ts)); return s < 60 ? `${s}s ago` : ago(ts); };
-const ago = ts => { const s = Date.now()/1000 - ts;
-  if (s < 90) return "just now"; if (s < 3600) return `${Math.round(s/60)} min ago`;
-  if (s < 86400) return `${Math.round(s/3600)} h ago`; return `${Math.round(s/86400)} days ago`; };
+const BN_DAYS = ["রবি","সোম","মঙ্গল","বুধ","বৃহস্পতি","শুক্র","শনি"];
+const BN_MON = ["জানু","ফেব্রু","মার্চ","এপ্রিল","মে","জুন","জুলাই","আগস্ট","সেপ্টে","অক্টো","নভে","ডিসে"];
+const dayStart = ts => { const d = new Date(ts*1000); d.setHours(0,0,0,0); return d.getTime()/1000; };
+const dayname = ts => {
+  const today = dayStart(Date.now()/1000), d0 = dayStart(ts), d = new Date(ts*1000);
+  const rel = d0 === today ? t("Today") : (today - d0 > 80000 && today - d0 < 90000) ? t("Yesterday") : "";
+  const full = LANG === "bn" ? `${BN_DAYS[d.getDay()]}, ${d.getDate()} ${BN_MON[d.getMonth()]}`
+                             : d.toLocaleDateString("en-GB", {weekday:"short", day:"numeric", month:"short"});
+  return rel ? `${rel} (${full})` : full;
+};
+const dur = min => min < 60 ? t("{0} min", Math.round(min)) : t("{0} h {1} m", Math.floor(min/60), pad(Math.round(min%60)));
+const secAgo = ts => { const s = Math.max(0, Math.round(Date.now()/1000 - ts)); return s < 60 ? t("{0}s ago", s) : ago(ts); };
+const ago = ts => { if (!ts) return t("never"); const s = Date.now()/1000 - ts;
+  if (s < 90) return t("just now"); if (s < 3600) return t("{0} min ago", Math.round(s/60));
+  if (s < 86400) return t("{0} h ago", Math.round(s/3600)); return t("{0} days ago", Math.round(s/86400)); };
+const span = sec => sec < 3600 ? t("{0} min", Math.round(sec/60)) : sec < 86400 ? t("{0} h {1} m", Math.floor(sec/3600), pad(Math.round(sec%3600/60))) : t("{0} days ago", Math.round(sec/86400)).replace(/ ago| আগে/, "");
+const mb = m => m >= 1024 ? `${(m/1024).toFixed(1)} GB` : `${Math.round(m)} MB`;
 const km = m => m >= 1000 ? `${(m/1000).toFixed(1)} km` : `${Math.round(m)} m`;
 function hav(a, b){ const R=6371008.8, r=Math.PI/180, dp=(b.lat-a.lat)*r, dl=(b.lon-a.lon)*r;
   const x=Math.sin(dp/2)**2+Math.cos(a.lat*r)*Math.cos(b.lat*r)*Math.sin(dl/2)**2; return 2*R*Math.asin(Math.sqrt(x)); }
@@ -311,7 +496,7 @@ async function setBase(kind){
 document.querySelectorAll("#basemaps button").forEach(b => b.onclick = () => setBase(b.dataset.b));
 $("#pathmode").onclick = () => {
   S.raw = !S.raw;
-  $("#pathmode").textContent = S.raw ? "Raw reports" : "Clean path";
+  $("#pathmode").dataset.t = S.raw ? "Raw reports" : "Clean path"; $("#pathmode").textContent = t($("#pathmode").dataset.t);
   $("#pathmode").classList.toggle("raw", S.raw);
   drawTrails(); renderTrail();
 };
@@ -362,19 +547,19 @@ function drawTrail(id, main){
     for (const p of (S.raw ? pts : [])) {       // report dots only in raw view, keeps the clean map tidy
       if (!p.own_report) continue;               // green dot = my own phone saw the tag
       L.circleMarker([p.lat,p.lon], {radius:4, color:"#fff", weight:1.5, fillColor:"#2f9e44", fillOpacity:1})
-        .bindPopup(`<b>Own phone report</b><br>${dayname(p.ts)}, ${hm(p.ts)}`).addTo(trailLayer);
+        .bindPopup(`<b>${t("Own phone report")}</b><br>${dayname(p.ts)}, ${hm(p.ts)}`).addTo(trailLayer);
     }
     tr.stops.forEach((s, i) => {
       L.marker([s.lat, s.lon], {icon: L.divIcon({className:"", html:`<div class="stopicon">${i+1}</div>`, iconSize:[26,26]}),
-        zIndexOffset: 500, title: `Stop ${i+1}`})
-       .bindPopup(`<b>Stop ${i+1}${s.place ? " - " + esc(s.place) : ""}</b><br>${dayname(s.start)} ${hm(s.start)} - ${hm(s.end)}<br>${dur(s.minutes)}, ${s.reports} reports`)
+        zIndexOffset: 500, title: t("Stop {0}", i+1)})
+       .bindPopup(`<b>${t("Stop {0}", i+1)}${s.place ? " - " + esc(s.place) : ""}</b><br>${dayname(s.start)} ${hm(s.start)} - ${hm(s.end)}<br>${dur(s.minutes)}, ${t("{0} reports", s.reports)}`)
        .addTo(trailLayer);
     });
   }
   const last = pts[pts.length-1];
   const ic = devIcon(id), big = ic !== "dot";
   L.marker([last.lat,last.lon], {icon: L.divIcon({className:"", html:`<div class="nowicon${big ? " ic" : ""}" style="--c:${color}">${iconSvg(ic, "#fff")}</div>`, iconSize: big ? [34,34] : [18,18]}), zIndexOffset: 900})
-    .bindPopup(`<b>${esc(devName(id))}</b><br>Last seen ${ago(last.ts)}<br>${dayname(last.ts)}, ${hm(last.ts)}`)
+    .bindPopup(`<b>${esc(devName(id))}</b><br>${t("Last seen {0}", ago(last.ts))}<br>${dayname(last.ts)}, ${hm(last.ts)}`)
     .addTo(trailLayer);
 }
 
@@ -409,8 +594,9 @@ function resetReplay(){
 function showClock(ts, idle, label){
   const c = $("#clock");
   if (!ts) { c.innerHTML = "<b>--:--</b><span>&nbsp;</span>"; return; }
-  c.innerHTML = `<b>${hm(ts)}</b><span>${idle ? "Latest - " : ""}${dayname(ts)}${label ? " - " + esc(label) : ""}</span>`;
+  c.innerHTML = `<b>${hm(ts)}</b><span>${idle ? t("Latest") + " - " : ""}${dayname(ts)}${label ? " - " + esc(label) : ""}</span>`;
 }
+const T = t;   // scrubTo() uses "t" for time
 function scrubTo(v){
   const pts = trackPts(S.tracks[S.selected]);
   const t0 = pts[0].ts, t1 = pts[pts.length-1].ts, t = t0 + (t1 - t0) * v / 1000;
@@ -426,14 +612,14 @@ function scrubTo(v){
   else progressLine.setLatLngs(done);
   const tr = S.tracks[S.selected];
   const si = tr.stops.findIndex(s => t >= s.start && t <= s.end);
-  showClock(Math.round(t), false, si >= 0 ? (tr.stops[si].place || `Stop ${si + 1}`) : "moving");
+  showClock(Math.round(t), false, si >= 0 ? (tr.stops[si].place || T("Stop {0}", si + 1)) : T("moving"));
   if (playing && !map.getBounds().pad(-0.15).contains(pos)) map.panTo(pos);   // follow the marker
 }
 function setPlayIcon(on){
   $("#play").innerHTML = on
     ? '<svg viewBox="0 0 16 16"><rect x="3" y="2" width="3.5" height="12" fill="currentColor"/><rect x="9.5" y="2" width="3.5" height="12" fill="currentColor"/></svg>'
     : '<svg viewBox="0 0 16 16"><path d="M4 2 L14 8 L4 14 Z" fill="currentColor"/></svg>';
-  $("#play").setAttribute("aria-label", on ? "Pause replay" : "Replay the trail");
+  $("#play").setAttribute("aria-label", on ? t("Pause replay") : t("Replay the trail"));
 }
 function stopPlay(){ if (playing) cancelAnimationFrame(playing); playing = null; setPlayIcon(false); }
 $("#play").onclick = () => {
@@ -453,6 +639,7 @@ $("#scrub").oninput = e => { stopPlay(); scrubTo(+e.target.value); };
 
 /* ---------- data loading ---------- */
 function windowQuery(){
+  if (S.hours === "day") { const f = S.day ?? dayStart(Date.now()/1000); return `from=${f}&to=${f + 86400}`; }
   return S.hours === "custom" && S.from ? `from=${S.from}&to=${S.to}` : `hours=${S.hours}`;
 }
 async function loadTracks(fit){
@@ -478,9 +665,11 @@ function renderTags(){
   const box = $("#tags");
   box.innerHTML = S.devices.filter(d => !d.hidden).map(d => `
     <div class="tag" style="--c:${d.color}" aria-pressed="${d.id === S.selected}">
-      <button class="sel" data-id="${esc(d.id)}" style="border:0;background:none;display:flex;align-items:center;gap:7px;padding:0">
-        <span class="sw${d.icon && d.icon !== "dot" ? " ic" : ""}">${iconSvg(d.icon, "#fff")}</span>${esc(d.name)}</button>
-      <button class="eye ${S.visible.has(d.id) ? "" : "off"}" data-eye="${esc(d.id)}" title="Show on map" aria-label="Show ${esc(d.name)} on map">map</button>
+      <button class="sel" data-id="${esc(d.id)}" style="border:0;background:none;display:flex;align-items:center;gap:7px;padding:0;text-align:left">
+        <span class="sw${d.icon && d.icon !== "dot" ? " ic" : ""}">${iconSvg(d.icon, "#fff")}</span>
+        <span>${esc(d.name)}<span class="sub">${d.last_ts ? ago(d.last_ts) : t("Waiting for the first report.").replace(/[.।]$/, "")}</span></span></button>
+      ${d.last_error ? `<span class="errdot" title="${esc(t("Tag problem"))}"></span>` : ""}
+      <button class="eye ${S.visible.has(d.id) ? "" : "off"}" data-eye="${esc(d.id)}" title="${esc(t("Map"))}" aria-label="${esc(t("Map"))}: ${esc(d.name)}">${t("Map")}</button>
     </div>`).join("");
   box.querySelectorAll(".sel").forEach(b => b.onclick = () => { S.selected = b.dataset.id; S.visible.add(b.dataset.id); renderTags(); loadTracks(true); });
   box.querySelectorAll(".eye").forEach(b => b.onclick = () => {
@@ -491,20 +680,35 @@ function renderTags(){
 }
 
 /* ---------- time range ---------- */
+const isoDay = ts => { const d = new Date(ts*1000); return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`; };
+function pressRange(h){ document.querySelectorAll("#range button").forEach(x => x.setAttribute("aria-pressed", x.dataset.h === h)); }
+function showDay(ts, fit = true){
+  S.hours = "day"; S.day = dayStart(ts); pressRange("day");
+  $("#daypick").classList.add("on"); $("#custom").classList.remove("on");
+  $("#dday").value = isoDay(S.day);
+  $("#dnext").disabled = S.day >= dayStart(Date.now()/1000);
+  return loadTracks(fit);
+}
 document.querySelectorAll("#range button").forEach(b => b.onclick = () => {
-  document.querySelectorAll("#range button").forEach(x => x.setAttribute("aria-pressed", x === b));
-  const custom = b.dataset.h === "custom";
-  $("#custom").classList.toggle("on", custom);
-  if (custom) {
-    const toISO = d => new Date(d - d.getTimezoneOffset()*60000).toISOString().slice(0,16);
-    if (!$("#cfrom").value) { $("#cfrom").value = toISO(new Date(Date.now()-86400000)); $("#cto").value = toISO(new Date()); }
-    return;
-  }
+  if (b.dataset.h === "day") return showDay(S.day ?? Date.now()/1000);
+  pressRange(b.dataset.h);
+  $("#daypick").classList.remove("on"); $("#custom").classList.remove("on");
   S.hours = +b.dataset.h; loadTracks(true);
 });
+$("#dprev").onclick = () => showDay(S.day - 43200);
+$("#dnext").onclick = () => showDay(S.day + 129600);
+$("#dday").onchange = e => { if (e.target.value) showDay(new Date(e.target.value + "T12:00").getTime()/1000); };
+$("#dmore").onclick = () => {
+  const on = !$("#custom").classList.contains("on");
+  $("#custom").classList.toggle("on", on);
+  if (on) {
+    const toISO = d => new Date(d - d.getTimezoneOffset()*60000).toISOString().slice(0,16);
+    if (!$("#cfrom").value) { const f = S.day ?? dayStart(Date.now()/1000); $("#cfrom").value = toISO(new Date(f*1000)); $("#cto").value = toISO(new Date(Math.min(Date.now(), (f+86400)*1000))); }
+  }
+};
 $("#capply").onclick = () => {
   const f = new Date($("#cfrom").value).getTime()/1000, t = new Date($("#cto").value).getTime()/1000;
-  if (!f || !t || f >= t) return alert("Pick a start time before the end time.");
+  if (!f || !t || f >= t) return alert(T("Pick a start time before the end time."));
   S.hours = "custom"; S.from = Math.round(f); S.to = Math.round(t); loadTracks(true);
 };
 
@@ -512,42 +716,43 @@ $("#capply").onclick = () => {
 function renderTrail(){
   const pane = $("#tab-trail");
   if (!S.devices.length) {
-    pane.innerHTML = `<div class="empty"><p><b>No tags yet.</b></p>
-      <p>To try the app with sample data, run <code>python demo_data.py</code> and reload.</p>
-      <p>To track a real tag, start the collector: <code>python collector.py</code> (setup steps are in README.md).</p></div>`;
+    pane.innerHTML = `<div class="empty"><p><b>${t("No tags yet.")}</b></p>
+      <p>${t("To try the app with sample data, run <code>python demo_data.py</code> and reload.")}</p>
+      <p>${t("To track a real tag, start the collector: <code>python collector.py</code> (setup steps are in README.md).")}</p></div>`;
     return;
   }
   const tr = S.tracks[S.selected];
-  if (!tr) { pane.innerHTML = `<div class="empty">Choose a tag above.</div>`; return; }
+  if (!tr) { pane.innerHTML = `<div class="empty">${t("Choose a tag above.")}</div>`; return; }
   const color = devColor(S.selected), sm = tr.summary;
   const dev = S.devices.find(d => d.id === S.selected);
   let html = "";
   if (dev?.last_ts) {
     const lp = dev.last, place = lp?.semantic || placeAt(lp);
-    html += `<div class="lastseen" style="--c:${color}"><strong>${esc(dev.name)}</strong> was last seen ${ago(dev.last_ts)}<br>
-      <span class="note">${place ? "at " + esc(place) + ", " : ""}${dayname(dev.last_ts)} ${hm(dev.last_ts)}${lp?.own_report ? ", by your own phone" : ""}</span></div>`;
+    html += `<div class="lastseen" style="--c:${color}">${t("{0} was last seen {1}", `<strong>${esc(dev.name)}</strong>`, ago(dev.last_ts))}<br>
+      <span class="note">${place ? t("at {0}", esc(place)) + ", " : ""}${dayname(dev.last_ts)} ${hm(dev.last_ts)}${lp?.own_report ? ", " + t("by your own phone") : ""}</span></div>`;
   }
   html += `<div class="summary">
-    <div><b>${km(sm.distance_m)}</b>moved</div>
-    <div><b>${sm.stops}</b>stops</div>
-    <div><b>${sm.geo_points}</b>reports</div></div>`;
+    <div><b>${km(sm.distance_m)}</b>${t("moved")}</div>
+    <div><b>${sm.stops}</b>${t("stops")}</div>
+    <div><b>${sm.geo_points}</b>${t("reports")}</div></div>`;
 
   if (dev?.last_error) {
-    html += `<div class="empty" style="border-color:#c92a2a;color:#c92a2a"><b>TagTrail cannot read this tag right now.</b><br>${esc(dev.last_error)}</div>`;
+    html += `<div class="problem"><b>${t("TagTrail cannot read this tag right now.")}</b><br>${esc(dev.last_error)}<br><button class="btn small" data-gosys style="margin-top:6px">${t("Open System page")}</button></div>`;
   } else if (dev && !dev.n_points) {
-    html += `<div class="empty"><b>Waiting for the first report.</b> ${dev.last_check ? "Google was last asked " + ago(dev.last_check) + "." : "The collector has not checked this tag yet."} A new tag shows up once an Android phone passes near it.</div>`;
+    html += `<div class="wait"><b>${t("Waiting for the first report.")}</b> ${dev.last_check ? t("Google was last asked {0}.", ago(dev.last_check)) : t("The collector has not checked this tag yet.")} ${t("A new tag shows up once an Android phone passes near it.")}</div>`;
   }
   if (!sm.geo_points) {
-    html += `<div class="empty">No location reports in this time range. Tags only report when an Android phone passes nearby, so quiet periods are normal. Try a longer range.</div>`;
+    html += `<div class="empty">${t("No location reports in this time range. Tags only report when an Android phone passes nearby, so quiet periods are normal. Try a longer range.")}</div>`;
   } else {
     html += buildTimeline(tr, color);
   }
   const q = `device=${encodeURIComponent(S.selected)}&${windowQuery()}`;
   html += `<div class="exports"><div class="row">
-      <a class="btn small" href="/api/export?${q}&format=csv" download>Download CSV</a>
-      <a class="btn small" href="/api/export?${q}&format=gpx" download>Download GPX</a></div>
-      <p class="note">Stops are places where the tag stayed within ${tr.params.radius_m} m for at least ${tr.params.min_minutes} min. Change this in Settings.</p></div>`;
+      <a class="btn small" href="/api/export?${q}&format=csv" download>${t("Download CSV")}</a>
+      <a class="btn small" href="/api/export?${q}&format=gpx" download>${t("Download GPX")}</a></div>
+      <p class="note">${t("Stops are places where the tag stayed within {0} m for at least {1} min. Change this in Settings.", tr.params.radius_m, tr.params.min_minutes)}</p></div>`;
   pane.innerHTML = html;
+  pane.querySelectorAll("[data-gosys]").forEach(b => b.onclick = () => switchTab("system"));
 
   pane.querySelectorAll("[data-fly]").forEach(el => el.onclick = e => {
     if (e.target.closest("[data-save]")) return;
@@ -556,12 +761,7 @@ function renderTrail(){
     closeSheetOnMobile();
   });
   pane.querySelectorAll("[data-day]").forEach(b => b.onclick = async () => {
-    const from = +b.dataset.day, to = from + 86400;
-    const toISO = ts => { const d = new Date(ts * 1000); return new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16); };
-    document.querySelectorAll("#range button").forEach(x => x.setAttribute("aria-pressed", x.dataset.h === "custom"));
-    $("#custom").classList.add("on"); $("#cfrom").value = toISO(from); $("#cto").value = toISO(to);
-    S.hours = "custom"; S.from = from; S.to = to;
-    await loadTracks(true);
+    await showDay(+b.dataset.day + 43200);
     closeSheetOnMobile();
     if (!$("#replay").hidden) { $("#scrub").value = 0; $("#play").click(); }
   });
@@ -601,17 +801,17 @@ function buildTimeline(tr, color){
     if (d !== day) {
       if (day !== null) html += "</ul>";
       const d0 = new Date(it.start * 1000); d0.setHours(0, 0, 0, 0);
-      html += `<div class="dayhead"><span>${d}</span><button class="dayplay" data-day="${Math.round(d0.getTime() / 1000)}">&#9654; Replay this day</button></div><ul class="timeline" style="--c:${color}">`;
+      html += `<div class="dayhead"><span>${d}</span><button class="dayplay" data-day="${Math.round(d0.getTime() / 1000)}">&#9654; ${t("Replay this day")}</button></div><ul class="timeline" style="--c:${color}">`;
       day = d;
     }
     if (it.type === "stop") {
       html += `<li data-fly="${it.lat},${it.lon},17"><span class="mk">${it.n}</span>
-        <div class="t">${it.place ? esc(it.place) : "Stop " + it.n}</div>
+        <div class="t">${it.place ? esc(it.place) : t("Stop {0}", it.n)}</div>
         <div class="s">${hm(it.start)} - ${hm(it.end)}, ${dur(it.minutes)}</div>
-        ${it.place ? "" : `<button class="act" data-save="${it.lat},${it.lon}">Save as a place</button>`}</li>`;
+        ${it.place ? "" : `<button class="act" data-save="${it.lat},${it.lon}">${t("Save as a place")}</button>`}</li>`;
     } else {
       html += `<li class="move" data-fly="${it.lat},${it.lon},14"><span class="mk"></span>
-        <div class="t">Moved ${km(it.dist)}</div>
+        <div class="t">${t("Moved {0}", km(it.dist))}</div>
         <div class="s">${hm(it.start)} - ${hm(it.end)}, ${dur((it.end - it.start)/60)}</div></li>`;
     }
   }
@@ -621,18 +821,18 @@ function buildTimeline(tr, color){
 /* ---------- places tab ---------- */
 function renderPlaces(){
   const pane = $("#tab-places");
-  let html = `<div class="row" style="margin-bottom:14px"><button class="btn primary" id="addplace">Add a place</button></div>
+  let html = `<div class="row" style="margin-bottom:14px"><button class="btn primary" id="addplace">${t("Add a place")}</button></div>
     <div id="placeform"></div>`;
-  if (!S.places.length) html += `<div class="empty">Name the places you go often, like Home or Office. Stops inside a place show its name, and you can get an alert when a tag arrives or leaves.</div>`;
+  if (!S.places.length) html += `<div class="empty">${t("Name the places you go often, like Home or Office. Stops inside a place show its name, and you can get an alert when a tag arrives or leaves.")}</div>`;
   html += `<ul class="list">` + S.places.map(p => `
     <li data-id="${p.id}">
-      <div class="row"><input type="text" value="${esc(p.name)}" data-f="name" aria-label="Place name">
-        <button class="btn small" data-go="${p.lat},${p.lon}">Show</button></div>
-      <div class="row" style="margin-top:6px">
-        <label class="meta row" style="gap:4px">Radius <input type="number" min="20" max="5000" step="10" value="${Math.round(p.radius_m)}" data-f="radius_m" style="width:80px"> m</label>
-        <label class="meta row" style="gap:4px;margin-left:auto"><input type="checkbox" data-f="alert" ${p.alert ? "checked" : ""}> Alert on arrive / leave</label>
+      <div class="row"><input type="text" value="${esc(p.name)}" data-f="name" aria-label="${t("Place name")}">
+        <button class="btn small" data-go="${p.lat},${p.lon}">${t("Show")}</button></div>
+      <div class="row" style="margin-top:6px;flex-wrap:wrap">
+        <label class="meta row" style="gap:4px">${t("Radius")} <input type="number" min="20" max="5000" step="10" value="${Math.round(p.radius_m)}" data-f="radius_m" style="width:80px"> m</label>
+        <label class="meta row" style="gap:4px;margin-left:auto"><input type="checkbox" data-f="alert" ${p.alert ? "checked" : ""}> ${t("Alert on arrive / leave")}</label>
       </div>
-      <div class="row" style="margin-top:6px;justify-content:flex-end"><button class="btn small danger" data-del="${p.id}">Delete</button></div>
+      <div class="row" style="margin-top:6px;justify-content:flex-end"><button class="btn small danger" data-del="${p.id}">${t("Delete")}</button></div>
     </li>`).join("") + `</ul>`;
   pane.innerHTML = html;
   $("#addplace").onclick = () => startPicking();
@@ -644,7 +844,7 @@ function renderPlaces(){
   });
   pane.querySelectorAll("[data-go]").forEach(b => b.onclick = () => { const [a, o] = b.dataset.go.split(",").map(Number); map.flyTo([a, o], 16); closeSheetOnMobile(); });
   pane.querySelectorAll("[data-del]").forEach(b => b.onclick = async () => {
-    if (!confirm("Delete this place?")) return;
+    if (!confirm(t("Delete this place?"))) return;
     S.places = await api(`/api/places/${b.dataset.del}`, {method:"DELETE"});
     renderPlaces(); drawPlaces(); loadTracks(false);
   });
@@ -663,10 +863,10 @@ let previewCircle = null;
 function openPlaceForm({lat, lon}){
   const box = $("#placeform");
   box.innerHTML = `<div class="placeform form">
-    <label>Name<input id="pf-name" placeholder="Home, Office, KUET..." autofocus></label>
-    <label>Radius (m)<input id="pf-r" type="number" value="150" min="20" max="5000" step="10"></label>
-    <label class="chk"><input id="pf-alert" type="checkbox"> Alert me when a tag arrives or leaves</label>
-    <div class="row"><button class="btn primary" id="pf-save">Save place</button><button class="btn" id="pf-cancel">Cancel</button></div></div>`;
+    <label>${t("Name")}<input id="pf-name" placeholder="${t("Home, Office, KUET...")}" autofocus></label>
+    <label>${t("Radius (m)")}<input id="pf-r" type="number" value="150" min="20" max="5000" step="10"></label>
+    <label class="chk"><input id="pf-alert" type="checkbox"> ${t("Alert me when a tag arrives or leaves")}</label>
+    <div class="row"><button class="btn primary" id="pf-save">${t("Save place")}</button><button class="btn" id="pf-cancel">${t("Cancel")}</button></div></div>`;
   if (previewCircle) map.removeLayer(previewCircle);
   previewCircle = L.circle([lat, lon], {radius:150, color:"#d9383a", weight:2, fillOpacity:.1}).addTo(map);
   $("#pf-r").oninput = e => previewCircle.setRadius(+e.target.value || 150);
@@ -692,12 +892,12 @@ function renderAlerts(){
   const pane = $("#tab-alerts");
   const canNotify = "Notification" in window;
   let html = `<div class="row" style="margin-bottom:14px;flex-wrap:wrap">
-    <button class="btn small" id="seen">Mark all as read</button>
-    ${canNotify ? `<button class="btn small" id="bnotify">${Notification.permission === "granted" ? "Browser alerts on" : "Turn on browser alerts"}</button>` : ""}</div>`;
-  if (!S.alerts.length) html += `<div class="empty">No alerts yet. In Places, tick "Alert on arrive / leave" for a place. For phone notifications, add a notification URL in Settings.</div>`;
+    <button class="btn small" id="seen">${t("Mark all as read")}</button>
+    ${canNotify ? `<button class="btn small" id="bnotify">${Notification.permission === "granted" ? t("Browser alerts on") : t("Turn on browser alerts")}</button>` : ""}</div>`;
+  if (!S.alerts.length) html += `<div class="empty">${t('No alerts yet. In Places, tick "Alert on arrive / leave" for a place. For phone notifications, add a notification URL in Settings.')}</div>`;
   html += `<ul class="list">` + S.alerts.map(a => `
     <li class="alert-item ${a.seen ? "" : "unseen"}"><div class="name">${esc(a.message)}</div>
-    <div class="meta">${a.event === "enter" ? "Arrived" : a.event === "move" ? "Moved" : "Left"}, ${ago(a.ts)}</div></li>`).join("") + `</ul>`;
+    <div class="meta">${a.event === "enter" ? t("Arrived") : a.event === "move" ? t("Moved") : t("Left")}, ${ago(a.ts)}</div></li>`).join("") + `</ul>`;
   pane.innerHTML = html;
   $("#seen").onclick = async () => { await api("/api/alerts/seen", {method:"POST"}); loadAlerts(); };
   if (canNotify) $("#bnotify").onclick = async () => { await Notification.requestPermission(); renderAlerts(); };
@@ -707,37 +907,39 @@ function renderAlerts(){
 function renderSettings(){
   const s = S.settings, pane = $("#tab-settings");
   pane.innerHTML = `<div class="form">
-    <h3>Stop detection</h3>
-    <label>Stop radius (m)<span>Reports closer than this count as the same place.</span><input id="s-radius" type="number" min="10" max="1000" value="${esc(s.stop_radius_m)}"></label>
-    <label>Minimum stop time (min)<span>Shorter stays are treated as passing by.</span><input id="s-min" type="number" min="1" max="600" value="${esc(s.stop_min_minutes)}"></label>
-    <h3>Collector</h3>
-    <label>Check every (seconds)<span>Minimum 10. Very short intervals do not bring more data (tags report only when a phone passes by) and may get the Google login blocked. 60 or more is safer.</span><input id="s-poll" type="number" min="10" max="7200" step="5" value="${esc(s.poll_seconds)}"></label>
-    <label>Keep history for (days)<span>0 keeps everything.</span><input id="s-ret" type="number" min="0" max="3650" value="${esc(s.retention_days)}"></label>
-    <h3>Notifications</h3>
-    <label>Notification URL<span>An ntfy.sh topic such as https://ntfy.sh/your-secret-topic, or any webhook.</span><input id="s-notify" type="url" value="${esc(s.notify_url)}" placeholder="https://ntfy.sh/..."></label>
-    <div class="row"><button class="btn small" id="s-test">Send a test</button><span class="note" id="s-testres"></span></div>
-    <label>Movement alert (m)<span>Anti-theft: alert when a tag moves more than this far from its last position. 0 = off. 200-300 works well for a bike.</span><input id="s-move" type="number" min="0" max="50000" step="50" value="${esc(s.move_alert_m || 0)}"></label>
-    <h3>Path cleaning</h3>
-    <label>Max speed (km/h)<span>Jumps faster than this are treated as wrong reports and removed.</span><input id="s-maxv" type="number" min="10" max="500" value="${esc(s.path_max_speed_kmh || 120)}"></label>
-    <label>Max report error (m)<span>Reports less accurate than this are ignored.</span><input id="s-maxacc" type="number" min="20" max="5000" value="${esc(s.path_max_accuracy_m || 200)}"></label>
-    <label>Break the line after (min)<span>No straight line is drawn across a gap longer than this.</span><input id="s-gap" type="number" min="5" max="1440" value="${esc(s.path_gap_minutes || 30)}"></label>
-    <div class="row"><button class="btn primary" id="s-save2">Save path settings</button></div>
-    <h3>Backup</h3>
-    <div class="row"><a class="btn small" href="/api/backup" download>Download database backup</a></div>
-    <p class="note" style="margin:0">Saves all history, places and settings as one file. Do this once a month and keep the file on your PC.</p>
+    <h3>${t("Language")}</h3>
+    <div class="row"><button class="btn small${LANG === "bn" ? " primary" : ""}" data-lang="bn">বাংলা</button><button class="btn small${LANG === "en" ? " primary" : ""}" data-lang="en">English</button></div>
+    <h3>${t("Stop detection")}</h3>
+    <label>${t("Stop radius (m)")}<span>${t("Reports closer than this count as the same place.")}</span><input id="s-radius" type="number" min="10" max="1000" value="${esc(s.stop_radius_m)}"></label>
+    <label>${t("Minimum stop time (min)")}<span>${t("Shorter stays are treated as passing by.")}</span><input id="s-min" type="number" min="1" max="600" value="${esc(s.stop_min_minutes)}"></label>
+    <h3>${t("Collector")}</h3>
+    <label>${t("Check every (seconds)")}<span>${t("Minimum 10. Very short intervals do not bring more data (tags report only when a phone passes by) and may get the Google login blocked. 60 or more is safer.")}</span><input id="s-poll" type="number" min="10" max="7200" step="5" value="${esc(s.poll_seconds)}"></label>
+    <label>${t("Keep history for (days)")}<span>${t("0 keeps everything.")}</span><input id="s-ret" type="number" min="0" max="3650" value="${esc(s.retention_days)}"></label>
+    <h3>${t("Notifications")}</h3>
+    <label>${t("Notification URL")}<span>${t("An ntfy.sh topic such as https://ntfy.sh/your-secret-topic, or any webhook.")}</span><input id="s-notify" type="url" value="${esc(s.notify_url)}" placeholder="https://ntfy.sh/..."></label>
+    <div class="row"><button class="btn small" id="s-test">${t("Send a test")}</button><span class="note" id="s-testres"></span></div>
+    <label>${t("Movement alert (m)")}<span>${t("Anti-theft: alert when a tag moves more than this far from its last position. 0 = off. 200-300 works well for a bike.")}</span><input id="s-move" type="number" min="0" max="50000" step="50" value="${esc(s.move_alert_m || 0)}"></label>
+    <h3>${t("Path cleaning")}</h3>
+    <label>${t("Max speed (km/h)")}<span>${t("Jumps faster than this are treated as wrong reports and removed.")}</span><input id="s-maxv" type="number" min="10" max="500" value="${esc(s.path_max_speed_kmh || 120)}"></label>
+    <label>${t("Max report error (m)")}<span>${t("Reports less accurate than this are ignored.")}</span><input id="s-maxacc" type="number" min="20" max="5000" value="${esc(s.path_max_accuracy_m || 200)}"></label>
+    <label>${t("Break the line after (min)")}<span>${t("No straight line is drawn across a gap longer than this.")}</span><input id="s-gap" type="number" min="5" max="1440" value="${esc(s.path_gap_minutes || 30)}"></label>
+    <div class="row"><button class="btn primary" id="s-save2">${t("Save path settings")}</button></div>
+    <h3>${t("Backup")}</h3>
+    <div class="row"><a class="btn small" href="/api/backup" download>${t("Download database backup")}</a></div>
+    <p class="note" style="margin:0">${t("Saves all history, places and settings as one file. Do this once a month and keep the file on your PC.")}</p>
     <h3>Google Maps</h3>
-    <label>Maps Platform API key<span>Optional. With a key, the map uses the official Map Tiles API. Use this for a public deploy.</span><input id="s-key" type="text" value="${esc(s.maps_api_key)}" placeholder="AIza..." autocomplete="off"></label>
-    <div class="row"><button class="btn primary" id="s-save">Save settings</button><span class="note" id="s-saved"></span></div>
-    ${window.TagTrailApp ? `<h3>Phone app</h3>
-    <div class="row"><button class="btn small" id="s-server">Change server address</button></div>` : ""}
-    <h3>Tags</h3>
+    <label>${t("Maps Platform API key")}<span>${t("Optional. With a key, the map uses the official Map Tiles API. Use this for a public deploy.")}</span><input id="s-key" type="text" value="${esc(s.maps_api_key)}" placeholder="AIza..." autocomplete="off"></label>
+    <div class="row"><button class="btn primary" id="s-save">${t("Save settings")}</button><span class="note" id="s-saved"></span></div>
+    ${window.TagTrailApp ? `<h3>${t("Phone app")}</h3>
+    <div class="row"><button class="btn small" id="s-server">${t("Change server address")}</button></div>` : ""}
+    <h3>${t("Tags")}</h3>
     <ul class="list">${S.devices.map(d => `<li data-id="${esc(d.id)}"><div class="row">
-        <input type="color" value="${d.color}" data-d="color" aria-label="Color" style="width:38px;height:30px;padding:0;border:0;background:none">
-        <input type="text" value="${esc(d.name)}" data-d="name" aria-label="Tag name">
-        <label class="meta row" style="gap:4px;white-space:nowrap"><input type="checkbox" data-d="hidden" ${d.hidden ? "checked" : ""}> Hide</label></div>
-        <div class="iconpick" style="--c:${d.color}">${Object.keys(ICONS).map(k => `<button data-icon="${k}" aria-pressed="${(d.icon || "dot") === k}" title="${ICONS[k][0]}" aria-label="${ICONS[k][0]}">${iconSvg(k) || '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="5" fill="currentColor"/></svg>'}</button>`).join("")}</div>
-        <div class="row" style="justify-content:space-between;margin-top:4px"><span class="meta">${d.n_points} reports saved${d.last_error ? ` · <b style="color:#c92a2a" title="${esc(d.last_error)}">error</b>` : ""}</span><button class="btn small danger" data-remove="${esc(d.id)}">Remove</button></div></li>`).join("") || `<li class="empty">No tags yet.</li>`}</ul>
-    <div class="row" style="margin-top:10px"><button class="btn small" id="s-refresh">Check Google for new tags</button><span class="note" id="s-refreshres"></span></div>
+        <input type="color" value="${d.color}" data-d="color" aria-label="${t("Color")}" style="width:38px;height:30px;padding:0;border:0;background:none">
+        <input type="text" value="${esc(d.name)}" data-d="name" aria-label="${t("Tag name")}">
+        <label class="meta row" style="gap:4px;white-space:nowrap"><input type="checkbox" data-d="hidden" ${d.hidden ? "checked" : ""}> ${t("Hide")}</label></div>
+        <div class="iconpick" style="--c:${d.color}">${Object.keys(ICONS).map(k => `<button data-icon="${k}" aria-pressed="${(d.icon || "dot") === k}" title="${t(ICONS[k][0])}" aria-label="${t(ICONS[k][0])}">${iconSvg(k) || '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="5" fill="currentColor"/></svg>'}</button>`).join("")}</div>
+        <div class="row" style="justify-content:space-between;margin-top:4px"><span class="meta">${t("{0} reports saved", d.n_points)}${d.last_error ? ` · <b style="color:#c92a2a" title="${esc(d.last_error)}">${t("error")}</b>` : ""}</span><button class="btn small danger" data-remove="${esc(d.id)}">${t("Remove")}</button></div></li>`).join("") || `<li class="empty">${t("No tags yet.")}</li>`}</ul>
+    <div class="row" style="margin-top:10px"><button class="btn small" id="s-refresh">${t("Check Google for new tags")}</button><span class="note" id="s-refreshres"></span></div>
     <div id="s-removed"></div>
   </div>`;
   $("#s-save").onclick = async () => {
@@ -745,11 +947,12 @@ function renderSettings(){
       stop_radius_m: $("#s-radius").value, stop_min_minutes: $("#s-min").value, poll_seconds: Math.max(10, +$("#s-poll").value || 10),
       retention_days: $("#s-ret").value, notify_url: $("#s-notify").value, maps_api_key: $("#s-key").value,
       move_alert_m: Math.max(0, +$("#s-move").value || 0)}});
-    $("#s-saved").textContent = "Saved";
+    $("#s-saved").textContent = t("Saved");
     setTimeout(() => $("#s-saved").textContent = "", 2000);
     await setBase(S.base); loadTracks(false);
   };
   if (window.TagTrailApp) $("#s-server").onclick = () => window.TagTrailApp.changeServer();
+  pane.querySelectorAll("[data-lang]").forEach(b => b.onclick = () => setLang(b.dataset.lang));
   $("#s-save2").onclick = async () => {
     S.settings = await api("/api/settings", {method:"POST", body:{
       path_max_speed_kmh: $("#s-maxv").value, path_max_accuracy_m: $("#s-maxacc").value, path_gap_minutes: $("#s-gap").value}});
@@ -757,7 +960,7 @@ function renderSettings(){
   };
   $("#s-test").onclick = async () => {
     await api("/api/settings", {method:"POST", body:{notify_url: $("#s-notify").value}});
-    try { await api("/api/alerts/test", {method:"POST"}); $("#s-testres").textContent = "Sent. Check your phone."; }
+    try { await api("/api/alerts/test", {method:"POST"}); $("#s-testres").textContent = t("Sent. Check your phone."); }
     catch(e){ $("#s-testres").textContent = e.message; }
   };
   pane.querySelectorAll("[data-icon]").forEach(b => b.onclick = async () => {
@@ -767,7 +970,7 @@ function renderSettings(){
   });
   pane.querySelectorAll("[data-remove]").forEach(b => b.onclick = async () => {
     const d = S.devices.find(x => x.id === b.dataset.remove);
-    if (!confirm(`Remove "${d.name}"?\n\nIts saved location history will be deleted and TagTrail will stop tracking it. You can add it back later.`)) return;
+    if (!confirm(t("Remove \"{0}\"?\n\nIts saved location history will be deleted and TagTrail will stop tracking it. You can add it back later.", d.name))) return;
     S.devices = await api(`/api/devices/${encodeURIComponent(d.id)}`, {method:"DELETE"});
     S.visible.delete(d.id);
     if (S.selected === d.id) { S.selected = S.devices.find(x => !x.hidden)?.id || null; if (S.selected) S.visible.add(S.selected); }
@@ -777,7 +980,7 @@ function renderSettings(){
     const btn = $("#s-refresh"), res = $("#s-refreshres");
     btn.disabled = true;
     await api("/api/devices/refresh", {method:"POST"});
-    res.textContent = "Checking Google for tags...";
+    res.textContent = t("Checking Google for tags...");
     const until = Date.now() + 3 * 60 * 1000;   // the collector may be busy locating a tag (up to ~1 min)
     while (Date.now() < until) {
       await new Promise(r => setTimeout(r, 3000));
@@ -787,17 +990,17 @@ function renderSettings(){
         S.devices = await api("/api/devices");
         renderTags(); renderSettings();
         const r = $("#s-refreshres");
-        if (r) r.textContent = c.refresh_result ? "Done: " + c.refresh_result : "Done.";
+        if (r) r.textContent = c.refresh_result ? t("Done: {0}", c.refresh_result) : t("Done.");
         return;
       }
     }
     btn.disabled = false;
-    res.textContent = "The collector did not answer in 3 minutes. Is it running? (journalctl -u tagtrail-collector)";
+    res.textContent = t("The collector did not answer in 3 minutes. Is it running?");
   };
   api("/api/devices/removed").then(list => {
     const box = $("#s-removed");
     if (!box || !list.length) return;
-    box.innerHTML = `<h3>Removed tags</h3><ul class="list">` + list.map(d => `<li><div class="row" style="justify-content:space-between"><span>${esc(d.name)}</span><button class="btn small" data-restore="${esc(d.id)}">Add back</button></div></li>`).join("") + `</ul>`;
+    box.innerHTML = `<h3>${t("Removed tags")}</h3><ul class="list">` + list.map(d => `<li><div class="row" style="justify-content:space-between"><span>${esc(d.name)}</span><button class="btn small" data-restore="${esc(d.id)}">${t("Add back")}</button></div></li>`).join("") + `</ul>`;
     box.querySelectorAll("[data-restore]").forEach(b => b.onclick = async () => {
       S.devices = await api(`/api/devices/${encodeURIComponent(b.dataset.restore)}/restore`, {method:"POST"});
       renderTags(); renderSettings(); loadTracks(false);
@@ -812,11 +1015,108 @@ function renderSettings(){
   });
 }
 
+/* ---------- system tab: plain-language health check ---------- */
+async function loadHealth(){
+  try { S.health = await api("/api/health"); } catch(e) { S.health = {error: e.message}; }
+  const lvl = healthChecks().level;
+  $("#sysbadge").hidden = lvl === "ok";
+  $("#sysbadge").style.background = lvl === "bad" ? "var(--stop)" : "var(--warn)";
+  if (!$("#tab-system").hidden) renderSystem();
+}
+function healthChecks(){
+  const h = S.health, out = [];
+  if (!h || h.error) return {level: "bad", items: [{level:"bad", title: t("Collector (data collection)"), detail: t("Could not reach the server. Is TagTrail running?")}]};
+  const now = h.now, c = h.collector, stale = c.poll_seconds * 3 + 180;
+  // collector
+  if (h.mode === "demo") out.push({level:"warn", title:t("Collector (data collection)"), detail:t("Demo mode: showing sample data, not your real tag.")});
+  else if (!c.last_run) out.push({level:"bad", title:t("Collector (data collection)"), detail:t("It has never run on this machine."),
+      fix: c.can_restart ? t("Restart it with the button below. If it stops again, open the log on the board: <code>journalctl -u tagtrail-collector -n 50</code>") : t("On the board run: <code>sudo systemctl restart tagtrail-collector</code>. On Windows, start TagTrail from the Desktop shortcut."), restart: c.can_restart});
+  else if (now - c.last_run > stale) out.push({level:"bad", title:t("Collector (data collection)"), detail:t("Not running. Last check {0}.", ago(c.last_run)),
+      fix: c.can_restart ? t("Restart it with the button below. If it stops again, open the log on the board: <code>journalctl -u tagtrail-collector -n 50</code>") : t("On the board run: <code>sudo systemctl restart tagtrail-collector</code>. On Windows, start TagTrail from the Desktop shortcut."), restart: c.can_restart});
+  else if (c.last_error) out.push({level:"warn", title:t("Collector (data collection)"), detail:t("Running, last check {0}.", ago(c.last_run)) + " " + t("Last error: {0}", esc(c.last_error)),
+      fix: t("Restart it with the button below. If it stops again, open the log on the board: <code>journalctl -u tagtrail-collector -n 50</code>"), restart: c.can_restart});
+  else out.push({level:"ok", title:t("Collector (data collection)"), detail:t("Running, last check {0}.", ago(c.last_run))});
+  // google login
+  if (h.mode !== "demo") {
+    if (!h.login.gfmt) out.push({level:"bad", title:t("Google login"), detail:t("GoogleFindMyTools is missing."), fix:t("Run <code>./install.sh</code> (board) or <code>install.bat</code> (Windows) again.")});
+    else if (!h.login.secrets) out.push({level:"bad", title:t("Google login"), detail:t("The login file secrets.json is missing."), fix:t("Log in on the PC once (double-click TagTrail), then copy <code>GoogleFindMyTools/Auth/secrets.json</code> to the same folder on the board.")});
+    else out.push({level:"ok", title:t("Google login"), detail:t("Login file (secrets.json) is in place.")});
+  }
+  // tags
+  for (const g of h.tags) {
+    const title = t("Tag: {0}", esc(g.name));
+    if (g.last_error) out.push({level:"bad", title, detail:t("Error: {0}", esc(g.last_error)), fix:t("Press \"Restart collector\". If the error stays, log in again on the PC and copy the new secrets.json to the board."), restart: c.can_restart});
+    else if (!g.n_points) out.push({level:"warn", title, detail:t("No location yet. Google was last asked {0}.", ago(g.last_check)), fix:t("Normal if the tag is somewhere with no Android phones around. If it is with you, check that Bluetooth and Find Hub are on in your phone.")});
+    else if (now - g.last_ts > 2 * 86400) out.push({level:"warn", title, detail:t("No location for {0}.", span(now - g.last_ts)), fix:t("Normal if the tag is somewhere with no Android phones around. If it is with you, check that Bluetooth and Find Hub are on in your phone.")});
+    else out.push({level:"ok", title, detail:t("Last location {0}, {1} reports saved.", ago(g.last_ts), g.n_points)});
+  }
+  // storage
+  const low = h.disk.free_mb < 300;
+  out.push({level: low ? "bad" : "ok", title:t("Storage"), detail:(low ? t("Storage is almost full.") + " " : "") + t("{0} free, history database {1} ({2} reports).", mb(h.disk.free_mb), mb(h.db.size_mb), h.db.points),
+    fix: low ? t("Lower \"Keep history for\" in Settings, or download a backup and delete old files on the board.") : null});
+  // version / auto-update
+  const v = h.version;
+  if (!v.commit) out.push({level:"ok", title:t("Software version"), detail:t("Not a git folder, so updates are manual.")});
+  else {
+    let detail = t("Version {0}, from {1}.", v.commit, v.date ? dayname(+v.date) : "?"), level = "ok", fix = null;
+    if (v.upstream && v.upstream !== v.commit) detail += " " + t("An update ({0}) is waiting and will be installed within 2 minutes.", v.upstream);
+    if (v.auto_update === "active") detail += " " + t("Auto-update from GitHub is on.");
+    else if (v.auto_update !== null && v.auto_update !== undefined) { level = "warn"; detail += " " + t("Auto-update is off."); fix = t("On the board run <code>bash deploy/setup-board.sh</code> once to turn it on, or update by hand: <code>git pull && sudo systemctl restart tagtrail-collector tagtrail-web</code>"); }
+    out.push({level, title:t("Software version"), detail, fix});
+  }
+  const level = out.some(x => x.level === "bad") ? "bad" : out.some(x => x.level === "warn") ? "warn" : "ok";
+  return {level, items: out};
+}
+function renderSystem(){
+  const pane = $("#tab-system"), {level, items} = healthChecks(), h = S.health || {};
+  const head = level === "ok" ? t("Everything is working") : level === "warn" ? t("Something needs attention") : t("TagTrail is not collecting");
+  const mark = {ok:"✓", warn:"!", bad:"✕"};
+  let html = `<div class="overall ${level}">${head}<span>${h.now ? t("Checked {0}", ago(h.now)) : ""}</span></div><ul class="checks">`;
+  for (const it of items) html += `<li class="${it.level}"><span class="ic">${mark[it.level]}</span><span class="t">${it.title}</span>
+    <span class="d">${it.detail}</span>${it.fix ? `<span class="fix">${it.fix}</span>` : ""}</li>`;
+  html += `</ul><div class="row" style="flex-wrap:wrap">`;
+  if (items.some(x => x.restart) || h.collector?.can_restart) html += `<button class="btn${items.some(x => x.restart) ? " primary" : ""}" id="sys-restart">${t("Restart collector")}</button>`;
+  html += `<button class="btn" id="sys-refresh">${t("Check Google for new tags")}</button></div><p class="note" id="sys-note">${h.refresh?.at ? t("Last tag search: {0} ({1})", esc(h.refresh.result), ago(h.refresh.at)) : t("New tag or missing tag? Press \"Check Google for new tags\".")}</p>`;
+  pane.innerHTML = html;
+  const r = $("#sys-restart");
+  if (r) r.onclick = async () => { r.disabled = true; await api("/api/collector/restart", {method:"POST"}); $("#sys-note").textContent = t("Restarting… this page updates in about 30 seconds."); setTimeout(loadHealth, 30000); };
+  $("#sys-refresh").onclick = async () => {
+    $("#sys-refresh").disabled = true;
+    await api("/api/devices/refresh", {method:"POST"});
+    $("#sys-note").textContent = t("Checking Google for tags...");
+    const until = Date.now() + 180000;
+    while (Date.now() < until) {
+      await new Promise(res => setTimeout(res, 3000));
+      const c = (await api("/api/status").catch(() => ({}))).collector || {};
+      if (c.refresh_devices !== "1") { S.devices = await api("/api/devices"); renderTags(); await loadHealth(); renderSystem(); return; }
+    }
+    $("#sys-note").textContent = t("The collector did not answer in 3 minutes. Is it running?");
+    $("#sys-refresh").disabled = false;
+  };
+}
+function setLang(l){
+  LANG = l; try { localStorage.setItem("tt-lang", l); } catch(e) {}
+  applyStatic(); setPlayIcon(!!playing);
+  renderTags(); renderTrail(); renderPlaces(); renderAlerts(); renderSettings(); renderSystem(); drawTrails();
+  $("#pathmode").textContent = t($("#pathmode").dataset.t || "Clean path");
+  if (S.hours === "day") $("#dday").value = isoDay(S.day);
+  tick(false);
+}
+$("#lang").onclick = () => setLang(LANG === "bn" ? "en" : "bn");
+$("#status").onclick = () => { switchTab("system"); if (mobile()) sheet("half"); };
+$("#locate").onclick = () => {
+  const tr = S.tracks[S.selected], dev = S.devices.find(d => d.id === S.selected);
+  const pts = tr ? trackPts(tr) : [];
+  const last = pts.length ? pts[pts.length-1] : (dev?.last?.lat != null ? dev.last : null);
+  if (last) { map.flyTo([last.lat, last.lon], 17, {duration:.6}); closeSheetOnMobile(); }
+};
+
 /* ---------- tabs ---------- */
 function switchTab(name){
   document.querySelectorAll("nav.tabs button").forEach(b => b.setAttribute("aria-selected", b.dataset.tab === name));
   document.querySelectorAll(".tabpane").forEach(p => p.hidden = p.id !== "tab-" + name);
   if (name === "settings") renderSettings();
+  if (name === "system") { renderSystem(); loadHealth(); }
 }
 document.querySelectorAll("nav.tabs button").forEach(b => b.onclick = () => switchTab(b.dataset.tab));
 
@@ -829,21 +1129,37 @@ function sheet(mode){
 }
 $("#handle").onclick = () => { const p = $("#panel"); sheet(p.classList.contains("mini") ? "half" : p.classList.contains("full") ? "mini" : "full"); };
 function closeSheetOnMobile(){ if (mobile()) sheet("mini"); }
+(() => {   // swipe the sheet up / down
+  let y0 = null, h0 = 0, moved = false;
+  const start = e => { if (!mobile()) return; y0 = e.touches[0].clientY; h0 = $("#panel").offsetHeight; moved = false; $("#panel").classList.add("dragging"); };
+  const move = e => { if (y0 === null) return; const dy = e.touches[0].clientY - y0; if (Math.abs(dy) > 6) moved = true;
+    if (moved) { $("#panel").style.height = Math.max(110, Math.min(innerHeight * .9, h0 - dy)) + "px"; e.preventDefault(); } };
+  const end = () => { if (y0 === null) return; const p = $("#panel"); p.classList.remove("dragging");
+    if (moved) { const r = p.offsetHeight / innerHeight; p.style.height = ""; sheet(r > .66 ? "full" : r < .3 ? "mini" : "half"); }
+    y0 = null; };
+  for (const el of [$("#handle"), document.querySelector(".head")]) {
+    el.addEventListener("touchstart", start, {passive:true});
+    el.addEventListener("touchmove", move, {passive:false});
+    el.addEventListener("touchend", end);
+  }
+})();
 function openSheetOnMobile(){ if (mobile()) sheet("half"); }
 
 /* ---------- status + auto refresh ---------- */
 async function poll(first){
   let st;
   try { st = await api("/api/status"); } catch(e) {
-    $("#status").className = "status bad"; $("#status").innerHTML = `<span class="dot"></span>Server not reachable`; return;
+    $("#status").className = "status bad"; $("#status").innerHTML = `<span class="dot"></span>${t("Server not reachable")}`; return;
   }
   const c = st.collector || {}, el = $("#status");
   const lastRun = +c.last_run || 0, pollSec = +S.settings.poll_seconds || 10;
-  if (c.mode === "demo") { el.className = "status idle"; el.innerHTML = `<span class="dot"></span>Demo data`; }
-  else if (c.last_error) { el.className = "status bad"; el.innerHTML = `<span class="dot"></span>Collector error<br>${esc(c.last_error).slice(0, 60)}`; }
-  else if (!lastRun) { el.className = "status idle"; el.innerHTML = `<span class="dot"></span>Collector not started`; }
-  else if (Date.now()/1000 - lastRun > pollSec*3 + 180) { el.className = "status idle"; el.innerHTML = `<span class="dot"></span>Collector stopped<br>last check ${ago(lastRun)}`; }
-  else { el.className = "status"; el.innerHTML = `<span class="dot"></span>Collecting<br>checked ${secAgo(lastRun)}`; }
+  const tagErr = S.devices.some(d => d.last_error);
+  if (c.mode === "demo") { el.className = "status idle"; el.innerHTML = `<span class="dot"></span>${t("Demo data")}`; }
+  else if (!lastRun) { el.className = "status idle"; el.innerHTML = `<span class="dot"></span>${t("Collector not started")}`; }
+  else if (Date.now()/1000 - lastRun > pollSec*3 + 180) { el.className = "status bad"; el.innerHTML = `<span class="dot"></span>${t("Collector stopped")}<br>${t("last check {0}", ago(lastRun))}`; }
+  else if (c.last_error) { el.className = "status bad"; el.innerHTML = `<span class="dot"></span>${t("Collector error")}<br>${esc(c.last_error).slice(0, 40)}`; }
+  else if (tagErr) { el.className = "status idle"; el.innerHTML = `<span class="dot"></span>${t("Tag problem")}<br>${t("checked {0}", secAgo(lastRun))}`; }
+  else { el.className = "status"; el.innerHTML = `<span class="dot"></span>${t("Collecting")}<br>${t("checked {0}", secAgo(lastRun))}`; }
 
   if (!first && st.newest_received && st.newest_received !== S.newest) {   // new data arrived -> refresh
     $("#refresh").classList.add("flash");
@@ -858,6 +1174,7 @@ async function poll(first){
       fresh.forEach(a => new Notification("TagTrail", {body: a.message}));
   }
   S.unseen = st.unseen_alerts;
+  if (first || !S.healthAt || Date.now() - S.healthAt > 60000) { S.healthAt = Date.now(); loadHealth(); if (!first) { S.devices = await api("/api/devices"); renderTags(); } }
 }
 
 /* ---------- refresh ring: shows the REAL time left until the next check ---------- */
@@ -884,7 +1201,8 @@ $("#refresh").onclick = () => { clearTimeout(pollTimer); tick(false); };
 (async () => {
   setPlayIcon(false);
   if (mobile()) { $("#panel").classList.remove("full","mini"); }
-  try { await loadAll(); } catch(e) { $("#tab-trail").innerHTML = `<div class="empty">Could not load data: ${esc(e.message)}. Is server.py running?</div>`; }
+  applyStatic();
+  try { await loadAll(); } catch(e) { $("#tab-trail").innerHTML = `<div class="empty">${t("Could not load data: {0}. Is server.py running?", esc(e.message))}</div>`; }
   await tick(true);
   requestAnimationFrame(drawRing);
 })();

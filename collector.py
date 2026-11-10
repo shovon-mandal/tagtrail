@@ -215,9 +215,19 @@ def poll_seconds():
 
 
 def refresh_requested():
-    """True when the web UI asked for a new tag list ("Check Google for new tags")."""
+    """True when the web UI asked for a new tag list ("Check Google for new tags")
+    or for a collector restart. Also performs the restart."""
     with db.session() as c:
-        return db.get_status(c).get("refresh_devices") == "1"
+        st = db.get_status(c)
+        if st.get("restart_collector") == "1" and os.name != "nt":
+            db.set_status(c, restart_collector="0")
+            restart = True
+        else:
+            restart = False
+    if restart:
+        print("[collector] restart requested from the web page")
+        os.execv(sys.executable, [sys.executable] + sys.argv)   # same process id, so systemd keeps tracking it
+    return st.get("refresh_devices") == "1"
 
 
 def wait_for_next_round():
