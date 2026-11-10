@@ -102,6 +102,25 @@ svg{flex:none}
 .hero h1{font-family:var(--display);font-size:24px;line-height:1.1;margin:0;font-weight:700;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .hero p{margin:3px 0 0;color:var(--ink-2);font-size:14px;line-height:1.35}
 .hero p b{color:var(--ink);font-weight:600}
+.facts{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:0 20px 12px}
+.facts div{background:var(--mist);border-radius:var(--r-sm);padding:7px 10px;font-size:12px;color:var(--ink-2);line-height:1.25;min-width:0}
+.facts .findhub{grid-column:1 / 3;text-align:center;font-size:12.5px;padding:6px 10px}
+.facts b{display:block;font-size:14px;color:var(--ink);font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.facts .src{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px;vertical-align:0}
+.src.own{background:var(--own)} .src.net{background:#7b5cd6} .src.sem{background:var(--amber)}
+.seg{display:flex;gap:4px;background:var(--mist);border-radius:999px;padding:3px;margin:0 0 14px}
+.seg button{flex:1;border:0;background:none;border-radius:999px;padding:5px 0;font-size:13px;color:var(--ink-2)}
+.seg button[aria-pressed="true"]{background:var(--surface);color:var(--ink);font-weight:600;box-shadow:0 1px 4px rgba(20,48,43,.14)}
+.reports{list-style:none;margin:0;padding:0}
+.reports li{display:grid;grid-template-columns:auto 1fr auto;gap:2px 10px;align-items:center;padding:9px 0;border-bottom:1px solid var(--line);cursor:pointer;font-size:13.5px}
+.reports li .src{width:10px;height:10px;border-radius:50%}
+.reports .w{font-weight:600}
+.reports .m{grid-column:2 / 4;font-size:12.5px;color:var(--ink-2)}
+.reports .acc{font-variant-numeric:tabular-nums;color:var(--ink-2);font-size:12.5px}
+.legend{display:flex;gap:14px;font-size:12.5px;color:var(--ink-2);margin:-4px 0 10px;flex-wrap:wrap}
+.legend span{display:inline-flex;align-items:center;gap:5px}
+.legend .src{width:9px;height:9px;border-radius:50%}
+#panel.mini .facts{display:none}
 .hero .flag{display:inline-block;margin-top:5px;font-size:12.5px;font-weight:600;color:var(--signal);background:color-mix(in srgb,var(--signal) 12%,transparent);border-radius:999px;padding:1px 10px;border:0;cursor:pointer}
 
 .range{display:flex;gap:4px;margin:0 20px 10px;background:var(--mist);border-radius:999px;padding:4px}
@@ -290,6 +309,7 @@ a.btn{color:var(--ink);text-decoration:none;display:inline-block}
   <button class="handle" id="handle" aria-label="Resize panel"></button>
   <div class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M5 25 C11 25 9 9 17 9 S23 21 27 7" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-dasharray="1 5.5"/><circle cx="27" cy="7" r="4" fill="#d1495b"/><circle cx="5" cy="25" r="3" fill="currentColor"/></svg>TagTrail</div>
   <div class="head hero" id="hero"></div>
+  <div class="facts" id="facts"></div>
 
   <div class="range" id="range" role="group" aria-label="Time range">
     <button data-h="day" aria-pressed="false" data-t="Day">Day</button>
@@ -461,9 +481,15 @@ function drawTrail(id, main){
   }
   if (main) {
     for (const p of (S.raw ? pts : [])) {       // report dots only in raw view, keeps the clean map tidy
-      if (!p.own_report) continue;               // green dot = my own phone saw the tag
-      L.circleMarker([p.lat,p.lon], {radius:4, color:"#fff", weight:1.5, fillColor:"#2f9e44", fillOpacity:1})
-        .bindPopup(`<b>${t("Own phone report")}</b><br>${dayname(p.ts)}, ${hm(p.ts)}`).addTo(trailLayer);
+      const s = srcOf(p);
+      L.circleMarker([p.lat,p.lon], {radius:5, color:"#fff", weight:1.5, fillColor: s === "own" ? "#2f9e44" : "#7b5cd6", fillOpacity:1})
+        .bindPopup(reportPopup(p)).addTo(trailLayer);
+    }
+    const e = estimate(tr.points);
+    if (e && e.radius < 5000) {
+      L.circle([e.lat, e.lon], {radius: e.radius, color, weight:1.5, dashArray:"5 5", opacity:.8, fillOpacity:.1})
+        .bindPopup(`<b>Best estimate</b><br>Within about ${accTxt(e.radius).slice(1)} of this point<br>From ${e.n} report${e.n > 1 ? "s" : ""}, ${hm(e.from)}${e.n > 1 ? " - " + hm(e.to) : ""}${e.own ? "<br>Includes your own phone" : ""}<br><span class="note">Reports give the finder phone's position, so the tag is near it, not exactly on it.</span>`)
+        .addTo(trailLayer);
     }
     tr.stops.forEach((s, i) => {
       L.marker([s.lat, s.lon], {icon: L.divIcon({className:"", html:`<div class="stopicon">${i+1}</div>`, iconSize:[26,26]}),
@@ -475,10 +501,16 @@ function drawTrail(id, main){
   const last = pts[pts.length-1];
   const ic = devIcon(id), big = ic !== "dot";
   L.marker([last.lat,last.lon], {icon: L.divIcon({className:"", html:`<div class="nowicon${big ? " ic" : ""}" style="--c:${color}">${iconSvg(ic, "#fff")}</div>`, iconSize: big ? [34,34] : [18,18]}), zIndexOffset: 900})
-    .bindPopup(`<b>${esc(devName(id))}</b><br>${t("Last seen {0}", ago(last.ts))}<br>${dayname(last.ts)}, ${hm(last.ts)}`)
+    .bindPopup(`<b>${esc(devName(id))}</b><br>` + reportPopup(last))
     .addTo(trailLayer);
 }
 
+function reportPopup(p){
+  const s = srcOf(p), me = myPhone();
+  return `<b>${SRC[s]}</b><br>Seen ${dayname(p.ts)}, ${hm(p.ts)} (${ago(p.ts)})<br>Accuracy ${accTxt(p.accuracy)}`
+    + (delayTxt(p) ? `<br>Reached TagTrail ${delayTxt(p)}` : "")
+    + (me && p.lat != null ? `<br>${km(hav(p, me.last))} from ${esc(me.name)} now` : "");
+}
 function fitAll(){
   const ll = [];
   for (const id of S.visible) (S.tracks[id]?.points || []).forEach(p => p.lat != null && ll.push([p.lat,p.lon]));
@@ -596,14 +628,57 @@ function renderTags(){
   renderHero();
 }
 /* the hero: the selected tag, with a ring that empties as its last sighting gets older */
+/* where a report came from */
+const srcOf = p => p.semantic && p.lat == null ? "sem" : p.own_report ? "own" : "net";
+const SRC = {own: "Your phone", net: "Another Android phone (Find Hub network)", sem: "Google place name"};
+const SRC_SHORT = {own: "Your phone", net: "Find Hub network", sem: "Place name"};
+const accTxt = a => a ? `±${a >= 1000 ? (a/1000).toFixed(1) + " km" : Math.round(a) + " m"}` : "unknown";
+const delayTxt = p => p.received_at && p.received_at >= p.ts ? (p.received_at - p.ts < 90 ? "right away" : span(p.received_at - p.ts) + " later") : "";
+/* Best estimate. A report is the finder phone's own GPS position, not the tag's, and carries
+   no Bluetooth distance. Several phones that saw the tag at about the same time each give a
+   position with its own accuracy; weighting them by 1/accuracy^2 gives a tighter centre
+   (combined error = 1 / sqrt(sum of 1/accuracy^2)). The tag can still be a Bluetooth range
+   away from that centre, so the radius never goes below BLE_M. */
+const BURST_S = 20 * 60, BURST_M = 400, BLE_M = 15;
+function estimate(pts){
+  const geo = pts.filter(p => p.lat != null);
+  if (!geo.length) return null;
+  const last = geo[geo.length - 1];
+  const burst = geo.filter(p => last.ts - p.ts <= BURST_S && hav(p, last) <= BURST_M);
+  let sw = 0, la = 0, lo = 0;
+  for (const p of burst) { const a = Math.max(p.accuracy || 50, 5), w = 1 / (a * a); sw += w; la += p.lat * w; lo += p.lon * w; }
+  const sigma = 1 / Math.sqrt(sw);
+  return {lat: la / sw, lon: lo / sw, radius: Math.max(BLE_M, sigma), n: burst.length,
+          own: burst.some(p => p.own_report), from: burst[0].ts, to: last.ts};
+}
+const estFor = id => S.tracks[id] ? estimate(S.tracks[id].points) : null;
+function myPhone(){ const id = S.settings.my_phone; return id && id !== S.selected ? S.devices.find(d => d.id === id && d.last?.lat != null) : null; }
+function renderFacts(){
+  const box = $("#facts"), d = S.devices.find(x => x.id === S.selected), p = d?.last;
+  if (!p) { box.innerHTML = ""; box.hidden = true; return; }
+  box.hidden = false;
+  const s = srcOf(p), me = myPhone();
+  const cells = [
+    [`<span class="src ${s}"></span>${SRC_SHORT[s]}`, "Seen by"],
+    (() => { const e = estFor(S.selected);
+      if (s === "sem") return [esc(p.semantic), "Google says"];
+      if (e && e.n > 1) return [accTxt(e.radius), `Best estimate (${e.n} reports)`];
+      return [accTxt(p.accuracy), "Accuracy"]; })(),
+    [`${hm(p.ts)}, ${ago(p.ts)}`, "Seen at"],
+    me ? [km(hav(estFor(S.selected) || p, me.last)), `From ${esc(me.name)}`] : [delayTxt(p) || "-", "Reached TagTrail"],
+  ];
+  box.innerHTML = cells.map(([v, k]) => `<div title="${esc(k)}"><b>${v}</b>${k}</div>`).join("")
+    + `<a class="btn small findhub" href="https://www.google.com/android/find/" target="_blank" rel="noopener">Close by? Use "Find nearby" in Find Hub</a>`;
+}
 function renderHero(){
+  renderFacts();
   const h = $("#hero"), d = S.devices.find(x => x.id === S.selected);
   if (!d) { h.innerHTML = `<div class="who"><h1>${t("No tags yet.")}</h1></div>`; return; }
   const age = d.last_ts ? Date.now()/1000 - d.last_ts : Infinity;
   const fresh = age <= 900 ? 1 : Math.max(0, 1 - Math.log(age/900) / Math.log(172800/900));
   const C = 2 * Math.PI * 29, place = d.last ? (d.last.semantic || placeAt(d.last)) : null;
   const line = d.last_ts
-    ? (place ? t("At {0}, {1}", `<b>${esc(place)}</b>`, ago(d.last_ts)) : t("Last seen {0}", ago(d.last_ts))) + (d.last?.own_report ? ", " + t("by your own phone") : "")
+    ? (place ? t("At {0}, {1}", `<b>${esc(place)}</b>`, ago(d.last_ts)) : t("Last seen {0}", ago(d.last_ts)))
     : t("Waiting for the first report.") + (d.last_result ? " " + lastAnswer(d) + "." : "");
   h.innerHTML = `<div class="ringav" style="--c:${d.color}" title="${esc(d.last_ts ? dayname(d.last_ts) + " " + hm(d.last_ts) : "")}">
       <svg class="fresh" viewBox="0 0 64 64" aria-hidden="true"><circle class="bg" cx="32" cy="32" r="29"/><circle class="fg" cx="32" cy="32" r="29" stroke-dasharray="${C.toFixed(1)}" stroke-dashoffset="${(C * (1 - fresh)).toFixed(1)}"/></svg>
@@ -677,7 +752,8 @@ function renderTrail(){
   if (!sm.geo_points) {
     html += `<div class="empty">${t("No location reports in this time range. Tags only report when an Android phone passes nearby, so quiet periods are normal. Try a longer range.")}</div>`;
   } else {
-    html += buildTimeline(tr, color);
+    html += `<div class="seg" role="group"><button data-view="timeline" aria-pressed="${S.view !== "reports"}">Timeline</button><button data-view="reports" aria-pressed="${S.view === "reports"}">All reports (${tr.points.length})</button></div>`;
+    html += S.view === "reports" ? buildReports(tr) : buildTimeline(tr, color);
   }
   const q = `device=${encodeURIComponent(S.selected)}&${windowQuery()}`;
   html += `<div class="exports"><div class="row">
@@ -686,6 +762,13 @@ function renderTrail(){
       <p class="note">${t("Stops are places where the tag stayed within {0} m for at least {1} min. Change this in Settings.", tr.params.radius_m, tr.params.min_minutes)}</p></div>`;
   pane.innerHTML = html;
   pane.querySelectorAll("[data-gosys]").forEach(b => b.onclick = () => switchTab("system"));
+  pane.querySelectorAll("[data-view]").forEach(b => b.onclick = () => { S.view = b.dataset.view; renderTrail(); });
+  pane.querySelectorAll("[data-rep]").forEach(li => li.onclick = () => {
+    const p = S.tracks[S.selected].points[+li.dataset.rep];
+    map.flyTo([p.lat, p.lon], 17, {duration:.6});
+    L.popup().setLatLng([p.lat, p.lon]).setContent(reportPopup(p)).openOn(map);
+    closeSheetOnMobile();
+  });
 
   pane.querySelectorAll("[data-fly]").forEach(el => el.onclick = e => {
     if (e.target.closest("[data-save]")) return;
@@ -702,6 +785,18 @@ function renderTrail(){
     const [lat, lon] = b.dataset.save.split(",").map(Number);
     switchTab("places"); openPlaceForm({lat, lon});
   });
+}
+function buildReports(tr){
+  const me = myPhone();
+  const rows = tr.points.map((p, i) => ({p, i})).reverse();
+  let html = `<div class="legend"><span><i class="src own"></i>Your phone</span><span><i class="src net"></i>Other Android phones</span>${rows.some(r => r.p.lat == null) ? `<span><i class="src sem"></i>Place name only</span>` : ""}</div><ul class="reports">`;
+  for (const {p, i} of rows) {
+    const s = srcOf(p), where = p.lat == null ? esc(p.semantic || "") : (placeAt(p) ? esc(placeAt(p)) : "");
+    const extra = [delayTxt(p) && "reached TagTrail " + delayTxt(p), me && p.lat != null && km(hav(p, me.last)) + " from " + esc(me.name)].filter(Boolean).join(", ");
+    html += `<li ${p.lat != null ? `data-rep="${i}"` : ""}><span class="src ${s}"></span><span class="w">${hm(p.ts)} <span class="note">${dayname(p.ts)}</span></span><span class="acc">${s === "sem" ? "" : accTxt(p.accuracy)}</span>
+      <span class="m">${SRC_SHORT[s]}${where ? ", " + where : ""}${extra ? ". " + extra[0].toUpperCase() + extra.slice(1) : ""}</span></li>`;
+  }
+  return html + `</ul>`;
 }
 function placeAt(p){
   if (!p || p.lat == null) return null;
@@ -868,6 +963,7 @@ function renderSettings(){
         <input type="color" value="${d.color}" data-d="color" aria-label="${t("Color")}" style="width:38px;height:30px;padding:0;border:0;background:none">
         <input type="text" value="${esc(d.name)}" data-d="name" aria-label="${t("Tag name")}">
         <label class="meta row" style="gap:4px;white-space:nowrap"><input type="checkbox" data-d="hidden" ${d.hidden ? "checked" : ""}> ${t("Hide")}</label></div>
+        <label class="meta row" style="gap:6px;margin-top:6px"><input type="radio" name="myphone" data-myphone="${esc(d.id)}" ${S.settings.my_phone === d.id ? "checked" : ""}> This is my phone (show distances from it)</label>
         <div class="iconpick" style="--c:${d.color}">${Object.keys(ICONS).map(k => `<button data-icon="${k}" aria-pressed="${(d.icon || "dot") === k}" title="${t(ICONS[k][0])}" aria-label="${t(ICONS[k][0])}">${iconSvg(k) || '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="5" fill="currentColor"/></svg>'}</button>`).join("")}</div>
         <div class="row" style="justify-content:space-between;margin-top:4px"><span class="meta">${t("{0} reports saved", d.n_points)}${d.last_error ? ` · <b style="color:#c92a2a" title="${esc(d.last_error)}">${t("error")}</b>` : ""}</span><button class="btn small danger" data-remove="${esc(d.id)}">${t("Remove")}</button></div></li>`).join("") || `<li class="empty">${t("No tags yet.")}</li>`}</ul>
     <div class="row" style="margin-top:10px"><button class="btn small" id="s-refresh">${t("Check Google for new tags")}</button><span class="note" id="s-refreshres"></span></div>
@@ -935,6 +1031,10 @@ function renderSettings(){
       S.devices = await api(`/api/devices/${encodeURIComponent(b.dataset.restore)}/restore`, {method:"POST"});
       renderTags(); renderSettings(); loadTracks(false);
     });
+  });
+  pane.querySelectorAll("[data-myphone]").forEach(r => r.onchange = async () => {
+    S.settings = await api("/api/settings", {method:"POST", body:{my_phone: r.dataset.myphone}});
+    renderHero(); renderTrail(); drawTrails();
   });
   pane.querySelectorAll("[data-d]").forEach(inp => inp.onchange = async () => {
     const id = inp.closest("li").dataset.id, f = inp.dataset.d;
@@ -1034,7 +1134,8 @@ $("#status").onclick = () => { switchTab("system"); if (mobile()) sheet("half");
 $("#locate").onclick = () => {
   const tr = S.tracks[S.selected], dev = S.devices.find(d => d.id === S.selected);
   const pts = tr ? trackPts(tr) : [];
-  const last = pts.length ? pts[pts.length-1] : (dev?.last?.lat != null ? dev.last : null);
+  const e = tr ? estimate(tr.points) : null;
+  const last = e || (pts.length ? pts[pts.length-1] : (dev?.last?.lat != null ? dev.last : null));
   if (last) { map.flyTo([last.lat, last.lon], 17, {duration:.6}); closeSheetOnMobile(); }
 };
 

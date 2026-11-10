@@ -30,6 +30,7 @@ DEFAULT_SETTINGS = {
     "path_max_accuracy_m": "200", # path cleaning: reports less accurate than this are ignored
     "path_gap_minutes": "30",     # path cleaning: no line across gaps longer than this          # anti-theft: alert when a tag moves more than this many metres (0 = off)
     "maps_api_key": "",           # optional: Google Maps Platform key (Map Tiles API)
+    "my_phone": "",               # device id of the owner's own phone, used for "distance from your phone"
 }
 
 SCHEMA = """
@@ -180,7 +181,7 @@ def list_devices(c):
     out = []
     for r in rows:
         d = dict(r)
-        last = c.execute("SELECT lat, lon, semantic, own_report FROM points WHERE device_id=? ORDER BY ts DESC LIMIT 1",
+        last = c.execute("SELECT ts, lat, lon, accuracy, semantic, own_report, received_at FROM points WHERE device_id=? ORDER BY ts DESC LIMIT 1",
                          (r["id"],)).fetchone()
         d["last"] = dict(last) if last else None
         out.append(d)
@@ -244,7 +245,7 @@ def insert_points(c, device_id, points):
 def get_points(c, device_id, since_ts, until_ts=None):
     until_ts = until_ts or int(time.time()) + 60
     rows = c.execute(
-        "SELECT ts, lat, lon, alt, accuracy, own_report, semantic FROM points "
+        "SELECT ts, lat, lon, alt, accuracy, own_report, semantic, received_at FROM points "
         "WHERE device_id=? AND ts>=? AND ts<=? ORDER BY ts", (device_id, since_ts, until_ts)).fetchall()
     return [dict(r) for r in rows]
 

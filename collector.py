@@ -30,7 +30,7 @@ import events
 HERE = os.path.dirname(os.path.abspath(__file__))
 GFMT_DIR = os.environ.get("GFMT_DIR", os.path.join(HERE, "GoogleFindMyTools"))
 RESPONSE_TIMEOUT_S = 60      # how long to wait for Google's FCM answer per tag
-EXTRA_WAIT_S = 12            # Google may send more answers for the same request (crowd reports
+EXTRA_WAIT_S = 4             # Google may send more answers for the same request (crowd reports
                              # often come after a first, empty or cached one); keep listening this long
 DEVICE_REFRESH_S = 15 * 60   # re-read the tag list every 15 minutes (one cheap request)
 
