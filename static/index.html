@@ -407,6 +407,7 @@ input.tgl:checked{background:var(--river)} input.tgl:checked::after{left:21px}
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <dialog class="sheet" id="dlg"></dialog>
+<dialog class="sheet" id="ask" style="width:min(400px,92vw)"></dialog>
 <aside id="panel" aria-label="TagTrail" data-tab="trail">
   <button class="handle" id="handle" aria-label="Resize panel"></button>
   <div class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M5 25 C11 25 9 9 17 9 S23 21 27 7" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-dasharray="1 5.5"/><circle cx="27" cy="7" r="4" fill="#d1495b"/><circle cx="5" cy="25" r="3" fill="currentColor"/></svg>TagTrail</div>
@@ -809,6 +810,30 @@ async function toggleWatch(d){
   else toast(`Stopped watching ${d.name}.`);
 }
 
+/* ---------- in-page confirm / copy boxes. The Android app's WebView shows no confirm() or
+   prompt() (it answers "no" silently), so TagTrail never relies on them. ---------- */
+function ask(message, ok = "Delete", danger = true){
+  return new Promise(resolve => {
+    const d = $("#ask");
+    d.innerHTML = `<div class="dlg-b" style="padding-top:20px"><p style="margin:0 0 18px;white-space:pre-line;font-size:15px">${esc(message)}</p>
+      <div class="row" style="justify-content:flex-end"><button class="btn" data-no>Cancel</button><button class="btn ${danger ? "danger" : "primary"}" data-yes style="${danger ? "background:var(--signal);color:#fff;border-color:var(--signal)" : ""}">${esc(ok)}</button></div></div>`;
+    const done = v => { d.close(); resolve(v); };
+    d.querySelector("[data-no]").onclick = () => done(false);
+    d.querySelector("[data-yes]").onclick = () => done(true);
+    d.oncancel = e => { e.preventDefault(); done(false); };
+    d.showModal();
+  });
+}
+function showText(title, text){
+  const d = $("#ask");
+  d.innerHTML = `<div class="dlg-b" style="padding-top:20px"><p style="margin:0 0 8px;font-weight:600">${esc(title)}</p>
+    <p class="note" style="margin:0 0 8px">Press and hold the text, then Copy.</p>
+    <textarea readonly style="width:100%;min-height:70px;border:1px solid var(--line);border-radius:var(--r-sm);padding:8px;font:13px monospace;background:var(--mist);color:var(--ink)">${esc(text)}</textarea>
+    <div class="row" style="justify-content:flex-end;margin-top:10px"><button class="btn primary" data-no>Done</button></div></div>`;
+  d.querySelector("[data-no]").onclick = () => d.close();
+  d.showModal(); d.querySelector("textarea").select();
+}
+
 /* ---------- copy: clipboard API on https, old execCommand fallback on plain http ---------- */
 async function copyText(text){
   try { if (navigator.clipboard && isSecureContext) { await navigator.clipboard.writeText(text); return true; } } catch(e) {}
@@ -846,20 +871,20 @@ async function openShare(d){
     const mk = dlg.querySelector("[data-make]");
     if (mk) mk.onclick = async () => { made = (await api("/api/shares", {method:"POST", body:{device: d.id, hours}})).token; draw(); };
     const cp = dlg.querySelector("[data-copy]");
-    if (cp) cp.onclick = () => copyText(link).then(ok => ok ? toast("Link copied") : prompt("Copy this link", link));
+    if (cp) cp.onclick = () => copyText(link).then(ok => ok ? toast("Link copied") : showText("Copy this link", link));
     const nv = dlg.querySelector("[data-native]");
     if (nv) nv.onclick = () => navigator.share({title: `${d.name} on TagTrail`, url: link}).catch(() => {});
     dlg.querySelectorAll("[data-stop]").forEach(b => b.onclick = async () => {
-      if (!confirm("Delete this link for good? Anyone who has it can no longer open it, even if you share again.")) return;
+      if (!(await ask("Delete this link for good? Anyone who has it can no longer open it, even if you share again."))) return;
       await api(`/api/shares/${b.dataset.stop}`, {method:"DELETE"}); if (b.dataset.stop === made) made = null; toast("Link deleted"); draw(); });
     dlg.querySelectorAll("[data-pause]").forEach(b => b.onclick = async () => {
       const p = b.dataset.p === "1";
       await api(`/api/shares/${b.dataset.pause}`, {method:"PATCH", body:{paused: p}});
       toast(p ? "Paused. The link shows nothing until you resume." : "Resumed. The link shows your location again."); draw(); });
-    dlg.querySelectorAll("[data-copyold]").forEach(b => b.onclick = () => { const l = `${base}/s/${b.dataset.copyold}`; copyText(l).then(ok => ok ? toast("Link copied") : prompt("Copy this link", l)); });
+    dlg.querySelectorAll("[data-copyold]").forEach(b => b.onclick = () => { const l = `${base}/s/${b.dataset.copyold}`; copyText(l).then(ok => ok ? toast("Link copied") : showText("Copy this link", l)); });
     const da = dlg.querySelector("[data-delall]");
     if (da) da.onclick = async () => {
-      if (!confirm(`Delete all ${shares.length} link${shares.length > 1 ? "s" : ""} of ${d.name} for good? Nobody can open them any more. You can make a new link right after.`)) return;
+      if (!(await ask(`Delete all ${shares.length} link${shares.length > 1 ? "s" : ""} of ${d.name} for good? Nobody can open them any more. You can make a new link right after.`, "Delete all"))) return;
       await api("/api/shares/delete-all", {method:"POST", body:{device: d.id}}); made = null; toast("All links deleted. Make a new one when you want."); draw(); };
     const pa = dlg.querySelector("[data-pauseall]");
     if (pa) pa.onclick = async () => { await api("/api/shares/pause-all", {method:"POST", body:{paused: true}}); toast("All links paused"); draw(); };
@@ -977,7 +1002,7 @@ $("#dmore").onclick = () => {
 };
 $("#capply").onclick = () => {
   const f = new Date($("#cfrom").value).getTime()/1000, t = new Date($("#cto").value).getTime()/1000;
-  if (!f || !t || f >= t) return alert(T("Pick a start time before the end time."));
+  if (!f || !t || f >= t) return toast("Pick a start time before the end time.");
   S.hours = "custom"; S.from = Math.round(f); S.to = Math.round(t); loadTracks(true);
 };
 
@@ -1198,7 +1223,7 @@ function renderPlaces(){
   });
   pane.querySelectorAll("[data-go]").forEach(b => b.onclick = () => { const [a, o] = b.dataset.go.split(",").map(Number); map.flyTo([a, o], 16); closeSheetOnMobile(); });
   pane.querySelectorAll("[data-del]").forEach(b => b.onclick = async () => {
-    if (!confirm(t("Delete this place?"))) return;
+    if (!(await ask("Delete this place?"))) return;
     S.places = await api(`/api/places/${b.dataset.del}`, {method:"DELETE"});
     renderPlaces(); drawPlaces(); loadTracks(false);
   });
@@ -1284,7 +1309,7 @@ function renderAlerts(){
 
   const cr = $("#clearread");
   if (cr) cr.onclick = async () => {
-    if (!confirm(`Delete ${readCount} read alert${readCount > 1 ? "s" : ""}? Kept alerts stay.`)) return;
+    if (!(await ask(`Delete ${readCount} read alert${readCount > 1 ? "s" : ""}? Kept alerts stay.`))) return;
     const r = await api("/api/alerts/clear-read", {method:"POST"}); S.alerts = r.alerts; renderAlerts(); toast(`Deleted ${r.deleted}`);
   };
   const bn = $("#bnotify"); if (bn) bn.onclick = async () => { await Notification.requestPermission(); renderAlerts(); };
@@ -1444,12 +1469,12 @@ function renderSettings(){
     toast("Topic created. Now open it in ntfy.", 4500);
   };
   if (setup) setup.onclick = makeTopic;
-  if (renew) renew.onclick = () => { if (confirm("Make a new topic? Phones subscribed to the old one stop getting alerts.")) makeTopic(); };
+  if (renew) renew.onclick = async () => { if (await ask("Make a new topic? Phones subscribed to the old one stop getting alerts.", "Make new topic", false)) makeTopic(); };
   const test = $("#s-test");
   if (test) test.onclick = async () => { try { await api("/api/alerts/test", {method:"POST"}); toast("Test sent. Check your phone."); } catch(e) { toast(e.message, 5000); } };
   $("#s-summary").onclick = async () => { const r = await api("/api/summary/send", {method:"POST"}); toast("Summary sent"); loadAlerts(); };
   if (window.TagTrailApp) $("#s-server").onclick = () => window.TagTrailApp.changeServer();
-  const cu = $("#s-copyurl"); if (cu) cu.onclick = () => copyText(s.public_url).then(ok => ok ? toast("Address copied") : prompt("Copy this address", s.public_url));
+  const cu = $("#s-copyurl"); if (cu) cu.onclick = () => copyText(s.public_url).then(ok => ok ? toast("Address copied") : showText("Copy this address", s.public_url));
   const s2 = $("#s-server2"); if (s2) s2.onclick = () => window.TagTrailApp.changeServer();
   pane.querySelectorAll("[data-ng]").forEach(inp => inp.onchange = async () => {
     S.devices = await api(`/api/devices/${encodeURIComponent(inp.dataset.ng)}`, {method:"PATCH", body:{night_guard: inp.checked}});
@@ -1469,7 +1494,7 @@ function renderSettings(){
   loadArchived();
   pane.querySelectorAll("[data-remove]").forEach(b => b.onclick = async () => {
     const d = S.devices.find(x => x.id === b.dataset.remove);
-    if (!confirm(`Remove "${d.name}"?\n\nIts saved location history will be deleted and TagTrail will stop tracking it. You can add it back later.`)) return;
+    if (!(await ask(`Remove "${d.name}"?\n\nIts saved location history will be deleted and TagTrail will stop tracking it. You can add it back later.`, "Remove"))) return;
     S.devices = await api(`/api/devices/${encodeURIComponent(d.id)}`, {method:"DELETE"});
     S.visible.delete(d.id);
     if (S.selected === d.id) { S.selected = S.devices.find(x => !x.hidden)?.id || null; if (S.selected) S.visible.add(S.selected); }
