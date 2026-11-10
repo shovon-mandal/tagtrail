@@ -148,6 +148,9 @@ def init():
         for col in ("lat", "lon"):
             if col not in acols:
                 c.execute(f"ALTER TABLE alerts ADD COLUMN {col} REAL")
+        scols = [r[1] for r in c.execute("PRAGMA table_info(shares)")]
+        if "paused" not in scols:
+            c.execute("ALTER TABLE shares ADD COLUMN paused INTEGER NOT NULL DEFAULT 0")
         if "pinned" not in acols:
             c.execute("ALTER TABLE alerts ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0")
         if "last_result" not in cols:
@@ -403,9 +406,18 @@ def list_shares(c):
 
 
 def get_share(c, token):
+    """A link that still exists (paused or not). Paused links are refused by the server."""
     r = c.execute("SELECT s.* FROM shares s JOIN devices d ON d.id = s.device_id WHERE s.token=? AND s.expires_at > ? "
                   "AND d.archived=0 AND d.removed=0", (token, int(time.time()))).fetchone()
     return dict(r) if r else None
+
+
+def pause_share(c, token, paused):
+    c.execute("UPDATE shares SET paused=? WHERE token=?", (1 if paused else 0, token))
+
+
+def pause_all_shares(c, paused):
+    c.execute("UPDATE shares SET paused=? WHERE expires_at > ?", (1 if paused else 0, int(time.time())))
 
 
 def delete_share(c, token):

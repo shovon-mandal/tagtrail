@@ -53,13 +53,19 @@ const layer = L.layerGroup().addTo(map);
 let first = true;
 
 async function load(){
-  let d;
+  let d, r;
   try {
-    const r = await fetch(location.pathname.replace(/\/$/, "") + "/data");
+    r = await fetch(location.pathname.replace(/\/$/, "") + "/data");
     d = await r.json();
-    if (!r.ok) throw new Error(d.error || "Not available");
-  } catch (e) {
-    document.body.insertAdjacentHTML("beforeend", `<div class="gone"><div><h1>Link not available</h1><p>${esc(e.message)}</p></div></div>`);
+  } catch (e) { return; }                      // network hiccup: try again on the next tick
+  $("#paused")?.remove();
+  if (!r.ok) {
+    if (d.paused) {                            // paused by the owner: show nothing, keep checking
+      layer.clearLayers(); $("#card").hidden = true;
+      document.body.insertAdjacentHTML("beforeend", `<div class="gone" id="paused"><div><h1>Sharing is paused</h1><p>The owner has paused this link. This page shows the location again by itself when sharing resumes.</p></div></div>`);
+      return;
+    }
+    document.body.insertAdjacentHTML("beforeend", `<div class="gone"><div><h1>Link not available</h1><p>${esc(d.error || "Not available")}</p></div></div>`);
     clearInterval(timer);
     return;
   }
@@ -75,7 +81,8 @@ async function load(){
   $("#nav").href = `https://www.google.com/maps/dir/?api=1&destination=${q}`;
   $("#open").href = `https://www.google.com/maps/search/?api=1&query=${q}`;
   const left = d.expires_at - d.now;
-  $("#foot").textContent = `Updates by itself. Link ends ${left < 86400 ? "at " + hm(d.expires_at) : "in " + Math.round(left / 86400) + " days"}.`;
+  $("#foot").textContent = left > 365 * 86400 ? "Updates by itself, until the owner stops sharing."
+    : `Updates by itself. Link ends ${left < 86400 ? "at " + hm(d.expires_at) : "in " + Math.round(left / 86400) + " days"}.`;
   layer.clearLayers();
   if (d.trail.length > 1) L.polyline(d.trail.map(p => [p[0], p[1]]), {color: d.color, weight: 4, opacity: .55}).addTo(layer);
   L.circle([e.lat, e.lon], {radius: e.radius, color: d.color, weight: 1.5, dashArray: "5 5", fillOpacity: .12}).addTo(layer);

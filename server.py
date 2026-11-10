@@ -400,7 +400,7 @@ def api_shares():
 def api_share_create():
     b = body()
     try:
-        hours = min(max(float(b.get("hours") or 24), 0.25), 24 * 30)
+        hours = 24 * 365 * 50 if b.get("hours") == "forever" else min(max(float(b.get("hours") or 24), 0.25), 24 * 30)
     except (TypeError, ValueError):
         return jsonify({"error": "Pick how long the link should work"}), 400
     with db.session() as c:
@@ -409,6 +409,23 @@ def api_share_create():
         token = secrets.token_urlsafe(16)
         db.add_share(c, token, b["device"], hours)
         return jsonify({"token": token, "shares": db.list_shares(c)})
+
+
+@app.patch("/api/shares/<token>")
+@protected
+def api_share_pause(token):
+    """Pause / resume one link. A paused link stays the same link but shows nothing."""
+    with db.session() as c:
+        db.pause_share(c, token, bool(body().get("paused")))
+        return jsonify(db.list_shares(c))
+
+
+@app.post("/api/shares/pause-all")
+@protected
+def api_shares_pause_all():
+    with db.session() as c:
+        db.pause_all_shares(c, bool(body().get("paused", True)))
+        return jsonify(db.list_shares(c))
 
 
 @app.delete("/api/shares/<token>")
@@ -431,6 +448,8 @@ def share_data(token):
         sh = db.get_share(c, token)
         if not sh:
             return jsonify({"error": "This link has expired or was stopped."}), 404
+        if sh.get("paused"):
+            return jsonify({"error": "Sharing is paused by the owner.", "paused": True}), 403
         d = db.get_device(c, sh["device_id"])
         pts = db.get_points(c, sh["device_id"], int(time.time()) - 6 * 3600)
         geo = analysis.geo_points(pts)

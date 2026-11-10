@@ -13,7 +13,7 @@ Everything runs on your own machine. Location reports are end-to-end encrypted b
 - **Best estimate**: the latest burst of nearby reports combined by accuracy into one small circle. A report is the finder phone's own GPS position (Google sends no Bluetooth distance), so the circle never goes below 15 m.
 - **Report details**: who saw the tag (your phone or another Android phone), accuracy, when, how late it reached TagTrail, and distance from your own phone.
 - **Ring** the tag from TagTrail (works when one of your phones is within Bluetooth range).
-- **Share a live link** with family for 1 hour to 3 days. They see only that tag; the link stops by itself.
+- **Share a live link** with anyone, no app or password needed: for 1 hour to 3 days or until you stop it. **Pause** a link and it shows nothing; **Resume** and the same link works again (an open page comes back by itself). They see only that tag.
 
 **Protect it**
 - **Watch mode**: park, tap Watch, and get an urgent alert with a map link when the tag moves away; then updates every 2 minutes while it keeps moving.
