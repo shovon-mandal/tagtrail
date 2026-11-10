@@ -30,6 +30,8 @@ import events
 HERE = os.path.dirname(os.path.abspath(__file__))
 GFMT_DIR = os.environ.get("GFMT_DIR", os.path.join(HERE, "GoogleFindMyTools"))
 RESPONSE_TIMEOUT_S = 60      # how long to wait for Google's FCM answer per tag
+EXTRA_WAIT_S = 12            # Google may send more answers for the same request (crowd reports
+                             # often come after a first, empty or cached one); keep listening this long
 DEVICE_REFRESH_S = 15 * 60   # re-read the tag list every 15 minutes (one cheap request)
 
 
@@ -74,7 +76,7 @@ class FindHubClient:
         self._parse_update = parse_device_update_protobuf
         self._canonic_ids = get_canonic_ids
 
-        self._pending = {}           # request uuid -> device update (or None while waiting)
+        self._pending = {}           # request uuid -> list of device updates received so far
         self._lock = threading.Lock()
         # one FCM listener for the whole process; responses are matched by request uuid
         self._fcm_token = FcmReceiver().register_for_location_updates(self._on_fcm)
@@ -88,7 +90,7 @@ class FindHubClient:
         uuid = update.fcmMetadata.requestUuid
         with self._lock:
             if uuid in self._pending:
-                self._pending[uuid] = update
+                self._pending[uuid].append(update)
 
     def list_devices(self):
         device_list = self._parse_list(self._request_device_list())
@@ -102,21 +104,40 @@ class FindHubClient:
     def locate(self, canonic_id):
         uuid = self._uuid()
         with self._lock:
-            self._pending[uuid] = None
+            self._pending[uuid] = []
         try:
             self._nova_request(self._scope, self._create_location_request(canonic_id, self._fcm_token, uuid))
-            deadline = time.time() + RESPONSE_TIMEOUT_S
+            start = time.time()
+            deadline = start + RESPONSE_TIMEOUT_S
+            first_with_data = None
             while time.time() < deadline:
                 with self._lock:
-                    update = self._pending.get(uuid)
-                if update is not None:
-                    return decrypt_update(update)
+                    updates = list(self._pending.get(uuid, []))
+                if first_with_data is None and any(count_reports(u) for u in updates):
+                    first_with_data = time.time()
+                    deadline = min(deadline, first_with_data + EXTRA_WAIT_S)
                 time.sleep(0.2)
-            print(f"[collector] no answer from Google within {RESPONSE_TIMEOUT_S}s")
-            raise NoAnswer(f"Google did not answer within {RESPONSE_TIMEOUT_S} s")
+            if not updates:
+                print(f"[collector] no answer from Google within {RESPONSE_TIMEOUT_S}s")
+                raise NoAnswer(f"Google did not answer within {RESPONSE_TIMEOUT_S} s")
+            print(f"[collector]   {len(updates)} answer(s) from Google, reports per answer: "
+                  + ", ".join(str(count_reports(u)) for u in updates))
+            points, seen = [], set()
+            for u in updates:
+                for p in decrypt_update(u):
+                    key = (p["ts"], p.get("lat"), p.get("lon"), p.get("semantic"))
+                    if key not in seen:
+                        seen.add(key)
+                        points.append(p)
+            return points
         finally:
             with self._lock:
                 self._pending.pop(uuid, None)
+
+
+def count_reports(update):
+    lp = update.deviceMetadata.information.locationInformation.reports.recentLocationAndNetworkLocations
+    return len(lp.networkLocations) + (1 if lp.HasField("recentLocation") else 0)
 
 
 class NoAnswer(Exception):

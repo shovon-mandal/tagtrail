@@ -604,7 +604,7 @@ function renderHero(){
   const C = 2 * Math.PI * 29, place = d.last ? (d.last.semantic || placeAt(d.last)) : null;
   const line = d.last_ts
     ? (place ? t("At {0}, {1}", `<b>${esc(place)}</b>`, ago(d.last_ts)) : t("Last seen {0}", ago(d.last_ts))) + (d.last?.own_report ? ", " + t("by your own phone") : "")
-    : t("Waiting for the first report.");
+    : t("Waiting for the first report.") + (d.last_result ? " " + lastAnswer(d) + "." : "");
   h.innerHTML = `<div class="ringav" style="--c:${d.color}" title="${esc(d.last_ts ? dayname(d.last_ts) + " " + hm(d.last_ts) : "")}">
       <svg class="fresh" viewBox="0 0 64 64" aria-hidden="true"><circle class="bg" cx="32" cy="32" r="29"/><circle class="fg" cx="32" cy="32" r="29" stroke-dasharray="${C.toFixed(1)}" stroke-dashoffset="${(C * (1 - fresh)).toFixed(1)}"/></svg>
       ${avatar({...d, last_error: ""})}</div>
