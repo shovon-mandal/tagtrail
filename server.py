@@ -230,6 +230,20 @@ def api_track():
         return jsonify(build_track(c, device_id, since, until))
 
 
+@app.get("/api/route")
+@protected
+def api_route():
+    """The cleaned path of a tag along roads (possible route), step by step with times."""
+    import routing
+    device_id = request.args.get("device", "")
+    since, until = time_window()
+    with db.session() as c:
+        tr = build_track(c, device_id, since, until)
+        profile = db.get_settings(c).get("route_profile", "bike")
+    with db.session() as c:          # separate session: routing may take a few seconds
+        return jsonify(routing.road_route(c, tr["clean"], profile))
+
+
 @app.get("/api/points")          # kept for the old UI / scripts
 @protected
 def api_points():

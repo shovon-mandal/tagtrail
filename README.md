@@ -27,6 +27,7 @@ Everything runs on your own machine. Location reports are end-to-end encrypted b
 **Understand it**
 - Trail map for a day, 24 h, 3, 7 or 30 days or any range, with **replay** at 1x-16x.
 - **Insights**: distance per day for 30 days (tap a day to open it), weekly and monthly totals, and where the tag spends its time.
+- **Three ways to draw the path** (map layers button): **Road** follows the most likely route along roads between reports (OpenStreetMap routing, cached on the board), **Line** draws straight lines, **Points** draws no lines, only where the tag was with times, and every stop labelled with from - to and how long. During a replay only the travelled part is drawn.
 - **Trips** ("Home → KUET, 8.4 km in 38 min"), tap one to see only that trip, and a **heatmap** of where a tag spent the last 30 days.
 - **Timeline** of stops and moves, **daily summary** every morning, and **place suggestions** for spots your tags visit again and again.
 - **Archive** a tag you are not using: it leaves the map, lists and Settings with all its alerts and warnings, and is no longer checked; history is kept and Restore brings everything back.

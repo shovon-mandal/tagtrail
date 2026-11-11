@@ -84,6 +84,21 @@ svg{flex:none}
 .basemaps button[aria-pressed="true"]{border-color:var(--river);background:var(--river-soft);font-weight:600}
 .pathmode{margin-top:8px;width:100%;border:2px solid var(--line);background:var(--surface);border-radius:var(--r-sm);padding:8px;font-size:13.5px}
 .pathmode.raw{border-color:var(--river);background:var(--river-soft);font-weight:600}
+.ptitle{font-size:12.5px;color:var(--ink-2);margin:2px 0 6px;font-weight:600}
+.pathseg{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;background:var(--mist);border-radius:var(--r-sm);padding:3px;margin-bottom:10px}
+.pathseg button{border:0;background:none;border-radius:8px;padding:7px 2px;font-size:13px;color:var(--ink-2);display:flex;flex-direction:column;align-items:center;gap:2px}
+.pathseg button svg{width:20px;height:20px}
+.pathseg button[aria-pressed="true"]{background:var(--surface);color:var(--ink);font-weight:600;box-shadow:0 1px 4px rgba(20,48,43,.14)}
+.stoplabel{background:var(--surface);color:var(--ink);border:0;border-left:3px solid var(--stop);font:12px/1.3 "Figtree",sans-serif;padding:3px 8px;border-radius:6px;box-shadow:0 1px 5px rgba(20,48,43,.25);white-space:nowrap}
+.stoplabel b{font-weight:700}
+.stoplabel::before{display:none}
+.timelabel{background:none;border:0;box-shadow:none;color:var(--ink);font:600 10.5px "Figtree",sans-serif;text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 3px #fff;padding:0}
+.timelabel::before{display:none}
+#map.z-far .timelabel{display:none}             /* zoomed out: times only on stops */
+#map.z-veryfar .stoplabel{display:none}         /* very far out: stop numbers only */
+.routenote{position:fixed;z-index:640;left:432px;top:118px;background:var(--surface);border-radius:999px;box-shadow:var(--shadow);padding:5px 12px;font-size:12.5px;color:var(--ink-2);display:none}
+.routenote.on{display:block}
+@media (max-width: 760px){.routenote{left:10px;top:calc(122px + env(safe-area-inset-top))}}
 
 /* ---------- the sheet (floating card on desktop, bottom sheet on phone) ---------- */
 #panel{position:fixed;z-index:650;left:16px;top:16px;bottom:16px;width:400px;background:var(--surface);border-radius:var(--r-lg);box-shadow:var(--shadow);display:flex;flex-direction:column;overflow:hidden}
@@ -392,9 +407,16 @@ input.tgl:checked{background:var(--river)} input.tgl:checked::after{left:21px}
     <button data-b="hybrid" aria-pressed="false" data-t="Hybrid">Hybrid</button>
     <button data-b="osm" aria-pressed="false">OSM</button>
   </div>
+  <div class="ptitle" style="margin-top:12px">Path</div>
+  <div class="pathseg" id="pathseg" role="group" aria-label="How to draw the path">
+    <button data-ps="road" title="Possible route along roads"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20c3-1 3-5 6-6s5 1 7-2 1-6 3-8"/></svg>Road</button>
+    <button data-ps="line" title="Straight lines between reports"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 20 10 9l5 6 5-11"/></svg>Line</button>
+    <button data-ps="points" title="Only the places, with times; no lines"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="18" r="2.2"/><circle cx="11" cy="10" r="2.2"/><circle cx="16" cy="15" r="2.2"/><circle cx="20" cy="5" r="2.2"/></svg>Points</button>
+  </div>
+  <button class="pathmode" id="pathmode">Every raw report: off</button>
   <button class="pathmode" id="heatbtn">Heatmap: where it was most (30 days)</button>
-  <button class="pathmode" id="pathmode" data-t-title="Switch between the cleaned path and every raw report" title="Switch between the cleaned path and every raw report" data-t="Clean path">Clean path</button>
 </div>
+<div class="routenote" id="routenote"></div>
 <div class="mapnote" id="mapnote" data-t="Click on the map to set the place">Click on the map to set the place</div>
 <button class="round locate" id="locate" data-t-title="Where is it now?" title="Where is it now?">
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg></button>
@@ -537,7 +559,7 @@ $("#layersbtn").onclick = e => { e.stopPropagation(); $("#layerspop").classList.
 document.addEventListener("click", e => { if (!e.target.closest("#layerspop,#layersbtn")) $("#layerspop").classList.remove("on"); });
 $("#pathmode").onclick = () => {
   S.raw = !S.raw;
-  $("#pathmode").dataset.t = S.raw ? "Raw reports" : "Clean path"; $("#pathmode").textContent = t($("#pathmode").dataset.t);
+  $("#pathmode").textContent = S.raw ? "Every raw report: on" : "Every raw report: off";
   $("#pathmode").classList.toggle("raw", S.raw);
   drawTrails(); renderTrail();
 };
@@ -557,7 +579,43 @@ async function drawHeat(){
 }
 
 const placeLayer = L.layerGroup().addTo(map);
+const pathLayer = L.layerGroup().addTo(map);
+const zoomClass = () => { const z = map.getZoom(); $("#map").classList.toggle("z-far", z < 15); $("#map").classList.toggle("z-veryfar", z < 13); };
+map.on("zoomend", zoomClass); zoomClass();      // the full path; hidden while a replay draws the travelled part
 let replayMarker = null, progressLine = null;
+try { S.pathStyle = localStorage.getItem("tt-path") || "road"; } catch(e) { S.pathStyle = "road"; }
+S.routes = {};
+function setPathStyle(ps){
+  S.pathStyle = ps; try { localStorage.setItem("tt-path", ps); } catch(e) {}
+  document.querySelectorAll("#pathseg button").forEach(b => b.setAttribute("aria-pressed", b.dataset.ps === ps));
+  drawTrails();
+}
+document.querySelectorAll("#pathseg button").forEach(b => b.onclick = () => {
+  setPathStyle(b.dataset.ps);
+  toast({road: "Road: the most likely route along roads between reports.", line: "Line: straight lines between reports.",
+         points: "Points: only where it was, with times. No lines."}[b.dataset.ps]);
+});
+const routeKey = (id, tr) => `${id}|${tr.from}|${tr.to}|${(tr.clean || []).length}|${tr.clean?.at(-1)?.ts || 0}`;
+async function fetchRoute(id){
+  const tr = S.tracks[id]; if (!tr) return null;
+  const k = routeKey(id, tr);
+  if (S.routes[k]) return S.routes[k];
+  if (S.routes[k] === undefined) {
+    S.routes[k] = null;                                     // in progress
+    note("Finding the route along roads…");
+    try { S.routes[k] = await api(`/api/route?device=${encodeURIComponent(id)}&from=${tr.from}&to=${tr.to}`); }
+    catch(e) { S.routes[k] = {legs: [], errors: 1, routed: 0, total: 0}; }
+    const r = S.routes[k];
+    note(r.total && !r.routed && r.errors ? "Road route not available right now; showing straight lines." : "", 5000);
+    if (S.tracks[id] && routeKey(id, S.tracks[id]) === k && !playing) drawTrails();
+  }
+  return S.routes[k];
+}
+let noteTimer = null;
+function note(text, ms = 0){
+  const el = $("#routenote"); el.textContent = text; el.classList.toggle("on", !!text);
+  clearTimeout(noteTimer); if (text && ms) noteTimer = setTimeout(() => el.classList.remove("on"), ms);
+}
 
 const trackPts = tr => S.raw ? tr.points.filter(p => p.lat != null) : (tr.clean || []);   // clean path by default
 const devColor = id => (S.devices.find(d => d.id === id) || {}).color || "#1f6feb";
@@ -576,7 +634,9 @@ function drawPlaces(){
 
 function drawTrails(){
   if (S.heat && S.heatFor !== S.selected) { S.heatFor = S.selected; drawHeat(); }
-  trailLayer.clearLayers();
+  document.querySelectorAll("#pathseg button").forEach(b => b.setAttribute("aria-pressed", b.dataset.ps === S.pathStyle));
+  trailLayer.clearLayers(); pathLayer.clearLayers();
+  if (!map.hasLayer(pathLayer)) pathLayer.addTo(map);
   const ids = [...S.visible].filter(id => S.tracks[id]);
   // draw non-selected tags first so the selected one sits on top
   ids.sort((a, b) => (a === S.selected) - (b === S.selected));
@@ -589,14 +649,35 @@ function drawTrail(id, main){
   const pts = trackPts(tr);
   if (!pts.length) return;
   const t0 = pts[0].ts, t1 = pts[pts.length-1].ts, span = Math.max(1, t1 - t0);
-  // path with fade: older segments are lighter. long gaps are dashed (no reports in between)
-  for (let i = 1; i < pts.length; i++) {
-    const a = pts[i-1], b = pts[i], age = (b.ts - t0) / span;
-    const gap = S.raw ? b.ts - a.ts > 2*3600 : b.gap_before;
-    L.polyline([[a.lat,a.lon],[b.lat,b.lon]], {
-      color, weight: gap ? 2 : (main ? 4 : 3),
-      opacity: gap ? .25 : (main ? .18 : .1) + age * (main ? .75 : .45),
-      dashArray: gap ? "1 9" : null, lineCap:"round", interactive:false}).addTo(trailLayer);
+  // how to draw: road route (selected tag only), straight lines, or only points
+  const style = S.raw ? "line" : S.pathStyle === "road" && !main ? "line" : S.pathStyle;
+  const route = style === "road" ? S.routes[routeKey(id, tr)] : null;
+  if (style === "road" && !route) fetchRoute(id);
+  const seg = (coords, b, gap, routed) => {
+    const age = (b - t0) / span;
+    L.polyline(coords, {color, weight: gap ? 2 : (main ? 4 : 3),
+      opacity: gap ? .25 : (main ? (routed === false ? .15 : .2) : .1) + age * (main ? .72 : .45),
+      dashArray: gap ? "1 9" : routed === false ? "6 6" : null, lineCap:"round", lineJoin:"round", interactive:false}).addTo(pathLayer);
+  };
+  if (style === "road" && route && route.legs.length) {
+    for (const l of route.legs) seg(l.coords, l.b, l.gap, l.routed);       // dashed = no road route found for that step
+  } else if (style === "line" || style === "road") {
+    // path with fade: older segments are lighter. long gaps are dashed (no reports in between)
+    for (let i = 1; i < pts.length; i++) {
+      const a = pts[i-1], b = pts[i];
+      const gap = S.raw ? b.ts - a.ts > 2*3600 : b.gap_before;
+      seg([[a.lat,a.lon],[b.lat,b.lon]], b.ts, gap, style === "road" ? null : undefined);
+    }
+  } else if (style === "points" && main) {
+    // no lines: a dot for every place it was seen, with the time; stops get a label with from - to
+    const inStop = p => tr.stops.some(st => p.ts >= st.start && p.ts <= st.end);
+    const moving = pts.filter(p => !inStop(p));
+    moving.forEach((p, i) => {
+      const age = (p.ts - t0) / span;
+      const m = L.circleMarker([p.lat, p.lon], {radius: 5, color: "#fff", weight: 1.5, fillColor: color, fillOpacity: .35 + .65 * age})
+        .bindPopup(`<b>${hm(p.ts)}</b>, ${dayname(p.ts)}<br>` + reportPopup(p)).addTo(pathLayer);
+      if (moving.length <= 40) m.bindTooltip(hm(p.ts), {permanent: true, direction: "right", offset: [6, 0], className: "timelabel"});
+    });
   }
   if (main) {
     for (const p of (S.raw ? pts : [])) {       // report dots only in raw view, keeps the clean map tidy
@@ -616,11 +697,15 @@ function drawTrail(id, main){
         .bindPopup(`<b>Best estimate</b><br>Within about ${accTxt(e.radius).slice(1)} of this point<br>From ${e.n} report${e.n > 1 ? "s" : ""}, ${hm(e.ts)}<br><span class="note">Reports give the finder phone's position, so the tag is near it, not exactly on it.</span>`)
         .addTo(trailLayer);
     }
+    const labels = (S.raw ? "line" : S.pathStyle) === "points";
     tr.stops.forEach((s, i) => {
-      L.marker([s.lat, s.lon], {icon: L.divIcon({className:"", html:`<div class="stopicon">${i+1}</div>`, iconSize:[26,26]}),
+      const mk = L.marker([s.lat, s.lon], {icon: L.divIcon({className:"", html:`<div class="stopicon">${i+1}</div>`, iconSize:[26,26]}),
         zIndexOffset: 500, title: t("Stop {0}", i+1)})
        .bindPopup(`<b>${t("Stop {0}", i+1)}${s.place ? " - " + esc(s.place) : ""}</b><br>${dayname(s.start)} ${hm(s.start)} - ${hm(s.end)}<br>${dur(s.minutes)}, ${t("{0} reports", s.reports)}`)
        .addTo(trailLayer);
+      // Points view: every stop says where, from when to when, and for how long
+      if (labels) mk.bindTooltip(`<b>${i+1}. ${esc(s.place || "Stop")}</b><br>${hm(s.start)} - ${hm(s.end)}, ${dur(s.minutes)}`,
+        {permanent: true, direction: "right", offset: [14, 0], className: "stoplabel"});
     });
   }
   const last = pts[pts.length-1];
@@ -660,6 +745,7 @@ function resetReplay(){
   bar.style.setProperty("--c", devColor(S.selected));
   if (replayMarker) { map.removeLayer(replayMarker); replayMarker = null; }
   if (progressLine) { map.removeLayer(progressLine); progressLine = null; }
+  if (!map.hasLayer(pathLayer)) pathLayer.addTo(map);
   $("#scrub").value = 1000;
   showClock(pts.length ? pts[pts.length-1].ts : null, true);
   setPlayIcon(false);
@@ -675,18 +761,41 @@ function scrubTo(v){
   const t0 = pts[0].ts, t1 = pts[pts.length-1].ts, t = t0 + (t1 - t0) * v / 1000;
   let i = pts.findIndex(p => p.ts >= t); if (i <= 0) i = 1;
   const a = pts[i-1], b = pts[i], f = b.ts === a.ts ? 1 : Math.min(1, Math.max(0, (t - a.ts) / (b.ts - a.ts)));
-  const pos = [a.lat + (b.lat - a.lat) * f, a.lon + (b.lon - a.lon) * f];
+  let pos = [a.lat + (b.lat - a.lat) * f, a.lon + (b.lon - a.lon) * f];
+  let done = pts.slice(0, i).map(p => [p.lat, p.lon]).concat([pos]);
+  const route = !S.raw && S.pathStyle !== "line" ? S.routes[routeKey(S.selected, S.tracks[S.selected])] : null;
+  if (route && route.legs.length) [done, pos] = alongRoute(route.legs, t, done, pos);
+  if (map.hasLayer(pathLayer)) map.removeLayer(pathLayer);      // while replaying, only the travelled path is drawn
   const color = devColor(S.selected);
   const ic = devIcon(S.selected), big = ic !== "dot";
   if (!replayMarker) replayMarker = L.marker(pos, {icon: L.divIcon({className:"", html:`<div class="replayicon${big ? " ic" : ""}" style="--c:${color}">${iconSvg(ic, "#fff")}</div>`, iconSize: big ? [34,34] : [20,20]}), zIndexOffset:1000, interactive:false}).addTo(map);
   replayMarker.setLatLng(pos);
-  const done = pts.slice(0, i).map(p => [p.lat, p.lon]).concat([pos]);
   if (!progressLine) progressLine = L.polyline(done, {color, weight:6, opacity:.95, lineCap:"round", interactive:false}).addTo(map);
   else progressLine.setLatLngs(done);
   const tr = S.tracks[S.selected];
   const si = tr.stops.findIndex(s => t >= s.start && t <= s.end);
   showClock(Math.round(t), false, si >= 0 ? (tr.stops[si].place || T("Stop {0}", si + 1)) : T("moving"));
   if (playing && !map.getBounds().pad(-0.15).contains(pos)) map.panTo(pos);   // follow the marker
+}
+/* position and travelled line at time t along road-route legs */
+function alongRoute(legs, t, fallbackDone, fallbackPos){
+  const out = [];
+  let pos = null;
+  for (const l of legs) {
+    if (t >= l.b) { out.push(...l.coords); pos = l.coords[l.coords.length - 1]; continue; }
+    if (t > l.a) {                                  // inside this step: cut the step at the same share of its length
+      const f = (t - l.a) / Math.max(1, l.b - l.a), c = l.coords;
+      const d = [0]; for (let k = 1; k < c.length; k++) d.push(d[k-1] + hav({lat: c[k-1][0], lon: c[k-1][1]}, {lat: c[k][0], lon: c[k][1]}));
+      const want = d[d.length - 1] * f;
+      let k = 1; while (k < c.length - 1 && d[k] < want) k++;
+      const g = d[k] === d[k-1] ? 1 : (want - d[k-1]) / (d[k] - d[k-1]);
+      pos = [c[k-1][0] + (c[k][0] - c[k-1][0]) * g, c[k-1][1] + (c[k][1] - c[k-1][1]) * g];
+      out.push(...c.slice(0, k), pos);
+    }
+    break;
+  }
+  if (!out.length) return [fallbackDone, fallbackPos];
+  return [out, pos || fallbackPos];
 }
 function setPlayIcon(on){
   $("#play").innerHTML = on
@@ -695,8 +804,9 @@ function setPlayIcon(on){
   $("#play").setAttribute("aria-label", on ? t("Pause replay") : t("Replay the trail"));
 }
 function stopPlay(){ if (playing) cancelAnimationFrame(playing); playing = null; setPlayIcon(false); }
-$("#play").onclick = () => {
+$("#play").onclick = async () => {
   if (playing) return stopPlay();
+  if (!S.raw && S.pathStyle === "points" && S.selected) await fetchRoute(S.selected);
   const s = $("#scrub"); if (+s.value >= 1000) s.value = 0;
   setPlayIcon(true);
   let last = performance.now();
@@ -1439,6 +1549,8 @@ function renderSettings(){
     ${num("path_max_speed_kmh", "Max speed", "Faster jumps are treated as wrong reports.", "km/h", 'min="10" max="500"')}
     ${num("path_max_accuracy_m", "Max report error", "Less accurate reports are left out of the path.", "m", 'min="20" max="5000"')}
     ${num("path_gap_minutes", "Break the line after", "No straight line across a longer gap.", "min", 'min="5" max="1440"')}
+    <div class="field"><div class="lbl"><b>Road route for</b><span>The Road path follows roads that suit this. Steps are looked up once on the free OpenStreetMap routing service and kept on the board.</span></div>
+      <select data-s="route_profile">${[["bike", "Bicycle"], ["car", "Car / motorbike"], ["foot", "Walking"]].map(([v, l]) => `<option value="${v}" ${(s.route_profile || "bike") === v ? "selected" : ""}>${l}</option>`).join("")}</select></div>
   </section>
 
   <section class="card"><h3>Backup</h3>
@@ -1461,7 +1573,7 @@ function renderSettings(){
     try { S.settings = await api("/api/settings", {method:"POST", body:{[k]: v}}); toast("Saved"); }
     catch(e) { return toast(e.message, 5000); }
     if (k === "maps_api_key") setBase(S.base);
-    if (/^(stop_|path_)/.test(k)) loadTracks(false);
+    if (/^(stop_|path_|route_)/.test(k)) { S.routes = {}; loadTracks(false); }
     if (k === "notify_url") { loadHealth(); renderSettings(); }
   });
   const setup = $("#s-notify-setup"), renew = $("#s-notify-new");

@@ -41,6 +41,7 @@ DEFAULT_SETTINGS = {
     "quiet_hours": "0",           # 1 = ordinary alerts arrive silently at night (theft alerts never do)
     "quiet_start": "23",
     "quiet_end": "7",
+    "route_profile": "bike",      # road route on the map: bike, car or foot
     "password_hint": "",          # shown on the login page after Cancel (keep it cryptic)
     "public_url": "",             # address people outside can open (Tailscale Funnel), used for share links
 }
@@ -99,6 +100,11 @@ CREATE TABLE IF NOT EXISTS shares (
     device_id   TEXT NOT NULL,
     created_at  INTEGER NOT NULL,
     expires_at  INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS route_cache (
+    key         TEXT PRIMARY KEY,           -- profile + both end points of one path step
+    coords      TEXT NOT NULL,              -- JSON [[lat, lon], ...] along roads (or the straight line)
+    created_at  INTEGER NOT NULL
 );
 CREATE TABLE IF NOT EXISTS status (
     key   TEXT PRIMARY KEY,
