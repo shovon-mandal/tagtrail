@@ -98,6 +98,13 @@ svg{flex:none}
 #map.z-veryfar .stoplabel{display:none}         /* very far out: stop numbers only */
 .routenote{position:fixed;z-index:640;left:432px;top:118px;background:var(--surface);border-radius:999px;box-shadow:var(--shadow);padding:5px 12px;font-size:12.5px;color:var(--ink-2);display:none}
 .routenote.on{display:block}
+.legend-map{position:fixed;z-index:640;left:432px;bottom:96px;background:var(--surface);border-radius:var(--r-sm);box-shadow:var(--shadow);padding:7px 11px;font-size:12px;color:var(--ink-2);display:none;line-height:1.7}
+.legend-map.on{display:block}
+.legend-map i{display:inline-block;vertical-align:middle;margin-right:7px}
+.legend-map .seen{width:10px;height:10px;border-radius:50%;background:var(--c);border:2px solid #fff;box-shadow:0 0 0 1px var(--c)}
+.legend-map .pred{width:22px;height:5px;border-radius:3px;background:#8b5cf6;opacity:.5}
+.legend-map .unk{width:22px;border-top:2px dotted #8a9a95}
+@media (max-width: 760px){.legend-map{left:10px;bottom:auto;top:calc(122px + env(safe-area-inset-top))} body.sheet-full .legend-map{display:none}}
 @media (max-width: 760px){.routenote{left:10px;top:calc(122px + env(safe-area-inset-top))}}
 
 /* ---------- the sheet (floating card on desktop, bottom sheet on phone) ---------- */
@@ -417,6 +424,7 @@ input.tgl:checked{background:var(--river)} input.tgl:checked::after{left:21px}
   <button class="pathmode" id="heatbtn">Heatmap: where it was most (30 days)</button>
 </div>
 <div class="routenote" id="routenote"></div>
+<div class="legend-map" id="legendmap"><div><i class="seen"></i>Seen here</div><div><i class="pred"></i>Possible route (predicted)</div><div><i class="unk"></i>Path unknown</div></div>
 <div class="mapnote" id="mapnote" data-t="Click on the map to set the place">Click on the map to set the place</div>
 <button class="round locate" id="locate" data-t-title="Where is it now?" title="Where is it now?">
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg></button>
@@ -580,6 +588,7 @@ async function drawHeat(){
 
 const placeLayer = L.layerGroup().addTo(map);
 const pathLayer = L.layerGroup().addTo(map);
+const PRED = "#8b5cf6";      // colour of predicted (road) routes
 const zoomClass = () => { const z = map.getZoom(); $("#map").classList.toggle("z-far", z < 15); $("#map").classList.toggle("z-veryfar", z < 13); };
 map.on("zoomend", zoomClass); zoomClass();      // the full path; hidden while a replay draws the travelled part
 let replayMarker = null, progressLine = null;
@@ -606,7 +615,7 @@ async function fetchRoute(id){
     try { S.routes[k] = await api(`/api/route?device=${encodeURIComponent(id)}&from=${tr.from}&to=${tr.to}`); }
     catch(e) { S.routes[k] = {legs: [], errors: 1, routed: 0, total: 0}; }
     const r = S.routes[k];
-    note(r.total && !r.routed && r.errors ? "Road route not available right now; showing straight lines." : "", 5000);
+    note(r.total && !r.routed && r.errors ? "Road route service not reachable right now." : "", 5000);
     if (S.tracks[id] && routeKey(id, S.tracks[id]) === k && !playing) drawTrails();
   }
   return S.routes[k];
@@ -635,7 +644,7 @@ function drawPlaces(){
 function drawTrails(){
   if (S.heat && S.heatFor !== S.selected) { S.heatFor = S.selected; drawHeat(); }
   document.querySelectorAll("#pathseg button").forEach(b => b.setAttribute("aria-pressed", b.dataset.ps === S.pathStyle));
-  trailLayer.clearLayers(); pathLayer.clearLayers();
+  trailLayer.clearLayers(); pathLayer.clearLayers(); $("#legendmap").classList.remove("on");
   if (!map.hasLayer(pathLayer)) pathLayer.addTo(map);
   const ids = [...S.visible].filter(id => S.tracks[id]);
   // draw non-selected tags first so the selected one sits on top
@@ -659,8 +668,19 @@ function drawTrail(id, main){
       opacity: gap ? .25 : (main ? (routed === false ? .15 : .2) : .1) + age * (main ? .72 : .45),
       dashArray: gap ? "1 9" : routed === false ? "6 6" : null, lineCap:"round", lineJoin:"round", interactive:false}).addTo(pathLayer);
   };
+  if (main) { $("#legendmap").classList.toggle("on", style === "road"); $("#legendmap").style.setProperty("--c", color); }
   if (style === "road" && route && route.legs.length) {
-    for (const l of route.legs) seg(l.coords, l.b, l.gap, l.routed);       // dashed = no road route found for that step
+    // Only a route that passed every check is drawn as a road: in its own colour, half transparent,
+    // because it is a prediction. Steps without a trusted route say "path unknown" (thin dotted line).
+    for (const l of route.legs) {
+      if (l.gap) { seg(l.coords, l.b, true); continue; }
+      if (l.routed) L.polyline(l.coords, {color: PRED, weight: main ? 5 : 3, opacity: main ? .5 : .3, lineCap: "round", lineJoin: "round", interactive: false}).addTo(pathLayer);
+      else L.polyline(l.coords, {color: "#8a9a95", weight: 2, opacity: .7, dashArray: "2 7", lineCap: "round", interactive: false}).addTo(pathLayer);
+    }
+    if (main) for (const p of pts) {                 // where it was really seen
+      L.circleMarker([p.lat, p.lon], {radius: 4, color: "#fff", weight: 1.5, fillColor: color, fillOpacity: 1})
+        .bindPopup(`<b>Seen here ${hm(p.ts)}</b>, ${dayname(p.ts)}<br>` + reportPopup(p)).addTo(pathLayer);
+    }
   } else if (style === "line" || style === "road") {
     // path with fade: older segments are lighter. long gaps are dashed (no reports in between)
     for (let i = 1; i < pts.length; i++) {
@@ -770,8 +790,9 @@ function scrubTo(v){
   const ic = devIcon(S.selected), big = ic !== "dot";
   if (!replayMarker) replayMarker = L.marker(pos, {icon: L.divIcon({className:"", html:`<div class="replayicon${big ? " ic" : ""}" style="--c:${color}">${iconSvg(ic, "#fff")}</div>`, iconSize: big ? [34,34] : [20,20]}), zIndexOffset:1000, interactive:false}).addTo(map);
   replayMarker.setLatLng(pos);
-  if (!progressLine) progressLine = L.polyline(done, {color, weight:6, opacity:.95, lineCap:"round", interactive:false}).addTo(map);
-  else progressLine.setLatLngs(done);
+  const pc = route && route.legs.some(l => l.routed) ? PRED : color, po = pc === PRED ? .7 : .95;
+  if (!progressLine) progressLine = L.polyline(done, {color: pc, weight:6, opacity: po, lineCap:"round", lineJoin:"round", interactive:false}).addTo(map);
+  else { progressLine.setLatLngs(done); progressLine.setStyle({color: pc, opacity: po}); }
   const tr = S.tracks[S.selected];
   const si = tr.stops.findIndex(s => t >= s.start && t <= s.end);
   showClock(Math.round(t), false, si >= 0 ? (tr.stops[si].place || T("Stop {0}", si + 1)) : T("moving"));

@@ -239,9 +239,10 @@ def api_route():
     since, until = time_window()
     with db.session() as c:
         tr = build_track(c, device_id, since, until)
-        profile = db.get_settings(c).get("route_profile", "bike")
+        st = db.get_settings(c)
+        profile, vmax = st.get("route_profile", "bike"), float(st.get("path_max_speed_kmh") or 120)
     with db.session() as c:          # separate session: routing may take a few seconds
-        return jsonify(routing.road_route(c, tr["clean"], profile))
+        return jsonify(routing.road_route(c, tr["clean"], profile, vmax))
 
 
 @app.get("/api/points")          # kept for the old UI / scripts

@@ -24,13 +24,19 @@ SERVERS = {   # profile -> OSRM base url (routing.openstreetmap.de, fair use: li
 }
 MIN_STEP_M = 80          # closer points are not routed (a straight line is fine there)
 CHUNK = 25               # waypoints per request
-DETOUR = 3.0             # a road route this many times longer than the straight line is not trusted
+# A predicted route is only shown when it passes every check below. Anything else is drawn
+# as "path unknown" (a thin dotted straight line), never as a guessed road.
+DETOUR = 1.6             # road route at most 1.6x the straight distance (+ DETOUR_M) ...
+DETOUR_M = 150
+MAX_STEP_M = 3000        # reports further apart than this: too many possible roads, no guess
+SNAP_M = 60              # a report must be within this (or its own accuracy) of the road it is snapped to
+CACHE_VER = "v2"         # stricter checks: do not reuse routes accepted by the old rules
 UA = "TagTrail/1.0 (personal tag tracker; https://github.com/shovon-mandal/tagtrail)"
 _last_call = [0.0]
 
 
 def _key(profile, a, b):
-    raw = f"{profile}|{a['lat']:.5f},{a['lon']:.5f}|{b['lat']:.5f},{b['lon']:.5f}"
+    raw = f"{CACHE_VER}|{profile}|{a['lat']:.5f},{a['lon']:.5f}|{b['lat']:.5f},{b['lon']:.5f}"
     return hashlib.sha1(raw.encode()).hexdigest()
 
 
@@ -57,18 +63,37 @@ def _osrm(profile, pts):
         data = json.loads(r.read().decode())
     if data.get("code") != "Ok" or not data.get("routes"):
         raise RuntimeError(data.get("message") or data.get("code") or "no route")
+    snaps = [w.get("distance", 0) for w in data.get("waypoints", [])]
     legs = []
-    for leg in data["routes"][0]["legs"]:
+    for n, leg in enumerate(data["routes"][0]["legs"]):
         line = []
         for st in leg.get("steps", []):
             for lon, lat in st["geometry"]["coordinates"]:
                 if not line or line[-1] != [round(lat, 6), round(lon, 6)]:
                     line.append([round(lat, 6), round(lon, 6)])
-        legs.append({"coords": line, "distance": leg.get("distance", 0)})
+        legs.append({"coords": line, "distance": leg.get("distance", 0),
+                     "snap_a": snaps[n] if n < len(snaps) else 0, "snap_b": snaps[n + 1] if n + 1 < len(snaps) else 0})
     return legs
 
 
-def road_route(c, clean, profile="bike"):
+def distrust(a, b, leg, max_speed_kmh):
+    """Why this road route is NOT believable for the step from report a to report b (None = believable)."""
+    straight = analysis.haversine(a["lat"], a["lon"], b["lat"], b["lon"])
+    if len(leg["coords"]) < 2:
+        return "no route"
+    if straight > MAX_STEP_M:
+        return "reports too far apart"
+    if leg["distance"] > DETOUR * straight + DETOUR_M:
+        return "detour"
+    if max(leg.get("snap_a", 0), leg.get("snap_b", 0)) > max(SNAP_M, min(a.get("accuracy") or 0, b.get("accuracy") or 0)):
+        return "not near a road"
+    dt = b["ts"] - a.get("ts_end", a["ts"])
+    if dt > 0 and leg["distance"] / dt * 3.6 > max_speed_kmh * 1.2:
+        return "too fast"
+    return None
+
+
+def road_route(c, clean, profile="bike", max_speed_kmh=120):
     """Turn the cleaned path into legs: [{a, b (timestamps), coords, routed, gap}].
     Legs across a long gap (no reports) stay straight and are marked gap."""
     profile = profile if profile in SERVERS else "bike"
@@ -87,9 +112,12 @@ def road_route(c, clean, profile="bike"):
         if not leg["gap"]:
             hit = _cached(c, _key(profile, a, b))
             if hit:
-                leg["coords"], leg["routed"] = hit, len(hit) > 2
+                leg["coords"], leg["routed"], leg["uncertain"] = hit, len(hit) > 2, len(hit) <= 2
             else:
                 todo.append((len(legs), a, b))
+        if not leg["gap"] and analysis.haversine(a["lat"], a["lon"], b["lat"], b["lon"]) > MAX_STEP_M:
+            todo = [x for x in todo if x[0] != len(legs)]            # too far apart to guess: never asked
+            leg["uncertain"] = True
         legs.append(leg)
 
     errors = 0
@@ -107,14 +135,14 @@ def road_route(c, clean, profile="bike"):
             errors += 1
             continue
         for (idx, a, b), leg in zip(run, got):
-            straight_m = analysis.haversine(a["lat"], a["lon"], b["lat"], b["lon"])
             coords = leg["coords"]
-            if len(coords) < 2 or leg["distance"] > DETOUR * straight_m + 300:
-                coords = [[a["lat"], a["lon"]], [b["lat"], b["lon"]]]       # not believable: keep it straight
+            if distrust(a, b, leg, max_speed_kmh):
+                coords = [[a["lat"], a["lon"]], [b["lat"], b["lon"]]]       # not believable: no guess, path unknown
             else:   # join the road route to the exact report positions
                 start, end = [round(a["lat"], 6), round(a["lon"], 6)], [round(b["lat"], 6), round(b["lon"], 6)]
                 coords = ([start] if coords[0] != start else []) + coords + ([end] if coords[-1] != end else [])
             _store(c, _key(profile, a, b), coords)
             legs[idx]["coords"], legs[idx]["routed"] = coords, len(coords) > 2
+            legs[idx]["uncertain"] = len(coords) <= 2
     return {"legs": legs, "profile": profile, "errors": errors,
             "routed": sum(1 for l in legs if l["routed"]), "total": len(legs)}
