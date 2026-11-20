@@ -1764,7 +1764,8 @@ function healthChecks(){
     const title = t("Tag: {0}", esc(g.name));
     if (g.last_error) out.push({level:"bad", title, detail:t("Error: {0}", esc(g.last_error)), fix:t("Press \"Restart collector\". If the error stays, log in again on the PC and copy the new secrets.json to the board."), restart: c.can_restart});
     else if (!g.n_points) out.push({level:"warn", title, detail:t("No location yet. Google was last asked {0}.", ago(g.last_check)) + " " + lastAnswer(g), fix:t("Normal if the tag is somewhere with no Android phones around. If it is with you, check that Bluetooth and Find Hub are on in your phone.")});
-    else if (now - g.last_ts > 2 * 86400) out.push({level:"warn", title, detail:t("No location for {0}.", span(now - g.last_ts)), fix:t("Normal if the tag is somewhere with no Android phones around. If it is with you, check that Bluetooth and Find Hub are on in your phone.") + " Not using this tag any more? Archive it in Settings, Tags."});
+    else if (g.last_result === "noanswer") out.push({level:"bad", title, detail:t("No location for {0}.", span(now - g.last_ts)) + " " + lastAnswer(g) + ".", fix:t("Google's answers are not reaching TagTrail. Press \"Restart collector\". TagTrail also restarts by itself when this happens to every tag."), restart: c.can_restart});
+    else if (now - g.last_ts > 2 * 86400) out.push({level:"warn", title, detail:t("No location for {0}.", span(now - g.last_ts)) + (g.last_result ? " " + lastAnswer(g) + "." : ""), fix:t("Normal if the tag is somewhere with no Android phones around. If it is with you, check that Bluetooth and Find Hub are on in your phone.") + " Not using this tag any more? Archive it in Settings, Tags."});
     else out.push({level:"ok", title, detail:t("Last location {0}, {1} reports saved.", ago(g.last_ts), g.n_points) + " " + lastAnswer(g)});
   }
   // the board itself

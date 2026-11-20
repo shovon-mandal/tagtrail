@@ -34,6 +34,10 @@ RESPONSE_TIMEOUT_S = 60      # how long to wait for Google's FCM answer per tag
 EXTRA_WAIT_S = 4             # Google may send more answers for the same request (crowd reports
                              # often come after a first, empty or cached one); keep listening this long
 DEVICE_REFRESH_S = 15 * 60   # re-read the tag list every 15 minutes (one cheap request)
+NOANSWER_RESTART = 4         # this many "no answer" checks in a row (across 2+ tags) -> the push
+                             # listener is dead (typical after a power cut: the board booted before
+                             # the internet was back). Restart the process to get a fresh one.
+SELF_RESTART_GAP_S = 20 * 60 # but not more often than this
 
 
 def load_gfmt():
@@ -378,6 +382,40 @@ def refresh_devices(client, devices):
     return fresh
 
 
+def wait_for_internet(max_s=600):
+    """After a power cut the board is often up before the router. Google's push listener
+    started without internet may never recover, so wait (up to 10 min) for Google first."""
+    import socket
+    start = time.time()
+    while time.time() - start < max_s:
+        try:
+            socket.create_connection(("mtalk.google.com", 5228), timeout=5).close()
+            return True
+        except OSError:
+            print("[collector] waiting for internet ...")
+            time.sleep(10)
+    return False
+
+
+def check_listener(c, result, cid):
+    """Restart the collector when Google's answers stop arriving for every tag."""
+    st = db.get_status(c)
+    if result != "noanswer":
+        db.set_status(c, noanswer_streak=0, noanswer_tags="")
+        return
+    streak = int(st.get("noanswer_streak", "0") or 0) + 1
+    tags = set(filter(None, st.get("noanswer_tags", "").split(","))) | {cid}
+    db.set_status(c, noanswer_streak=streak, noanswer_tags=",".join(sorted(tags)))
+    tracked = c.execute("SELECT COUNT(*) FROM devices WHERE removed=0 AND archived=0").fetchone()[0]
+    last = int(st.get("self_restart_at", "0") or 0)
+    if streak >= NOANSWER_RESTART and (len(tags) >= 2 or tracked <= 1) and time.time() - last > SELF_RESTART_GAP_S:
+        db.set_status(c, self_restart_at=int(time.time()), noanswer_streak=0, noanswer_tags="",
+                      last_error=f"{time.strftime('%Y-%m-%d %H:%M')} Google stopped answering; restarted the listener automatically")
+        print("[collector] no answers from Google for every tag: restarting to get a fresh push listener")
+        c.commit()
+        os._exit(75)   # systemd (Restart=always) starts us again
+
+
 def run_round(client, devices):
     """Locate the given tags. Returns the ids that were actually checked
     (a tag-list refresh can cut the round short)."""
@@ -413,6 +451,7 @@ def run_round(client, devices):
                 result += f" {len(new)}"
             db.set_device_check(c, cid, err, result)
             features.record_check(c, result.startswith("ok"), err or ("no answer from Google" if result == "noanswer" else ""), cid)
+            check_listener(c, result, cid)
             dev_name = c.execute("SELECT name FROM devices WHERE id=?", (cid,)).fetchone()["name"]
             events.handle_new_points(c, cid, dev_name, new)
             db.set_status(c, last_run=int(time.time()), mode="live")   # heartbeat for the web page
@@ -436,6 +475,7 @@ def main():
 
     global CLIENT
     db.init()
+    wait_for_internet()
     client = CLIENT = FindHubClient()   # first run opens Chrome for Google login (see README)
     devices = client.list_devices()
     if args.list:
