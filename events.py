@@ -7,6 +7,7 @@ Notification target (Settings > "Notification URL") can be:
   - any webhook that accepts a plain-text POST body
 """
 import datetime
+import json
 import urllib.request
 
 import analysis
@@ -240,8 +241,19 @@ def device_alarm(c, device_id, device_name, alarm, ts, lat=None, lon=None):
         import gps
         gps.mark_moved(c, device_id, ts)
         return moved_alert(c, device_id, device_name, ts, lat, lon)
-    if db.get_settings(c).get("device_alarm_alert", "1") != "1":
+    settings = db.get_settings(c)
+    if settings.get("device_alarm_alert", "1") != "1":
         return False
+    if alarm in ("powerCut", "powerOff") and settings.get("red_on_ignition", "0") == "1":
+        # the 12 V wire is on the key: power goes every time the key is turned off. Only a
+        # cut with the engine known to be ON is a real cut.
+        row = c.execute("SELECT state FROM devices WHERE id=?", (device_id,)).fetchone()
+        try:
+            acc = (json.loads(row["state"]) if row and row["state"] else {}).get("acc")
+        except ValueError:
+            acc = None
+        if acc is not True:
+            return False
     words, urgent = DEVICE_ALARMS.get(alarm, (f"alarm: {alarm}", True))
     key = f"alarm_{device_id}_{alarm}"
     if abs(int(ts) - int(db.get_status(c).get(key, "0") or 0)) < 300:
@@ -355,6 +367,17 @@ def state_events(c, device_id, device_name, prev, st):
             found.append(("lowvolt", f"{device_name}: tracker's own battery at {st['volts']:.2f} V - it will switch off soon"))
         elif st["volts"] >= 3.75:
             db.set_status(c, **{key: "0"})
+    # Anti-theft check: parked for 10 minutes and the shock alarm still not armed (the tracker
+    # forgets it after a full power loss or a reset). Said once per parking; armed again or the
+    # engine started clears it.
+    key = f"armwarn_{device_id}"
+    if st.get("acc") is False and st.get("armed") is False and settings.get("park_move_alert", "loud") != "off":
+        if ts - int(st.get("acc_since") or ts) >= 600 and db.get_status(c).get(key) != "1":
+            db.set_status(c, **{key: "1"})
+            found.append(("alarminfo", f"{device_name}: parked, but the shock alarm is not armed - "
+                                       "send DEFENSE,1# and SENALM,ON,0# (bike card, Commands, Anti-theft)"))
+    elif st.get("armed") is True or st.get("acc") is True:
+        db.set_status(c, **{key: "0"})
     last = c.execute("SELECT lat, lon FROM points WHERE device_id=? AND lat IS NOT NULL ORDER BY ts DESC LIMIT 1",
                      (device_id,)).fetchone()
     for event, text in found:

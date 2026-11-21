@@ -488,7 +488,8 @@ input.tgl:checked{background:var(--river)} input.tgl:checked::after{left:21px}
   #panel.mini .head.hero{padding-bottom:4px}
   #panel.mini .ringav{width:44px;height:44px}#panel.mini .ringav svg.fresh{width:44px;height:44px}#panel.mini .ringav .av{width:34px;height:34px}
   #panel.mini .hero h1{font-size:18px}
-  #panel.dragging{transition:none}
+  #panel.dragging{transition:none;overflow:hidden}
+  #panel{will-change:height}
   .handle{display:block;width:100%;border:0;background:none;padding:10px 0 2px;touch-action:none}
   .handle::before{content:"";display:block;width:42px;height:5px;border-radius:3px;background:var(--line);margin:0 auto}
   .brand{display:none}
@@ -2783,18 +2784,62 @@ function sheet(mode){
 $("#handle").onclick = () => { const p = $("#panel"); sheet(p.classList.contains("mini") ? "half" : p.classList.contains("full") ? "mini" : "full"); };
 function closeSheetOnMobile(){ if (mobile()) sheet("mini"); }
 (() => {   // swipe the sheet up / down
-  let y0 = null, h0 = 0, moved = false;
-  const start = e => { if (!mobile()) return; y0 = e.touches[0].clientY; h0 = $("#panel").offsetHeight; moved = false; $("#panel").classList.add("dragging"); };
-  const move = e => { if (y0 === null) return; const dy = e.touches[0].clientY - y0; if (Math.abs(dy) > 6) moved = true;
-    if (moved) { $("#panel").style.height = Math.max(110, Math.min(innerHeight * .9, h0 - dy)) + "px"; e.preventDefault(); } };
-  const end = () => { if (y0 === null) return; const p = $("#panel"); p.classList.remove("dragging");
-    if (moved) { const r = p.offsetHeight / innerHeight; p.style.height = ""; sheet(r > .66 ? "full" : r < .3 ? "mini" : "half"); }
-    y0 = null; };
-  for (const el of [$("#handle"), document.querySelector(".head")]) {
-    el.addEventListener("touchstart", start, {passive:true});
-    el.addEventListener("touchmove", move, {passive:false});
-    el.addEventListener("touchend", end);
-  }
+  /* Drag from the handle or the header at any time; from anywhere else in the sheet when it is
+     pulled down (mini), or when its content is scrolled to the top and the finger moves down -
+     otherwise the finger scrolls the content as usual. The height follows the finger once per
+     frame, and a quick flick moves one step (mini <-> half <-> full) however short it was. */
+  const P = () => $("#panel");
+  let g = null, raf = 0;
+  const modeOf = p => p.classList.contains("full") ? "full" : p.classList.contains("mini") ? "mini" : "half";
+  const skip = t => t.closest("input, textarea, select, .leaflet-container, [data-noswipe]");
+  const start = e => {
+    if (!mobile() || e.touches.length !== 1 || skip(e.target)) return;
+    const p = P(), t = e.touches[0];
+    g = {x0: t.clientX, y0: t.clientY, h0: p.offsetHeight, top0: p.scrollTop, mode: modeOf(p), drag: false, decided: false,
+         grip: !!e.target.closest("#handle, .head"), y: t.clientY, t: e.timeStamp, v: 0};
+  };
+  const move = e => {
+    if (!g) return;
+    const t = e.touches[0], dx = t.clientX - g.x0, dy = t.clientY - g.y0;
+    if (!g.decided) {
+      if (Math.abs(dy) < 6 && Math.abs(dx) < 6) return;
+      g.decided = true;
+      // full: the content scrolls, and only a pull down from its top moves the sheet;
+      // half / mini: a vertical drag moves the sheet (like a map app), unless the content was scrolled
+      g.drag = Math.abs(dy) > Math.abs(dx) && (g.grip || g.mode === "mini" ||
+               (g.top0 <= 0 && (dy > 0 || g.mode === "half")));
+      if (!g.drag) { g = null; return; }
+      g.y0 = t.clientY; g.h0 = P().offsetHeight;          // start from here: no jump
+      P().classList.add("dragging");
+    }
+    e.preventDefault();
+    const dt = e.timeStamp - g.t;
+    if (dt > 0) g.v = 0.8 * ((t.clientY - g.y) / dt) + 0.2 * g.v;   // px per ms, smoothed
+    g.y = t.clientY; g.t = e.timeStamp;
+    const h = Math.max(110, Math.min(innerHeight * .9, g.h0 - (t.clientY - g.y0)));
+    if (!raf) raf = requestAnimationFrame(() => { raf = 0; if (g && g.drag) P().style.height = h + "px"; });
+    g.h = h;
+  };
+  const end = () => {
+    if (!g) return;
+    const st = g; g = null;
+    if (raf) { cancelAnimationFrame(raf); raf = 0; }
+    if (!st.drag) return;
+    const p = P(), order = ["mini", "half", "full"], i = order.indexOf(st.mode);
+    let next;
+    if (Math.abs(st.v) > 0.35 && st.h0 !== undefined)        // a flick: one step that way
+      next = order[Math.max(0, Math.min(2, i + (st.v < 0 ? 1 : -1)))];
+    else { const r = (st.h || p.offsetHeight) / innerHeight; next = r > .7 ? "full" : r < .32 ? "mini" : "half"; }
+    p.classList.remove("dragging");
+    p.style.height = "";
+    if (next !== "full") p.scrollTop = 0;
+    sheet(next);
+  };
+  const panel = P();
+  panel.addEventListener("touchstart", start, {passive:true});
+  panel.addEventListener("touchmove", move, {passive:false});
+  panel.addEventListener("touchend", end);
+  panel.addEventListener("touchcancel", end);
 })();
 function openSheetOnMobile(){ if (mobile()) sheet("half"); }
 

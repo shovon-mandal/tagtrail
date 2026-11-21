@@ -80,7 +80,7 @@ class Traccar:
     def _request(self, path, params=None, method="GET", payload=None):
         url = self.url + path
         if params:
-            url += "?" + urllib.parse.urlencode(params)
+            url += "?" + urllib.parse.urlencode(params, doseq=True)
         data = json.dumps(payload).encode() if payload is not None else None
         req = urllib.request.Request(url, data=data, method=method)
         req.add_header("Accept", "application/json")
@@ -159,7 +159,7 @@ class Traccar:
         window on fix times - never returns it. The event is stamped when the alarm arrived."""
         until_ts = int(until_ts or time.time() + 60)
         return self._request("/api/reports/events", {
-            "deviceId": traccar_id, "type": "alarm",
+            "deviceId": traccar_id, "type": ["alarm", "ignitionOn", "ignitionOff"],
             "from": self._iso(since_ts), "to": self._iso(until_ts),
         })
 
@@ -396,16 +396,39 @@ def _device_alarms(c, tc, traccar_id, did, name, now):
                      (did,)).fetchone()
     import events
     for e in sorted(found, key=lambda e: str(e.get("eventTime") or "")):
-        alarm = (e.get("attributes") or {}).get("alarm")
         ts = _iso_ts(e.get("eventTime"))
-        if not alarm or not ts:
+        if not ts:
             continue
         newest = max(newest, ts)
+        if e.get("type") in ("ignitionOn", "ignitionOff"):
+            # The ignition seen in a heartbeat. Some GT06 clones report it wrongly, so it is not
+            # announced as it is: ask STATUS# at once, and its ACC answer (seconds later) raises
+            # the engine alert as usual. A key turned on a parked bike is known in seconds,
+            # instead of at the next 10-minute STATUS# round.
+            _ask_status_now(c, tc, traccar_id, did)
+            continue
+        alarm = (e.get("attributes") or {}).get("alarm")
+        if not alarm:
+            continue
         print(f"[gps] {did}: alarm {alarm}")
         events.device_alarm(c, did, name, str(alarm), ts, last["lat"] if last else None,
                             last["lon"] if last else None)
     db.set_status(c, **{key: max(newest, now - 600)})
     return len(found)
+
+
+def _ask_status_now(c, tc, traccar_id, did):
+    """Send STATUS# right away (at most once a minute per tracker)."""
+    key = f"status_ask_{did}"
+    if time.time() - float(db.get_status(c).get(key, "0") or 0) < 60:
+        return False
+    db.set_status(c, **{key: int(time.time())})
+    try:
+        tc.send_command(traccar_id, "custom", {"data": "STATUS#"})
+        print(f"[gps] {did}: ignition changed - asked STATUS#")
+        return True
+    except TraccarError:
+        return False
 
 
 def _iso_ts(raw):
@@ -478,6 +501,10 @@ SMS_COMMANDS = [
     ("Anti-theft",  "arm",     "Arm 1 min after key off", "DEFENSE,1#",       "The shock alarm only works when armed (STATUS# says Defense:ON). The tracker arms itself this long after the key goes off."),
     ("Anti-theft",  "senalm",  "Shock alarm on (internet)", "SENALM,ON,0#",   "A knock on the parked bike sends an alarm over the internet - TagTrail turns it into a loud Moving-while-parked alert. No SMS cost."),
     ("Anti-theft",  "sends",   "GPS on 5 min after a knock", "SENDS,5#",      "After a knock the GPS stays awake 5 minutes, so the guard sees where the bike is going. Longer drains the tracker's own battery faster."),
+    ("Anti-theft",  "moving",  "Moved 100 m alarm (internet)", "MOVING,ON,100,0#", "The tracker's own second line: it raises an alarm by itself when it ends up 100 m from where it was armed, even if TagTrail misses the knock."),
+    ("Anti-theft",  "batalm",  "Own battery low alarm (internet)", "BATALM,ON,0#", "The tracker says when its own battery is nearly empty, so a dark tracker never comes as a surprise."),
+    ("Anti-theft",  "poweralm","Power cut alarm (internet)", "POWERALM,ON,0,10,10#", "Only if the red wire goes straight to the bike battery. With the red wire on the key, every key-off would look like a cut (TagTrail ignores those while the key is off)."),
+    ("Anti-theft",  "sleepnet","Stay online while asleep", "SZCS#SLPDISCONNECT=0", "Keeps the internet link while the tracker sleeps, so alarms and commands still get through. Usually already so; check with CXCS#SLPDISCONNECT."),
     ("Anti-theft",  "arm?",    "Check alarm settings",  "SENALM#",             "Should answer SENALM:ON,GPRS. Send DEFENSE# too: it should answer DEFENSE:1."),
 ]
 
