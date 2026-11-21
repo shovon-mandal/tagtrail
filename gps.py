@@ -535,11 +535,13 @@ _WHERE = re.compile(r"Lat:\s*([NS])?\s*(-?[\d.]+).*?Lon:\s*([EW])?\s*(-?[\d.]+)(
 
 
 def parse_where(text, reply_ts):
-    """WHERE# reply -> a point. Example:
-         Lat:N22.816000,Lon:E89.551000,Course:0.00,Speed:0.00km/h,DateTime:2026-11-21 22:20:00
-    DateTime is when the GPS last fixed, in the tracker's time zone (set to the board's, UTC+6).
-    A fix more than two minutes older than the reply is the last known spot, not a fresh one,
-    and is marked valid=False so it is never shown as "now"."""
+    """WHERE# reply -> a point. Examples:
+         Current position!Lat:N22.816,Lon:E89.551,Course:0,Speed:0
+         Last position!Lat:N22.816,Lon:E89.551,Course:81,Speed:0
+         Lat:N22.816,Lon:E89.551,Course:0,Speed:0,DateTime:2026-11-21 22:20:00
+    The tracker says "Current" when the GPS just fixed and "Last" when the GPS is asleep and
+    it is giving the last known spot. A "Last" reply, or a DateTime more than two minutes
+    older than the reply, is marked valid=False so it is never shown as a fresh "now"."""
     m = _WHERE.search(text or "")
     if not m:
         return None
@@ -556,7 +558,8 @@ def parse_where(text, reply_ts):
             fix_ts = int(time.mktime(time.strptime(m.group(6), "%Y-%m-%d %H:%M:%S")))
         except ValueError:
             pass
-    fresh = abs(int(reply_ts) - fix_ts) <= 120
+    says_last = re.search(r"\blast\s+position", text or "", re.I) is not None
+    fresh = not says_last and abs(int(reply_ts) - fix_ts) <= 120
     return {"ts": fix_ts, "lat": lat, "lon": lon, "alt": None, "accuracy": 10.0, "own_report": 0, "semantic": None,
             "speed": float(m.group(5)) if m.group(5) else None, "course": None,
             "extra": {"valid": fresh, "src": "where"}}
