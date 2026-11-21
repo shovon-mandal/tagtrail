@@ -2600,12 +2600,17 @@ function healthChecks(){
     out.push({level, title:t("Software version"), detail, fix});
   }
   const level = out.some(x => x.level === "bad") ? "bad" : out.some(x => x.level === "warn") ? "warn" : "ok";
-  return {level, items: out};
+  // "not collecting" only when collection itself is down - not because one tag has a problem
+  const down = !h || h.error || out.some(x => x.level === "bad" && x.title === t("Collector (data collection)"));
+  return {level, items: out, down};
 }
 function renderSystem(){
-  const pane = $("#tab-system"), {level, items} = healthChecks(), h = S.health || {};
+  const pane = $("#tab-system"), {level, items, down} = healthChecks(), h = S.health || {};
   const mark = {ok:"✓", warn:"!", bad:"✕"};
-  const head = level === "ok" ? t("Everything is working") : level === "warn" ? t("Something needs attention") : t("TagTrail is not collecting");
+  const nBad = items.filter(x => x.level === "bad").length;
+  const head = level === "ok" ? t("Everything is working") : level === "warn" ? t("Something needs attention")
+    : down ? t("TagTrail is not collecting")
+    : `Collecting - ${nBad === 1 ? "one thing has" : nBad + " things have"} a problem`;
   let html = `<div class="overall ${level}"><span class="big">${mark[level]}</span><div>${head}<span class="sub">${h.now ? t("Checked {0}", ago(h.now)) : ""}</span></div></div><ul class="checks">`;
   for (const it of items) html += `<li class="${it.level}"><span class="ic">${mark[it.level]}</span><span class="t">${it.title}</span>
     <span class="d">${it.detail}</span>${it.fix ? `<span class="fix">${it.fix}</span>` : ""}</li>`;
