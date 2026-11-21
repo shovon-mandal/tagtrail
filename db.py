@@ -61,7 +61,13 @@ DEFAULT_SETTINGS = {
     "dash_tiles": "today_km,engine,top_speed,rides,bike_volts,device_batt,signal,updated",   # Today card tiles, in order
     "show_address": "1",
     "auto_power_mode": "0",       # 1 = re-send the chosen power saving mode by itself when the tracker drops it
-    "parked_locate_minutes": "0", # engine off: ask the tracker for its position this often (0 = off; the TIMER setting is better)
+    "guard_enabled": "1",         # smart parked guard: poll WHERE# over the internet while the engine is off
+    "guard_base_min": "60",       # parked and still: check every this many minutes
+    "guard_settled_min": "180",   # still for a long time: back off to this many minutes
+    "guard_settle_hours": "2",    # "a long time" = still for this many hours
+    "guard_move_sec": "15",       # moving: check every this many seconds
+    "guard_move_m": "40",         # a jump bigger than this between fixes counts as movement
+    "guard_move_window_min": "3", # after movement, keep polling fast for this long
     "red_on_ignition": "0",       # 1 = the tracker's 12 V wire is on the ignition line: own battery with the key off is normal
     "status_poll_minutes": "10",  # ask connected trackers for STATUS# (voltage, power mode) this often; 0 = never
     "clock_12h": "1",             # show times as 9:05 PM instead of 21:05          # look up the street address of the current position (OpenStreetMap)

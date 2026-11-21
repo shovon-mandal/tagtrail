@@ -31,6 +31,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
+import analysis
 import db
 
 PREFIX = "gps:"
@@ -303,8 +304,11 @@ def poll(c, tc=None, on_new=None):
             # answers to STATUS#, CXZT, WHERE# ... (see Traccar.command_results for why events)
             for res, ts in _command_answers(c, tc, d.get("id"), did, raw, now):
                 _, wp = record_reply(c, did, ts, res, "net", tc, d.get("id"))
-                if wp and wp["extra"].get("valid"):         # a fresh WHERE# fix is a position too;
-                    pts.append(wp)                          # a repeat of an old one is not
+                # a WHERE# answer is a position too, but a parked bike answers the same spot
+                # over and over: store it only when it moved or enough time passed, so the
+                # trail stays clean and the guard can still tell moving from still.
+                if wp and wp["extra"].get("valid") and _fix_worth_storing(c, did, wp):
+                    pts.append(wp)
             result = f"ok {len(pts)}"
         except TraccarError as e:
             pts, err, result = [], str(e), "error"
@@ -322,7 +326,7 @@ def poll(c, tc=None, on_new=None):
             on_new(did, name, new)
     try:
         ask_status(c)
-        parked_locate(c, tc)
+        guard_poll(c, tc)
     except TraccarError:
         pass
     return checked, total_new
@@ -665,48 +669,95 @@ def keep_power_mode(c, device_id, wanted, st, tc, traccar_id):
         return False
 
 
-def parked_locate(c, tc):
-    """With the engine off a tracker reports rarely, so a bike pushed or carried away could go
-    unseen for a long time. While the engine is off, ask each connected tracker for its
-    position (WHERE#) every `parked_locate_minutes`. The answer comes back over the internet:
-    free, no SMS. With power saving on, the GPS is asleep and the answer is the last fix
-    (stored, but never shown as a fresh location); with it off, each answer is a new fix."""
+def _fix_worth_storing(c, device_id, wp):
+    """Keep a WHERE# fix only if it moved more than ~12 m from the last stored one, or more
+    than 10 minutes passed. A bike parked for hours answers the same spot every poll; without
+    this the trail would fill with thousands of identical points."""
+    last = c.execute("SELECT ts, lat, lon FROM points WHERE device_id=? AND lat IS NOT NULL "
+                     "ORDER BY ts DESC LIMIT 1", (device_id,)).fetchone()
+    if not last:
+        return True
+    if abs(wp["ts"] - last["ts"]) > 600:
+        return True
+    return analysis.haversine(wp["lat"], wp["lon"], last["lat"], last["lon"]) > 12
+
+
+def mark_moved(c, device_id, ts):
+    """Remember the last moment a tracker is known to have moved, so the guard polls fast."""
+    db.set_status(c, **{f"moved_{device_id}": int(ts)})
+
+
+def guard_poll(c, tc):
+    """Smart parked guard. While the engine is off, TagTrail asks each connected tracker where
+    it is - over the internet, free - at an interval that follows what is happening:
+
+      moving            every `guard_move_sec` (default 15 s)
+      parked and still  every `guard_base_min` (default 60 min)
+      still a long time  every `guard_settled_min` (default 180 min)
+
+    "Moving" means a movement-type alarm arrived (the tracker wakes on vibration and pushes
+    one), or the last two fixes are more than `guard_move_m` apart - set within the last
+    `guard_move_window_min`. The owner's Locate now is instant and separate from this.
+
+    With the engine on, the tracker reports on its own (TIMER T1), so the guard stays out."""
     s = db.get_settings(c)
-    try:
-        every = float(s.get("parked_locate_minutes", "5") or 0) * 60
-    except ValueError:
-        every = 300.0
-    if every <= 0:
+    if s.get("guard_enabled", "1") != "1":
         return 0
-    asked, now = 0, time.time()
+    base = _num(s.get("guard_base_min"), 60) * 60
+    settled = _num(s.get("guard_settled_min"), 180) * 60
+    settle_after = _num(s.get("guard_settle_hours"), 2) * 3600
+    move_every = max(10.0, _num(s.get("guard_move_sec"), 15))
+    move_m = _num(s.get("guard_move_m"), 40)
+    move_window = _num(s.get("guard_move_window_min"), 3) * 60
+    now = time.time()
+    asked = 0
     for d in tc.devices():
         if d.get("status") != "online":
             continue
         did = PREFIX + str(d.get("uniqueId") or "")
+        if db.is_removed(c, did):
+            continue
         row = c.execute("SELECT state FROM devices WHERE id=?", (did,)).fetchone()
         try:
             st = json.loads(row["state"]) if row and row["state"] else {}
-        except ValueError:
+        except (ValueError, TypeError):
             st = {}
-        ign = c.execute("SELECT extra FROM points WHERE device_id=? AND extra LIKE '%ignition%' ORDER BY ts DESC LIMIT 1",
-                        (did,)).fetchone()
+        ign = c.execute("SELECT extra FROM points WHERE device_id=? AND extra LIKE '%ignition%' "
+                        "ORDER BY ts DESC LIMIT 1", (did,)).fetchone()
         try:
             pos_ign = json.loads(ign["extra"]).get("ignition") if ign else None
-        except ValueError:
+        except (ValueError, TypeError):
             pos_ign = None
         engine_on = st.get("acc") if st.get("acc") is not None else pos_ign
-        if engine_on is not False:                   # running (it reports by itself) or unknown
+        if engine_on is not False:                   # running (reports on its own) or unknown
             continue
-        last_fix = c.execute("SELECT MAX(ts) FROM points WHERE device_id=? AND lat IS NOT NULL", (did,)).fetchone()[0] or 0
-        last_ask = float(db.get_status(c).get(f"parked_ask_{did}", "0") or 0)
-        if now - max(last_fix, last_ask) < every:
+
+        # the last two real fixes: a jump between them is movement
+        pts = c.execute("SELECT ts, lat, lon FROM points WHERE device_id=? AND lat IS NOT NULL "
+                        "ORDER BY ts DESC LIMIT 2", (did,)).fetchall()
+        if len(pts) == 2:
+            jump = analysis.haversine(pts[0]["lat"], pts[0]["lon"], pts[1]["lat"], pts[1]["lon"])
+            if jump > move_m:
+                mark_moved(c, did, pts[0]["ts"])
+        moved_ts = float(db.get_status(c).get(f"moved_{did}", "0") or 0)
+
+        moving = (now - moved_ts) < move_window
+        if moving:
+            interval = move_every
+        elif moved_ts and (now - moved_ts) > settle_after:
+            interval = settled                       # still for a long time: back right off
+        else:
+            interval = base
+        last_fix = pts[0]["ts"] if pts else 0
+        last_ask = float(db.get_status(c).get(f"guard_ask_{did}", "0") or 0)
+        if now - max(last_fix, last_ask) < interval:
             continue
         try:
             tc.send_command(d.get("id"), "custom", {"data": "WHERE#"})
             asked += 1
         except TraccarError:
             pass
-        db.set_status(c, **{f"parked_ask_{did}": int(now)})
+        db.set_status(c, **{f"guard_ask_{did}": int(now)})
     return asked
 
 

@@ -216,6 +216,10 @@ def alarm_events(c, device_id, device_name, new_points, settings):
         if not alarm or alarm in seen:
             continue
         seen.add(alarm)
+        # a movement-type alarm tells the guard the bike is on the move: poll fast now
+        if alarm in ("vibration", "movement", "tampering", "removing", "fallDown"):
+            import gps
+            gps.mark_moved(c, device_id, p["ts"])
         words, urgent = DEVICE_ALARMS.get(alarm, (f"alarm: {alarm}", True))
         key = f"alarm_{device_id}_{alarm}"
         if p["ts"] - int(db.get_status(c).get(key, "0") or 0) < 300:   # one per alarm per 5 min

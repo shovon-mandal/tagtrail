@@ -1193,9 +1193,12 @@ async function openTracker(d){
         <h3 style="margin:4px 0 6px;font-size:13px;text-transform:uppercase;letter-spacing:.04em;opacity:.65">Current settings</h3>
         ${trackerSettings(d)}
         <h3 style="margin:14px 0 6px;font-size:13px;text-transform:uppercase;letter-spacing:.04em;opacity:.65">Engine off: report every</h3>
-        <div class="row" style="gap:6px;margin:0 0 4px;flex-wrap:wrap">${
+        <div class="row" style="gap:6px;margin:0 0 6px;flex-wrap:wrap">${
           [[30, "30 sec"], [60, "1 min"], [120, "2 min"], [300, "5 min"], [900, "15 min"]].map(([s, lbl]) =>
             `<button class="btn small${((d.config || {}).t2 || 30) == s ? " primary" : ""}" data-t2="${s}">${lbl}</button>`).join("")}</div>
+        <div class="row" style="gap:6px;margin:0 0 4px;align-items:center"><span class="note" style="margin:0">Or type minutes:</span>
+          <input type="number" id="trk-park-min" min="0.5" max="300" step="0.5" style="width:70px" placeholder="e.g. 10">
+          <button class="btn small" id="trk-park-set">Set</button></div>
         <p class="note" style="margin:0 0 4px">Sets the tracker's own timer (<code>TIMER,30,N#</code>): while the engine is off it wakes and reports this often. Engine on stays every 30&nbsp;s. Faster means fresher, but uses the tracker's own battery quicker when the key is off.</p>
         <h3 style="margin:14px 0 6px;font-size:13px;text-transform:uppercase;letter-spacing:.04em;opacity:.65">Your own command</h3>
         <div class="row" style="gap:6px;margin:0 0 12px"><input type="text" id="trk-custom" placeholder="e.g. CXZT or TIMER,10,30#" autocomplete="off" autocapitalize="characters" style="flex:1;min-width:0;font-family:monospace">
@@ -1212,11 +1215,15 @@ async function openTracker(d){
       </div>`;
     dlg.querySelector("[data-x]").onclick = () => dlg.close();
     drawReplies(d, $("#trk-replies"));
-    dlg.querySelectorAll("[data-t2]").forEach(b => b.onclick = async () => {
-      const s = +b.dataset.t2, t1 = (d.config || {}).t1 || 30;
-      const lbl = s < 60 ? `${s} sec` : `${s / 60} min`;
+    const sendT2 = async (s) => {
+      s = Math.round(s);
+      if (!(s >= 5 && s <= 18000)) return toast("Between 5 seconds and 300 minutes.", 4000);
+      const t1 = (d.config || {}).t1 || 30, lbl = s < 60 ? `${s} sec` : `${(s / 60).toFixed(s % 60 ? 1 : 0)} min`;
       await sendToTracker(d, `TIMER,${t1},${s}#`, `Engine off: every ${lbl}`);
-    });
+    };
+    dlg.querySelectorAll("[data-t2]").forEach(b => b.onclick = () => sendT2(+b.dataset.t2));
+    $("#trk-park-set").onclick = () => { const m = +$("#trk-park-min").value; if (m > 0) sendT2(m * 60); };
+    $("#trk-park-min").onkeydown = e => { if (e.key === "Enter") $("#trk-park-set").click(); };
     const cr = $("#trk-cfg-refresh"); if (cr) cr.onclick = async () => {
       cr.disabled = true; await sendToTracker(d, "CXZT", "Reading the settings"); cr.disabled = false; };
     const ci = $("#trk-custom");
@@ -2316,7 +2323,13 @@ function renderSettings(){
     <div class="field wide"><div class="lbl"><b>Password</b><span>Kept on the board only; never sent back to this page.</span></div><input type="password" data-s="traccar_pass" value="${esc(s.traccar_pass || "")}" placeholder="${s.traccar_pass ? "unchanged" : ""}" autocomplete="new-password"></div>
     ${num("traccar_poll_seconds", "Ask Traccar every", "How often to look for new positions.", "s", 'min="15" max="3600" step="5"')}
     <label class="field"><div class="lbl"><b>Keep the power saving mode by itself</b><span>Off: when the tracker drops the mode you chose (it does after a power cut or a restart), the card says so and offers Send again. On: TagTrail re-sends it every 10 minutes until the tracker takes it - over the internet, free, no SMS.</span></div><input type="checkbox" data-s="auto_power_mode" ${s.auto_power_mode === "1" ? "checked" : ""}></label>
-    ${num("parked_locate_minutes", "Engine off: ask for the position every", "While the engine is off the tracker reports rarely. TagTrail asks it where it is this often, over the internet (free, no SMS). With power saving on its GPS is asleep and the answer is its last fix; turn power saving off for a fresh fix each time. 0 switches it off.", "min", 'min="0" max="240"')}
+    <label class="field"><div class="lbl"><b>Parked guard</b><span>While the engine is off, TagTrail asks the tracker where it is - over the internet, free - at a pace that follows what is happening: slow when it sits still, slower still when it has not moved for hours, and fast the moment it moves (the tracker wakes on a knock and reports it). Locate now is always instant.</span></div><input type="checkbox" data-s="guard_enabled" ${s.guard_enabled !== "0" ? "checked" : ""}></label>
+    ${s.guard_enabled !== "0" ? `
+    ${num("guard_base_min", "Parked: check every", "When parked and still.", "min", 'min="1" max="720"')}
+    ${num("guard_settle_hours", "Still this long, then slow down to", "After sitting still this many hours, switch to the slower rate below - to save the tracker's own battery when the key is off.", "h", 'min="0" max="48" step="0.5"')}
+    ${num("guard_settled_min", "  the slower rate", "The check rate once it has been still a long time.", "min", 'min="1" max="1440"')}
+    ${num("guard_move_sec", "Moving: check every", "The fast rate while it is moving.", "s", 'min="10" max="600"')}
+    ${num("guard_move_m", "Counts as moving when it jumps", "A jump bigger than this between two fixes, or a knock the tracker reports, switches to the fast rate.", "m", 'min="10" max="1000"')}` : ""}
     ${num("status_poll_minutes", "Check battery and power mode every", "TagTrail sends the tracker STATUS# over the internet (never SMS, no charge) and reads the voltage, power source and power saving mode from its reply. 0 switches it off.", "min", 'min="0" max="1440"')}
     <div class="field"><div class="lbl"><b>Backup tag</b><span>A Bluetooth tag hidden somewhere else on the same bike. The GPS stays the main tracker; the tag is shown under it, and if the GPS goes quiet while the tag is still seen, the bike's card says so in red. A thief who finds and cuts the wired tracker rarely finds the tag too.</span></div>
       <select data-s="backup_tag"><option value="">None</option>${S.devices.filter(d => !isGps(d.id)).map(d => `<option value="${esc(d.id)}" ${s.backup_tag === d.id ? "selected" : ""}>${esc(d.name)}</option>`).join("")}</select></div>
@@ -2371,6 +2384,7 @@ function renderSettings(){
     if (k === "other_trails") drawTrails();
     if (k === "clock_12h") { renderHero(); renderTags(); }
     if (k === "notify_url") { loadHealth(); renderSettings(); }
+    if (k === "guard_enabled") renderSettings();   // show or hide the guard sub-settings
   });
   const gpsRes = $("#s-gps-res");
   const gpsTest = $("#s-gps-test");

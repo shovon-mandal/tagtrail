@@ -166,6 +166,25 @@ Alerts and phone notifications are marked **GPS** (the wired tracker's own fix) 
 (a Bluetooth tag a passing phone saw), in the title ("Engine off (GPS)") and in the Alerts
 list. Alerts about TagTrail itself carry no mark.
 
+### Parked guard: slow when still, fast when it moves
+
+While the engine is off, TagTrail watches the bike over the internet (free, no SMS) at a
+pace that follows what is happening, so the tracker's own battery lasts when the key is off:
+
+- **Parked and still** - a check every hour (Settings > GPS trackers).
+- **Still for hours** - it backs off to a slower rate (default every 3 hours).
+- **Moving** - the tracker wakes on a knock and reports it, and a jump between fixes is also
+  caught; either switches to a fast check (default every 15 s) until it settles again.
+- **Locate now** is always instant, whatever the guard is doing.
+
+Repeated identical "parked" fixes are not added to the trail - a fix is kept only when it
+moved more than ~12 m or ten minutes passed - so a bike parked overnight does not fill the
+history with thousands of identical points.
+
+The tracker's own report interval is separate and set in the Tracker panel ("Engine off:
+report every", presets from 30 s to 15 min or a typed value): that is the tracker waking on
+its own timer, while the guard is TagTrail asking from outside.
+
 ### Engine off: where it stopped, then every few minutes
 
 The moment the engine is switched off you get a notification with where it stopped (a
