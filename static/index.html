@@ -532,6 +532,9 @@ input.tgl:checked{background:var(--river)} input.tgl:checked::after{left:21px}
   /* the whole sheet scrolls as one; the handle and the bottom navigation stay put */
   #panel{display:block;overflow-y:auto;overscroll-behavior:contain}
   #panel.mini{overflow:hidden}
+  /* half open: nothing scrolls inside, so a swipe anywhere moves the whole sheet (up = full,
+     like a map app); only the full sheet scrolls its content */
+  #panel:not(.full){overflow-y:hidden;touch-action:pan-x}   /* vertical swipes are the sheet's */
   #panel .tabpane{overflow:visible;min-height:45vh;border-top:1px solid var(--line)}
   .handle{position:sticky;top:0;background:var(--surface);z-index:3}
   nav.tabs{position:sticky;bottom:0;z-index:3}
@@ -2925,10 +2928,10 @@ function closeSheetOnMobile(){ if (mobile()) sheet("mini"); }
     if (!g.decided) {
       if (Math.abs(dy) < 6 && Math.abs(dx) < 6) return;
       g.decided = true;
-      // The content always scrolls natively (smooth). The sheet moves only from the handle /
-      // header, when pulled down (mini: nothing to scroll), or when pulled down from the very
-      // top of the content - where the browser has nothing to scroll anyway.
-      g.drag = Math.abs(dy) > Math.abs(dx) && (g.grip || g.mode === "mini" || (g.top0 <= 0 && dy > 0));
+      // Half / mini: nothing scrolls inside, so any vertical swipe moves the sheet. Full: the
+      // content scrolls natively (smooth); the sheet moves from the handle / header, or when
+      // pulled down from the very top of the content.
+      g.drag = Math.abs(dy) > Math.abs(dx) && (g.grip || g.mode !== "full" || (g.top0 <= 0 && dy > 0));
       if (!g.drag) { g = null; return; }
       g.y0 = t.clientY; g.h0 = P().offsetHeight;          // start from here: no jump
       P().classList.add("dragging");
