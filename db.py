@@ -306,7 +306,47 @@ def list_devices(c):
         # best estimate from the latest reports (same rule as the UI); None when nothing in 6 h
         import analysis
         d["estimate"] = analysis.best_estimate(get_points(c, r["id"], int(time.time()) - 6 * 3600)) if last else None
+        if d.get("source") == "gps":
+            d["security"] = _security(c, r["id"])
         out.append(d)
+    return out
+
+
+THEFT_EVENTS = ("parkmove", "parkmovelow", "alarm", "ignition", "watch", "watchmove", "backup")
+
+
+def _security(c, device_id):
+    """What the bike card shows about anti-theft: where it was parked and how far it is now,
+    the last theft signal, how many in 24 h, when the tracker last answered."""
+    st = get_status(c)
+    out = {}
+    try:
+        spot = json.loads(st.get(f"park_spot_{device_id}") or "{}")
+    except ValueError:
+        spot = {}
+    if spot.get("lat") is not None:
+        out["spot"] = {"lat": spot["lat"], "lon": spot["lon"], "ts": spot.get("ts")}
+        fix = c.execute("SELECT lat, lon, ts FROM points WHERE device_id=? AND lat IS NOT NULL "
+                        "AND (extra IS NULL OR extra NOT LIKE '%\"valid\":false%') ORDER BY ts DESC LIMIT 1",
+                        (device_id,)).fetchone()
+        if fix:
+            import analysis
+            out["away_m"] = round(analysis.haversine(spot["lat"], spot["lon"], fix["lat"], fix["lon"]))
+    for k, key in (("moved_ts", "moved_"), ("guard_ask_ts", "guard_ask_")):
+        try:
+            v = int(float(st.get(key + device_id) or 0))
+        except ValueError:
+            v = 0
+        if v:
+            out[k] = v
+    q = ",".join("?" * len(THEFT_EVENTS))
+    last = c.execute(f"SELECT ts, event, message FROM alerts WHERE device_id=? AND event IN ({q}) ORDER BY ts DESC LIMIT 1",
+                     (device_id, *THEFT_EVENTS)).fetchone()
+    if last:
+        out["last_signal"] = dict(last)
+    out["signals_24h"] = c.execute(f"SELECT COUNT(*) FROM alerts WHERE device_id=? AND event IN ({q}) AND ts>?",
+                                   (device_id, *THEFT_EVENTS, int(time.time()) - 86400)).fetchone()[0]
+    out["last_reply"] = c.execute("SELECT MAX(ts) FROM tracker_replies WHERE device_id=?", (device_id,)).fetchone()[0]
     return out
 
 
@@ -420,7 +460,10 @@ def prune(c):
     if days <= 0:
         return 0
     cutoff = int(time.time() - days * 86400)
-    c.execute("DELETE FROM alerts WHERE ts < ? AND pinned=0", (cutoff,))   # kept alerts stay
+    # Alerts are the security log: kept for at least a year, however short the position
+    # history is set. Kept (pinned) alerts are never deleted automatically.
+    alert_cutoff = int(time.time() - max(days, 365) * 86400)
+    c.execute("DELETE FROM alerts WHERE ts < ? AND pinned=0", (alert_cutoff,))
     c.execute("DELETE FROM tracker_replies WHERE ts < ?", (cutoff,))
     return c.execute("DELETE FROM points WHERE ts < ?", (cutoff,)).rowcount
 
@@ -456,9 +499,18 @@ def add_alert(c, device_id, place_id, event, ts, message, lat=None, lon=None):
               (device_id, place_id, event, ts, message, lat, lon))
 
 
-def list_alerts(c, limit=100):
-    """Kept (pinned) alerts first, then the newest."""
-    return [dict(r) for r in c.execute("SELECT * FROM alerts WHERE device_id NOT IN (SELECT id FROM devices WHERE archived=1) ORDER BY pinned DESC, id DESC LIMIT ?", (limit,))]
+def list_alerts(c, limit=300, before_id=None):
+    """Kept (pinned) alerts first, then the newest. With `before_id`: the next older page of
+    unkept alerts, so older ones are never out of reach (they used to drop off the list)."""
+    hide = "device_id NOT IN (SELECT id FROM devices WHERE archived=1)"
+    if before_id:
+        return [dict(r) for r in c.execute(f"SELECT * FROM alerts WHERE {hide} AND pinned=0 AND id<? "
+                                           "ORDER BY id DESC LIMIT ?", (int(before_id), limit))]
+    return [dict(r) for r in c.execute(f"SELECT * FROM alerts WHERE {hide} ORDER BY pinned DESC, id DESC LIMIT ?", (limit,))]
+
+
+def count_alerts(c):
+    return c.execute("SELECT COUNT(*) FROM alerts WHERE device_id NOT IN (SELECT id FROM devices WHERE archived=1)").fetchone()[0]
 
 
 def mark_alerts_seen(c, ids=None):

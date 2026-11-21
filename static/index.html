@@ -3,7 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#fbfcf8">
 <title>TagTrail</title>
+<script>/* theme before first paint: auto (follow the phone) | light | dark */
+try { const t = localStorage.getItem("tt-theme"); if (t === "light" || t === "dark") document.documentElement.dataset.theme = t; } catch(e) {}
+</script>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><path d='M5 25 C11 25 9 9 17 9 S23 21 27 7' fill='none' stroke='%231f6feb' stroke-width='4' stroke-linecap='round'/><circle cx='27' cy='7' r='4' fill='%23d9383a'/></svg>">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -23,9 +27,20 @@
   color:var(--ink); background:var(--page);
 }
 @media (prefers-color-scheme: dark){
-  :root{ --ink:#e3ece8; --ink-2:#95aaa4; --mist:#22302d; --line:#2e3e3a; --surface:#18221f; --page:#101815;
-         --river:#3fbf9f; --river-soft:#1d3a33; --focus:#3fbf9f; --shadow:0 10px 32px rgba(0,0,0,.45); }
+  :root:not([data-theme="light"]){ --ink:#e3ece8; --ink-2:#95aaa4; --mist:#22302d; --line:#2e3e3a; --surface:#18221f; --page:#101815;
+         --river:#3fbf9f; --river-soft:#1d3a33; --focus:#3fbf9f; --shadow:0 10px 32px rgba(0,0,0,.45); color-scheme:dark; }
 }
+:root[data-theme="dark"]{ --ink:#e3ece8; --ink-2:#95aaa4; --mist:#22302d; --line:#2e3e3a; --surface:#18221f; --page:#101815;
+       --river:#3fbf9f; --river-soft:#1d3a33; --focus:#3fbf9f; --shadow:0 10px 32px rgba(0,0,0,.45); color-scheme:dark; }
+:root[data-theme="light"]{ color-scheme:light; }
+/* dark street map: the same tiles, inverted (satellite stays as it is) */
+body.darkmap #map{background:#1b2422}
+body.darkmap .leaflet-tile-pane{filter:invert(.9) hue-rotate(180deg) brightness(.95) contrast(.92) saturate(.8)}
+body.darkmap .leaflet-control-attribution{background:rgba(24,34,31,.75)!important;color:#95aaa4}
+body.darkmap .leaflet-control-attribution a{color:#3fbf9f}
+.themeseg{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.themeseg button{border:2px solid var(--line);background:var(--surface);border-radius:var(--r-sm);padding:7px 4px;font-size:13.5px}
+.themeseg button[aria-pressed="true"]{border-color:var(--river);background:var(--river-soft);font-weight:600}
 *{box-sizing:border-box}
 html,body{height:100%;margin:0;overflow:hidden}
 body{font-size:15px;line-height:1.5}
@@ -257,6 +272,14 @@ a.btn{color:var(--ink);text-decoration:none;display:inline-block}
 .gstat .off{opacity:.75}
 .pwrtoggle{display:flex;align-items:center;gap:10px;margin-top:9px;padding:8px 10px;border:1px solid var(--line);border-radius:var(--r-sm);background:var(--surface)}
 .pwrtoggle .t{flex:1;min-width:0;font-size:13px;line-height:1.3}
+.secgrid{display:grid;grid-template-columns:auto 1fr;gap:5px 12px;margin-top:9px;padding:9px 11px;border:1px solid var(--line);border-radius:var(--r-sm);background:var(--surface);font-size:13px;line-height:1.35}
+.secgrid .sechead{grid-column:1/-1;display:flex;align-items:center;gap:6px;font-weight:700;font-size:13.5px}
+.secgrid .sechead svg{width:16px;height:16px}
+.secgrid .k{color:var(--ink-2);white-space:nowrap}
+.secgrid .v{min-width:0}
+.secgrid .ok{color:#2f9e44}.secgrid .bad{color:var(--signal)}.secgrid .warnc{color:var(--amber)}.secgrid .mut{color:var(--ink-2)}
+.secgrid a{color:var(--river)}
+#panel.mini .secgrid{display:none}
 .pwrtoggle .t b{display:block;font-size:13.5px}
 .pwrtoggle .seg{display:flex;border:1px solid var(--line);border-radius:999px;overflow:hidden;flex:none}
 .pwrtoggle .seg button{border:0;background:none;padding:5px 11px;white-space:nowrap;font:600 12.5px/1 inherit;color:var(--ink);cursor:pointer}
@@ -546,6 +569,10 @@ input.tgl:checked{background:var(--river)} input.tgl:checked::after{left:21px}
     <button data-b="hybrid" aria-pressed="false" data-t="Hybrid">Hybrid</button>
     <button data-b="osm" aria-pressed="false">OSM</button>
   </div>
+  <div class="ptitle" style="margin-top:12px">Theme</div>
+  <div class="themeseg" id="themeseg" role="group" aria-label="Theme">
+    <button data-theme="auto">Auto</button><button data-theme="light">Light</button><button data-theme="dark">Dark</button>
+  </div>
   <div class="ptitle" style="margin-top:12px">Path</div>
   <div class="pathseg" id="pathseg" role="group" aria-label="How to draw the path">
     <button data-ps="road" title="Possible route along roads"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20c3-1 3-5 6-6s5 1 7-2 1-6 3-8"/></svg>Road</button>
@@ -694,7 +721,27 @@ async function setBase(kind){
   }
   if (baseLayer) map.removeLayer(baseLayer);
   baseLayer = L.tileLayer(url, {subdomains: subs, maxZoom: 20, attribution: attr}).addTo(map);
+  applyTheme();
 }
+/* ---------- theme: auto / light / dark ---------- */
+function themeChoice(){ try { return localStorage.getItem("tt-theme") || "auto"; } catch(e) { return "auto"; } }
+function isDark(){
+  const t = themeChoice();
+  return t === "dark" || (t === "auto" && matchMedia("(prefers-color-scheme: dark)").matches);
+}
+function applyTheme(){
+  const t = themeChoice();
+  if (t === "auto") delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = t;
+  document.body.classList.toggle("darkmap", isDark() && (S.base === "roadmap" || S.base === "osm" || !S.base));
+  document.querySelectorAll("#themeseg button").forEach(b => b.setAttribute("aria-pressed", b.dataset.theme === t));
+  const m = document.querySelector('meta[name="theme-color"]');
+  if (m) m.content = isDark() ? "#18221f" : "#fbfcf8";
+}
+document.querySelectorAll("#themeseg button").forEach(b => b.onclick = () => {
+  try { localStorage.setItem("tt-theme", b.dataset.theme); } catch(e) {}
+  applyTheme(); toast(b.dataset.theme === "auto" ? "Theme follows the phone" : b.dataset.theme === "dark" ? "Dark theme" : "Light theme");
+});
+matchMedia("(prefers-color-scheme: dark)").addEventListener?.("change", applyTheme);
 document.querySelectorAll("#basemaps button").forEach(b => b.onclick = () => { setBase(b.dataset.b); $("#layerspop").classList.remove("on"); });
 $("#heatbtn").onclick = () => { S.heat = !S.heat; S.heatFor = S.selected; drawHeat(); if (S.heat) toast("Heatmap on: the redder, the more time the tag spent there."); };
 $("#layersbtn").onclick = e => { e.stopPropagation(); $("#layerspop").classList.toggle("on"); };
@@ -1820,7 +1867,39 @@ function gpsStatus(d){
     g === "on" ? `<b>GPS on, searching</b> &middot; checked ${hm(st.ts)}` :
     `<b style="color:var(--amber)">GPS asleep</b>${st.acc === false ? " while the engine is off" : ""} &middot; checked ${hm(st.ts)}. A position asked for now is the last fix.`;
   return `<div class="gstat">${chips}</div>
-    <div class="pwrtoggle" style="--c:${d.color}"><div class="t"><b>GPS</b>${gpsLine}</div></div>`;
+    <div class="pwrtoggle" style="--c:${d.color}"><div class="t"><b>GPS</b>${gpsLine}</div></div>${securityPanel(d)}`;
+}
+/* ---------- anti-theft at a glance (bike card) ---------- */
+function securityPanel(d){
+  const st = d.state || {}, sec = d.security || {}, s = S.settings || {};
+  const now = Date.now() / 1000;
+  const dur = sec => sec < 3600 ? `${Math.max(1, Math.round(sec / 60))} min` : sec < 86400 ? `${Math.floor(sec / 3600)} h ${Math.round(sec % 3600 / 60)} min` : `${Math.floor(sec / 86400)} d ${Math.floor(sec % 86400 / 3600)} h`;
+  const parked = st.acc === false;
+  const lim = +(s.guard_move_m || 40);
+  const rows = [];
+  // 1. shock alarm
+  rows.push(["Shock alarm", st.armed === true ? `<b class="ok">Armed</b>` : st.armed === false ? `<b class="${parked ? "bad" : "mut"}">Not armed</b>${parked ? " - send DEFENSE,1#" : " (arms itself after the key is off)"}` : "unknown"]);
+  // 2. parked where, how long, how far now
+  if (parked && st.acc_since) {
+    const away = sec.away_m;
+    rows.push(["Parked", `${dur(now - st.acc_since)}${away != null ? ` &middot; <b class="${away > lim ? "bad" : "ok"}">${away > lim ? `${away} m from the parked spot` : "still at the parked spot"}</b>` : ""}`]);
+  } else if (st.acc === true) rows.push(["Engine", `<b class="ok">On</b>${st.acc_since ? ` for ${dur(now - st.acc_since)}` : ""}`]);
+  // 3. theft signals
+  const ls = sec.last_signal;
+  rows.push(["Theft signals", `${sec.signals_24h ? `<b class="${sec.signals_24h ? "bad" : ""}">${sec.signals_24h} in 24 h</b>` : "none in 24 h"}${ls ? ` &middot; last: ${esc((AL[ls.event] || ["", "alert"])[1])}, ${ago(ls.ts)}` : ""}`]);
+  // 4. guard
+  const fast = sec.moved_ts && now - sec.moved_ts < (+(s.guard_move_window_min || 3) * 60);
+  rows.push(["Parked guard", s.guard_enabled === "0" ? "off (alerts still work)" : !parked ? "waiting for the key to go off" :
+    fast ? `<b class="bad">checking every ${s.guard_move_sec || 15} s (movement)</b>` : `checking every ${s.guard_base_min || 60} min${sec.guard_ask_ts ? `, last ${ago(sec.guard_ask_ts)}` : ""}`]);
+  // 5. link and power
+  const contact = Math.max(d.last_ts || 0, sec.last_reply || 0, st.ts || 0);
+  rows.push(["Last contact", `${contact ? ago(contact) : "never"}${st.signal ? ` &middot; signal ${esc(st.signal)}` : ""}${st.data ? ` &middot; data ${esc(st.data)}` : ""}`]);
+  if (st.source === "battery" && st.volts != null) {
+    const pct = Math.max(0, Math.min(100, Math.round((st.volts - 3.5) / 0.7 * 100)));
+    rows.push(["Tracker battery", `<b class="${pct < 20 ? "bad" : pct < 45 ? "warnc" : "ok"}">${pct}%</b> (${st.volts.toFixed(2)} V, own cell)`]);
+  } else if (st.source === "bike" && st.volts != null) rows.push(["Bike battery", `${st.volts.toFixed(1)} V &middot; tracker on bike power`]);
+  if (sec.spot) rows.push(["Parked spot", `<a href="https://www.google.com/maps?q=${sec.spot.lat},${sec.spot.lon}" target="_blank" rel="noopener">open in Maps</a>`]);
+  return `<div class="secgrid"><div class="sechead">${ui("watch")}Security</div>${rows.map(([k, v]) => `<div class="k">${k}</div><div class="v">${v}</div>`).join("")}</div>`;
 }
 async function setPowerMode(d, mode){
   // this firmware ignores PWRMD,1#; PWRMD,0# switches power saving off (it then reports PWRMD:1)
@@ -2245,7 +2324,9 @@ function alertItem(a){
 function renderAlerts(){
   const pane = $("#tab-alerts");
   const canNotify = "Notification" in window;
-  const kept = S.alerts.filter(a => a.pinned), rest = S.alerts.filter(a => !a.pinned);
+  // the newest 300 come with every refresh; older pages stay once loaded ("Show older")
+  const all = [...S.alerts, ...(S.older || []).filter(o => !S.alerts.some(a => a.id === o.id))];
+  const kept = all.filter(a => a.pinned), rest = all.filter(a => !a.pinned);
   const readCount = rest.filter(a => a.seen && !S.freshAlerts?.has(a.id)).length;
   let html = "";
   if (S.health && !S.health.notify) html += `<div class="sugg" style="margin-top:12px"><b>Get alerts on your phone</b><span class="meta">Takes a minute with the free ntfy app.</span><div class="row"><button class="btn small primary" data-gonotify>Set up phone alerts</button></div></div>`;
@@ -2256,7 +2337,22 @@ function renderAlerts(){
   if (!S.alerts.length) html += `<div class="empty">No alerts. You get one when a watched tag moves, a tag arrives at or leaves a place with alerts on, a tag goes silent, and every morning with yesterday's summary.</div>`;
   if (kept.length) html += `<div class="ahead">Kept</div><ul class="alist">${kept.map(alertItem).join("")}</ul>`;
   if (rest.length) html += `${kept.length ? `<div class="ahead">Recent</div>` : ""}<ul class="alist">${rest.map(alertItem).join("")}</ul>`;
+  const unkeptNew = S.alerts.filter(a => !a.pinned).length;
+  if (rest.length && (S.olderMore ?? unkeptNew >= 300))
+    html += `<div class="row" style="justify-content:center;margin:10px 0"><button class="btn small" id="olderbtn">Show older alerts</button></div>`;
+  if (all.length) html += `<p class="note" style="text-align:center;margin:6px 0 0">Showing ${all.length}${S.alertTotal ? ` of ${S.alertTotal}` : ""}. Alerts are kept for a year; kept ones forever.</p>`;
   pane.innerHTML = html;
+  const ob = $("#olderbtn");
+  if (ob) ob.onclick = async () => {
+    const oldest = Math.min(...rest.map(a => a.id));
+    ob.disabled = true;
+    try {
+      const r = await api(`/api/alerts?before=${oldest}`);
+      S.older = [...(S.older || []), ...r.alerts]; S.olderMore = r.more;
+    } catch(e) { toast(e.message); }
+    renderAlerts();
+  };
+  if (!S.alertTotal) api("/api/alerts/count").then(r => { S.alertTotal = r.total; }).catch(() => {});
 
   const cr = $("#clearread");
   if (cr) cr.onclick = async () => {
@@ -2269,9 +2365,11 @@ function renderAlerts(){
     const id = +li.dataset.id;
     li.querySelector("[data-pin]").onclick = async e => {
       e.stopPropagation();
-      const a = S.alerts.find(x => x.id === id);
-      S.alerts = await api(`/api/alerts/${id}`, {method:"PATCH", body:{pinned: !a.pinned}});
-      renderAlerts(); toast(a.pinned ? "No longer kept" : "Kept");
+      const a = S.alerts.find(x => x.id === id) || (S.older || []).find(x => x.id === id);
+      const wasPinned = a.pinned;
+      S.alerts = await api(`/api/alerts/${id}`, {method:"PATCH", body:{pinned: !wasPinned}});
+      const o = (S.older || []).find(x => x.id === id); if (o) o.pinned = wasPinned ? 0 : 1;
+      renderAlerts(); toast(wasPinned ? "No longer kept" : "Kept");
     };
     li.querySelector("[data-del]").onclick = e => { e.stopPropagation(); deleteAlert(id); };
     if (li.dataset.lat) li.onclick = () => {
@@ -2285,6 +2383,13 @@ function renderAlerts(){
 }
 /* delete now on screen, for real after 5 s unless Undo is tapped */
 function deleteAlert(id){
+  const oi = (S.older || []).findIndex(x => x.id === id);
+  if (oi >= 0) {      // an older alert: same undo, kept out of the newest list
+    const [g] = S.older.splice(oi, 1); renderAlerts();
+    const tm = setTimeout(() => api(`/api/alerts/${id}`, {method:"DELETE"}).catch(() => {}), 5000);
+    toast("Alert deleted", 5000, {label: "Undo", fn: () => { clearTimeout(tm); S.older.splice(oi, 0, g); renderAlerts(); }});
+    return;
+  }
   const i = S.alerts.findIndex(x => x.id === id); if (i < 0) return;
   const [gone] = S.alerts.splice(i, 1); renderAlerts(); updateBadge();
   const timer = setTimeout(() => api(`/api/alerts/${id}`, {method:"DELETE"}).catch(() => {}), 5000);
@@ -2314,6 +2419,10 @@ function num(key, label, help, unit, attrs = ""){
 }
 const hourOpts = v => Array.from({length: 24}, (_, h) => `<option value="${h}" ${+v === h ? "selected" : ""}>${pad(h)}:00</option>`).join("");
 function renderSettings(){
+  setTimeout(() => document.querySelectorAll("#s-theme button").forEach(btn => btn.onclick = () => {
+    try { localStorage.setItem("tt-theme", btn.dataset.theme); } catch(e) {}
+    applyTheme(); document.querySelectorAll("#s-theme button").forEach(x => x.setAttribute("aria-pressed", x === btn));
+  }), 0);
   const s = S.settings, pane = $("#tab-settings");
   const topic = (s.notify_url || "").match(/^https:\/\/ntfy\.sh\/([\w-]+)$/)?.[1];
   const hours = Array.from({length: 24}, (_, h) => `<option value="${h}" ${+s.summary_hour === h ? "selected" : ""}>${pad(h)}:00</option>`).join("");
@@ -2323,6 +2432,10 @@ function renderSettings(){
     <div class="linkbox"><code>${esc(s.public_url)}</code><button class="btn small" id="s-copyurl">Copy</button></div>
     <ol class="steps"><li>Tap Copy.</li><li>Tap <b>Change server</b>, paste the address, tap Connect.</li><li>Enter your TagTrail password once.</li></ol>
     <div class="row" style="margin-bottom:12px"><button class="btn small primary" id="s-server2">Change server</button></div></section>` : ""}
+
+  <section class="card"><h3>Appearance</h3>
+    <div class="field wide"><div class="lbl"><b>Theme</b><span>Auto follows the phone. Dark also darkens the street map (satellite stays as it is).</span></div>
+      <div class="themeseg" id="s-theme" style="min-width:210px">${["auto","light","dark"].map(x => `<button data-theme="${x}" aria-pressed="${themeChoice() === x}">${x[0].toUpperCase() + x.slice(1)}</button>`).join("")}</div></div></section>
 
   <section class="card"><h3>Phone alerts</h3>
     ${s.notify_url ? `<div class="okline">Phone alerts are on</div>

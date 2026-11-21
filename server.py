@@ -396,7 +396,18 @@ def api_place_delete(place_id):
 @protected
 def api_alerts():
     with db.session() as c:
+        before = request.args.get("before")
+        if before:      # older page: {alerts, more}
+            page = db.list_alerts(c, limit=200, before_id=int(before))
+            return jsonify({"alerts": page, "more": len(page) == 200})
         return jsonify(db.list_alerts(c))
+
+
+@app.get("/api/alerts/count")
+@protected
+def api_alerts_count():
+    with db.session() as c:
+        return jsonify({"total": db.count_alerts(c)})
 
 
 @app.post("/api/alerts/seen")
