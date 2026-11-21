@@ -132,6 +132,23 @@ class Traccar:
             "to": self._iso(until_ts),
         })
 
+    def command_results(self, traccar_id, since_ts, until_ts=None):
+        """Answers to commands, as Traccar's commandResult events.
+
+        Why not the positions: Traccar stores a command answer as a position that copies the
+        last GPS fix - including that fix's time. With the engine off and the GPS asleep that
+        time can be hours old, so a time-window query on positions never returns the answer.
+        The event is stamped when the answer arrived."""
+        until_ts = int(until_ts or time.time() + 60)
+        return self._request("/api/reports/events", {
+            "deviceId": traccar_id, "type": "commandResult",
+            "from": self._iso(since_ts), "to": self._iso(until_ts),
+        })
+
+    def latest(self, traccar_id):
+        """The newest position Traccar holds for one tracker, whatever its fix time."""
+        return self._request("/api/positions", {"deviceId": traccar_id})
+
     def send_command(self, traccar_id, cmd_type, attributes=None):
         return self._request("/api/commands/send", method="POST", payload={
             "deviceId": traccar_id,
@@ -278,14 +295,11 @@ def poll(c, tc=None, on_new=None):
             # say "seen just now" with a location that could be hours old.
             pts = [p for p in (to_point(r) for r in (raw or [])
                                if not r.get("outdated") and not (r.get("attributes") or {}).get("result")) if p]
-            # replies to STATUS# (and any other command) ride along as a `result` attribute
-            for r in (raw or []):
-                res = (r.get("attributes") or {}).get("result")
-                ts = _ts(r)
-                if res and ts:
-                    _, wp = record_reply(c, did, ts, str(res), "net", tc, d.get("id"))
-                    if wp:                                  # a WHERE# answer is a position too
-                        pts.append(wp)
+            # answers to STATUS#, CXZT, WHERE# ... (see Traccar.command_results for why events)
+            for res, ts in _command_answers(c, tc, d.get("id"), did, raw, now):
+                _, wp = record_reply(c, did, ts, res, "net", tc, d.get("id"))
+                if wp:                                      # a WHERE# answer is a position too
+                    pts.append(wp)
             result = f"ok {len(pts)}"
         except TraccarError as e:
             pts, err, result = [], str(e), "error"
@@ -306,6 +320,65 @@ def poll(c, tc=None, on_new=None):
     except TraccarError:
         pass
     return checked, total_new
+
+
+def _command_answers(c, tc, traccar_id, did, route_positions, now):
+    """Every command answer since the last one seen, from three places (duplicates are
+    dropped by the replies table): commandResult events, the route positions, and the
+    single newest position. Returns [(text, unix time it arrived)]."""
+    key = f"answers_since_{did}"
+    since = int(float(db.get_status(c).get(key, "0") or 0)) or now - 3600
+    found = []
+    try:
+        for e in tc.command_results(traccar_id, since - 5, now + 60) or []:
+            res = (e.get("attributes") or {}).get("result")
+            ts = _iso_ts(e.get("eventTime"))
+            if res and ts:
+                found.append((str(res), ts))
+    except TraccarError:
+        pass                                     # an older Traccar without the events report
+    for r in route_positions or []:
+        res = (r.get("attributes") or {}).get("result")
+        ts = _iso_ts(r.get("deviceTime") or r.get("serverTime")) or _ts(r)
+        if res and ts:
+            found.append((str(res), ts))
+    try:
+        for r in tc.latest(traccar_id) or []:
+            res = (r.get("attributes") or {}).get("result")
+            ts = _iso_ts(r.get("deviceTime") or r.get("serverTime"))
+            if res and ts and ts >= since - 5:
+                found.append((str(res), ts))
+    except TraccarError:
+        pass
+    if found:
+        db.set_status(c, **{key: max(ts for _, ts in found)})
+    else:
+        db.set_status(c, **{key: max(since, now - 3600)})
+    return sorted(set(found), key=lambda x: x[1])
+
+
+def _iso_ts(raw):
+    if not raw:
+        return None
+    try:
+        import datetime
+        return int(datetime.datetime.fromisoformat(str(raw).replace("Z", "+00:00")).timestamp())
+    except ValueError:
+        return None
+
+
+def backfill_from_replies(c):
+    """Read the settings and status out of replies stored before TagTrail knew how to,
+    oldest first, for any tracker whose record is still empty. Safe to run every start."""
+    for d in c.execute("SELECT id FROM devices WHERE source='gps' AND (config='' OR state='')").fetchall():
+        for r in c.execute("SELECT ts, text FROM tracker_replies WHERE device_id=? ORDER BY ts", (d["id"],)).fetchall():
+            save_config(c, d["id"], r["ts"], r["text"])
+            if parse_status(r["text"]):
+                row = c.execute("SELECT state FROM devices WHERE id=?", (d["id"],)).fetchone()
+                if not row["state"] or json.loads(row["state"]).get("ts", 0) < r["ts"]:
+                    st = parse_status(r["text"])
+                    st.update(ts=int(r["ts"]), raw=r["text"][:300])
+                    c.execute("UPDATE devices SET state=? WHERE id=?", (json.dumps(st, separators=(",", ":")), d["id"]))
 
 
 def test(url, user, password):

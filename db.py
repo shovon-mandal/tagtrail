@@ -218,6 +218,13 @@ def init():
             if col not in pcols:
                 c.execute(f"ALTER TABLE points ADD COLUMN {col} {ddl}")
 
+    try:                                   # fill in tracker settings from replies kept before the parser existed
+        with session() as c:
+            import gps
+            gps.backfill_from_replies(c)
+    except Exception as e:                 # never block start-up on this
+        print(f"[db] backfill skipped: {e}")
+
 
 # ---------------------------------------------------------------- settings
 def get_settings(c):
