@@ -640,6 +640,13 @@ def save_status(c, device_id, ts, text, tc=None, traccar_id=None):
         return prev
     st["ts"] = int(ts)
     st["raw"] = text[:300]
+    # remember when the engine (ACC) last changed, so the card can say "Parked since ..." even
+    # though this tracker sends the ignition state only in STATUS#, never with a position
+    if st.get("acc") is not None:
+        if prev and prev.get("acc") == st["acc"] and prev.get("acc_since"):
+            st["acc_since"] = prev["acc_since"]
+        else:
+            st["acc_since"] = int(ts)
     c.execute("UPDATE devices SET state=? WHERE id=?", (json.dumps(st, separators=(",", ":")), device_id))
     import events
     events.state_events(c, device_id, row["name"] if row else device_id, prev, st)

@@ -1462,17 +1462,20 @@ function bikeState(d){
   const fixAge = last.ts ? Date.now() / 1000 - last.ts : Infinity;
   // moving while parked: a fresh fix with speed, or a moved-while-parked alert in the last 3 min
   const recentMove = (S.alerts || []).some(a => a.device_id === d.id && /^(parkmove|parkmovelow)$/.test(a.event) && Date.now() / 1000 - a.ts < 180);
+  // the engine on/off time: from today's summary, or the STATUS# ACC-change time the
+  // tracker's own reply gives (this device sends ignition only in STATUS#, not with a fix)
+  const since = acc === true ? (day.last_on || st.acc_since) : (day.last_off || st.acc_since);
   if (acc === true) {
     return speed > 2
-      ? { key: "running", label: "Running", cls: "run", since: day.last_on }
-      : { key: "idle", label: "Engine on", cls: "run", since: day.last_on };
+      ? { key: "running", label: "Running", cls: "run", since }
+      : { key: "idle", label: "Engine on", cls: "run", since };
   }
   if (acc === false) {
     if (recentMove || (fixAge < 180 && speed > 2))
       return { key: "move", label: "Moving while parked!", cls: "alert", since: null };
     if (S.settings.guard_enabled !== "0")
-      return { key: "guard", label: "Guarding", cls: "guard", since: day.last_off };
-    return { key: "parked", label: "Parked", cls: "park", since: day.last_off };
+      return { key: "guard", label: "Guarding", cls: "guard", since };
+    return { key: "parked", label: "Parked", cls: "park", since };
   }
   return { key: "unknown", label: "No report yet", cls: "park", since: null };
 }
