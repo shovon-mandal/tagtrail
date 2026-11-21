@@ -278,6 +278,9 @@ def poll(c, tc=None, on_new=None):
                     c.execute("INSERT OR IGNORE INTO tracker_replies(device_id, ts, text) VALUES (?,?,?)",
                               (did, int(ts), str(res)[:500]))
                     save_status(c, did, ts, str(res), tc, d.get("id"))
+                    wp = parse_where(str(res), ts)          # a WHERE# answer is a position too
+                    if wp:
+                        pts.append(wp)
             result = f"ok {len(pts)}"
         except TraccarError as e:
             pts, err, result = [], str(e), "error"
@@ -433,6 +436,37 @@ def parse_status(text):
     return out or None
 
 
+_WHERE = re.compile(r"Lat:\s*([NS])?\s*(-?[\d.]+).*?Lon:\s*([EW])?\s*(-?[\d.]+)(?:.*?Speed:\s*([\d.]+))?(?:.*?DateTime:\s*([\d-]+ [\d:]+))?", re.I | re.S)
+
+
+def parse_where(text, reply_ts):
+    """WHERE# reply -> a point. Example:
+         Lat:N22.816000,Lon:E89.551000,Course:0.00,Speed:0.00km/h,DateTime:2026-11-21 22:20:00
+    DateTime is when the GPS last fixed, in the tracker's time zone (set to the board's, UTC+6).
+    A fix more than two minutes older than the reply is the last known spot, not a fresh one,
+    and is marked valid=False so it is never shown as "now"."""
+    m = _WHERE.search(text or "")
+    if not m:
+        return None
+    lat, lon = float(m.group(2)), float(m.group(4))
+    if (m.group(1) or "").upper() == "S":
+        lat = -abs(lat)
+    if (m.group(3) or "").upper() == "W":
+        lon = -abs(lon)
+    if abs(lat) < 0.001 and abs(lon) < 0.001:
+        return None
+    fix_ts = int(reply_ts)
+    if m.group(6):
+        try:
+            fix_ts = int(time.mktime(time.strptime(m.group(6), "%Y-%m-%d %H:%M:%S")))
+        except ValueError:
+            pass
+    fresh = abs(int(reply_ts) - fix_ts) <= 120
+    return {"ts": fix_ts, "lat": lat, "lon": lon, "alt": None, "accuracy": 10.0, "own_report": 0, "semantic": None,
+            "speed": float(m.group(5)) if m.group(5) else None, "course": None,
+            "extra": {"valid": fresh, "src": "where"}}
+
+
 def save_status(c, device_id, ts, text, tc=None, traccar_id=None):
     """Keep the latest parsed STATUS# reply on the device row (a JSON blob), raise alerts
     for what changed, and put the power mode back if the tracker dropped the one chosen."""
@@ -511,6 +545,33 @@ def ask_status(c):
             pass
         db.set_status(c, **{f"status_ask_{did}": int(now)})
     return asked
+
+
+def locate(c, device_id):
+    """Get a fresh GPS fix now. With power saving on, the GPS is asleep while the ignition is
+    off and the tracker would answer with its last spot (or a mobile-tower guess), so wake the
+    GPS first (PWRMD,1#), then ask for the position (WHERE#). The app waits for a fix newer
+    than this moment and then calls locate_done(), which puts power saving back if it was on."""
+    st = {}
+    row = c.execute("SELECT state FROM devices WHERE id=?", (device_id,)).fetchone()
+    try:
+        st = json.loads(row["state"]) if row and row["state"] else {}
+    except ValueError:
+        st = {}
+    asleep = st.get("pwrmd") is None or st.get("pwrmd") >= 2
+    if asleep:
+        send_text(c, device_id, "PWRMD,1#")
+    send_text(c, device_id, "WHERE#")
+    return {"sent_at": int(time.time()), "woke": asleep}
+
+
+def locate_done(c, device_id):
+    """After a Locate: put power saving back on, unless the owner chose it off."""
+    row = c.execute("SELECT power_mode FROM devices WHERE id=?", (device_id,)).fetchone()
+    if row and row["power_mode"] == "awake":
+        return False
+    send_text(c, device_id, "PWRMD,2#")
+    return True
 
 
 def send_text(c, device_id, text):

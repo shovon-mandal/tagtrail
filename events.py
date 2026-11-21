@@ -244,7 +244,11 @@ def state_events(c, device_id, device_name, prev, st):
     url = settings.get("notify_url", "")
     found = []
     ts = st.get("ts") or int(datetime.datetime.now().timestamp())
-    if prev and prev.get("source") and st.get("source") and prev["source"] != st["source"]:
+    # With the 12 V wire on the ignition line, the own battery takes over every time the key
+    # is turned off. That is expected, not a cut - only the same change with the ignition ON is.
+    wired_to_key = settings.get("red_on_ignition", "0") == "1"
+    expected = wired_to_key and st.get("acc") is False
+    if prev and prev.get("source") and st.get("source") and prev["source"] != st["source"] and not expected:
         if st["source"] == "battery":
             found.append(("alarm", f"{device_name}: power from the bike lost - running on its own battery"
                                    + (f" ({st['volts']:.1f} V)" if st.get("volts") else "")))
@@ -265,6 +269,16 @@ def state_events(c, device_id, device_name, prev, st):
         elif v >= limit + 0.3 and was_low:
             db.set_status(c, **{key: "0"})
             found.append(("voltok", f"{device_name}: bike battery back to {v:.1f} V"))
+    # the tracker's own cell (about 4.2 V full) running down while it is off the bike's power:
+    # warn once before it switches itself off and the bike goes dark
+    if st.get("source") == "battery" and st.get("volts") is not None:
+        key = f"cell_low_{device_id}"
+        low = st["volts"] < 3.7
+        if low and db.get_status(c).get(key) != "1":
+            db.set_status(c, **{key: "1"})
+            found.append(("lowvolt", f"{device_name}: tracker's own battery at {st['volts']:.2f} V - it will switch off soon"))
+        elif not low:
+            db.set_status(c, **{key: "0"})
     last = c.execute("SELECT lat, lon FROM points WHERE device_id=? AND lat IS NOT NULL ORDER BY ts DESC LIMIT 1",
                      (device_id,)).fetchone()
     for event, text in found:

@@ -271,6 +271,10 @@ a.btn{color:var(--ink);text-decoration:none;display:inline-block}
 .today .lamp.on{background:#2f9e44;box-shadow:0 0 0 3px color-mix(in srgb,#2f9e44 22%,transparent)}
 .today .lamp.bad{background:var(--signal);box-shadow:0 0 0 3px color-mix(in srgb,var(--signal) 22%,transparent)}
 .today .tg .ok b{color:#2f9e44} .today .tg .warn b{color:var(--amber)} .today .tg .bad b{color:var(--signal)}
+.today .fixline{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:-4px 0 9px}
+.today .fix{font-size:12px;font-weight:600;border-radius:999px;padding:2px 9px}
+.today .fix.ok{color:#2f9e44;background:color-mix(in srgb,#2f9e44 11%,transparent)}
+.today .fix.old{color:var(--amber);background:color-mix(in srgb,var(--amber) 13%,transparent)}
 .today .addr{display:flex;align-items:flex-start;gap:7px;margin:0 0 9px;font-size:13.5px;font-weight:600;color:var(--ink);text-decoration:none;line-height:1.3}
 .today .addr svg{width:15px;height:15px;flex:none;margin-top:1px;color:var(--river)}
 .today .addr span{min-width:0}
@@ -1032,16 +1036,40 @@ function renderActions(){
   $("#act-share").onclick = () => openShare(d);
 }
 /* Ask a GPS tracker for a position right now, then pull whatever Traccar has. */
+/* Locate now: a fresh GPS fix, never an old spot or a mobile-tower guess.
+   1. wake the GPS if power saving has it asleep, and ask for the position (WHERE#)
+   2. pull from Traccar every 5 s until a position newer than the tap arrives that the GPS
+      marked as a real fix (a cold GPS can take a minute or two to find satellites)
+   3. put power saving back on if that is what the owner chose */
 async function locateNow(d){
-  const btn = $("#act-locate"); if (btn) btn.classList.add("on");
-  try {
-    const r = await api(`/api/devices/${encodeURIComponent(d.id)}/command`, {method:"POST", body:{command:"position"}});
-    toast(r.ok ? "Asked the tracker for a fresh fix." : r.error, r.ok ? 3000 : 6000);
-  } catch(e) { toast(e.message, 6000); }
-  await new Promise(r => setTimeout(r, 6000));
-  try { await api("/api/gps/sync", {method:"POST"}); S.devices = await api("/api/devices"); renderTags(); await loadTracks(false); }
-  catch(e) { /* the background round will pick it up */ }
-  if (btn) btn.classList.remove("on");
+  const btn = $("#act-locate");
+  if (btn?.classList.contains("on")) return;
+  if (btn) { btn.classList.add("on"); btn.lastChild.textContent = "Locating"; }
+  const done = (msg, ms = 6000) => { if (msg) toast(msg, ms); if (btn) { btn.classList.remove("on"); btn.lastChild.textContent = "Locate now"; } };
+  let r;
+  try { r = await api(`/api/devices/${encodeURIComponent(d.id)}/locate`, {method:"POST"}); }
+  catch(e) { return done(e.message); }
+  if (!r.ok) return done(r.error + (d.phone ? " Use Tracker > Map link (SMS) instead." : ""), 8000);
+  toast(r.woke ? "Waking the GPS and asking for a fresh fix. Outdoors this takes 30 s to 2 min ..." : "Asking for a fresh GPS fix ...", 6000);
+  const until = Date.now() + 150000;
+  let fix = null;
+  while (Date.now() < until && !fix) {
+    await new Promise(res => setTimeout(res, 5000));
+    try {
+      await api("/api/gps/sync", {method:"POST"});
+      S.devices = await api("/api/devices");
+      const dv = S.devices.find(x => x.id === d.id), p = dv?.last;
+      if (p && p.lat != null && p.ts >= r.sent_at - 5 && p.extra?.valid !== false) fix = p;
+    } catch(e) { /* keep trying */ }
+  }
+  if (r.woke) api(`/api/devices/${encodeURIComponent(d.id)}/locate/done`, {method:"POST"}).catch(() => {});
+  S.dayCache = {}; renderTags(); renderHero(); await loadTracks(false);
+  if (fix) {
+    map.flyTo([fix.lat, fix.lon], Math.max(map.getZoom(), 17), {duration: .8});
+    done(`Fresh GPS fix at ${hm(fix.ts)}${fix.extra?.sat ? `, ${fix.extra.sat} satellites` : ""}.`);
+  } else {
+    done("No fresh GPS fix within 2.5 minutes. Under a roof or between buildings the GPS cannot see the sky; the map shows the last real fix.", 9000);
+  }
 }
 async function ring(d){
   const start = S.ringing !== d.id;
@@ -1142,6 +1170,9 @@ async function openTracker(d){
           ? `<b style="color:#2f9e44">Connected</b> &mdash; <b>Send</b> goes over the internet, instantly and free.`
           : `<b style="color:var(--amber)">Not connected</b> &mdash; <b>Send</b> will use SMS.`}</p>
         ${phone ? "" : `<p class="note" style="margin:0 0 10px;color:var(--amber)"><b>Add the SIM number above</b> so commands can also go by SMS when the tracker is offline.</p>`}
+        <h3 style="margin:4px 0 6px;font-size:13px;text-transform:uppercase;letter-spacing:.04em;opacity:.65">Your own command</h3>
+        <div class="row" style="gap:6px;margin:0 0 12px"><input type="text" id="trk-custom" placeholder="e.g. CXZT or TIMER,10,30#" autocomplete="off" autocapitalize="characters" style="flex:1;min-width:0;font-family:monospace">
+          <button class="btn small primary" id="trk-custom-send">Send</button>${phone ? `<button class="btn small" id="trk-custom-sms">SMS</button>` : ""}</div>
         <h3 style="margin:4px 0 6px;font-size:13px;text-transform:uppercase;letter-spacing:.04em;opacity:.65">Replies over the internet</h3>
         <ul class="list" id="trk-replies"><li class="empty">Loading ...</li></ul>
         ${groups.map(g => `<h3 style="margin:14px 0 6px;font-size:13px;text-transform:uppercase;letter-spacing:.04em;opacity:.65">${esc(g)}</h3>
@@ -1150,6 +1181,13 @@ async function openTracker(d){
       </div>`;
     dlg.querySelector("[data-x]").onclick = () => dlg.close();
     drawReplies(d, $("#trk-replies"));
+    const ci = $("#trk-custom");
+    $("#trk-custom-send").onclick = async () => { const t = ci.value.trim(); if (!t) return ci.focus();
+      if (/^FACTORY/i.test(t) && !(await ask("Factory reset wipes the server address, APN and every setting.", "Reset anyway"))) return;
+      await sendToTracker(d, t, t); };
+    const cs = $("#trk-custom-sms"); if (cs) cs.onclick = () => { const t = ci.value.trim(); if (!t) return ci.focus();
+      location.href = `sms:${encodeURIComponent(phone)}?body=${encodeURIComponent(t)}`; };
+    ci.onkeydown = e => { if (e.key === "Enter") $("#trk-custom-send").click(); };
     dlg.querySelectorAll("[data-send]").forEach(b => b.onclick = async () => {
       const t = b.dataset.send;
       if (/^FACTORY/.test(t) && !(await ask("Factory reset wipes the server address, APN and every setting. The tracker stops reporting until you set it up again.", "Reset anyway"))) return;
@@ -1367,7 +1405,12 @@ async function loadToday(d){
   }
   box.hidden = false;
   const pos = t.gps ? (n.lat != null ? n : null) : (d.last?.lat != null ? d.last : null);
-  box.innerHTML = `${rows}${pos ? `<a class="addr" id="today-addr" href="${mapsDir(pos)}" target="_blank" rel="noopener">${ui("nav")}<span>${esc(addrFor(pos) || `${pos.lat.toFixed(5)}, ${pos.lon.toFixed(5)}`)}</span></a>` : ""}
+  // is the position on screen a real GPS fix from now, or the last one the tracker had?
+  const lp = d.last || {}, lx = lp.extra || {};
+  const fixAge = lp.ts ? Date.now() / 1000 - lp.ts : Infinity;
+  const fixNote = !t.gps ? "" : lx.valid === false ? `<span class="fix old">Last known spot, no GPS fix</span>`
+    : fixAge < 600 ? `<span class="fix ok">GPS fix ${hm(lp.ts)}</span>` : `<span class="fix old">GPS fix ${hmOr(lp.ts)}</span>`;
+  box.innerHTML = `${rows}${pos ? `<a class="addr" id="today-addr" href="${mapsDir(pos)}" target="_blank" rel="noopener">${ui("nav")}<span>${esc(addrFor(pos) || `${pos.lat.toFixed(5)}, ${pos.lon.toFixed(5)}`)}</span></a>${fixNote ? `<div class="fixline">${fixNote}<button class="btn small" id="today-locate">Locate now</button></div>` : ""}` : ""}
     <div class="tg">${cells.map(([v, k, cls]) => `<div class="${cls || ""}"><b>${v}</b><small>${k}</small></div>`).join("")}</div>
     <div class="tl"><span></span>
       <span class="row" style="gap:5px;flex:none">${t.gps ? `<button class="btn small" id="today-custom" title="Choose what this card shows">Customize</button>` : ""}<button class="btn small" id="today-cal">Calendar</button><button class="btn small" id="today-more">Details</button></span></div>
@@ -1377,6 +1420,7 @@ async function loadToday(d){
   $("#today-more").onclick = () => openDay(d);
   const cu = $("#today-custom"); if (cu) cu.onclick = () => openDashCustom(d);
   $("#today-cal").onclick = () => openCalendar(d);
+  const tl = $("#today-locate"); if (tl) tl.onclick = () => locateNow(d);
   if (pos && !addrFor(pos)) lookupAddr(pos).then(txt => { const a = $("#today-addr span"); if (txt && a && S.selected === d.id) a.textContent = txt; });
 }
 
@@ -1391,7 +1435,7 @@ const DASH = {
   avg_speed:   ["Average speed",    t => [t.avg_speed != null ? `${Math.round(t.avg_speed)} km/h` : "-", "Avg moving"]],
   rides:       ["Rides today",      t => [String((t.rides || []).length), (t.rides || []).length === 1 ? "Ride" : "Rides"]],
   speed:       ["Speed now",        (t, n) => [n.speed != null ? `${Math.round(n.speed)} km/h` : "-", "Speed now"]],
-  bike_volts:  ["Bike battery (V)", (t, n) => { const v = n.power ?? t.state?.volts; return [v != null ? `${Number(v).toFixed(1)} V` : "-", "Bike battery", v == null ? "" : v < 11.8 ? "bad" : v < 12.2 ? "warn" : "ok"]; }],
+  bike_volts:  ["Bike battery (V)", (t, n) => { const v = t.state?.volts ?? n.power; return [v != null ? `${Number(v).toFixed(1)} V` : "-", "Bike battery", v == null ? "" : v < 11.8 ? "bad" : v < 12.2 ? "warn" : "ok"]; }],
   device_batt: ["Tracker's own battery", (t, n) => [pct(n.battery), "Tracker battery", n.battery == null ? "" : n.battery < 20 ? "bad" : n.battery < 50 ? "warn" : "ok"]],
   power_src:   ["Power source",     t => { const src = t.state?.source; return [src === "battery" ? "Own battery" : src === "bike" ? "Bike" : "-", "Powered by", src === "battery" ? "bad" : src === "bike" ? "ok" : ""]; }],
   signal:      ["Mobile signal",    (t, n) => { const w = t.state?.signal;
@@ -1582,7 +1626,7 @@ function gpsStatus(d){
   const online = d.gps_status === "online" || (d.gps_status !== "offline" && age < 600);
   // Voltage and power source come from the tracker's STATUS# reply (it does not send them with
   // positions). A position-packet voltage is used only when a tracker happens to send one.
-  const v = typeof x.power === "number" ? x.power : st?.volts ?? null;
+  const v = st?.volts ?? (typeof x.power === "number" ? x.power : null);
   const vCls = v == null ? "off" : v < 11.8 ? "bad" : v < 12.2 ? "warn" : "ok";
   const src = st?.source || (typeof x.power === "number" ? (x.power > 9 ? "bike" : "battery") : null);
   const ign = x.ignition ?? (S.dayCache?.[d.id]?.data?.now?.ignition) ?? st?.acc;
@@ -1590,7 +1634,11 @@ function gpsStatus(d){
     `<span class="${online ? "ok" : "bad"}">${online ? "Online" : "Offline"}</span>`,
     ign === true ? `<span class="ok">Engine on</span>` : ign === false ? `<span class="off">Engine off</span>` : "",
     v != null ? `<span class="${vCls}" title="Bike battery${st?.ts ? ", measured " + hm(st.ts) : ""}">${Number(v).toFixed(1)} V</span>` : "",
-    src ? `<span class="${src === "bike" ? "ok" : "bad"}" title="Where the tracker gets its power">${src === "bike" ? "Powered by bike battery" : "On its own battery"}</span>` : "",
+    src ? (() => {
+      const keyOff = S.settings.red_on_ignition === "1" && ign === false;
+      const cell = src === "battery" && st?.volts != null ? ` ${Math.max(0, Math.min(100, Math.round((st.volts - 3.5) / 0.7 * 100)))}%` : "";
+      return `<span class="${src === "bike" ? "ok" : keyOff ? "warn" : "bad"}" title="Where the tracker gets its power">${src === "bike" ? "Powered by bike battery" : `On its own battery${cell}`}</span>`;
+    })() : "",
     p.speed > 2 ? `<span class="warn">${Math.round(p.speed)} km/h</span>` : "",
     x.blocked === true ? `<span class="bad">Engine cut</span>` : "",
   ].filter(Boolean).join("");
@@ -2147,6 +2195,7 @@ function renderSettings(){
     ${num("status_poll_minutes", "Check battery and power mode every", "TagTrail sends the tracker STATUS# over the internet (never SMS, no charge) and reads the voltage, power source and power saving mode from its reply. 0 switches it off.", "min", 'min="0" max="1440"')}
     <div class="field"><div class="lbl"><b>Backup tag</b><span>A Bluetooth tag hidden somewhere else on the same bike. The GPS stays the main tracker; the tag is shown under it, and if the GPS goes quiet while the tag is still seen, the bike's card says so in red. A thief who finds and cuts the wired tracker rarely finds the tag too.</span></div>
       <select data-s="backup_tag"><option value="">None</option>${S.devices.filter(d => !isGps(d.id)).map(d => `<option value="${esc(d.id)}" ${s.backup_tag === d.id ? "selected" : ""}>${esc(d.name)}</option>`).join("")}</select></div>
+    <label class="field"><div class="lbl"><b>12 V wire is on the ignition</b><span>Tick this if the tracker's red wire is joined to the ignition (key) line instead of straight to the battery. Then running on its own battery with the key off is normal and does not raise the "power cut" alarm; with the key ON it still does.</span></div><input type="checkbox" data-s="red_on_ignition" ${s.red_on_ignition === "1" ? "checked" : ""}></label>
     <label class="field"><div class="lbl"><b>Engine alert</b><span>Tell me when the ignition is switched on or off. On a parked bike, the engine starting is the earliest sign of a theft - earlier than any movement.</span></div><input type="checkbox" data-s="ignition_alert" ${s.ignition_alert !== "0" ? "checked" : ""}></label>
     <label class="field"><div class="lbl"><b>Tracker's own alarms</b><span>Pass on what only the tracker can know: the power wire cut, a knock on the bike, the SOS button.</span></div><input type="checkbox" data-s="device_alarm_alert" ${s.device_alarm_alert !== "0" ? "checked" : ""}></label>
     ${num("low_volt_alert", "Low battery alert", "Warn when the bike's battery drops below this. 0 switches it off; 11.8 is a sensible start for a 12 V battery.", "V", 'min="0" max="60" step="0.1"')}

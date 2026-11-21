@@ -121,8 +121,16 @@ device there with the tracker's **IMEI** as the identifier.
 and password. Press **Test connection** - it lists the trackers it found - then **Fetch now**.
 The collector keeps fetching in the background from then on.
 
-The tracker appears next to the tags with a motorbike icon. **Locate now** asks it for a
-fresh fix over the network instead of waiting for its next scheduled report.
+The tracker appears next to the tags with a motorbike icon.
+
+**Locate now** gets a fresh GPS fix, never an old spot or a mobile-tower guess. If power
+saving has the GPS asleep, it wakes it (`PWRMD,1#`), asks for the position (`WHERE#`),
+waits up to two and a half minutes for a fix newer than the tap, flies the map there, and
+puts power saving back. The card always says what the position on screen is: a green
+**GPS fix** with its time, or an amber **Last known spot** when the tracker has no fix.
+
+**Your own command**: the Tracker panel has a box for any command the tracker understands,
+sent over the internet (or by SMS).
 
 ### Alerts only a GPS tracker can give
 
@@ -151,6 +159,13 @@ spare the battery. One tap sends the command.
 
 The first GPS tracker becomes what TagTrail opens on, and trackers are listed before the
 tags. Change it under Settings > Open on.
+
+### Wiring the 12 V wire to the ignition
+
+If the red wire is joined to the ignition line instead of straight to the battery, tick
+**12 V wire is on the ignition**. Running on the tracker's own cell with the key off is
+then normal and raises no power-cut alarm (with the key on it still does), and TagTrail
+warns when that cell drops under 3.7 V, before the tracker switches itself off.
 
 ### Battery, power source and power saving - read from the tracker itself
 

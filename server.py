@@ -600,6 +600,29 @@ def api_device_replies(device_id):
     return jsonify([dict(r) for r in rows])
 
 
+@app.post("/api/devices/<device_id>/locate")
+@protected
+def api_device_locate(device_id):
+    """Wake the GPS if it sleeps and ask for the position. The app then waits for a fix."""
+    import gps
+    with db.session() as c:
+        try:
+            return jsonify({"ok": True, **gps.locate(c, device_id)})
+        except gps.TraccarError as e:
+            return jsonify({"ok": False, "error": str(e)}), 200
+
+
+@app.post("/api/devices/<device_id>/locate/done")
+@protected
+def api_device_locate_done(device_id):
+    import gps
+    with db.session() as c:
+        try:
+            return jsonify({"ok": True, "restored": gps.locate_done(c, device_id)})
+        except gps.TraccarError as e:
+            return jsonify({"ok": False, "error": str(e)}), 200
+
+
 @app.post("/api/devices/<device_id>/command")
 @protected
 def api_device_command(device_id):
