@@ -1061,7 +1061,16 @@ async function locateNow(d){
   let r;
   try { r = await api(`/api/devices/${encodeURIComponent(d.id)}/locate`, {method:"POST"}); }
   catch(e) { return done(e.message); }
-  if (!r.ok) return done(r.error + (d.phone ? " Use Tracker > Map link (SMS) instead." : ""), 8000);
+  if (!r.ok) {
+    // Not connected - on its own battery this tracker switches the internet off. SMS still works:
+    // ask WHERE# by SMS; the phone app reads the answer and puts it on the map.
+    if (d.phone && window.TagTrailApp?.sendSms) {
+      done();
+      toast("The tracker is not on the internet - asking by SMS (WHERE#). The answer shows here in about a minute.", 7000);
+      return smsTo(d, "WHERE#", "Locate by SMS");
+    }
+    return done(r.error + (d.phone ? " Send WHERE# by SMS from the Tracker panel." : " Save the tracker's SIM number in the Tracker panel to locate it by SMS."), 9000);
+  }
   toast(r.woke ? "Waking the GPS and asking for a fresh fix. Outdoors this takes 30 s to 2 min ..." : "Asking for a fresh GPS fix ...", 6000);
   const until = Date.now() + 150000;
   let fix = null;
@@ -1185,6 +1194,10 @@ async function openTracker(d){
         ${phone ? "" : `<p class="note" style="margin:0 0 10px;color:var(--amber)"><b>Add the SIM number above</b> so commands can also go by SMS when the tracker is offline.</p>`}
         <h3 style="margin:4px 0 6px;font-size:13px;text-transform:uppercase;letter-spacing:.04em;opacity:.65">Current settings</h3>
         ${trackerSettings(d)}
+        <h3 style="margin:14px 0 6px;font-size:13px;text-transform:uppercase;letter-spacing:.04em;opacity:.65">Engine off: report every</h3>
+        <div class="row" style="gap:6px;margin:0 0 4px;align-items:center"><input type="number" id="trk-park" min="1" max="30" step="1" value="${Math.round(((d.config || {}).t2 || 300) / 60) || 5}" style="width:72px">
+          <span>minutes</span><span style="flex:1"></span><button class="btn small primary" id="trk-park-send">Set</button></div>
+        <p class="note" style="margin:0 0 4px">Sets the tracker's own timer (<code>TIMER,30,N#</code>): while the engine is off it wakes and reports this often. Engine on stays every 30 s. Whether it still does this on its own small battery depends on the tracker - check the GPS fix time on the card after a while.</p>
         <h3 style="margin:14px 0 6px;font-size:13px;text-transform:uppercase;letter-spacing:.04em;opacity:.65">Your own command</h3>
         <div class="row" style="gap:6px;margin:0 0 12px"><input type="text" id="trk-custom" placeholder="e.g. CXZT or TIMER,10,30#" autocomplete="off" autocapitalize="characters" style="flex:1;min-width:0;font-family:monospace">
           <button class="btn small primary" id="trk-custom-send">Send</button>${phone ? `<button class="btn small" id="trk-custom-sms">SMS</button>` : ""}</div>
@@ -1200,6 +1213,12 @@ async function openTracker(d){
       </div>`;
     dlg.querySelector("[data-x]").onclick = () => dlg.close();
     drawReplies(d, $("#trk-replies"));
+    $("#trk-park-send").onclick = async () => {
+      const m = Math.round(+$("#trk-park").value);
+      if (!(m >= 1 && m <= 30)) return toast("Between 1 and 30 minutes.", 4000);
+      const t1 = (d.config || {}).t1 || 30;
+      await sendToTracker(d, `TIMER,${t1},${m * 60}#`, `Engine off: every ${m} min`);
+    };
     const cr = $("#trk-cfg-refresh"); if (cr) cr.onclick = async () => {
       cr.disabled = true; await sendToTracker(d, "CXZT", "Reading the settings"); cr.disabled = false; };
     const ci = $("#trk-custom");
@@ -1784,7 +1803,7 @@ async function waitForReply(d, since, bySms){
       const got = await api(`/api/devices/${encodeURIComponent(d.id)}/replies?since=${since}`);
       if (got.length) {
         toast(`${d.name} replied: ${got[0].text}`, 9000);
-        S.devices = await api("/api/devices"); S.dayCache = {}; renderHero();
+        S.devices = await api("/api/devices"); S.dayCache = {}; renderHero(); renderTags(); loadTracks(false);
         const box = $("#trk-replies"); if (box) drawReplies(d, box);
         return got[0];
       }

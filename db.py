@@ -61,7 +61,7 @@ DEFAULT_SETTINGS = {
     "dash_tiles": "today_km,engine,top_speed,rides,bike_volts,device_batt,signal,updated",   # Today card tiles, in order
     "show_address": "1",
     "auto_power_mode": "0",       # 1 = re-send the chosen power saving mode by itself when the tracker drops it
-    "parked_locate_minutes": "5", # engine off: ask the tracker for its position this often (0 = off)
+    "parked_locate_minutes": "0", # engine off: ask the tracker for its position this often (0 = off; the TIMER setting is better)
     "red_on_ignition": "0",       # 1 = the tracker's 12 V wire is on the ignition line: own battery with the key off is normal
     "status_poll_minutes": "10",  # ask connected trackers for STATUS# (voltage, power mode) this often; 0 = never
     "clock_12h": "1",             # show times as 9:05 PM instead of 21:05          # look up the street address of the current position (OpenStreetMap)

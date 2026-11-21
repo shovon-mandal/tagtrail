@@ -424,9 +424,9 @@ SMS_COMMANDS = [
     ("Data (APN)",  "apn_gp",        "APN: Grameenphone",  "APN,gpinternet,,#", ""),
     ("Data (APN)",  "apn_bl",        "APN: Banglalink",    "APN,blweb,,#",     ""),
     ("Data (APN)",  "apn_teletalk",  "APN: Teletalk",      "APN,gprsunlimited,,#", ""),
-    ("How often",   "t_live",  "Report every 10 s",     "TIMER,10,10#",        "Live tracking. Uses the most data and battery."),
-    ("How often",   "t_norm",  "Report every 30 s",     "TIMER,30,30#",        "A good balance, and the factory default."),
-    ("How often",   "t_save",  "Report every 5 min",    "TIMER,300,300#",      "Saves data when the bike is parked a lot."),
+    ("How often",   "t_norm",  "Engine on 30 s, off 30 s",  "TIMER,30,30#",    "The factory setting."),
+    ("How often",   "t_park5", "Engine on 30 s, off 5 min", "TIMER,30,300#",   "Parked: one report every 5 minutes. Kinder to the tracker's own battery."),
+    ("How often",   "t_park15","Engine on 30 s, off 15 min","TIMER,30,900#",   "Parked: one report every 15 minutes. The small battery lasts longest."),
     ("Power",       "pwr_full", "Never sleep",          "PWRMD,0#",            "Power saving off: GPS stays awake with the ignition off (the tracker then reports PWRMD:1)."),
     ("Power",       "pwr_save", "Sleep when parked",    "PWRMD,2#",            "The factory setting: GPS wakes with the ignition."),
     ("Time",        "tz_bd",   "Time zone: Bangladesh", "TIMEZONE,E,6,0#",     "UTC+6."),
@@ -570,6 +570,9 @@ def parse_config(text):
     m = re.search(r"Server:\s*(\d)\s*,\s*([^,;\s]+)\s*,\s*(\d+)", t, re.I)
     if m:
         out.update(server=m.group(2), port=int(m.group(3)), server_by="name" if m.group(1) == "1" else "IP")
+    m = re.search(r"ACC\s*ON\s*:\s*(\d+)\s*s?\s*,\s*ACC\s*OFF\s*:\s*(\d+)", t, re.I)   # TIMER reply
+    if m:
+        out.update(t1=int(m.group(1)), t2=int(m.group(2)))
     m = re.search(r"\bIP:\s*([^\s;]+)\s*Port:\s*(\d+)", t, re.I)
     if m:
         out.update(server=m.group(1), port=int(m.group(2)))
