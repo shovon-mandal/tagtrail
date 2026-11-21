@@ -2141,7 +2141,11 @@ function alertItem(a){
   const [ic, lbl] = AL[a.event] || ["bell", "Alert"], isNew = S.freshAlerts?.has(a.id);
   return `<li class="${isNew ? "unseen" : ""} ${a.pinned ? "pinned" : ""}" data-id="${a.id}" ${a.lat != null ? `data-lat="${a.lat}" data-lon="${a.lon}"` : ""}>
     <span class="ai ${a.event}">${ui(ic)}</span>
-    <span class="msg">${isNew ? '<span class="new">New</span>' : ""}${esc(a.message)}</span>
+    <span class="msg">${isNew ? '<span class="new">New</span>' : ""}${(() => {
+      const m = /^(GPS|TAG) \u00b7 /.exec(a.message || "");
+      const dv = S.devices.find(x => x.id === a.device_id);
+      return m ? `<span class="kindchip ${m[1].toLowerCase()}" style="--c:${dv?.color || "#0c8599"};margin:0 5px 0 0">${m[1]}</span>${esc(a.message.slice(m[0].length))}` : esc(a.message);
+    })()}</span>
     <span class="meta">${lbl}, ${ago(a.ts)}${a.lat != null ? ", tap to see on the map" : ""}</span>
     <span class="aact">
       <button data-pin aria-pressed="${!!a.pinned}" title="${a.pinned ? "Kept. Tap to stop keeping it" : "Keep this alert"}" aria-label="${a.pinned ? "Stop keeping" : "Keep"}">${ui("pin")}</button>
@@ -2608,7 +2612,15 @@ function renderSystem(){
   html += `</ul><div class="row" style="flex-wrap:wrap">`;
   if (items.some(x => x.restart) || h.collector?.can_restart) html += `<button class="btn${items.some(x => x.restart) ? " primary" : ""}" id="sys-restart">${t("Restart collector")}</button>`;
   html += `<button class="btn" id="sys-refresh">${t("Check Google for new tags")}</button></div><p class="note" id="sys-note">${h.refresh?.at ? t("Last tag search: {0} ({1})", esc(h.refresh.result), ago(h.refresh.at)) : t("New tag or missing tag? Press \"Check Google for new tags\".")}</p>`;
+  const v = S.version || {};
+  html += `<div class="card" style="margin-top:14px;padding:12px 14px"><b>Version</b>
+    <p class="note" style="margin:4px 0 0">${v.commit ? `<code>${esc(v.commit)}</code> &middot; ${v.date ? new Date(v.date * 1000).toLocaleString(undefined, {day:"numeric", month:"short", hour:"numeric", minute:"2-digit"}) : ""} &middot; ${esc(v.title || "")}` : "unknown"}</p>
+    <p class="note" style="margin:6px 0 0">${v.auto_update === true ? "<b style='color:#2f9e44'>Auto-update on</b>: the board checks GitHub every 2 minutes, installs what is new and restarts by itself, and open pages reload themselves. Nothing to do by hand."
+      : v.auto_update === false ? "<b style='color:var(--amber)'>Auto-update is off</b> on this board. Turn it on once with: <code>sudo systemctl enable --now tagtrail-update.timer</code>"
+      : "Auto-update state unknown on this computer."}</p>
+    <button class="btn small" id="sys-reload" style="margin-top:8px">Reload this page</button></div>`;
   pane.innerHTML = html;
+  $("#sys-reload").onclick = () => location.reload();
   const r = $("#sys-restart");
   if (r) r.onclick = async () => { r.disabled = true; await api("/api/collector/restart", {method:"POST"}); $("#sys-note").textContent = t("Restarting… this page updates in about 30 seconds."); setTimeout(loadHealth, 30000); };
   $("#sys-refresh").onclick = async () => {
@@ -2742,9 +2754,39 @@ function drawRing(){
 }
 $("#refresh").onclick = async () => {
   clearTimeout(pollTimer);
-  try { await api("/api/locate-now", {method:"POST"}); toast("Asking Google for fresh locations. New reports show up within a minute."); } catch(e) {}
+  const gps = S.devices.some(d => isGps(d.id)) && S.settings.traccar_enabled === "1";
+  const jobs = [api("/api/locate-now", {method:"POST"}).catch(() => null)];
+  if (gps) jobs.push(api("/api/gps/sync", {method:"POST"}).catch(() => null));
+  const [, g] = await Promise.all(jobs);
+  toast(gps ? `Refreshed: GPS ${g?.ok ? "up to date" + (g.new ? `, ${g.new} new position(s)` : "") : "not reachable right now"}. Tags: asked Google, new reports within a minute.`
+            : "Asking Google for fresh locations. New reports show up within a minute.", 5000);
+  S.dayCache = {};
   tick(false);
 };
+
+/* ---------- staying up to date ----------
+   The board updates itself from GitHub (deploy/auto-update.sh, every 2 minutes) and restarts.
+   A page that was already open would keep running the old code, so every minute it asks
+   which version the board runs, and reloads itself when that changes - waiting until no
+   dialog is open, so nothing being typed is lost. */
+let runningVersion = null;
+async function checkVersion(){
+  try {
+    const v = await api("/api/version");
+    const first = !S.version;
+    S.version = v;
+    if (first && S.health) renderSystem();
+    if (!v.commit) return;
+    if (runningVersion === null) { runningVersion = v.commit; return; }
+    if (v.commit !== runningVersion) {
+      const busy = () => document.querySelector("dialog[open]") || document.activeElement?.matches("input,textarea,select");
+      const go = () => { toast("TagTrail was updated - reloading ...", 2500); setTimeout(() => location.reload(), 1500); };
+      if (!busy()) return go();
+      const wait = setInterval(() => { if (!busy()) { clearInterval(wait); go(); } }, 3000);
+    }
+  } catch(e) { /* the board is restarting; try again next minute */ }
+}
+setInterval(checkVersion, 60000);
 
 (async () => {
   setPlayIcon(false);
@@ -2753,6 +2795,7 @@ $("#refresh").onclick = async () => {
   try { await loadAll(); } catch(e) { $("#tab-trail").innerHTML = `<div class="empty">${t("Could not load data: {0}. Is server.py running?", esc(e.message))}</div>`; }
   await tick(true);
   requestAnimationFrame(drawRing);
+  checkVersion();
 })();
 </script>
 </body>

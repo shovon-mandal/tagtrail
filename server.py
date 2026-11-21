@@ -132,7 +132,46 @@ def time_window():
 @app.get("/")
 @protected
 def index():
-    return send_from_directory(app.static_folder, "index.html")
+    # always revalidate: after an update the browser and the phone app must get the new page
+    r = send_from_directory(app.static_folder, "index.html")
+    r.headers["Cache-Control"] = "no-cache, must-revalidate"
+    return r
+
+
+_VERSION = {}
+
+
+def _version():
+    """The code this process is running: commit, its date and title. Read once per process,
+    so an update that has not restarted it yet shows as the old version."""
+    if not _VERSION:
+        import subprocess
+        here = os.path.dirname(os.path.abspath(__file__))
+        try:
+            out = subprocess.run(["git", "-C", here, "log", "-1", "--format=%h%x1f%ct%x1f%s"],
+                                 capture_output=True, text=True, timeout=5).stdout.strip().split("\x1f")
+            _VERSION.update(commit=out[0], date=int(out[1]), title=out[2])
+        except Exception:
+            _VERSION.update(commit="", date=0, title="")
+    return dict(_VERSION)
+
+
+@app.get("/api/version")
+@protected
+def api_version():
+    """What is running, and whether the board updates itself from GitHub (deploy/auto-update.sh,
+    every 2 minutes). Pages poll this and reload themselves when the commit changes."""
+    import subprocess
+    v = _version()
+    auto = None
+    if os.name != "nt":
+        try:
+            auto = subprocess.run(["systemctl", "is-active", "tagtrail-update.timer"],
+                                  capture_output=True, text=True, timeout=5).stdout.strip() == "active"
+        except Exception:
+            auto = None
+    v["auto_update"] = auto
+    return jsonify(v)
 
 
 # ---------------------------------------------------------------- devices

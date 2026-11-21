@@ -160,6 +160,12 @@ spare the battery. One tap sends the command.
 The first GPS tracker becomes what TagTrail opens on, and trackers are listed before the
 tags. Change it under Settings > Open on.
 
+### Every alert says where it came from
+
+Alerts and phone notifications are marked **GPS** (the wired tracker's own fix) or **TAG**
+(a Bluetooth tag a passing phone saw), in the title ("Engine off (GPS)") and in the Alerts
+list. Alerts about TagTrail itself carry no mark.
+
 ### Engine off: where it stopped, then every few minutes
 
 The moment the engine is switched off you get a notification with where it stopped (a
@@ -275,6 +281,16 @@ The demo server is public and clears old history, so it is for trying things out
 anything you rely on, run your own Traccar - it is a single install on the same board, or
 on a free cloud VM if your home connection has no public IP (CGNAT), which is the usual
 case in Bangladesh.
+
+## Staying up to date
+
+`deploy/setup-board.sh` installs a timer that checks GitHub every 2 minutes and, when there
+is something new, installs it and restarts TagTrail. Open pages - in a browser or the phone
+app - ask the board every minute which version it runs and reload themselves after an
+update (waiting until no dialog is open). The **System** tab shows the running version and
+whether auto-update is on; if it is off, `sudo systemctl enable --now tagtrail-update.timer`
+turns it on for good. The refresh ring at the top refreshes everything at once: tags from
+Google and GPS trackers from Traccar.
 
 ## Android app
 

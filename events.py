@@ -128,6 +128,11 @@ def emit(c, device_id, place_id, event, ts, text, lat=None, lon=None, url=None):
         if where:
             text = f"{text} at {where}"
     msg = text if event == "summary" else f"{text} ({datetime.datetime.fromtimestamp(ts).strftime('%d %b %H:%M')})"
+    # which kind of tracker saw it: a live GPS fix, or a Bluetooth tag a passing phone happened to see
+    # ("*" = about TagTrail itself or every device: no label)
+    kind = "GPS" if (device_id or "").startswith("gps:") else "TAG" if device_id and device_id != "*" else ""
+    if kind and not msg.startswith(("GPS ", "TAG ")):
+        msg = f"{kind} \u00b7 {msg}"
     db.add_alert(c, device_id, place_id, event, ts, msg, lat, lon)
     print(f"[alert] {msg}")
     settings = db.get_settings(c)
@@ -140,6 +145,8 @@ def emit(c, device_id, place_id, event, ts, text, lat=None, lon=None, url=None):
                  "lowvolt": "Battery low", "voltok": "Battery recovered",
                  "alarm": "Tracker alarm!", "alarminfo": "Tracker", "speed": "Speeding",
                  "backup": "GPS silent - tag found the bike"}.get(event, "TagTrail")
+        if kind:
+            title = f"{title} ({kind})"
         send_notification(url, title, msg, event, lat, lon, quiet=quiet_now(settings))
 
 
