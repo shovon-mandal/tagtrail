@@ -151,6 +151,18 @@ class Traccar:
             "from": self._iso(since_ts), "to": self._iso(until_ts),
         })
 
+    def alarms(self, traccar_id, since_ts, until_ts=None):
+        """The tracker's own alarms (vibration, power cut, SOS ...), as Traccar's alarm events.
+
+        Same reason as command_results: with the engine off and the GPS asleep, the alarm
+        packet carries the last GPS fix and that fix's (old) time, so the route report - a
+        window on fix times - never returns it. The event is stamped when the alarm arrived."""
+        until_ts = int(until_ts or time.time() + 60)
+        return self._request("/api/reports/events", {
+            "deviceId": traccar_id, "type": "alarm",
+            "from": self._iso(since_ts), "to": self._iso(until_ts),
+        })
+
     def latest(self, traccar_id):
         """The newest position Traccar holds for one tracker, whatever its fix time."""
         return self._request("/api/positions", {"deviceId": traccar_id})
@@ -314,6 +326,8 @@ def poll(c, tc=None, on_new=None):
             pts, err, result = [], str(e), "error"
 
         new = db.insert_points(c, did, pts) if pts else []
+        if not err:
+            _device_alarms(c, tc, d.get("id"), did, name, now)
         if result.startswith("ok"):
             result += f" {len(new)}"
         db.set_device_check(c, did, err, result)
@@ -366,6 +380,32 @@ def _command_answers(c, tc, traccar_id, did, route_positions, now):
     else:
         db.set_status(c, **{key: max(since, now - 3600)})
     return sorted(set(found), key=lambda x: x[1])
+
+
+def _device_alarms(c, tc, traccar_id, did, name, now):
+    """Pass on every alarm the tracker pushed since the last look (see Traccar.alarms).
+    Alarms that also came with a fresh position are deduplicated in events.device_alarm."""
+    key = f"alarms_since_{did}"
+    since = int(float(db.get_status(c).get(key, "0") or 0)) or now - 600
+    try:
+        found = tc.alarms(traccar_id, since + 1, now + 60) or []
+    except TraccarError:
+        return 0                                 # an older Traccar without the events report
+    newest = since
+    last = c.execute("SELECT lat, lon FROM points WHERE device_id=? AND lat IS NOT NULL ORDER BY ts DESC LIMIT 1",
+                     (did,)).fetchone()
+    import events
+    for e in sorted(found, key=lambda e: str(e.get("eventTime") or "")):
+        alarm = (e.get("attributes") or {}).get("alarm")
+        ts = _iso_ts(e.get("eventTime"))
+        if not alarm or not ts:
+            continue
+        newest = max(newest, ts)
+        print(f"[gps] {did}: alarm {alarm}")
+        events.device_alarm(c, did, name, str(alarm), ts, last["lat"] if last else None,
+                            last["lon"] if last else None)
+    db.set_status(c, **{key: max(newest, now - 600)})
+    return len(found)
 
 
 def _iso_ts(raw):
@@ -649,6 +689,13 @@ def save_status(c, device_id, ts, text, tc=None, traccar_id=None):
         else:
             st["acc_since"] = int(ts)
     c.execute("UPDATE devices SET state=? WHERE id=?", (json.dumps(st, separators=(",", ":")), device_id))
+    # With power saving on, the GPS sleeps while the engine is off and wakes when the tracker
+    # feels movement. Asleep -> awake with the key still off: let the guard ask WHERE# at its
+    # fast rate for a few minutes, so a moved bike is seen at once (the alert itself still
+    # needs the fixes to show real movement, or a knock alarm).
+    if st.get("acc") is False and st.get("gps") in ("fixed", "on") and (not prev or prev.get("gps") == "off"):
+        mark_moved(c, device_id, ts)
+        print(f"[guard] {device_id}: GPS woke with the engine off - checking fast")
     import events
     events.state_events(c, device_id, row["name"] if row else device_id, prev, st)
     if tc is not None and traccar_id is not None and row:

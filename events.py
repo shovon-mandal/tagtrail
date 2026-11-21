@@ -217,31 +217,38 @@ DEVICE_ALARMS = {
 def alarm_events(c, device_id, device_name, new_points, settings):
     """Some things only the tracker itself can know - the power wire being cut, a knock
     on the bike, the SOS button. Traccar passes those through as an `alarm` attribute."""
-    out, seen = [], set()
+    seen = set()
     for p in _gps_points(new_points):
         alarm = p["extra"].get("alarm")
         if not alarm or alarm in seen:
             continue
         seen.add(alarm)
-        # a movement-type alarm (the tracker wakes on a knock and pushes one): tell the guard
-        # to poll fast, and raise the parked-movement alert - not the generic alarm. This one
-        # follows the Moved-while-parked setting, so switching off the other tracker alarms
-        # never silences it.
-        if alarm in ("vibration", "movement", "tampering", "removing", "fallDown"):
-            import gps
-            gps.mark_moved(c, device_id, p["ts"])
-            moved_alert(c, device_id, device_name, p["ts"], p.get("lat"), p.get("lon"))
-            continue
-        if settings.get("device_alarm_alert", "1") != "1":
-            continue
-        words, urgent = DEVICE_ALARMS.get(alarm, (f"alarm: {alarm}", True))
-        key = f"alarm_{device_id}_{alarm}"
-        if p["ts"] - int(db.get_status(c).get(key, "0") or 0) < 300:   # one per alarm per 5 min
-            continue
-        db.set_status(c, **{key: p["ts"]})
-        out.append((None, "alarm" if urgent else "alarminfo", p["ts"],
-                    f"{device_name}: {words}", p.get("lat"), p.get("lon")))
-    return out
+        device_alarm(c, device_id, device_name, alarm, p["ts"], p.get("lat"), p.get("lon"))
+    return []
+
+
+MOVE_ALARMS = ("vibration", "movement", "tampering", "removing", "fallDown")
+
+
+def device_alarm(c, device_id, device_name, alarm, ts, lat=None, lon=None):
+    """One alarm from the tracker, whichever way it arrived (with a position, or as a
+    Traccar alarm event when the GPS was asleep). A movement-type alarm (the tracker wakes
+    on a knock and pushes one) tells the guard to poll fast and raises the moved-while-parked
+    alert, which follows its own setting - switching off the other tracker alarms never
+    silences it. Everything else: one alert per alarm per 5 minutes."""
+    if alarm in MOVE_ALARMS:
+        import gps
+        gps.mark_moved(c, device_id, ts)
+        return moved_alert(c, device_id, device_name, ts, lat, lon)
+    if db.get_settings(c).get("device_alarm_alert", "1") != "1":
+        return False
+    words, urgent = DEVICE_ALARMS.get(alarm, (f"alarm: {alarm}", True))
+    key = f"alarm_{device_id}_{alarm}"
+    if abs(int(ts) - int(db.get_status(c).get(key, "0") or 0)) < 300:
+        return False
+    db.set_status(c, **{key: int(ts)})
+    emit(c, device_id, None, "alarm" if urgent else "alarminfo", ts, f"{device_name}: {words}", lat, lon)
+    return True
 
 
 def moved_alert(c, device_id, device_name, ts, lat=None, lon=None):
@@ -255,7 +262,7 @@ def moved_alert(c, device_id, device_name, ts, lat=None, lon=None):
     if mode == "off":
         return False
     key = f"moved_alert_{device_id}"
-    if int(ts) - int(db.get_status(c).get(key, "0") or 0) < 120:
+    if abs(int(ts) - int(db.get_status(c).get(key, "0") or 0)) < 120:
         return False
     db.set_status(c, **{key: int(ts)})
     emit(c, device_id, None, "parkmove" if mode == "loud" else "parkmovelow", ts,
