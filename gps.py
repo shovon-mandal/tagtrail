@@ -419,8 +419,8 @@ COMMANDS = {
 # need it most.
 SMS_COMMANDS = [
     # group,     key,          label,                   text,                  note
-    ("Where is it", "where",   "Coordinates",           "WHERE#",              "Latitude and longitude by SMS."),
-    ("Where is it", "url",     "Map link",              "URL#",                "A Google Maps link you can tap."),
+    ("Where is it", "where",   "Position",              "WHERE#",              "Latitude and longitude. Same as Locate now; the card turns it into a Google Maps link."),
+    ("Where is it", "url",     "Google Maps link",      "URL#",                "A ready-made maps link. Some firmware only answers this one by SMS - if Send brings nothing back, use SMS or just tap the address on the card."),
     ("Check it",    "status",  "Status",                "STATUS#",             "Power, data link, GPS fix, ignition, signal."),
     ("Check it",    "info",    "Full settings",         "CXZT",                "Firmware, IMEI, server, APN, timezone, intervals."),
     ("Check it",    "server?", "Which server?",         "SERVER#",             "Where the tracker is currently sending its data."),
