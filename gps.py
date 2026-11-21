@@ -573,6 +573,12 @@ def parse_status(text):
     firmware still yields whatever it shares."""
     if not text or ";" not in text:
         return None
+    # The CXZT settings reply also has "gps:1; ... acc:off;" in it, but its gps:1 means "GPS
+    # enabled", not "fixed", and it says nothing about power or the alarm. Read as a STATUS#
+    # it wiped those from the card (shock alarm "unknown", GPS "asleep"). Only real STATUS#
+    # replies count.
+    if re.search(r"\bIMEI:|_v\d+|\bApn:|SERVER", text, re.I) or not re.search(r"GPRS:|Defense:|PWRMD:|battery:|Charging:", text, re.I):
+        return None
     raw = {k.strip().lower(): v.strip() for k, v in _STATUS_FIELDS.findall(text)}
     out = {}
     for key, src in (("charging", "bike"), ("only battery", "battery")):
@@ -599,7 +605,7 @@ def parse_status(text):
         out["data"] = raw["gprs"].lower().replace("link ", "")
     if "nw signal level" in raw:
         out["signal"] = raw["nw signal level"].lower()
-    if "defense" in raw:
+    if raw.get("defense", "").upper() in ("ON", "OFF"):     # "DEFENSE:1;" is the arming delay, not the state
         out["armed"] = raw["defense"].upper() == "ON"
     return out or None
 
@@ -730,6 +736,9 @@ def save_status(c, device_id, ts, text, tc=None, traccar_id=None):
         prev = None
     if prev and prev.get("ts", 0) >= int(ts):          # an older reply arriving late changes nothing
         return prev
+    # keep what this reply does not mention (a shorter firmware reply must not erase facts)
+    if prev:
+        st = {**{k: v for k, v in prev.items() if k not in ("ts", "raw")}, **st}
     st["ts"] = int(ts)
     st["raw"] = text[:300]
     # remember when the engine (ACC) last changed, so the card can say "Parked since ..." even
