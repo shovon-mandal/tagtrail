@@ -48,10 +48,12 @@ def send_notification(url, title, message, event=None, lat=None, lon=None, quiet
     headers = {"Title": ascii_header(title) or "TagTrail",
                "Tags": TAGS.get(event, "round_pushpin"),
                "Priority": "min" if quiet and event not in URGENT else PRIORITY.get(event, "default")}
+    # Tapping the notification opens TagTrail itself at its Alerts page (the phone app catches
+    # the tagtrail:// deep link; on anything else it harmlessly does nothing). Google Maps is a
+    # separate "Open map" button, so a tap never jumps straight to the map.
+    headers["Click"] = "tagtrail://alerts"
     if lat is not None and lon is not None:
         link = ascii_header(analysis.maps_link(lat, lon))   # comma already %2C-encoded in maps_link
-        # No "Click": tapping the notification opens the app and shows the message, instead of
-        # jumping straight to the map. The map opens only on the explicit "Open map" button.
         headers["Actions"] = f"view, Open map, {link}"
     try:
         req = urllib.request.Request(url, data=message.encode("utf-8"), method="POST", headers=headers)

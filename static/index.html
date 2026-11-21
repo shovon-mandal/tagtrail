@@ -2897,7 +2897,12 @@ setInterval(checkVersion, 60000);
   await tick(true);
   requestAnimationFrame(drawRing);
   checkVersion();
+  // opened from a notification (tagtrail://alerts deep link) -> show the Alerts page
+  if (location.hash === "#alerts") { switchTab("alerts"); if (mobile()) sheet("full"); }
 })();
+window.addEventListener("hashchange", () => {
+  if (location.hash === "#alerts") { switchTab("alerts"); if (mobile()) sheet("full"); }
+});
 </script>
 </body>
 </html>

@@ -66,6 +66,7 @@ public class MainActivity extends Activity {
 
     private SharedPreferences prefs;
     private WebView webView;
+    private String pendingHash = "";
     private int authTries = 0;
     private String[] pendingDownload; // url, contentDisposition, mimeType
 
@@ -74,10 +75,31 @@ public class MainActivity extends Activity {
         super.onCreate(savedInstanceState);
         prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
         String url = prefs.getString(KEY_URL, "");
+        pendingHash = hashFromIntent(getIntent());   // opened from a notification?
         if (url.isEmpty()) {
             showSetup(null);
         } else {
             showWeb(url);
+        }
+    }
+
+    /** A tagtrail://... deep link (from a notification) lands on the Alerts page. */
+    private String hashFromIntent(Intent intent) {
+        if (intent != null && intent.getData() != null
+                && "tagtrail".equals(intent.getData().getScheme())) {
+            return "#alerts";
+        }
+        return "";
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        String hash = hashFromIntent(intent);
+        if (!hash.isEmpty() && webView != null) {    // already open: just switch to Alerts
+            webView.evaluateJavascript(
+                "if(window.switchTab){switchTab('alerts');if(window.mobile&&mobile()&&window.sheet)sheet('full');}", null);
         }
     }
 
@@ -272,7 +294,8 @@ public class MainActivity extends Activity {
         });
 
         setContentView(webView);
-        webView.loadUrl(base + "/");
+        webView.loadUrl(base + "/" + pendingHash);
+        pendingHash = "";
     }
 
     private void askPassword(HttpAuthHandler handler, boolean wrong) {
