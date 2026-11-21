@@ -50,6 +50,8 @@ DEFAULT_SETTINGS = {
     "traccar_user": "",           # Traccar account email
     "traccar_pass": "",           # Traccar account password
     "traccar_poll_seconds": "30", # how often to ask Traccar for new positions
+    "ignition_alert": "1",        # GPS trackers: alert when the engine is started or switched off
+    "low_volt_alert": "0",        # GPS trackers: alert below this vehicle voltage (0 = off)
 }
 
 SCHEMA = """

@@ -123,6 +123,14 @@ The collector keeps fetching in the background from then on.
 The tracker appears next to the tags with a motorbike icon. **Locate now** asks it for a
 fresh fix over the network instead of waiting for its next scheduled report.
 
+Two alerts only a GPS tracker can give, both in the same Settings section:
+
+- **Engine alert** - the ignition was switched on or off. On a parked bike the engine
+  starting is the earliest sign of a theft, before anything has moved.
+- **Low battery alert** - the vehicle's battery dropped below a voltage you set
+  (11.8 V is a sensible start for a 12 V battery). A flat battery is the usual reason
+  a tracker goes quiet.
+
 The demo server is public and clears old history, so it is for trying things out. For
 anything you rely on, run your own Traccar - it is a single install on the same board, or
 on a free cloud VM if your home connection has no public IP (CGNAT), which is the usual

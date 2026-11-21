@@ -14,9 +14,11 @@ import db
 
 
 PRIORITY = {"watch": "urgent", "silent": "high", "move": "high", "exit": "default", "enter": "default",
-            "watchmove": "high", "summary": "low", "system": "high", "guard": "low"}
+            "watchmove": "high", "summary": "low", "system": "high", "guard": "low",
+            "ignition": "high", "ignoff": "low", "lowvolt": "high", "voltok": "low"}
 TAGS = {"watch": "rotating_light", "watchmove": "rotating_light", "silent": "zzz", "move": "warning",
-        "enter": "house", "exit": "walking", "summary": "spiral_calendar", "system": "warning", "guard": "shield"}
+        "enter": "house", "exit": "walking", "summary": "spiral_calendar", "system": "warning", "guard": "shield",
+        "ignition": "key", "ignoff": "stop_button", "lowvolt": "low_battery", "voltok": "battery"}
 URGENT = {"watch", "watchmove", "system"}      # never silenced by quiet hours
 
 
@@ -95,6 +97,10 @@ def handle_new_points(c, device_id, device_name, new_points, notify=True):
     # 3. Watch mode: the tag was parked and is now somewhere else
     found += watch_events(c, device_id, device_name, geo, places)
 
+    # 4. GPS trackers only: the ignition was turned on or off, and a weak vehicle battery
+    found += ignition_events(c, device_id, device_name, new_points, settings, places)
+    found += voltage_events(c, device_id, device_name, new_points, settings)
+
     for place_id, event, ts, text, lat, lon in found:
         emit(c, device_id, place_id, event, ts, text, lat, lon, url if notify else "")
     return found
@@ -110,8 +116,70 @@ def emit(c, device_id, place_id, event, ts, text, lat=None, lon=None, url=None):
         url = settings.get("notify_url", "")
     if url:
         title = {"watch": "Moved while parked!", "watchmove": "Still moving", "silent": "Tag is silent",
-                 "summary": "Yesterday", "system": "TagTrail needs attention", "guard": "Night guard"}.get(event, "TagTrail")
+                 "summary": "Yesterday", "system": "TagTrail needs attention", "guard": "Night guard",
+                 "ignition": "Engine started", "ignoff": "Engine off",
+                 "lowvolt": "Battery low", "voltok": "Battery recovered"}.get(event, "TagTrail")
         send_notification(url, title, msg, event, lat, lon, quiet=quiet_now(settings))
+
+
+def _gps_points(points):
+    """Only the points that carry a GPS tracker's extras, oldest first."""
+    return sorted((p for p in points if isinstance(p.get("extra"), dict)), key=lambda p: p["ts"])
+
+
+def ignition_events(c, device_id, device_name, new_points, settings, places):
+    """The ignition (ACC) wire tells you the engine was started. On a parked bike that is
+    the earliest sign of a theft - earlier than any movement - so it is worth its own alert."""
+    if settings.get("ignition_alert", "1") != "1":
+        return []
+    pts = [p for p in _gps_points(new_points) if p["extra"].get("ignition") is not None]
+    if not pts:
+        return []
+    key = f"ign_{device_id}"
+    prev = db.get_status(c).get(key)
+    out, state = [], (prev == "1") if prev in ("0", "1") else None
+    for p in pts:
+        now_on = bool(p["extra"].get("ignition"))
+        if state is None:                 # first ever reading: remember it, do not alert
+            state = now_on
+            continue
+        if now_on == state:
+            continue
+        state = now_on
+        where = analysis.label_place(p["lat"], p["lon"], places) if p.get("lat") is not None else None
+        near = f" at {where}" if where else ""
+        text = (f"{device_name}: engine started{near}" if now_on
+                else f"{device_name}: engine switched off{near}")
+        out.append((None, "ignition" if now_on else "ignoff", p["ts"], text, p.get("lat"), p.get("lon")))
+    db.set_status(c, **{key: "1" if state else "0"})
+    # One change at a time is the interesting one; a burst of backfilled history is not.
+    return out[-2:]
+
+
+def voltage_events(c, device_id, device_name, new_points, settings):
+    """Warn once when the vehicle battery drops below the set voltage, and once when it
+    recovers. A tracker wired to a flat battery is the usual reason one goes silent."""
+    try:
+        limit = float(settings.get("low_volt_alert", "0") or 0)
+    except ValueError:
+        limit = 0.0
+    if limit <= 0:
+        return []
+    pts = [p for p in _gps_points(new_points) if isinstance(p["extra"].get("power"), (int, float))]
+    if not pts:
+        return []
+    volts = float(pts[-1]["extra"]["power"])
+    key = f"lowvolt_{device_id}"
+    was_low = db.get_status(c).get(key) == "1"
+    if volts < limit and not was_low:
+        db.set_status(c, **{key: "1"})
+        return [(None, "lowvolt", pts[-1]["ts"],
+                 f"{device_name}: bike battery down to {volts:.1f} V", pts[-1].get("lat"), pts[-1].get("lon"))]
+    if volts >= limit + 0.3 and was_low:      # a little hysteresis, or it flaps while cranking
+        db.set_status(c, **{key: "0"})
+        return [(None, "voltok", pts[-1]["ts"],
+                 f"{device_name}: bike battery back to {volts:.1f} V", pts[-1].get("lat"), pts[-1].get("lon"))]
+    return []
 
 
 def watch_events(c, device_id, device_name, geo, places):

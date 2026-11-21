@@ -304,9 +304,9 @@ input.tgl:checked{background:var(--river)} input.tgl:checked::after{left:21px}
 .alist li[data-lat]{cursor:pointer}
 .alist .ai{grid-row:span 2;grid-column:1;width:36px;height:36px;border-radius:50%;display:grid;place-items:center;background:var(--mist);color:var(--ink-2)}
 .alist .ai svg{width:19px;height:19px}
-.alist .ai.watch,.alist .ai.watchmove{background:var(--signal);color:#fff}
-.alist .ai.silent,.alist .ai.move{background:color-mix(in srgb,var(--amber) 20%,var(--surface));color:var(--amber)}
-.alist .ai.enter,.alist .ai.exit,.alist .ai.guard{background:var(--river-soft);color:var(--river)}
+.alist .ai.watch,.alist .ai.watchmove,.alist .ai.ignition{background:var(--signal);color:#fff}
+.alist .ai.silent,.alist .ai.move,.alist .ai.lowvolt{background:color-mix(in srgb,var(--amber) 20%,var(--surface));color:var(--amber)}
+.alist .ai.enter,.alist .ai.exit,.alist .ai.guard,.alist .ai.ignoff,.alist .ai.voltok{background:var(--river-soft);color:var(--river)}
 .alist .ai.system{background:color-mix(in srgb,var(--signal) 14%,var(--surface));color:var(--signal)}
 .alist .msg{grid-column:2;font-weight:500;white-space:pre-line;line-height:1.4}
 .alist li.unseen .msg{font-weight:700}
@@ -1463,7 +1463,9 @@ async function loadAlerts(){
 }
 const AL = {enter:["house","Arrived"], exit:["walk","Left"], move:["arrow","Moved"], watch:["watch","Moved while parked"],
             watchmove:["watch","Still moving"], silent:["moon","No reports"], summary:["cal","Daily summary"],
-            system:["warn","TagTrail"], guard:["watch","Night guard"]};
+            system:["warn","TagTrail"], guard:["watch","Night guard"],
+            ignition:["warn","Engine started"], ignoff:["walk","Engine off"],
+            lowvolt:["warn","Battery low"], voltok:["bell","Battery recovered"]};
 function alertItem(a){
   const [ic, lbl] = AL[a.event] || ["bell", "Alert"], isNew = S.freshAlerts?.has(a.id);
   return `<li class="${isNew ? "unseen" : ""} ${a.pinned ? "pinned" : ""}" data-id="${a.id}" ${a.lat != null ? `data-lat="${a.lat}" data-lon="${a.lon}"` : ""}>
@@ -1624,6 +1626,8 @@ function renderSettings(){
     <div class="field wide"><div class="lbl"><b>Email</b><span>Your Traccar account.</span></div><input type="email" data-s="traccar_user" value="${esc(s.traccar_user || "")}" placeholder="you@example.com" autocomplete="off"></div>
     <div class="field wide"><div class="lbl"><b>Password</b><span>Kept on the board only; never sent back to this page.</span></div><input type="password" data-s="traccar_pass" value="${esc(s.traccar_pass || "")}" placeholder="${s.traccar_pass ? "unchanged" : ""}" autocomplete="new-password"></div>
     ${num("traccar_poll_seconds", "Ask Traccar every", "How often to look for new positions.", "s", 'min="15" max="3600" step="5"')}
+    <label class="field"><div class="lbl"><b>Engine alert</b><span>Tell me when the ignition is switched on or off. On a parked bike, the engine starting is the earliest sign of a theft - earlier than any movement.</span></div><input type="checkbox" data-s="ignition_alert" ${s.ignition_alert !== "0" ? "checked" : ""}></label>
+    ${num("low_volt_alert", "Low battery alert", "Warn when the bike's battery drops below this. 0 switches it off; 11.8 is a sensible start for a 12 V battery.", "V", 'min="0" max="60" step="0.1"')}
     <div class="row" style="margin:10px 0 0;flex-wrap:wrap;gap:8px">
       <button class="btn small" id="s-gps-test">Test connection</button>
       <button class="btn small" id="s-gps-sync">Fetch now</button>
