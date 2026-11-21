@@ -475,6 +475,31 @@ def api_gps_sync():
         return jsonify({"ok": True, "devices": checked, "new": new})
 
 
+@app.get("/api/day")
+@protected
+def api_day():
+    """One device on one day: distance, engine time, rides, speeds, battery, every engine
+    and power change. ?device=<id>&date=YYYY-MM-DD (today when left out)."""
+    import features
+    with db.session() as c:
+        try:
+            return jsonify(features.day_summary(c, request.args.get("device", ""), request.args.get("date") or None))
+        except ValueError:
+            return jsonify({"error": "Bad date, use YYYY-MM-DD."}), 400
+
+
+@app.get("/api/day/all")
+@protected
+def api_day_all():
+    """Distance of every device on one day, GPS tracker and tags side by side."""
+    import features
+    with db.session() as c:
+        try:
+            return jsonify(features.day_overview(c, request.args.get("date") or None))
+        except ValueError:
+            return jsonify({"error": "Bad date, use YYYY-MM-DD."}), 400
+
+
 @app.get("/api/gps/sms")
 @protected
 def api_gps_sms():

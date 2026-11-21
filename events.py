@@ -16,12 +16,12 @@ import db
 PRIORITY = {"watch": "urgent", "silent": "high", "move": "high", "exit": "default", "enter": "default",
             "watchmove": "high", "summary": "low", "system": "high", "guard": "low",
             "ignition": "high", "ignoff": "low", "lowvolt": "high", "voltok": "low",
-            "alarm": "urgent", "alarminfo": "default", "speed": "high"}
+            "alarm": "urgent", "alarminfo": "default", "speed": "high", "backup": "urgent"}
 TAGS = {"watch": "rotating_light", "watchmove": "rotating_light", "silent": "zzz", "move": "warning",
         "enter": "house", "exit": "walking", "summary": "spiral_calendar", "system": "warning", "guard": "shield",
         "ignition": "key", "ignoff": "stop_button", "lowvolt": "low_battery", "voltok": "battery",
-        "alarm": "rotating_light", "alarminfo": "warning", "speed": "racing_car"}
-URGENT = {"watch", "watchmove", "system", "alarm", "ignition"}   # never silenced by quiet hours
+        "alarm": "rotating_light", "alarminfo": "warning", "speed": "racing_car", "backup": "mag"}
+URGENT = {"watch", "watchmove", "system", "alarm", "ignition", "backup"}   # never silenced by quiet hours
 
 
 def in_hours(hour, start, end):
@@ -104,6 +104,7 @@ def handle_new_points(c, device_id, device_name, new_points, notify=True):
     found += voltage_events(c, device_id, device_name, new_points, settings)
     found += alarm_events(c, device_id, device_name, new_points, settings)
     found += speed_events(c, device_id, device_name, new_points, settings)
+    found += backup_events(c, device_id, device_name, geo, settings, places)
 
     for place_id, event, ts, text, lat, lon in found:
         emit(c, device_id, place_id, event, ts, text, lat, lon, url if notify else "")
@@ -123,7 +124,8 @@ def emit(c, device_id, place_id, event, ts, text, lat=None, lon=None, url=None):
                  "summary": "Yesterday", "system": "TagTrail needs attention", "guard": "Night guard",
                  "ignition": "Engine started", "ignoff": "Engine off",
                  "lowvolt": "Battery low", "voltok": "Battery recovered",
-                 "alarm": "Tracker alarm!", "alarminfo": "Tracker", "speed": "Speeding"}.get(event, "TagTrail")
+                 "alarm": "Tracker alarm!", "alarminfo": "Tracker", "speed": "Speeding",
+                 "backup": "GPS silent - tag found the bike"}.get(event, "TagTrail")
         send_notification(url, title, msg, event, lat, lon, quiet=quiet_now(settings))
 
 
@@ -201,6 +203,33 @@ def alarm_events(c, device_id, device_name, new_points, settings):
         out.append((None, "alarm" if urgent else "alarminfo", p["ts"],
                     f"{device_name}: {words}", p.get("lat"), p.get("lon")))
     return out
+
+
+def backup_events(c, device_id, device_name, geo, settings, places):
+    """The backup tag saw the bike while its GPS tracker has gone quiet. That is what it
+    looks like when someone finds the wired tracker and cuts it: the bike is still out
+    there, and only the tag knows where. One alert per hour."""
+    if device_id != settings.get("backup_tag") or not geo:
+        return []
+    row = c.execute("SELECT id, name FROM devices WHERE source='gps' AND removed=0 AND archived=0 "
+                    "ORDER BY created_at LIMIT 1").fetchone()
+    if not row:
+        return []
+    g_last = c.execute("SELECT MAX(ts) FROM points WHERE device_id=?", (row["id"],)).fetchone()[0] or 0
+    p = geo[-1]
+    if p["ts"] - g_last < 1800:            # the GPS is reporting fine; nothing to say
+        return []
+    key = f"backup_alert_{device_id}"
+    if p["ts"] - int(db.get_status(c).get(key, "0") or 0) < 3600:
+        return []
+    db.set_status(c, **{key: p["ts"]})
+    where = analysis.label_place(p["lat"], p["lon"], places)
+    silent_min = round((p["ts"] - g_last) / 60) if g_last else None
+    quiet = f"silent for {silent_min} min" if silent_min and silent_min < 120 else \
+            f"silent for {round(silent_min / 60)} h" if silent_min else "never reported"
+    return [(None, "backup", p["ts"],
+             f"{row['name']}: GPS {quiet}, but the backup tag {device_name} saw it{' at ' + where if where else ''}",
+             p["lat"], p["lon"])]
 
 
 def speed_events(c, device_id, device_name, new_points, settings):

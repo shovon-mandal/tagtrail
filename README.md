@@ -151,6 +151,28 @@ spare the battery. One tap sends the command.
 The first GPS tracker becomes what TagTrail opens on, and trackers are listed before the
 tags. Change it under Settings > Open on.
 
+### Today, and every other day
+
+Below the status sits the **Today** card. Its first two lines answer the questions you
+actually ask: **Bike ON / OFF** and since when, **Device ON / OFF** and since when (and
+whether it is on its backup battery after a power cut). Then the day's distance, how long
+the engine ran, top speed and number of rides.
+
+**Details** opens the whole day - distance, engine time, rides with their own distance
+(tap **Map** to see one), top and average speed, lowest and highest battery voltage,
+odometer, and every engine and power change with its time. **Previous / Next** step
+through the days. At the bottom, every tracker's distance for that day side by side, so
+the GPS and a tag on the same bike can be compared.
+
+### Backup tag
+
+The GPS is the main tracker. Pick a Bluetooth tag hidden somewhere else on the same bike
+under **Settings > GPS trackers > Backup tag**, and the bike's card shows it underneath:
+when it was last seen and how far that is from the GPS position. If the GPS goes quiet
+for half an hour while the tag is still being seen - which is what it looks like when
+someone finds the wired tracker and cuts it - you get an urgent alert with the tag's
+position.
+
 ### The Tracker panel
 
 Select a GPS tracker and press **Tracker**. Every command has two buttons:

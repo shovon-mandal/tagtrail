@@ -58,6 +58,7 @@ DEFAULT_SETTINGS = {
     "sms_alt_name": "TrackerKing",            # the maker's own platform, for the "switch back" SMS
     "sms_alt_server": "39.109.70.77,8011",    # its address and port
     "default_device": "",         # which tracker the app opens on
+    "backup_tag": "",             # a Bluetooth tag hidden on the same bike: the fallback when the GPS goes quiet
 }
 
 SCHEMA = """

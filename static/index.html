@@ -258,6 +258,37 @@ a.btn{color:var(--ink);text-decoration:none;display:inline-block}
 .pwrtoggle .seg{display:flex;border:1px solid var(--line);border-radius:999px;overflow:hidden;flex:none}
 .pwrtoggle .seg button{border:0;background:none;padding:5px 11px;font:600 12.5px/1 inherit;color:var(--ink);cursor:pointer}
 .pwrtoggle .seg button[aria-pressed="true"]{background:var(--c,#1f6feb);color:#fff}
+/* Today card: the day's numbers under the status chips */
+.today{margin-top:9px;border:1px solid var(--line);border-radius:var(--r-sm);background:var(--surface);padding:9px 10px}
+.today .onoff{display:grid;gap:5px;margin:0 0 9px;padding:0 0 9px;border-bottom:1px solid var(--line)}
+.today .onoff div{display:flex;align-items:center;gap:8px;font-size:13px;min-width:0}
+.today .onoff b{font-size:14px;white-space:nowrap}
+.today .onoff span:last-child{opacity:.8;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.today .lamp{width:11px;height:11px;border-radius:50%;flex:none;background:var(--line);box-shadow:inset 0 0 0 1px rgba(0,0,0,.12)}
+.today .lamp.on{background:#2f9e44;box-shadow:0 0 0 3px color-mix(in srgb,#2f9e44 22%,transparent)}
+.today .lamp.bad{background:var(--signal);box-shadow:0 0 0 3px color-mix(in srgb,var(--signal) 22%,transparent)}
+.today .tg{display:grid;grid-template-columns:repeat(4,1fr);gap:4px 8px}
+.today .tg div{min-width:0}
+.today .tg b{display:block;font:700 15px/1.2 "Figtree",sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.today .tg small{font-size:11.5px;opacity:.7}
+.today .tl{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:7px;font-size:12.5px}
+.today .tl span{opacity:.8}
+.today .bk{margin-top:7px;padding-top:7px;border-top:1px dashed var(--line);font-size:12.5px;display:flex;gap:6px;align-items:center}
+.today .bk.alarm{color:var(--signal);font-weight:600}
+.today .tag2{font-size:10.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;border-radius:4px;padding:1px 5px;background:var(--mist);flex:none}
+@media (max-width:420px){.today .tg{grid-template-columns:repeat(2,1fr)}}
+.daydlg .nav{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 10px}
+.daydlg .nav b{font-size:15px}
+.daydlg .kv{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:0 0 12px}
+.daydlg .kv div{border:1px solid var(--line);border-radius:var(--r-sm);padding:7px 9px}
+.daydlg .kv b{display:block;font:700 16px/1.2 "Figtree",sans-serif}
+.daydlg .kv small{font-size:11.5px;opacity:.7}
+.daydlg h3{margin:14px 0 6px;font-size:12.5px;text-transform:uppercase;letter-spacing:.04em;opacity:.65}
+.daydlg .ev{display:flex;gap:10px;align-items:center;padding:5px 0;border-bottom:1px solid var(--line);font-size:13.5px}
+.daydlg .ev .dot{width:9px;height:9px;border-radius:50%;flex:none}
+.daydlg .ev time{font-variant-numeric:tabular-nums;width:46px;flex:none;opacity:.8}
+.daydlg .bar{height:7px;border-radius:4px;background:var(--c);min-width:2px}
+@media (max-width:420px){.daydlg .kv{grid-template-columns:repeat(2,1fr)}}
 .watchchip{display:inline-flex;align-items:center;gap:6px;margin-top:5px;font-size:12.5px;font-weight:600;color:var(--signal);background:color-mix(in srgb,var(--signal) 11%,transparent);border-radius:999px;padding:1px 10px}
 .watchchip::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--signal);animation:blink 1.6s infinite}
 @keyframes blink{50%{opacity:.25}}
@@ -319,7 +350,7 @@ input.tgl:checked{background:var(--river)} input.tgl:checked::after{left:21px}
 .alist li[data-lat]{cursor:pointer}
 .alist .ai{grid-row:span 2;grid-column:1;width:36px;height:36px;border-radius:50%;display:grid;place-items:center;background:var(--mist);color:var(--ink-2)}
 .alist .ai svg{width:19px;height:19px}
-.alist .ai.watch,.alist .ai.watchmove,.alist .ai.ignition,.alist .ai.alarm{background:var(--signal);color:#fff}
+.alist .ai.watch,.alist .ai.watchmove,.alist .ai.ignition,.alist .ai.alarm,.alist .ai.backup{background:var(--signal);color:#fff}
 .alist .ai.silent,.alist .ai.move,.alist .ai.lowvolt,.alist .ai.alarminfo,.alist .ai.speed{background:color-mix(in srgb,var(--amber) 20%,var(--surface));color:var(--amber)}
 .alist .ai.enter,.alist .ai.exit,.alist .ai.guard,.alist .ai.ignoff,.alist .ai.voltok{background:var(--river-soft);color:var(--river)}
 .alist .ai.system{background:color-mix(in srgb,var(--signal) 14%,var(--surface));color:var(--signal)}
@@ -1228,9 +1259,142 @@ function renderHero(){
   h.innerHTML = `<div class="ringav" style="--c:${d.color}" title="${esc(d.last_ts ? dayname(d.last_ts) + " " + hm(d.last_ts) : "")}">
       <svg class="fresh" viewBox="0 0 64 64" aria-hidden="true"><circle class="bg" cx="32" cy="32" r="29"/><circle class="fg" cx="32" cy="32" r="29" stroke-dasharray="${C.toFixed(1)}" stroke-dashoffset="${(C * (1 - fresh)).toFixed(1)}"/></svg>
       ${avatar({...d, last_error: ""})}</div>
-    <div class="who"><h1>${esc(d.name)}</h1><p>${line}</p>${isGps(d.id) ? gpsStatus(d) : ""}${d.watch_on ? `<span class="watchchip">${d.watch_alerted ? "Moved while watched" : d.watch_lat == null ? "Watch on, waiting for a fresh report" : (d.watch_auto ? "Night guard since " : "Watching since ") + hm(d.watch_since)}</span>` : ""}${d.last_error ? `<button class="flag" data-gosys>${t("Tag problem")}</button>` : ""}</div>`;
+    <div class="who"><h1>${esc(d.name)}</h1><p>${line}</p>${isGps(d.id) ? gpsStatus(d) : ""}<div class="today" id="today" hidden></div>${d.watch_on ? `<span class="watchchip">${d.watch_alerted ? "Moved while watched" : d.watch_lat == null ? "Watch on, waiting for a fresh report" : (d.watch_auto ? "Night guard since " : "Watching since ") + hm(d.watch_since)}</span>` : ""}${d.last_error ? `<button class="flag" data-gosys>${t("Tag problem")}</button>` : ""}</div>`;
   h.querySelectorAll("[data-gosys]").forEach(b => b.onclick = () => { switchTab("system"); if (mobile()) sheet("half"); });
   h.querySelectorAll("[data-pwr]").forEach(b => b.onclick = () => setPowerMode(d, b.dataset.pwr));
+  loadToday(d);
+}
+
+/* ---------- Today card ----------
+   Distance, engine time, top speed and the last engine on/off for the selected device,
+   plus the backup tag. Fetched at most once a minute; the hero redraws far more often. */
+const hmOr = ts => ts ? `${dayStart(ts) === dayStart(Date.now()/1000) ? "" : dayname(ts) + " "}${hm(ts)}` : "-";
+const durMin = m => m == null ? "-" : m < 60 ? `${m} min` : `${Math.floor(m/60)} h ${m % 60} m`;
+async function loadToday(d){
+  S.dayCache = S.dayCache || {};
+  const hit = S.dayCache[d.id];
+  if (!hit || Date.now() - hit.at > 60000) {
+    try { S.dayCache[d.id] = {at: Date.now(), data: await api(`/api/day?device=${encodeURIComponent(d.id)}`)}; }
+    catch(e) { return; }
+  }
+  const box = $("#today");
+  if (!box || S.selected !== d.id) return;
+  const t = S.dayCache[d.id].data, n = t.now || {};
+  const cells = t.gps ? [
+    [`${(t.km || 0).toFixed(1)} km`, "Today"],
+    [durMin(t.engine_minutes), "Engine ran"],
+    [t.max_speed != null ? `${Math.round(t.max_speed)} km/h` : "-", "Top speed"],
+    [String((t.rides || []).length), (t.rides || []).length === 1 ? "Ride" : "Rides"],
+  ] : [
+    [`${(t.km || 0).toFixed(1)} km`, "Today"],
+    [String(t.stops || 0), "Stops"],
+    [String(t.reports || 0), "Reports"],
+    [t.last ? hm(t.last) : "-", "Last seen"],
+  ];
+  const b = t.backup;
+  /* Two plain questions first: is the bike on, and is the device on - and since when.
+     "Device on" means it is still reporting; a tracker that lost power or signal goes quiet,
+     so "off since" is its last report. */
+  let rows = "";
+  if (t.gps) {
+    const bikeOn = n.ignition === true;
+    const bikeSince = bikeOn ? n.last_on : n.last_off;
+    const age = d.last_ts ? Date.now()/1000 - d.last_ts : Infinity;
+    const devOn = d.gps_status === "online" || (d.gps_status !== "offline" && age < 600);
+    const cut = n.power_lost && (!n.power_back || n.power_lost > n.power_back);
+    rows = `<div class="onoff">
+      <div><span class="lamp ${bikeOn ? "on" : ""}"></span><b>Bike ${bikeOn ? "ON" : n.ignition === false ? "OFF" : "?"}</b>
+        <span>${bikeSince ? `${bikeOn ? "since" : "off since"} ${hmOr(bikeSince)} (${ago(bikeSince)})` : "no change recorded yet"}</span></div>
+      <div><span class="lamp ${devOn ? "on" : "bad"}"></span><b>Device ${devOn ? "ON" : "OFF"}</b>
+        <span>${devOn ? (cut ? `<b style="color:var(--signal)">on backup battery since ${hmOr(n.power_lost)}</b>` : `reporting, last ${ago(d.last_ts)}`)
+                       : d.last_ts ? `off since ${hmOr(d.last_ts)} (${ago(d.last_ts)})${cut ? `, power cut ${hmOr(n.power_lost)}` : ""}` : "never reported"}</span></div>
+    </div>`;
+  }
+  box.hidden = false;
+  box.innerHTML = `${rows}<div class="tg">${cells.map(([v, k]) => `<div><b>${v}</b><small>${k}</small></div>`).join("")}</div>
+    ${t.gps ? `<div class="tl"><span>Last bike on <b>${hmOr(n.last_on)}</b> &middot; off <b>${hmOr(n.last_off)}</b></span>
+      <button class="btn small" id="today-more">Details</button></div>` : `<div class="tl"><span></span><button class="btn small" id="today-more">Details</button></div>`}
+    ${b ? `<div class="bk${b.newer ? " alarm" : ""}"><span class="tag2">Backup tag</span>
+      <span>${b.newer ? `GPS is silent, but <b>${esc(b.name)}</b> was seen ${ago(b.last)}` :
+        `${esc(b.name)}: ${b.last ? `seen ${ago(b.last)}` : "not seen yet"}${b.apart_m != null ? `, ${km(b.apart_m)} from the GPS` : ""}${b.km ? ` &middot; ${b.km.toFixed(1)} km today` : ""}`}</span></div>` : ""}`;
+  $("#today-more").onclick = () => openDay(d);
+}
+
+/* Show one stretch of time on the map (a ride), the same way a trip from the Trail tab is shown. */
+async function showRange(a, z){
+  S.hours = "custom"; S.from = Math.round(a); S.to = Math.round(z); pressRange("none");
+  $("#daypick").classList.remove("on"); $("#custom").classList.remove("on");
+  await loadTracks(true);
+  if (typeof closeSheetOnMobile === "function") closeSheetOnMobile();
+  toast("Showing this ride. Pick a time range to go back.", 4000);
+}
+
+/* ---------- day details ----------
+   One device, one day, every number - and every other device that day, so the GPS
+   tracker and the backup tag can be compared side by side. */
+async function openDay(d, date){
+  const dlg = $("#dlg");
+  dlg.classList.add("daydlg");
+  const draw = async (iso) => {
+    let t, all;
+    try {
+      [t, all] = await Promise.all([api(`/api/day?device=${encodeURIComponent(d.id)}${iso ? "&date=" + iso : ""}`),
+                                    api(`/api/day/all${iso ? "?date=" + iso : ""}`)]);
+    } catch(e) { return toast(e.message, 5000); }
+    const day = new Date(t.start * 1000), isToday = dayStart(t.start) === dayStart(Date.now()/1000);
+    const shift = k => { const x = new Date(day); x.setDate(x.getDate() + k); return isoDay(x.getTime()/1000); };
+    const n = t.now || {};
+    const kv = t.gps ? [
+      [`${(t.km || 0).toFixed(2)} km`, "Distance"], [durMin(t.engine_minutes), "Engine ran"], [String((t.rides || []).length), "Rides"],
+      [t.max_speed != null ? `${Math.round(t.max_speed)} km/h` : "-", "Top speed"],
+      [t.avg_speed != null ? `${Math.round(t.avg_speed)} km/h` : "-", "Average moving"],
+      [String(t.stops || 0), "Stops"],
+      [t.volts_min != null ? `${t.volts_min.toFixed(1)} V` : "-", "Lowest battery"],
+      [t.volts_max != null ? `${t.volts_max.toFixed(1)} V` : "-", "Highest battery"],
+      [n.odometer != null ? `${n.odometer.toFixed(0)} km` : "-", "Odometer"],
+    ] : [
+      [`${(t.km || 0).toFixed(2)} km`, "Distance"], [String(t.stops || 0), "Stops"], [String(t.reports || 0), "Reports"],
+      [t.first ? hm(t.first) : "-", "First seen"], [t.last ? hm(t.last) : "-", "Last seen"],
+    ];
+    const max = Math.max(0.1, ...all.devices.map(x => x.km));
+    const evName = e => e.kind === "engine" ? (e.on ? "Engine started" : "Engine switched off")
+                                            : (e.on ? "Power from the bike restored" : "Power from the bike lost");
+    const evCol = e => e.kind === "engine" ? (e.on ? "#2f9e44" : "var(--line)") : (e.on ? "#2f9e44" : "var(--signal)");
+    dlg.innerHTML = `<div class="dlg-h"><h2>${esc(d.name)}</h2><button class="close" data-x aria-label="Close">&times;</button></div>
+      <div class="dlg-b">
+        <div class="nav"><button class="btn small" data-day="${shift(-1)}">&lsaquo; Previous</button>
+          <b>${isToday ? "Today" : day.toLocaleDateString(undefined, {weekday:"short", day:"numeric", month:"short"})}</b>
+          <button class="btn small" data-day="${shift(1)}" ${isToday ? "disabled" : ""}>Next &rsaquo;</button></div>
+        <div class="kv">${kv.map(([v, k]) => `<div><b>${v}</b><small>${k}</small></div>`).join("")}</div>
+
+        ${t.gps ? `<h3>Now</h3>
+          <div class="ev"><span class="dot" style="background:${n.ignition ? "#2f9e44" : "var(--line)"}"></span><span>Engine <b>${n.ignition === true ? "on" : n.ignition === false ? "off" : "unknown"}</b> &middot; last on ${hmOr(n.last_on)}, last off ${hmOr(n.last_off)}</span></div>
+          <div class="ev"><span class="dot" style="background:${n.charge === false ? "var(--signal)" : "#2f9e44"}"></span><span>Power <b>${n.charge === false ? "on backup battery" : "from the bike"}</b>${n.power != null ? ` &middot; ${Number(n.power).toFixed(2)} V` : ""}${n.power_lost ? ` &middot; last lost ${hmOr(n.power_lost)}` : ""}</span></div>` : ""}
+
+        ${t.gps && (t.rides || []).length ? `<h3>Rides</h3>${t.rides.map(r => `<div class="ev"><time>${hm(r.on)}</time>
+            <span style="flex:1">${r.off ? `to ${hm(r.off)}` : "still running"} &middot; ${durMin(r.minutes)} &middot; <b>${(r.km || 0).toFixed(1)} km</b></span>
+            <button class="btn small" data-ride="${r.on}:${r.off || ""}">Map</button></div>`).join("")}` : ""}
+
+        ${t.gps && (t.events || []).length ? `<h3>Engine and power</h3>${t.events.map(e => `<div class="ev"><time>${hm(e.ts)}</time><span class="dot" style="background:${evCol(e)}"></span><span>${evName(e)}</span></div>`).join("")}` : ""}
+
+        <h3>All trackers this day</h3>
+        ${all.devices.map(x => `<div class="ev" style="--c:${x.color}">
+            <span class="tag2" style="flex:none">${x.source === "gps" ? "GPS" : "Tag"}</span>
+            <span style="width:34%;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(x.name)}${x.id === S.settings.backup_tag ? " <small>(backup)</small>" : ""}</span>
+            <span style="flex:1"><div class="bar" style="width:${(x.km / max * 100).toFixed(1)}%"></div></span>
+            <b style="width:62px;text-align:right">${x.km.toFixed(1)} km</b></div>`).join("")}
+        <p class="note" style="margin:10px 0 0">The GPS tracker measures every turn; a tag is only seen when a phone passes it, so its distance is a straight-line estimate between sightings and usually comes out lower.</p>
+      </div>`;
+    dlg.querySelector("[data-x]").onclick = () => dlg.close();
+    dlg.querySelectorAll("[data-day]").forEach(btn => btn.onclick = () => draw(btn.dataset.day));
+    dlg.querySelectorAll("[data-ride]").forEach(btn => btn.onclick = () => {
+      const [a, b] = btn.dataset.ride.split(":").map(Number);
+      dlg.close(); showRange(a - 60, (b || Date.now()/1000) + 60);
+    });
+  };
+  dlg.addEventListener("close", () => dlg.classList.remove("daydlg"), {once: true});
+  await draw(date);
+  dlg.showModal();
 }
 
 /* ---------- GPS tracker status, at a glance ----------
@@ -1596,7 +1760,8 @@ const AL = {enter:["house","Arrived"], exit:["walk","Left"], move:["arrow","Move
             system:["warn","TagTrail"], guard:["watch","Night guard"],
             ignition:["warn","Engine started"], ignoff:["walk","Engine off"],
             lowvolt:["warn","Battery low"], voltok:["bell","Battery recovered"],
-            alarm:["warn","Tracker alarm"], alarminfo:["warn","Tracker"], speed:["arrow","Speeding"]};
+            alarm:["warn","Tracker alarm"], alarminfo:["warn","Tracker"], speed:["arrow","Speeding"],
+            backup:["warn","Backup tag"]};
 function alertItem(a){
   const [ic, lbl] = AL[a.event] || ["bell", "Alert"], isNew = S.freshAlerts?.has(a.id);
   return `<li class="${isNew ? "unseen" : ""} ${a.pinned ? "pinned" : ""}" data-id="${a.id}" ${a.lat != null ? `data-lat="${a.lat}" data-lon="${a.lon}"` : ""}>
@@ -1759,6 +1924,8 @@ function renderSettings(){
     <div class="field wide"><div class="lbl"><b>Email</b><span>Your Traccar account.</span></div><input type="email" data-s="traccar_user" value="${esc(s.traccar_user || "")}" placeholder="you@example.com" autocomplete="off"></div>
     <div class="field wide"><div class="lbl"><b>Password</b><span>Kept on the board only; never sent back to this page.</span></div><input type="password" data-s="traccar_pass" value="${esc(s.traccar_pass || "")}" placeholder="${s.traccar_pass ? "unchanged" : ""}" autocomplete="new-password"></div>
     ${num("traccar_poll_seconds", "Ask Traccar every", "How often to look for new positions.", "s", 'min="15" max="3600" step="5"')}
+    <div class="field"><div class="lbl"><b>Backup tag</b><span>A Bluetooth tag hidden somewhere else on the same bike. The GPS stays the main tracker; the tag is shown under it, and if the GPS goes quiet while the tag is still seen, the bike's card says so in red. A thief who finds and cuts the wired tracker rarely finds the tag too.</span></div>
+      <select data-s="backup_tag"><option value="">None</option>${S.devices.filter(d => !isGps(d.id)).map(d => `<option value="${esc(d.id)}" ${s.backup_tag === d.id ? "selected" : ""}>${esc(d.name)}</option>`).join("")}</select></div>
     <label class="field"><div class="lbl"><b>Engine alert</b><span>Tell me when the ignition is switched on or off. On a parked bike, the engine starting is the earliest sign of a theft - earlier than any movement.</span></div><input type="checkbox" data-s="ignition_alert" ${s.ignition_alert !== "0" ? "checked" : ""}></label>
     <label class="field"><div class="lbl"><b>Tracker's own alarms</b><span>Pass on what only the tracker can know: the power wire cut, a knock on the bike, the SOS button.</span></div><input type="checkbox" data-s="device_alarm_alert" ${s.device_alarm_alert !== "0" ? "checked" : ""}></label>
     ${num("low_volt_alert", "Low battery alert", "Warn when the bike's battery drops below this. 0 switches it off; 11.8 is a sensible start for a 12 V battery.", "V", 'min="0" max="60" step="0.1"')}
@@ -1803,6 +1970,7 @@ function renderSettings(){
     try { S.settings = await api("/api/settings", {method:"POST", body:{[k]: v}}); toast("Saved"); }
     catch(e) { return toast(e.message, 5000); }
     if (k === "maps_api_key") setBase(S.base);
+    if (k === "backup_tag" || /^(stop_|path_)/.test(k)) S.dayCache = {};
     if (/^(stop_|path_|route_)/.test(k)) { S.routes = {}; loadTracks(false); }
     if (k === "notify_url") { loadHealth(); renderSettings(); }
   });
