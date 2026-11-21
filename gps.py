@@ -338,6 +338,7 @@ def poll(c, tc=None, on_new=None):
         total_new += len(new)
         if new and on_new:
             on_new(did, name, new)
+    _watch_connection(c, devices, now)
     # separately, so a failed STATUS# round never stops the parked guard
     for job in (lambda: ask_status(c), lambda: guard_poll(c, tc)):
         try:
@@ -345,6 +346,64 @@ def poll(c, tc=None, on_new=None):
         except TraccarError:
             pass
     return checked, total_new
+
+
+def _watch_connection(c, devices, now):
+    """Two silent ways to lose a bike, both told once:
+    - the tracker drops off the internet for `offline_alert_min` (SIM pulled, tracker smashed
+      or its battery flat) - urgent while parked, since that is what a thief does;
+    - the tracker disappears from the Traccar account (the free demo servers are wiped now and
+      then) - TagTrail would otherwise just stop hearing from it."""
+    import events
+    s = db.get_settings(c)
+    st = db.get_status(c)
+    limit = _num(s.get("offline_alert_min"), 30) * 60
+    seen = set()
+    for d in devices:
+        did = PREFIX + str(d.get("uniqueId") or "")
+        if db.is_removed(c, did):
+            continue
+        seen.add(did)
+        row = c.execute("SELECT name, state, archived FROM devices WHERE id=?", (did,)).fetchone()
+        if not row or row["archived"]:
+            continue
+        key = f"offline_since_{did}"
+        if d.get("status") == "online":
+            if st.get(f"offline_told_{did}") == "1":
+                events.emit(c, did, None, "online", now, f"{row['name']}: tracker back online")
+            db.set_status(c, **{key: 0, f"offline_told_{did}": "0"})
+            continue
+        since = int(float(st.get(key) or 0))
+        if not since:
+            db.set_status(c, **{key: now})
+            continue
+        if limit > 0 and now - since >= limit and st.get(f"offline_told_{did}") != "1":
+            db.set_status(c, **{f"offline_told_{did}": "1"})
+            try:
+                parked = (json.loads(row["state"]) if row["state"] else {}).get("acc") is False
+            except ValueError:
+                parked = False
+            last = c.execute("SELECT lat, lon FROM points WHERE device_id=? AND lat IS NOT NULL ORDER BY ts DESC LIMIT 1",
+                             (did,)).fetchone()
+            events.emit(c, did, None, "offline" if parked else "offlinelow", now,
+                        f"{row['name']}: tracker offline for {round((now - since) / 60)} min"
+                        + (" while parked - check the bike" if parked else ""),
+                        last["lat"] if last else None, last["lon"] if last else None)
+    # known trackers the Traccar account no longer lists
+    for r in c.execute("SELECT id, name FROM devices WHERE source='gps' AND removed=0 AND archived=0").fetchall():
+        key = f"missing_since_{r['id']}"
+        if r["id"] in seen:
+            if st.get(key):
+                db.set_status(c, **{key: 0})
+            continue
+        since = int(float(st.get(key) or 0))
+        if not since:
+            db.set_status(c, **{key: now})
+        elif now - since >= 600 and st.get(f"missing_told_{r['id']}") != str(since):
+            db.set_status(c, **{f"missing_told_{r['id']}": str(since)})
+            events.emit(c, r["id"], None, "system", now,
+                        f"{r['name']} is no longer on the Traccar server - the free demo servers are wiped now and then. "
+                        f"Add it again there with IMEI {unique_id(r['id'])} (same account), and TagTrail picks it up.")
 
 
 def _command_answers(c, tc, traccar_id, did, route_positions, now):

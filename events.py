@@ -18,13 +18,14 @@ PRIORITY = {"watch": "urgent", "silent": "high", "move": "high", "exit": "defaul
             "watchmove": "high", "summary": "low", "system": "high", "guard": "low",
             "ignition": "high", "ignoff": "default", "lowvolt": "high", "voltok": "low",
             "alarm": "urgent", "alarminfo": "default", "speed": "high", "backup": "urgent",
-            "parkmove": "urgent", "parkmovelow": "low"}
+            "parkmove": "urgent", "parkmovelow": "low", "offline": "urgent", "offlinelow": "high", "online": "low"}
 TAGS = {"watch": "rotating_light", "watchmove": "rotating_light", "silent": "zzz", "move": "warning",
         "enter": "house", "exit": "walking", "summary": "spiral_calendar", "system": "warning", "guard": "shield",
         "ignition": "key", "ignoff": "stop_button", "lowvolt": "low_battery", "voltok": "battery",
         "alarm": "rotating_light", "alarminfo": "warning", "speed": "racing_car", "backup": "mag",
-        "parkmove": "rotating_light", "parkmovelow": "warning"}
-URGENT = {"watch", "watchmove", "system", "alarm", "ignition", "backup", "parkmove"}   # never silenced by quiet hours
+        "parkmove": "rotating_light", "parkmovelow": "warning", "offline": "rotating_light", "offlinelow": "warning",
+        "online": "white_check_mark"}
+URGENT = {"watch", "watchmove", "system", "alarm", "ignition", "backup", "parkmove", "offline"}   # never silenced by quiet hours
 
 
 def in_hours(hour, start, end):
@@ -56,13 +57,22 @@ def send_notification(url, title, message, event=None, lat=None, lon=None, quiet
     if lat is not None and lon is not None:
         link = ascii_header(analysis.maps_link(lat, lon))   # comma already %2C-encoded in maps_link
         headers["Actions"] = f"view, Open map, {link}"
+    global LAST_FAIL
     try:
         req = urllib.request.Request(url, data=message.encode("utf-8"), method="POST", headers=headers)
         urllib.request.urlopen(req, timeout=10).read()
+        LAST_FAIL = None
         return True
     except Exception as e:  # never let a notification failure stop the collector
+        code = getattr(e, "code", None)
+        # ntfy.sh free: about 250 messages a day and short bursts; 429 = over the limit
+        LAST_FAIL = {"ts": int(datetime.datetime.now().timestamp()), "code": code,
+                     "why": "ntfy daily or burst limit reached" if code == 429 else str(e)[:120]}
         print(f"[notify] failed: {e}")
         return False
+
+
+LAST_FAIL = None
 
 
 def handle_new_points(c, device_id, device_name, new_points, notify=True):
@@ -120,7 +130,7 @@ def handle_new_points(c, device_id, device_name, new_points, notify=True):
     return found
 
 
-WHERE_EVENTS = {"ignition", "ignoff", "alarm", "backup", "watch", "speed", "lowvolt", "parkmove", "parkmovelow"}
+WHERE_EVENTS = {"ignition", "ignoff", "alarm", "backup", "watch", "speed", "lowvolt", "parkmove", "parkmovelow", "offline"}
 
 
 def emit(c, device_id, place_id, event, ts, text, lat=None, lon=None, url=None):
@@ -154,10 +164,14 @@ def emit(c, device_id, place_id, event, ts, text, lat=None, lon=None, url=None):
                  "lowvolt": "Battery low", "voltok": "Battery recovered",
                  "alarm": "Tracker alarm!", "alarminfo": "Tracker", "speed": "Speeding",
                  "backup": "GPS silent - tag found the bike",
-                 "parkmove": "Moving while parked!", "parkmovelow": "Moved while parked"}.get(event, "TagTrail")
+                 "parkmove": "Moving while parked!", "parkmovelow": "Moved while parked",
+                 "offline": "Tracker went silent!", "offlinelow": "Tracker offline", "online": "Tracker back online"}.get(event, "TagTrail")
         if kind:
             title = f"{title} ({kind})"
-        send_notification(url, title, msg, event, lat, lon, quiet=quiet_now(settings))
+        if send_notification(url, title, msg, event, lat, lon, quiet=quiet_now(settings)):
+            db.set_status(c, notify_ok=int(ts))
+        elif LAST_FAIL:
+            db.set_status(c, notify_fail=json.dumps(LAST_FAIL))
 
 
 def _gps_points(points):

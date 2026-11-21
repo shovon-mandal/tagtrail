@@ -69,6 +69,7 @@ DEFAULT_SETTINGS = {
     "guard_move_sec": "15",       # moving: check every this many seconds
     "guard_move_m": "40",         # a jump bigger than this between fixes counts as movement
     "guard_move_window_min": "3", # after movement, keep polling fast for this long
+    "offline_alert_min": "30",    # GPS tracker off the internet this long -> alert (urgent while parked); 0 = off
     "red_on_ignition": "0",       # 1 = the tracker's 12 V wire is on the ignition line: own battery with the key off is normal
     "status_poll_minutes": "10",  # ask connected trackers for STATUS# (voltage, power mode) this often; 0 = never
     "clock_12h": "1",             # show times as 9:05 PM instead of 21:05          # look up the street address of the current position (OpenStreetMap)
@@ -312,7 +313,7 @@ def list_devices(c):
     return out
 
 
-THEFT_EVENTS = ("parkmove", "parkmovelow", "alarm", "ignition", "watch", "watchmove", "backup")
+THEFT_EVENTS = ("parkmove", "parkmovelow", "alarm", "ignition", "watch", "watchmove", "backup", "offline")
 
 
 def _security(c, device_id):

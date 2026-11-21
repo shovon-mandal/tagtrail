@@ -910,6 +910,8 @@ def api_health():
                     "auto_update": _run("systemctl", "is-active", "tagtrail-update.timer")},
         "refresh": {"result": st.get("refresh_result", ""), "at": int(st.get("refresh_at") or 0)},
         "notify": bool(db_settings.get("notify_url")),
+        "notify_fail": (lambda v: json.loads(v) if v else None)(st.get("notify_fail")),
+        "notify_ok": int(st.get("notify_ok") or 0),
         "gps": {"enabled": db_settings.get("traccar_enabled") == "1",
                 "url": db_settings.get("traccar_url", ""),
                 "configured": bool(db_settings.get("traccar_url") and db_settings.get("traccar_user")),

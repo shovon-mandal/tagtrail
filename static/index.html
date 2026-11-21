@@ -1271,7 +1271,7 @@ async function openTracker(d){
           [[30, "30 sec"], [60, "1 min"], [120, "2 min"], [300, "5 min"], [900, "15 min"]].map(([s, lbl]) =>
             `<button class="btn small${((d.config || {}).t2 || 30) == s ? " primary" : ""}" data-t2="${s}">${lbl}</button>`).join("")}</div>
         <div class="row" style="gap:6px;margin:0 0 4px;align-items:center"><span class="note" style="margin:0">Or type minutes:</span>
-          <input type="number" id="trk-park-min" min="0.5" max="300" step="0.5" style="width:70px" placeholder="e.g. 10">
+          <input type="number" id="trk-park-min" min="0.5" max="30" step="0.5" style="width:70px" placeholder="e.g. 10">
           <button class="btn small" id="trk-park-set">Set</button></div>
         <p class="note" style="margin:0 0 4px">Sets the tracker's own timer (<code>TIMER,30,N#</code>): while the engine is off it wakes and reports this often. Engine on stays every 30&nbsp;s. Faster means fresher, but uses the tracker's own battery quicker when the key is off.</p>
         <h3 style="margin:14px 0 6px;font-size:13px;text-transform:uppercase;letter-spacing:.04em;opacity:.65">Your own command</h3>
@@ -1291,7 +1291,8 @@ async function openTracker(d){
     drawReplies(d, $("#trk-replies"));
     const sendT2 = async (s) => {
       s = Math.round(s);
-      if (!(s >= 5 && s <= 18000)) return toast("Between 5 seconds and 300 minutes.", 4000);
+      // EC33 / GT06 manuals: T2 is 5 to 1800 s; a bigger value is silently refused by the tracker
+      if (!(s >= 5 && s <= 1800)) return toast("Between 5 seconds and 30 minutes - the tracker refuses longer.", 5000);
       const t1 = (d.config || {}).t1 || 30, lbl = s < 60 ? `${s} sec` : `${(s / 60).toFixed(s % 60 ? 1 : 0)} min`;
       const ok = await sendToTracker(d, `TIMER,${t1},${s}#`, `Engine off: every ${lbl}`);
       if (ok) {   // show the choice now; TIMER_OK from the tracker confirms it on the board
@@ -2317,7 +2318,8 @@ const AL = {enter:["house","Arrived"], exit:["walk","Left"], move:["arrow","Move
             ignition:["warn","Engine started"], ignoff:["walk","Engine off"],
             lowvolt:["warn","Battery low"], voltok:["bell","Battery recovered"],
             alarm:["warn","Tracker alarm"], alarminfo:["warn","Tracker"], speed:["arrow","Speeding"],
-            backup:["warn","Backup tag"], parkmove:["warn","Moved while parked"], parkmovelow:["warn","Moved while parked"]};
+            backup:["warn","Backup tag"], parkmove:["warn","Moved while parked"], parkmovelow:["warn","Moved while parked"],
+            offline:["warn","Tracker went silent"], offlinelow:["moon","Tracker offline"], online:["bell","Tracker back online"]};
 function alertItem(a){
   const [ic, lbl] = AL[a.event] || ["bell", "Alert"], isNew = S.freshAlerts?.has(a.id);
   return `<li class="${isNew ? "unseen" : ""} ${a.pinned ? "pinned" : ""}" data-id="${a.id}" ${a.lat != null ? `data-lat="${a.lat}" data-lon="${a.lon}"` : ""}>
@@ -2526,6 +2528,7 @@ function renderSettings(){
     ${num("guard_settle_hours", "Still this long, then slow down to", "After sitting still this many hours, switch to the slower rate below - to save the tracker's own battery when the key is off.", "h", 'min="0" max="48" step="0.5"')}
     ${num("guard_settled_min", "  the slower rate", "The check rate once it has been still a long time.", "min", 'min="1" max="1440"')}
     ${num("guard_move_sec", "Moving: check every", "The fast rate while it is moving.", "s", 'min="10" max="600"')}
+    ${num("offline_alert_min", "Tracker offline alert after", "Tell me when the tracker has been off the internet this long - urgent while the bike is parked (a pulled SIM or a smashed tracker looks like this). 0 switches it off.", "min", 'min="0" max="1440"')}
     ${num("guard_move_m", "Counts as moving when it jumps", "A jump bigger than this between two fixes, or a knock the tracker reports, switches to the fast rate.", "m", 'min="10" max="1000"')}` : ""}
     ${num("status_poll_minutes", "Check battery and power mode every", "TagTrail sends the tracker STATUS# over the internet (never SMS, no charge) and reads the voltage, power source and power saving mode from its reply. 0 switches it off.", "min", 'min="0" max="1440"')}
     <div class="field"><div class="lbl"><b>Backup tag</b><span>A Bluetooth tag hidden somewhere else on the same bike. The GPS stays the main tracker; the tag is shown under it, and if the GPS goes quiet while the tag is still seen, the bike's card says so in red. A thief who finds and cuts the wired tracker rarely finds the tag too.</span></div>
@@ -2771,8 +2774,11 @@ function healthChecks(){
     if (!h.login.gfmt) out.push({level:"bad", title:t("Google login"), detail:t("GoogleFindMyTools is missing."), fix:t("Run <code>./install.sh</code> (board) or <code>install.bat</code> (Windows) again.")});
     else if (!h.login.secrets) out.push({level:"bad", title:t("Google login"), detail:t("The login file secrets.json is missing."), fix:t("Log in on the PC once (double-click TagTrail), then copy <code>GoogleFindMyTools/Auth/secrets.json</code> to the same folder on the board.")});
     else out.push({level:"ok", title:t("Google login"), detail:t("Login file (secrets.json) is in place.")});
-    out.push(h.notify ? {level:"ok", title:"Phone alerts", detail:"On. Alerts are pushed to your phone."}
-                      : {level:"warn", title:"Phone alerts", detail:"Off. Alerts only show inside TagTrail.", fix:"Settings, Phone alerts: create your alert topic (takes a minute)."});
+    const nf = h.notify_fail, nfRecent = nf && nf.ts > (h.notify_ok || 0) && h.now - nf.ts < 86400;
+    out.push(!h.notify ? {level:"warn", title:"Phone alerts", detail:"Off. Alerts only show inside TagTrail.", fix:"Settings, Phone alerts: create your alert topic (takes a minute)."}
+      : nfRecent ? {level:"bad", title:"Phone alerts", detail:`The last alert did not reach your phone (${esc(nf.why || "error")}, ${ago(nf.ts)}). It is still in the Alerts tab.`,
+                    fix: nf.code === 429 ? "The free ntfy.sh allows about 250 alerts a day. It resets by itself; heavy testing uses it up. Turn off alerts you do not need (e.g. Engine off) to save room for theft alerts." : "Check the board's internet. Settings, Phone alerts: Send test."}
+      : {level:"ok", title:"Phone alerts", detail:`On. Alerts are pushed to your phone${h.notify_ok ? `, last delivered ${ago(h.notify_ok)}` : ""}.`});
   }
   // GPS trackers (Traccar)
   const gp = h.gps || {};
