@@ -474,6 +474,11 @@ SMS_COMMANDS = [
     ("How often",   "t_park15","Engine on 30 s, off 15 min","TIMER,30,900#",   "Parked: one report every 15 minutes. The small battery lasts longest."),
 
     ("Time",        "tz_bd",   "Time zone: Bangladesh", "TIMEZONE,E,6,0#",     "UTC+6."),
+
+    ("Anti-theft",  "arm",     "Arm 1 min after key off", "DEFENSE,1#",       "The shock alarm only works when armed (STATUS# says Defense:ON). The tracker arms itself this long after the key goes off."),
+    ("Anti-theft",  "senalm",  "Shock alarm on (internet)", "SENALM,ON,0#",   "A knock on the parked bike sends an alarm over the internet - TagTrail turns it into a loud Moving-while-parked alert. No SMS cost."),
+    ("Anti-theft",  "sends",   "GPS on 5 min after a knock", "SENDS,5#",      "After a knock the GPS stays awake 5 minutes, so the guard sees where the bike is going. Longer drains the tracker's own battery faster."),
+    ("Anti-theft",  "arm?",    "Check alarm settings",  "SENALM#",             "Should answer SENALM:ON,GPRS. Send DEFENSE# too: it should answer DEFENSE:1."),
 ]
 
 # Never sent from TagTrail - not by a button, not from the "your own command" box. A wrong tap
@@ -863,6 +868,11 @@ def guard_poll(c, tc):
             interval = settled                       # still for a long time: back right off
         else:
             interval = base
+        # Key off on a key-wired tracker = running on its small own battery. Once that is
+        # getting low, ask at the slow rate while still: the armed shock alarm still wakes
+        # it at once if the bike is touched, so nothing is missed - it just lasts longer.
+        if not moving and st.get("source") == "battery" and (st.get("volts") or 9) < 3.75:
+            interval = max(interval, settled)
         last_fix = pts[0]["ts"] if pts else 0
         last_ask = float(db.get_status(c).get(f"guard_ask_{did}", "0") or 0)
         if now - max(last_fix, last_ask) < interval:

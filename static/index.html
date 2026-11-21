@@ -1806,6 +1806,8 @@ function gpsStatus(d){
     })() : "",
     p.speed > 2 ? `<span class="warn">${Math.round(p.speed)} km/h</span>` : "",
     x.blocked === true ? `<span class="bad">Engine cut</span>` : "",
+    st?.armed === true ? `<span class="ok" title="Shock alarm armed (Defense:ON)">Alarm armed</span>`
+      : st?.armed === false && ign === false ? `<span class="warn" title="Defense:OFF - a knock will not raise an alarm">Alarm not armed</span>` : "",
   ].filter(Boolean).join("");
   /* The GPS as the tracker itself last reported it (STATUS#). On this tracker no command was
      found that keeps the GPS on with the engine off (PWRMD,0# / PWRMD,1# change nothing; the
@@ -2665,6 +2667,14 @@ function healthChecks(){
     else if (now - g.last_ts > 2 * 86400) out.push({level:"warn", title, detail:t("No location for {0}.", span(now - g.last_ts)) + (g.last_result ? " " + lastAnswer(g) + "." : ""), fix:t("Normal if the tag is somewhere with no Android phones around. If it is with you, check that Bluetooth and Find Hub are on in your phone.") + " Not using this tag any more? Archive it in Settings, Tags."});
     else if (isGps(g.id)) out.push({level:"ok", title, detail:`Last position ${ago(g.last_ts)}, ${g.n_points} saved.`});
     else out.push({level:"ok", title, detail:t("Last location {0}, {1} reports saved.", ago(g.last_ts), g.n_points) + " " + lastAnswer(g)});
+  }
+  // anti-theft: a parked tracker whose shock alarm is not armed cannot tell a knock
+  for (const d of (S.devices || []).filter(d => isGps(d.id) && d.state)) {
+    if (d.state.acc === false && d.state.armed === false)
+      out.push({level:"warn", title:`Anti-theft: ${esc(d.name)}`, detail:"Parked, but the shock alarm is not armed (Defense:OFF). A knock or a push will not raise an alarm right away.",
+        fix:"On the bike card, Commands, Anti-theft: send <code>DEFENSE,1#</code> and <code>SENALM,ON,0#</code>. STATUS# should then say Defense:ON."});
+    else if (d.state.armed === true)
+      out.push({level:"ok", title:`Anti-theft: ${esc(d.name)}`, detail:"Shock alarm armed. A knock on the parked bike raises a loud alert."});
   }
   // the board itself
   const b = h.board || {};

@@ -347,12 +347,13 @@ def state_events(c, device_id, device_name, prev, st):
     # the tracker's own cell (about 4.2 V full) running down while it is off the bike's power:
     # warn once before it switches itself off and the bike goes dark
     if st.get("source") == "battery" and st.get("volts") is not None:
+        # 3.6 V is nearly empty for this cell; it must climb back to 3.75 V (charged) before
+        # the warning can come again, so a reading wobbling around one value never repeats it
         key = f"cell_low_{device_id}"
-        low = st["volts"] < 3.7
-        if low and db.get_status(c).get(key) != "1":
+        if st["volts"] < 3.6 and db.get_status(c).get(key) != "1":
             db.set_status(c, **{key: "1"})
             found.append(("lowvolt", f"{device_name}: tracker's own battery at {st['volts']:.2f} V - it will switch off soon"))
-        elif not low:
+        elif st["volts"] >= 3.75:
             db.set_status(c, **{key: "0"})
     last = c.execute("SELECT lat, lon FROM points WHERE device_id=? AND lat IS NOT NULL ORDER BY ts DESC LIMIT 1",
                      (device_id,)).fetchone()
