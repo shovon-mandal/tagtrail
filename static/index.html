@@ -2154,7 +2154,7 @@ const AL = {enter:["house","Arrived"], exit:["walk","Left"], move:["arrow","Move
             ignition:["warn","Engine started"], ignoff:["walk","Engine off"],
             lowvolt:["warn","Battery low"], voltok:["bell","Battery recovered"],
             alarm:["warn","Tracker alarm"], alarminfo:["warn","Tracker"], speed:["arrow","Speeding"],
-            backup:["warn","Backup tag"]};
+            backup:["warn","Backup tag"], parkmove:["warn","Moved while parked"], parkmovelow:["warn","Moved while parked"]};
 function alertItem(a){
   const [ic, lbl] = AL[a.event] || ["bell", "Alert"], isNew = S.freshAlerts?.has(a.id);
   return `<li class="${isNew ? "unseen" : ""} ${a.pinned ? "pinned" : ""}" data-id="${a.id}" ${a.lat != null ? `data-lat="${a.lat}" data-lon="${a.lon}"` : ""}>
@@ -2335,7 +2335,9 @@ function renderSettings(){
       <select data-s="backup_tag"><option value="">None</option>${S.devices.filter(d => !isGps(d.id)).map(d => `<option value="${esc(d.id)}" ${s.backup_tag === d.id ? "selected" : ""}>${esc(d.name)}</option>`).join("")}</select></div>
     <label class="field"><div class="lbl"><b>12 V wire is on the ignition</b><span>Tick this if the tracker's red wire is joined to the ignition (key) line instead of straight to the battery. Then running on its own battery with the key off is normal and does not raise the "power cut" alarm; with the key ON it still does.</span></div><input type="checkbox" data-s="red_on_ignition" ${s.red_on_ignition === "1" ? "checked" : ""}></label>
     <label class="field"><div class="lbl"><b>Engine alert</b><span>Tell me when the ignition is switched on or off. On a parked bike, the engine starting is the earliest sign of a theft - earlier than any movement.</span></div><input type="checkbox" data-s="ignition_alert" ${s.ignition_alert !== "0" ? "checked" : ""}></label>
-    <label class="field"><div class="lbl"><b>Tracker's own alarms</b><span>Pass on what only the tracker can know: the power wire cut, a knock on the bike, the SOS button.</span></div><input type="checkbox" data-s="device_alarm_alert" ${s.device_alarm_alert !== "0" ? "checked" : ""}></label>
+    <label class="field"><div class="lbl"><b>Tracker's own alarms</b><span>Pass on what only the tracker can know: the power wire cut, the SOS button.</span></div><input type="checkbox" data-s="device_alarm_alert" ${s.device_alarm_alert !== "0" ? "checked" : ""}></label>
+    <div class="field"><div class="lbl"><b>Moved-while-parked alert</b><span>When the bike moves while the engine is off - the tracker feels a knock, or the guard sees it shift. <b>Loud</b>: urgent, rings through quiet hours. <b>Quiet</b>: a silent, low-priority notification. <b>Off</b>: no notification (the guard still speeds up). Needs Phone alerts set up.</span></div>
+      <select data-s="park_move_alert"><option value="loud" ${(s.park_move_alert || "loud") === "loud" ? "selected" : ""}>Loud</option><option value="quiet" ${s.park_move_alert === "quiet" ? "selected" : ""}>Quiet</option><option value="off" ${s.park_move_alert === "off" ? "selected" : ""}>Off</option></select></div>
     ${num("low_volt_alert", "Low battery alert", "Warn when the bike's battery drops below this. 0 switches it off; 11.8 is a sensible start for a 12 V battery.", "V", 'min="0" max="60" step="0.1"')}
     ${num("speed_alert_kmh", "Speed alert", "Warn above this speed. 0 switches it off. Useful when someone else is riding.", "km/h", 'min="0" max="300"')}
     ${num("traccar_port", "Protocol port", "The port your tracker's protocol uses on your Traccar server. GT06 (most cheap 4G trackers) is 5023.", "", 'min="1" max="65535"')}

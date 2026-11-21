@@ -61,6 +61,7 @@ DEFAULT_SETTINGS = {
     "dash_tiles": "today_km,engine,top_speed,rides,bike_volts,device_batt,signal,updated",   # Today card tiles, in order
     "show_address": "1",
     "auto_power_mode": "0",       # 1 = re-send the chosen power saving mode by itself when the tracker drops it
+    "park_move_alert": "loud",    # bike moved while parked: loud (urgent) | quiet (low priority) | off
     "guard_enabled": "1",         # smart parked guard: poll WHERE# over the internet while the engine is off
     "guard_base_min": "60",       # parked and still: check every this many minutes
     "guard_settled_min": "180",   # still for a long time: back off to this many minutes

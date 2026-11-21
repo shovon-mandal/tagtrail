@@ -739,6 +739,9 @@ def guard_poll(c, tc):
             jump = analysis.haversine(pts[0]["lat"], pts[0]["lon"], pts[1]["lat"], pts[1]["lon"])
             if jump > move_m:
                 mark_moved(c, did, pts[0]["ts"])
+                nm = c.execute("SELECT name FROM devices WHERE id=?", (did,)).fetchone()
+                import events
+                events.moved_alert(c, did, nm["name"] if nm else did, pts[0]["ts"], pts[0]["lat"], pts[0]["lon"])
         moved_ts = float(db.get_status(c).get(f"moved_{did}", "0") or 0)
 
         moving = (now - moved_ts) < move_window

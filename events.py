@@ -16,12 +16,14 @@ import db
 PRIORITY = {"watch": "urgent", "silent": "high", "move": "high", "exit": "default", "enter": "default",
             "watchmove": "high", "summary": "low", "system": "high", "guard": "low",
             "ignition": "high", "ignoff": "default", "lowvolt": "high", "voltok": "low",
-            "alarm": "urgent", "alarminfo": "default", "speed": "high", "backup": "urgent"}
+            "alarm": "urgent", "alarminfo": "default", "speed": "high", "backup": "urgent",
+            "parkmove": "urgent", "parkmovelow": "low"}
 TAGS = {"watch": "rotating_light", "watchmove": "rotating_light", "silent": "zzz", "move": "warning",
         "enter": "house", "exit": "walking", "summary": "spiral_calendar", "system": "warning", "guard": "shield",
         "ignition": "key", "ignoff": "stop_button", "lowvolt": "low_battery", "voltok": "battery",
-        "alarm": "rotating_light", "alarminfo": "warning", "speed": "racing_car", "backup": "mag"}
-URGENT = {"watch", "watchmove", "system", "alarm", "ignition", "backup"}   # never silenced by quiet hours
+        "alarm": "rotating_light", "alarminfo": "warning", "speed": "racing_car", "backup": "mag",
+        "parkmove": "rotating_light", "parkmovelow": "warning"}
+URGENT = {"watch", "watchmove", "system", "alarm", "ignition", "backup", "parkmove"}   # never silenced by quiet hours
 
 
 def in_hours(hour, start, end):
@@ -111,7 +113,7 @@ def handle_new_points(c, device_id, device_name, new_points, notify=True):
     return found
 
 
-WHERE_EVENTS = {"ignition", "ignoff", "alarm", "backup", "watch", "speed", "lowvolt"}
+WHERE_EVENTS = {"ignition", "ignoff", "alarm", "backup", "watch", "speed", "lowvolt", "parkmove", "parkmovelow"}
 
 
 def emit(c, device_id, place_id, event, ts, text, lat=None, lon=None, url=None):
@@ -144,7 +146,8 @@ def emit(c, device_id, place_id, event, ts, text, lat=None, lon=None, url=None):
                  "ignition": "Engine started", "ignoff": "Engine off",
                  "lowvolt": "Battery low", "voltok": "Battery recovered",
                  "alarm": "Tracker alarm!", "alarminfo": "Tracker", "speed": "Speeding",
-                 "backup": "GPS silent - tag found the bike"}.get(event, "TagTrail")
+                 "backup": "GPS silent - tag found the bike",
+                 "parkmove": "Moving while parked!", "parkmovelow": "Moved while parked"}.get(event, "TagTrail")
         if kind:
             title = f"{title} ({kind})"
         send_notification(url, title, msg, event, lat, lon, quiet=quiet_now(settings))
@@ -216,10 +219,13 @@ def alarm_events(c, device_id, device_name, new_points, settings):
         if not alarm or alarm in seen:
             continue
         seen.add(alarm)
-        # a movement-type alarm tells the guard the bike is on the move: poll fast now
+        # a movement-type alarm (the tracker wakes on a knock and pushes one): tell the guard
+        # to poll fast, and raise the parked-movement alert - not the generic alarm
         if alarm in ("vibration", "movement", "tampering", "removing", "fallDown"):
             import gps
             gps.mark_moved(c, device_id, p["ts"])
+            moved_alert(c, device_id, device_name, p["ts"], p.get("lat"), p.get("lon"))
+            continue
         words, urgent = DEVICE_ALARMS.get(alarm, (f"alarm: {alarm}", True))
         key = f"alarm_{device_id}_{alarm}"
         if p["ts"] - int(db.get_status(c).get(key, "0") or 0) < 300:   # one per alarm per 5 min
@@ -228,6 +234,25 @@ def alarm_events(c, device_id, device_name, new_points, settings):
         out.append((None, "alarm" if urgent else "alarminfo", p["ts"],
                     f"{device_name}: {words}", p.get("lat"), p.get("lon")))
     return out
+
+
+def moved_alert(c, device_id, device_name, ts, lat=None, lon=None):
+    """The bike moved while parked - the tracker felt a knock, or the guard saw it shift.
+    One of the most useful theft signals, so it notifies by default. The owner chooses:
+      park_move_alert = loud  -> urgent, bypasses quiet hours (default)
+                        quiet -> a low-priority notification, no sound
+                        off   -> no notification (the guard still speeds up)
+    Deduplicated to once every 2 minutes so a continuous move is one alert, not a stream."""
+    mode = db.get_settings(c).get("park_move_alert", "loud")
+    if mode == "off":
+        return False
+    key = f"moved_alert_{device_id}"
+    if int(ts) - int(db.get_status(c).get(key, "0") or 0) < 120:
+        return False
+    db.set_status(c, **{key: int(ts)})
+    emit(c, device_id, None, "parkmove" if mode == "loud" else "parkmovelow", ts,
+         f"{device_name}: moving while parked", lat, lon)
+    return True
 
 
 def backup_events(c, device_id, device_name, geo, settings, places):

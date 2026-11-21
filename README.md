@@ -174,8 +174,13 @@ pace that follows what is happening, so the tracker's own battery lasts when the
 - **Parked and still** - a check every hour (Settings > GPS trackers).
 - **Still for hours** - it backs off to a slower rate (default every 3 hours).
 - **Moving** - the tracker wakes on a knock and reports it, and a jump between fixes is also
-  caught; either switches to a fast check (default every 15 s) until it settles again.
+  caught; either switches to a fast check (default every 15 s) until it settles again, and
+  raises the **moved-while-parked alert**.
 - **Locate now** is always instant, whatever the guard is doing.
+
+The moved-while-parked alert (Settings > GPS trackers) is **Loud** by default - urgent, and
+it rings through quiet hours. Set it to **Quiet** for a silent, low-priority notification,
+or **Off** to get none (the guard still speeds up either way). It needs Phone alerts set up.
 
 Repeated identical "parked" fixes are not added to the trail - a fix is kept only when it
 moved more than ~12 m or ten minutes passed - so a bike parked overnight does not fill the
