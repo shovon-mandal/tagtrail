@@ -217,8 +217,6 @@ DEVICE_ALARMS = {
 def alarm_events(c, device_id, device_name, new_points, settings):
     """Some things only the tracker itself can know - the power wire being cut, a knock
     on the bike, the SOS button. Traccar passes those through as an `alarm` attribute."""
-    if settings.get("device_alarm_alert", "1") != "1":
-        return []
     out, seen = [], set()
     for p in _gps_points(new_points):
         alarm = p["extra"].get("alarm")
@@ -226,11 +224,15 @@ def alarm_events(c, device_id, device_name, new_points, settings):
             continue
         seen.add(alarm)
         # a movement-type alarm (the tracker wakes on a knock and pushes one): tell the guard
-        # to poll fast, and raise the parked-movement alert - not the generic alarm
+        # to poll fast, and raise the parked-movement alert - not the generic alarm. This one
+        # follows the Moved-while-parked setting, so switching off the other tracker alarms
+        # never silences it.
         if alarm in ("vibration", "movement", "tampering", "removing", "fallDown"):
             import gps
             gps.mark_moved(c, device_id, p["ts"])
             moved_alert(c, device_id, device_name, p["ts"], p.get("lat"), p.get("lon"))
+            continue
+        if settings.get("device_alarm_alert", "1") != "1":
             continue
         words, urgent = DEVICE_ALARMS.get(alarm, (f"alarm: {alarm}", True))
         key = f"alarm_{device_id}_{alarm}"

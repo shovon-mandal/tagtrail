@@ -324,11 +324,12 @@ def poll(c, tc=None, on_new=None):
         total_new += len(new)
         if new and on_new:
             on_new(did, name, new)
-    try:
-        ask_status(c)
-        guard_poll(c, tc)
-    except TraccarError:
-        pass
+    # separately, so a failed STATUS# round never stops the parked guard
+    for job in (lambda: ask_status(c), lambda: guard_poll(c, tc)):
+        try:
+            job()
+        except TraccarError:
+            pass
     return checked, total_new
 
 
@@ -697,6 +698,64 @@ def mark_moved(c, device_id, ts):
     db.set_status(c, **{f"moved_{device_id}": int(ts)})
 
 
+PARK_MOVE_KMH = 6     # a good fix this fast with the engine off is movement (GPS jitter stays under it)
+
+
+def _good_fixes(c, device_id, limit=20):
+    """The newest real GPS fixes, newest first. A mobile-tower guess (valid=false) can be
+    hundreds of metres off, so it never counts as movement."""
+    out = []
+    for r in c.execute("SELECT ts, lat, lon, speed, extra FROM points WHERE device_id=? AND lat IS NOT NULL "
+                       "ORDER BY ts DESC LIMIT ?", (device_id, limit)).fetchall():
+        try:
+            x = json.loads(r["extra"]) if r["extra"] else {}
+        except (ValueError, TypeError):
+            x = {}
+        if x.get("valid") is False:
+            continue
+        out.append(r)
+    return out
+
+
+def _park_check(c, device_id, st, move_m, move_window, now):
+    """Did the bike move while the engine is off? Compared with where it was parked, not
+    only with the previous fix: a bike pushed slowly moves a few metres between two
+    reports, which a fix-to-fix jump never sees.
+
+    The parked spot is the newest good fix when the guard first sees this engine-off
+    period (STATUS# acc_since). A good fix farther than `move_m` from it, or one with
+    speed, raises the moved-while-parked alert; the spot then moves along with the bike,
+    so a bike that keeps going raises a new alert every `move_m` (at most one per 2 min)."""
+    fixes = _good_fixes(c, device_id)
+    if not fixes:
+        return False
+    newest = fixes[0]
+    period = str(int(st.get("acc_since") or 0))
+    key = f"park_spot_{device_id}"
+    try:
+        spot = json.loads(db.get_status(c).get(key) or "{}")
+    except ValueError:
+        spot = {}
+    if spot.get("period") != period:                  # a new engine-off period: remember the spot
+        db.set_status(c, **{key: json.dumps({"period": period, "lat": newest["lat"], "lon": newest["lon"],
+                                             "ts": newest["ts"]}, separators=(",", ":"))})
+        return False
+    if newest["ts"] <= spot.get("ts", 0):           # nothing new since the last look
+        return False
+    dist = analysis.haversine(spot["lat"], spot["lon"], newest["lat"], newest["lon"])
+    fast = (newest["speed"] or 0) >= PARK_MOVE_KMH and now - newest["ts"] < move_window
+    if dist <= move_m and not fast:
+        return False
+    mark_moved(c, device_id, newest["ts"])
+    db.set_status(c, **{key: json.dumps({"period": period, "lat": newest["lat"], "lon": newest["lon"],
+                                         "ts": newest["ts"]}, separators=(",", ":"))})
+    nm = c.execute("SELECT name FROM devices WHERE id=?", (device_id,)).fetchone()
+    import events
+    events.moved_alert(c, device_id, nm["name"] if nm else device_id, newest["ts"], newest["lat"], newest["lon"])
+    print(f"[guard] {device_id}: moved {round(dist)} m while parked")
+    return True
+
+
 def guard_poll(c, tc):
     """Smart parked guard. While the engine is off, TagTrail asks each connected tracker where
     it is - over the internet, free - at an interval that follows what is happening:
@@ -706,13 +765,12 @@ def guard_poll(c, tc):
       still a long time  every `guard_settled_min` (default 180 min)
 
     "Moving" means a movement-type alarm arrived (the tracker wakes on vibration and pushes
-    one), or the last two fixes are more than `guard_move_m` apart - set within the last
-    `guard_move_window_min`. The owner's Locate now is instant and separate from this.
+    one), or a good fix is more than `guard_move_m` from where the bike was parked (see
+    _park_check) - set within the last `guard_move_window_min`. The owner's Locate now is instant and separate from this.
 
     With the engine on, the tracker reports on its own (TIMER T1), so the guard stays out."""
     s = db.get_settings(c)
-    if s.get("guard_enabled", "1") != "1":
-        return 0
+    guard_on = s.get("guard_enabled", "1") == "1"
     base = _num(s.get("guard_base_min"), 60) * 60
     settled = _num(s.get("guard_settled_min"), 180) * 60
     settle_after = _num(s.get("guard_settle_hours"), 2) * 3600
@@ -722,8 +780,6 @@ def guard_poll(c, tc):
     now = time.time()
     asked = 0
     for d in tc.devices():
-        if d.get("status") != "online":
-            continue
         did = PREFIX + str(d.get("uniqueId") or "")
         if db.is_removed(c, did):
             continue
@@ -739,19 +795,18 @@ def guard_poll(c, tc):
         except (ValueError, TypeError):
             pos_ign = None
         engine_on = st.get("acc") if st.get("acc") is not None else pos_ign
+        if engine_on is True:                        # riding: the next stop is a new parked spot
+            db.set_status(c, **{f"park_spot_{did}": ""})
         if engine_on is not False:                   # running (reports on its own) or unknown
             continue
 
-        # the last two real fixes: a jump between them is movement
+        # Movement is looked for on every tracker whose engine is off, connected or not: a
+        # position the tracker sent by itself (TIMER T2) counts even if it is offline right now.
         pts = c.execute("SELECT ts, lat, lon FROM points WHERE device_id=? AND lat IS NOT NULL "
-                        "ORDER BY ts DESC LIMIT 2", (did,)).fetchall()
-        if len(pts) == 2:
-            jump = analysis.haversine(pts[0]["lat"], pts[0]["lon"], pts[1]["lat"], pts[1]["lon"])
-            if jump > move_m:
-                mark_moved(c, did, pts[0]["ts"])
-                nm = c.execute("SELECT name FROM devices WHERE id=?", (did,)).fetchone()
-                import events
-                events.moved_alert(c, did, nm["name"] if nm else did, pts[0]["ts"], pts[0]["lat"], pts[0]["lon"])
+                        "ORDER BY ts DESC LIMIT 1", (did,)).fetchall()
+        _park_check(c, did, st, move_m, move_window, now)
+        if not guard_on:                             # the alert still works; only the asking is off
+            continue
         moved_ts = float(db.get_status(c).get(f"moved_{did}", "0") or 0)
 
         moving = (now - moved_ts) < move_window
@@ -764,6 +819,8 @@ def guard_poll(c, tc):
         last_fix = pts[0]["ts"] if pts else 0
         last_ask = float(db.get_status(c).get(f"guard_ask_{did}", "0") or 0)
         if now - max(last_fix, last_ask) < interval:
+            continue
+        if d.get("status") != "online":              # only a connected tracker can be asked
             continue
         try:
             tc.send_command(d.get("id"), "custom", {"data": "WHERE#"})
