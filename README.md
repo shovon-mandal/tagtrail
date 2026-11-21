@@ -146,6 +146,14 @@ that work for every device:
   a tracker goes quiet.
 - **Speed alert** - above a speed you set. Useful when someone else is riding.
 
+### What the bike is doing, at the top
+
+Under the name sits one clear state - **Running**, **Engine on**, **Guarding**, **Parked**,
+or a red **Moving while parked!** - with the time it has been in that state, next to a small
+chip for the satellite receiver itself: **GPS locked**, **GPS searching** or **GPS asleep**.
+The same state word shows on the device chip at the very top, so you can tell at a glance
+without opening the bike.
+
 ### At a glance
 
 Select the tracker and the card under its name shows **Online / Offline**, **Engine

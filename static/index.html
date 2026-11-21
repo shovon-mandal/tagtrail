@@ -330,6 +330,29 @@ body.panel-off #paneltoggle svg{transform:rotate(180deg)}
 .daydlg .ev time{font-variant-numeric:tabular-nums;width:66px;flex:none;opacity:.8;white-space:nowrap}
 .daydlg .bar{height:7px;border-radius:4px;background:var(--c);min-width:2px}
 @media (max-width:420px){.daydlg .kv{grid-template-columns:repeat(2,1fr)}}
+/* the bike's state as a small word on the device chip */
+.chipstate{display:inline-flex;align-items:center;gap:4px;font-weight:700}
+.chipstate::before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor}
+.chipstate.run{color:#2f9e44} .chipstate.guard{color:#0c7fb8} .chipstate.park{color:var(--muted)} .chipstate.alert{color:var(--signal)}
+/* the bike's current state, big and clear, right under its name */
+#bikestate{margin:5px 0 2px;display:flex;flex-wrap:wrap;align-items:center;gap:7px}
+.gpschip{display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:600;border-radius:999px;padding:3px 10px}
+.gpschip::before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor}
+.gpschip.on{color:#2f9e44;background:color-mix(in srgb,#2f9e44 11%,var(--surface))}
+.gpschip.searching{color:var(--amber);background:color-mix(in srgb,var(--amber) 13%,var(--surface))}
+.gpschip.sleep{color:var(--muted);background:var(--mist)}
+.bikestate{display:inline-flex;align-items:center;gap:7px;font-size:14px;font-weight:700;border-radius:999px;padding:4px 13px;line-height:1.2}
+.bikestate b{font-weight:700}
+.bikestate .bsago{font-weight:600;opacity:.65;font-size:12.5px}
+.bikestate .bsdot{width:9px;height:9px;border-radius:50%;flex:none;background:currentColor}
+.bikestate.run{color:#2f9e44;background:color-mix(in srgb,#2f9e44 13%,var(--surface))}
+.bikestate.run .bsdot{animation:bspulse 1.6s ease-in-out infinite}
+.bikestate.guard{color:#0c7fb8;background:color-mix(in srgb,#0c7fb8 13%,var(--surface))}
+.bikestate.park{color:var(--muted);background:var(--mist)}
+.bikestate.alert{color:#fff;background:var(--signal)}
+.bikestate.alert .bsago{color:#fff}
+.bikestate.alert .bsdot{animation:bspulse 0.8s ease-in-out infinite}
+@keyframes bspulse{0%,100%{opacity:1}50%{opacity:.35}}
 .watchchip{display:inline-flex;align-items:center;gap:6px;margin-top:5px;font-size:12.5px;font-weight:600;color:var(--signal);background:color-mix(in srgb,var(--signal) 11%,transparent);border-radius:999px;padding:1px 10px}
 .watchchip::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--signal);animation:blink 1.6s infinite}
 @keyframes blink{50%{opacity:.25}}
@@ -1344,7 +1367,7 @@ function renderTags(){
   box.innerHTML = S.devices.filter(d => !d.hidden).map(d => `
     <div class="tag" style="--c:${d.color}" aria-pressed="${d.id === S.selected}">
       <button class="sel" data-id="${esc(d.id)}">${avatar(d)}
-        <span><span class="nm">${esc(d.name)} <span class="kindchip ${isGps(d.id) ? "gps" : "tag"}">${isGps(d.id) ? "GPS" : "TAG"}</span></span><span class="sub">${d.last_error ? t("Tag problem") : d.last_ts ? ago(d.last_ts) : "Waiting for first report"}</span></span></button>
+        <span><span class="nm">${esc(d.name)} <span class="kindchip ${isGps(d.id) ? "gps" : "tag"}">${isGps(d.id) ? "GPS" : "TAG"}</span></span><span class="sub">${isGps(d.id) ? (() => { const s = bikeState(d); return `<span class="chipstate ${s.cls}">${s.label.replace("!", "")}</span>`; })() : (d.last_error ? t("Tag problem") : d.last_ts ? ago(d.last_ts) : "Waiting for first report")}</span></span></button>
       ${d.id === S.selected ? "" : `<button class="eye ${S.visible.has(d.id) ? "" : "off"}" data-eye="${esc(d.id)}" title="${esc(t("Show on map"))}" aria-label="${esc(t("Show on map"))}: ${esc(d.name)}">${EYE}</button>`}
     </div>`).join("") + (S.devices.some(d => d.hidden) ? `<button class="tag" id="hiddenchip" style="padding:8px 14px;color:var(--ink-2)">${S.devices.filter(d => d.hidden).length} hidden</button>` : "");
   const hc = $("#hiddenchip"); if (hc) hc.onclick = () => { switchTab("settings"); if (mobile()) sheet("full"); };
@@ -1423,6 +1446,46 @@ function renderFacts(){
   box.innerHTML = cells.map(([v, k]) => `<div title="${esc(k)}"><b>${v}</b>${k}</div>`).join("")
 ;
 }
+/* ---------- what the bike is doing right now ----------
+   One clear state for the top of the card and the device chip:
+     Running          engine on and moving
+     Engine on        engine on, standing still
+     Moving - parked! engine off but it just moved (a knock, or the position shifted)
+     Guarding         engine off, the parked guard is watching
+     Parked           engine off, guard off
+   "since" is the last engine on/off time (from the day summary when it is loaded). */
+function bikeState(d){
+  const st = d.state || {}, last = d.last || {}, x = last.extra || {};
+  const day = (S.dayCache?.[d.id]?.data?.now) || {};
+  const acc = x.ignition ?? st.acc ?? day.ignition;
+  const speed = last.speed;
+  const fixAge = last.ts ? Date.now() / 1000 - last.ts : Infinity;
+  // moving while parked: a fresh fix with speed, or a moved-while-parked alert in the last 3 min
+  const recentMove = (S.alerts || []).some(a => a.device_id === d.id && /^(parkmove|parkmovelow)$/.test(a.event) && Date.now() / 1000 - a.ts < 180);
+  if (acc === true) {
+    return speed > 2
+      ? { key: "running", label: "Running", cls: "run", since: day.last_on }
+      : { key: "idle", label: "Engine on", cls: "run", since: day.last_on };
+  }
+  if (acc === false) {
+    if (recentMove || (fixAge < 180 && speed > 2))
+      return { key: "move", label: "Moving while parked!", cls: "alert", since: null };
+    if (S.settings.guard_enabled !== "0")
+      return { key: "guard", label: "Guarding", cls: "guard", since: day.last_off };
+    return { key: "parked", label: "Parked", cls: "park", since: day.last_off };
+  }
+  return { key: "unknown", label: "No report yet", cls: "park", since: null };
+}
+function bikeStateBadge(d){
+  const s = bikeState(d), g = (d.state || {}).gps;
+  // a small GPS chip beside it: is the satellite receiver awake or asleep right now
+  const gps = g == null ? "" :
+    g === "fixed" ? `<span class="gpschip on">GPS locked</span>` :
+    g === "on" ? `<span class="gpschip searching">GPS searching</span>` :
+    `<span class="gpschip sleep">GPS asleep</span>`;
+  return `<span class="bikestate ${s.cls}"><span class="bsdot"></span>${s.label}${s.since ? ` <b>since ${hm(s.since)}</b> <span class="bsago">(${ago(s.since)})</span>` : ""}</span>${gps}`;
+}
+
 function renderHero(){
   renderFacts(); renderActions();
   const h = $("#hero"), d = S.devices.find(x => x.id === S.selected);
@@ -1439,7 +1502,7 @@ function renderHero(){
   h.innerHTML = `<div class="ringav" style="--c:${d.color}" title="${esc(d.last_ts ? dayname(d.last_ts) + " " + hm(d.last_ts) : "")}">
       <svg class="fresh" viewBox="0 0 64 64" aria-hidden="true"><circle class="bg" cx="32" cy="32" r="29"/><circle class="fg" cx="32" cy="32" r="29" stroke-dasharray="${C.toFixed(1)}" stroke-dashoffset="${(C * (1 - fresh)).toFixed(1)}"/></svg>
       ${avatar({...d, last_error: ""})}</div>
-    <div class="who"><h1>${esc(d.name)}</h1><p>${line}</p>${d.watch_on ? `<span class="watchchip">${d.watch_alerted ? "Moved while watched" : d.watch_lat == null ? "Watch on, waiting for a fresh report" : (d.watch_auto ? "Night guard since " : "Watching since ") + hm(d.watch_since)}</span>` : ""}${d.last_error ? `<button class="flag" data-gosys>${t("Tag problem")}</button>` : ""}</div>
+    <div class="who"><h1>${esc(d.name)}</h1>${isGps(d.id) ? `<div id="bikestate">${bikeStateBadge(d)}</div>` : ""}<p>${line}</p>${d.watch_on ? `<span class="watchchip">${d.watch_alerted ? "Moved while watched" : d.watch_lat == null ? "Watch on, waiting for a fresh report" : (d.watch_auto ? "Night guard since " : "Watching since ") + hm(d.watch_since)}</span>` : ""}${d.last_error ? `<button class="flag" data-gosys>${t("Tag problem")}</button>` : ""}</div>
     <div class="herowide">${isGps(d.id) ? gpsStatus(d) : ""}<div class="today" id="today" hidden></div></div>`;
   h.querySelectorAll("[data-gosys]").forEach(b => b.onclick = () => { switchTab("system"); if (mobile()) sheet("half"); });
   h.querySelectorAll("[data-pwr]").forEach(b => b.onclick = () => setPowerMode(d, b.dataset.pwr));
@@ -1460,6 +1523,7 @@ async function loadToday(d){
   }
   const box = $("#today");
   if (!box || S.selected !== d.id) return;
+  const bs = $("#bikestate"); if (bs) bs.innerHTML = bikeStateBadge(d);   // now that "since" times are loaded
   const t = S.dayCache[d.id].data, n = t.now || {};
   const cells = t.gps ? dashKeys().map(k => DASH[k] && DASH[k][1](t, n, d)).filter(Boolean) : [
     [`${(t.km || 0).toFixed(1)} km`, "Today"],
@@ -2147,6 +2211,8 @@ async function loadAlerts(){
   S.alerts = await api("/api/alerts");
   updateBadge();
   renderAlerts();
+  const bs = $("#bikestate"); const d = S.devices.find(x => x.id === S.selected);  // a new move alert changes the state
+  if (bs && d && isGps(d.id)) bs.innerHTML = bikeStateBadge(d);
 }
 const AL = {enter:["house","Arrived"], exit:["walk","Left"], move:["arrow","Moved"], watch:["watch","Moved while parked"],
             watchmove:["watch","Still moving"], silent:["moon","No reports"], summary:["cal","Daily summary"],
