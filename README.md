@@ -123,10 +123,10 @@ The collector keeps fetching in the background from then on.
 
 The tracker appears next to the tags with a motorbike icon.
 
-**Locate now** gets a fresh GPS fix, never an old spot or a mobile-tower guess. If power
-saving has the GPS asleep, it wakes it (`PWRMD,0#`), asks for the position (`WHERE#`),
-waits up to two and a half minutes for a fix newer than the tap, flies the map there, and
-puts power saving back. The card always says what the position on screen is: a green
+**Locate now** asks the tracker where it is (`WHERE#`, over the internet - it never sends
+an SMS by itself) and waits up to two and a half minutes for a fix newer than the tap, then
+flies the map there. If the GPS is asleep (engine off) the answer is its last fix, and the
+card says so. The card always says what the position on screen is: a green
 **GPS fix** with its time, or an amber **Last known spot** when the tracker has no fix.
 
 **Your own command**: the Tracker panel has a box for any command the tracker understands,
@@ -191,11 +191,11 @@ tracker is fed by the bike or by its own cell, the ignition, and the power savin
 
 - The 12 V wire disconnected or cut raises an urgent alert, and its return a normal one.
 - The Low battery alert uses this voltage.
-- **Power saving mode** on the card shows what the tracker last *confirmed*, not only what
-  was sent. Choose *Off* (GPS always on, `PWRMD,0#` - this firmware ignores `PWRMD,1#` and then reports
-  `PWRMD:1`). The tracker drops back to the factory mode after a reboot or a power cut; the card
-  then says so and offers **Send again**, or tick "Keep the power saving mode by itself" to have
-  TagTrail re-send it every 10 minutes.
+- **GPS** on the card shows what the tracker last reported: on and fixed, searching, or
+  asleep. On the TrackerKing EC33 the GPS sleeps whenever the engine is off and no SMS
+  command was found that keeps it awake (`PWRMD,0#` / `PWRMD,1#` change nothing - the
+  PWRMD value follows where the power comes from), so there is no switch for it; a position
+  asked for while it sleeps is the last fix and is marked as such.
 
 ### Today, and every other day
 

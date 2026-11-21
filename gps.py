@@ -427,8 +427,7 @@ SMS_COMMANDS = [
     ("How often",   "t_norm",  "Engine on 30 s, off 30 s",  "TIMER,30,30#",    "The factory setting."),
     ("How often",   "t_park5", "Engine on 30 s, off 5 min", "TIMER,30,300#",   "Parked: one report every 5 minutes. Kinder to the tracker's own battery."),
     ("How often",   "t_park15","Engine on 30 s, off 15 min","TIMER,30,900#",   "Parked: one report every 15 minutes. The small battery lasts longest."),
-    ("Power",       "pwr_full", "Never sleep",          "PWRMD,0#",            "Power saving off: GPS stays awake with the ignition off (the tracker then reports PWRMD:1)."),
-    ("Power",       "pwr_save", "Sleep when parked",    "PWRMD,2#",            "The factory setting: GPS wakes with the ignition."),
+
     ("Time",        "tz_bd",   "Time zone: Bangladesh", "TIMEZONE,E,6,0#",     "UTC+6."),
 ]
 
@@ -757,11 +756,8 @@ def locate(c, device_id):
         st = json.loads(row["state"]) if row and row["state"] else {}
     except ValueError:
         st = {}
-    asleep = st.get("pwrmd") is None or st.get("pwrmd") >= 2
-    if asleep:
-        send_text(c, device_id, PWRMD_AWAKE)
     send_text(c, device_id, "WHERE#")
-    return {"sent_at": int(time.time()), "woke": asleep}
+    return {"sent_at": int(time.time()), "woke": False}
 
 
 def locate_done(c, device_id):

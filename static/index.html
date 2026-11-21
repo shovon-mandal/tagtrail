@@ -1064,14 +1064,10 @@ async function locateNow(d){
   if (!r.ok) {
     // Not connected - on its own battery this tracker switches the internet off. SMS still works:
     // ask WHERE# by SMS; the phone app reads the answer and puts it on the map.
-    if (d.phone && window.TagTrailApp?.sendSms) {
-      done();
-      toast("The tracker is not on the internet - asking by SMS (WHERE#). The answer shows here in about a minute.", 7000);
-      return smsTo(d, "WHERE#", "Locate by SMS");
-    }
-    return done(r.error + (d.phone ? " Send WHERE# by SMS from the Tracker panel." : " Save the tracker's SIM number in the Tracker panel to locate it by SMS."), 9000);
+    // never an SMS on its own: SMS costs money on both SIMs. The owner can still send one.
+    return done(r.error.replace(" - send it by SMS instead.", ".") + " Nothing was sent by SMS.", 8000);
   }
-  toast(r.woke ? "Waking the GPS and asking for a fresh fix. Outdoors this takes 30 s to 2 min ..." : "Asking for a fresh GPS fix ...", 6000);
+  toast("Asking the tracker where it is (over the internet, free) ...", 5000);
   const until = Date.now() + 150000;
   let fix = null;
   while (Date.now() < until && !fix) {
@@ -1089,7 +1085,9 @@ async function locateNow(d){
     map.flyTo([fix.lat, fix.lon], Math.max(map.getZoom(), 17), {duration: .8});
     done(`Fresh GPS fix at ${hm(fix.ts)}${fix.extra?.sat ? `, ${fix.extra.sat} satellites` : ""}.`);
   } else {
-    done("No fresh GPS fix within 2.5 minutes. Under a roof or between buildings the GPS cannot see the sky; the map shows the last real fix.", 9000);
+    done(S.devices.find(x => x.id === d.id)?.state?.gps === "off"
+      ? "The tracker answered, but its GPS is asleep (engine off), so it only knows its last fix. The map shows that, marked as the last known spot."
+      : "No fresh GPS fix within 2.5 minutes. Under a roof or between buildings the GPS cannot see the sky; the map shows the last real fix.", 10000);
   }
 }
 async function ring(d){
@@ -1528,13 +1526,13 @@ const DASH = {
   avg_speed:   ["Average speed",    t => [t.avg_speed != null ? `${Math.round(t.avg_speed)} km/h` : "-", "Avg moving"]],
   rides:       ["Rides today",      t => [String((t.rides || []).length), (t.rides || []).length === 1 ? "Ride" : "Rides"]],
   speed:       ["Speed now",        (t, n) => [n.speed != null ? `${Math.round(n.speed)} km/h` : "-", "Speed now"]],
-  bike_volts:  ["Bike battery (V)", (t, n) => { const v = t.state?.volts ?? n.power; return [v != null ? `${Number(v).toFixed(1)} V` : "-", "Bike battery", v == null ? "" : v < 11.8 ? "bad" : v < 12.2 ? "warn" : "ok"]; }],
+  bike_volts:  ["Bike battery (V)", (t, n) => { if (t.state?.source === "battery") return ["-", "Bike battery (key off)"]; const v = t.state?.volts ?? n.power; return [v != null ? `${Number(v).toFixed(1)} V` : "-", "Bike battery", v == null ? "" : v < 11.8 ? "bad" : v < 12.2 ? "warn" : "ok"]; }],
   device_batt: ["Tracker's own battery", (t, n) => [pct(n.battery), "Tracker battery", n.battery == null ? "" : n.battery < 20 ? "bad" : n.battery < 50 ? "warn" : "ok"]],
   power_src:   ["Power source",     t => { const src = t.state?.source; return [src === "battery" ? "Own battery" : src === "bike" ? "Bike" : "-", "Powered by", src === "battery" ? "bad" : src === "bike" ? "ok" : ""]; }],
   signal:      ["Mobile signal",    (t, n) => { const w = t.state?.signal;
     if (n.rssi == null && w) return [w[0].toUpperCase() + w.slice(1), "Signal", w === "strong" ? "ok" : w === "weak" ? "bad" : "warn"];
     return [n.rssi != null ? `${n.rssi}/5` : "-", "Signal", n.rssi == null ? "" : n.rssi <= 1 ? "bad" : n.rssi <= 2 ? "warn" : "ok"]; }],
-  power_mode:  ["Power saving mode", t => { const m = t.state?.pwrmd; return [m == null ? "-" : m >= 2 ? "On" : "Off", "Power saving", m == null ? "" : m >= 2 ? "warn" : "ok"]; }],
+  power_mode:  ["GPS state", t => { const g = t.state?.gps; return [g == null ? "-" : g === "fixed" ? "Fixed" : g === "on" ? "Searching" : "Asleep", "GPS", g === "fixed" ? "ok" : g == null ? "" : "warn"]; }],
   sats:        ["GPS satellites",   (t, n) => [n.sat != null ? String(n.sat) : "-", "Satellites", n.sat == null ? "" : n.sat < 4 ? "bad" : n.sat < 7 ? "warn" : "ok"]],
   odometer:    ["Odometer",         (t, n) => [n.odometer != null ? `${Math.round(n.odometer)} km` : "-", "Odometer"]],
   volts_range: ["Battery low / high today", t => [t.volts_min != null ? `${t.volts_min.toFixed(1)}-${t.volts_max.toFixed(1)}` : "-", "Volts today"]],
@@ -1676,7 +1674,7 @@ async function openDay(d, date){
 
         ${t.gps ? `<h3>Now</h3>
           <div class="ev"><span class="dot" style="background:${n.ignition ? "#2f9e44" : "var(--line)"}"></span><span>Engine <b>${n.ignition === true ? "on" : n.ignition === false ? "off" : "unknown"}</b> &middot; last on ${hmOr(n.last_on)}, last off ${hmOr(n.last_off)}</span></div>
-          ${t.state ? `<div class="ev"><span class="dot" style="background:${t.state.source === "battery" ? "var(--signal)" : "#2f9e44"}"></span><span>Power <b>${t.state.source === "battery" ? "from its own battery" : "from the bike"}</b>${t.state.volts != null ? ` &middot; ${t.state.volts.toFixed(1)} V` : ""} &middot; power saving <b>${t.state.pwrmd >= 2 ? "on" : "off"}</b> &middot; checked ${hm(t.state.ts)}</span></div>` : ""}` : ""}
+          ${t.state ? `<div class="ev"><span class="dot" style="background:${t.state.source === "battery" ? "var(--signal)" : "#2f9e44"}"></span><span>Power <b>${t.state.source === "battery" ? "from its own battery" : "from the bike"}</b>${t.state.volts != null ? ` &middot; ${t.state.volts.toFixed(1)} V` : ""} &middot; GPS <b>${t.state.gps === "fixed" ? "fixed" : t.state.gps === "on" ? "searching" : "asleep"}</b> &middot; checked ${hm(t.state.ts)}</span></div>` : ""}` : ""}
 
         ${t.gps && (t.rides || []).length ? `<h3>Rides</h3>${t.rides.map((r, i) => `<div class="ev ride">
             <div style="flex:1;min-width:0"><b>${hm(r.on)} &rarr; ${r.off ? hm(r.off) : "now"}</b> &middot; ${durMin(r.minutes)} &middot; <b>${(r.km || 0).toFixed(1)} km</b>
@@ -1726,7 +1724,7 @@ function gpsStatus(d){
   const chips = [
     `<span class="${online ? "ok" : "bad"}">${online ? "Online" : "Offline"}</span>`,
     ign === true ? `<span class="ok">Engine on</span>` : ign === false ? `<span class="off">Engine off</span>` : "",
-    v != null ? `<span class="${vCls}" title="Bike battery${st?.ts ? ", measured " + hm(st.ts) : ""}">${Number(v).toFixed(1)} V</span>` : "",
+    v != null && st?.source !== "battery" ? `<span class="${vCls}" title="Bike battery${st?.ts ? ", measured " + hm(st.ts) : ""}">${Number(v).toFixed(1)} V</span>` : "",
     src ? (() => {
       const keyOff = S.settings.red_on_ignition === "1" && ign === false;
       const cell = src === "battery" && st?.volts != null ? ` ${Math.max(0, Math.min(100, Math.round((st.volts - 3.5) / 0.7 * 100)))}%` : "";
@@ -1735,23 +1733,17 @@ function gpsStatus(d){
     p.speed > 2 ? `<span class="warn">${Math.round(p.speed)} km/h</span>` : "",
     x.blocked === true ? `<span class="bad">Engine cut</span>` : "",
   ].filter(Boolean).join("");
-  /* Power saving mode. ON = the GPS sleeps while the ignition is off (factory, PWRMD 2).
-     OFF = the GPS stays on all the time (PWRMD 1). What the tracker itself last reported is
-     shown next to it, so the switch never claims something the device is not doing. */
-  const want = d.power_mode === "awake" ? "off" : d.power_mode === "save" ? "on" : "";
-  const real = st?.pwrmd == null ? "" : st.pwrmd >= 2 ? "on" : "off";
-  const shown = real || want;
-  const note = !real ? (want ? "Sent - waiting for the tracker to confirm." : "Checking with the tracker ...")
-    : want && want !== real ? `<b style="color:var(--signal)">Tracker still reports ${real.toUpperCase()}</b>${S.settings.auto_power_mode === "1"
-        ? " - TagTrail re-sends it every 10 min." : ` <button class="btn small" data-pwr="${d.power_mode}" style="margin-left:4px">Send again</button>`}`
-    : real === "off" ? `GPS stays on with the engine off. Confirmed ${hm(st.ts)}.`
-    : `GPS sleeps when the engine is off. Confirmed ${hm(st.ts)}.`;
+  /* The GPS as the tracker itself last reported it (STATUS#). On this tracker no command was
+     found that keeps the GPS on with the engine off (PWRMD,0# / PWRMD,1# change nothing; the
+     PWRMD value turned out to follow where the power comes from), so the card shows what the
+     GPS is doing rather than offering a switch that does nothing. */
+  const g = st?.gps;
+  const gpsLine = !st ? "Not reported yet." :
+    g === "fixed" ? `<b style="color:#2f9e44">GPS on, fixed</b>${st.sats ? ` (${st.sats} satellites)` : ""} &middot; checked ${hm(st.ts)}` :
+    g === "on" ? `<b>GPS on, searching</b> &middot; checked ${hm(st.ts)}` :
+    `<b style="color:var(--amber)">GPS asleep</b>${st.acc === false ? " while the engine is off" : ""} &middot; checked ${hm(st.ts)}. A position asked for now is the last fix.`;
   return `<div class="gstat">${chips}</div>
-    <div class="pwrtoggle" style="--c:${d.color}">
-      <div class="t"><b>Power saving mode</b>${note}</div>
-      <div class="seg" role="group" aria-label="Power saving mode">
-        <button data-pwr="save" aria-pressed="${shown === "on"}">On</button>
-        <button data-pwr="awake" aria-pressed="${shown === "off"}">Off</button></div></div>`;
+    <div class="pwrtoggle" style="--c:${d.color}"><div class="t"><b>GPS</b>${gpsLine}</div></div>`;
 }
 async function setPowerMode(d, mode){
   // this firmware ignores PWRMD,1#; PWRMD,0# switches power saving off (it then reports PWRMD:1)
