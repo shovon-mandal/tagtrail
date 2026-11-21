@@ -304,8 +304,8 @@ input.tgl:checked{background:var(--river)} input.tgl:checked::after{left:21px}
 .alist li[data-lat]{cursor:pointer}
 .alist .ai{grid-row:span 2;grid-column:1;width:36px;height:36px;border-radius:50%;display:grid;place-items:center;background:var(--mist);color:var(--ink-2)}
 .alist .ai svg{width:19px;height:19px}
-.alist .ai.watch,.alist .ai.watchmove,.alist .ai.ignition{background:var(--signal);color:#fff}
-.alist .ai.silent,.alist .ai.move,.alist .ai.lowvolt{background:color-mix(in srgb,var(--amber) 20%,var(--surface));color:var(--amber)}
+.alist .ai.watch,.alist .ai.watchmove,.alist .ai.ignition,.alist .ai.alarm{background:var(--signal);color:#fff}
+.alist .ai.silent,.alist .ai.move,.alist .ai.lowvolt,.alist .ai.alarminfo,.alist .ai.speed{background:color-mix(in srgb,var(--amber) 20%,var(--surface));color:var(--amber)}
 .alist .ai.enter,.alist .ai.exit,.alist .ai.guard,.alist .ai.ignoff,.alist .ai.voltok{background:var(--river-soft);color:var(--river)}
 .alist .ai.system{background:color-mix(in srgb,var(--signal) 14%,var(--surface));color:var(--signal)}
 .alist .msg{grid-column:2;font-weight:500;white-space:pre-line;line-height:1.4}
@@ -864,7 +864,11 @@ async function loadTracks(fit){
 async function loadAll(){
   [S.devices, S.places, S.settings] = await Promise.all([api("/api/devices"), api("/api/places"), api("/api/settings")]);
   const shown = S.devices.filter(d => !d.hidden);
-  if (!S.selected || !S.devices.some(d => d.id === S.selected)) S.selected = shown[0]?.id || null;
+  if (!S.selected || !S.devices.some(d => d.id === S.selected)) {
+    // open on the tracker chosen in Settings, so the bike is on screen before anything else
+    const pref = S.settings.default_device;
+    S.selected = (pref && shown.some(d => d.id === pref) ? pref : shown[0]?.id) || null;
+  }
   if (!S.visible.size && S.selected) S.visible.add(S.selected);
   renderTags(); drawPlaces(); renderPlaces(); renderSettings();
   await setBase(S.base);
@@ -890,6 +894,7 @@ const UI = {
   house: '<path d="M3 11 12 4l9 7"/><path d="M5 10v10h14V10"/>',
   walk: '<circle cx="13" cy="4" r="2"/><path d="m9 21 2-7 3 3v5M7 12l3-4 4 1 2 4"/>',
   arrow: '<path d="M5 12h14M13 6l6 6-6 6"/>',
+  sim: '<rect x="5" y="3" width="14" height="18" rx="2"/><rect x="8.5" y="10" width="7" height="7" rx="1"/><path d="M8.5 13.5h7M12 10v7"/>',
   moon: '<path d="M20 15A8 8 0 0 1 9 4a8 8 0 1 0 11 11z"/>',
   cal: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
   pin: '<path d="M6 3h12v18l-6-4-6 4z"/>',
@@ -918,8 +923,9 @@ function renderActions(){
           : `<button id="act-ring" class="${S.ringing === d.id ? "on" : ""}">${ui("ring")}${S.ringing === d.id ? "Stop" : "Ring"}</button>`}
     <button id="act-watch" class="${d.watch_on ? "on" : ""}"${none} aria-pressed="${!!d.watch_on}">${ui("watch")}${d.watch_on ? "Watching" : "Watch"}</button>
     <button id="act-share"${none}>${ui("share")}Share</button>
-    ${gps ? "" : `<a href="https://www.google.com/android/find/" target="_blank" rel="noopener">${ui("near")}Nearby</a>`}`;
-  if (gps) $("#act-locate").onclick = () => locateNow(d);
+    ${gps ? `<button id="act-tracker">${ui("sim")}Tracker</button>`
+          : `<a href="https://www.google.com/android/find/" target="_blank" rel="noopener">${ui("near")}Nearby</a>`}`;
+  if (gps) { $("#act-locate").onclick = () => locateNow(d); $("#act-tracker").onclick = () => openTracker(d); }
   else $("#act-ring").onclick = () => ring(d);
   $("#act-watch").onclick = () => toggleWatch(d);
   $("#act-share").onclick = () => openShare(d);
@@ -1001,6 +1007,51 @@ async function copyText(text){
 
 /* ---------- share a live link ---------- */
 const privateHost = h => /^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.)/.test(h) || h.endsWith(".local") || h.endsWith(".ts.net");
+/* ---------- tracker console (GPS trackers only) ----------
+   The tracker is configured by SMS, so the phone has to send it, not the board. Each
+   command becomes an sms: link with the number and the text already in it: one tap,
+   then Send. This keeps working when the tracker has lost its mobile data, which is
+   the moment you most need to reach it. */
+async function openTracker(d){
+  const dlg = $("#dlg");
+  const imei = d.id.replace(/^gps:/, "");
+  let cmds = [];
+  try { cmds = (await api("/api/gps/sms")).commands; } catch(e) { toast(e.message, 5000); }
+  const draw = () => {
+    const phone = d.phone || "";
+    const groups = [...new Set(cmds.map(x => x.group))];
+    const btn = x => {
+      const href = phone ? `sms:${encodeURIComponent(phone)}?body=${encodeURIComponent(x.text)}` : null;
+      return `<li><div class="row" style="gap:8px;align-items:flex-start">
+        <div style="flex:1;min-width:0"><b>${esc(x.label)}</b>
+          <div class="note" style="margin:1px 0 0"><code>${esc(x.text)}</code>${x.note ? " &middot; " + esc(x.note) : ""}</div></div>
+        ${href ? `<a class="btn small primary" href="${href}" style="flex:none">Send</a>`
+               : `<button class="btn small" data-copy="${esc(x.text)}" style="flex:none">Copy</button>`}</div></li>`;
+    };
+    dlg.innerHTML = `<div class="dlg-h"><h2>${esc(d.name)} &mdash; tracker</h2><button class="close" data-x aria-label="Close">&times;</button></div>
+      <div class="dlg-b">
+        <div class="field wide"><div class="lbl"><b>SIM number in the tracker</b><span>Saved here so every command below is one tap. Nothing is sent without you pressing Send in your Messages app.</span></div>
+          <input type="tel" id="trk-phone" value="${esc(phone)}" placeholder="01XXXXXXXXX" inputmode="tel"></div>
+        <p class="note" style="margin:0 0 10px">IMEI <code>${esc(imei)}</code>${d.gps_status ? ` &middot; Traccar says <b>${esc(d.gps_status)}</b>` : ""}</p>
+        ${phone ? "" : `<p class="note" style="margin:0 0 10px;color:var(--amber)"><b>Add the number above</b> and the Send buttons appear. Until then you can copy each command.</p>`}
+        ${groups.map(g => `<h3 style="margin:14px 0 6px;font-size:13px;text-transform:uppercase;letter-spacing:.04em;opacity:.65">${esc(g)}</h3>
+          <ul class="list">${cmds.filter(x => x.group === g).map(btn).join("")}</ul>`).join("")}
+        <p class="note" style="margin:14px 0 0">The tracker replies by SMS, not into TagTrail. Read its answer in your Messages app. <b>Factory reset</b> wipes everything, including the server address &mdash; you would have to set it up from the start.</p>
+      </div>`;
+    dlg.querySelector("[data-x]").onclick = () => dlg.close();
+    dlg.querySelectorAll("[data-copy]").forEach(b => b.onclick = () =>
+      copyText(b.dataset.copy).then(ok => ok ? toast("Command copied") : showText("Send this by SMS", b.dataset.copy)));
+    const inp = $("#trk-phone");
+    inp.onchange = async () => {
+      S.devices = await api(`/api/devices/${encodeURIComponent(d.id)}`, {method:"PATCH", body:{phone: inp.value}});
+      d = S.devices.find(x => x.id === d.id) || d;
+      toast(d.phone ? "Number saved" : "Number cleared"); draw();
+    };
+  };
+  draw();
+  dlg.showModal();
+}
+
 async function openShare(d){
   const dlg = $("#dlg");
   let hours = 8, made = null;
@@ -1465,7 +1516,8 @@ const AL = {enter:["house","Arrived"], exit:["walk","Left"], move:["arrow","Move
             watchmove:["watch","Still moving"], silent:["moon","No reports"], summary:["cal","Daily summary"],
             system:["warn","TagTrail"], guard:["watch","Night guard"],
             ignition:["warn","Engine started"], ignoff:["walk","Engine off"],
-            lowvolt:["warn","Battery low"], voltok:["bell","Battery recovered"]};
+            lowvolt:["warn","Battery low"], voltok:["bell","Battery recovered"],
+            alarm:["warn","Tracker alarm"], alarminfo:["warn","Tracker"], speed:["arrow","Speeding"]};
 function alertItem(a){
   const [ic, lbl] = AL[a.event] || ["bell", "Alert"], isNew = S.freshAlerts?.has(a.id);
   return `<li class="${isNew ? "unseen" : ""} ${a.pinned ? "pinned" : ""}" data-id="${a.id}" ${a.lat != null ? `data-lat="${a.lat}" data-lon="${a.lon}"` : ""}>
@@ -1601,6 +1653,8 @@ function renderSettings(){
     ${num("poll_seconds", "Moving or watched tags", "Checked this often.", "s", 'min="10" max="3600" step="5"')}
     ${num("idle_poll_seconds", "Parked tags", "Checked this often when they have not moved for 30 minutes.", "s", 'min="30" max="7200" step="30"')}
     ${num("retention_days", "Keep history", "0 keeps everything.", "days", 'min="0" max="3650"')}
+    <div class="field"><div class="lbl"><b>Open on</b><span>Which tracker is selected when you start TagTrail.</span></div>
+      <select data-s="default_device"><option value="">First in the list</option>${S.devices.filter(d => !d.hidden).map(d => `<option value="${esc(d.id)}" ${s.default_device === d.id ? "selected" : ""}>${esc(d.name)}</option>`).join("")}</select></div>
   </section>
 
   <section class="card"><h3>Tags</h3>
@@ -1627,7 +1681,13 @@ function renderSettings(){
     <div class="field wide"><div class="lbl"><b>Password</b><span>Kept on the board only; never sent back to this page.</span></div><input type="password" data-s="traccar_pass" value="${esc(s.traccar_pass || "")}" placeholder="${s.traccar_pass ? "unchanged" : ""}" autocomplete="new-password"></div>
     ${num("traccar_poll_seconds", "Ask Traccar every", "How often to look for new positions.", "s", 'min="15" max="3600" step="5"')}
     <label class="field"><div class="lbl"><b>Engine alert</b><span>Tell me when the ignition is switched on or off. On a parked bike, the engine starting is the earliest sign of a theft - earlier than any movement.</span></div><input type="checkbox" data-s="ignition_alert" ${s.ignition_alert !== "0" ? "checked" : ""}></label>
+    <label class="field"><div class="lbl"><b>Tracker's own alarms</b><span>Pass on what only the tracker can know: the power wire cut, a knock on the bike, the SOS button.</span></div><input type="checkbox" data-s="device_alarm_alert" ${s.device_alarm_alert !== "0" ? "checked" : ""}></label>
     ${num("low_volt_alert", "Low battery alert", "Warn when the bike's battery drops below this. 0 switches it off; 11.8 is a sensible start for a 12 V battery.", "V", 'min="0" max="60" step="0.1"')}
+    ${num("speed_alert_kmh", "Speed alert", "Warn above this speed. 0 switches it off. Useful when someone else is riding.", "km/h", 'min="0" max="300"')}
+    ${num("traccar_port", "Protocol port", "The port your tracker's protocol uses on your Traccar server. GT06 (most cheap 4G trackers) is 5023.", "", 'min="1" max="65535"')}
+    <div class="field wide"><div class="lbl"><b>The maker's own platform</b><span>Used by the "send back to" SMS in the Tracker panel, so you can always return the device to where it came from. Name, then address and port.</span></div>
+      <div class="row" style="gap:6px"><input type="text" data-s="sms_alt_name" value="${esc(s.sms_alt_name || "")}" placeholder="TrackerKing" style="flex:1">
+      <input type="text" data-s="sms_alt_server" value="${esc(s.sms_alt_server || "")}" placeholder="39.109.70.77,8011" style="flex:1.4"></div></div>
     <div class="row" style="margin:10px 0 0;flex-wrap:wrap;gap:8px">
       <button class="btn small" id="s-gps-test">Test connection</button>
       <button class="btn small" id="s-gps-sync">Fetch now</button>

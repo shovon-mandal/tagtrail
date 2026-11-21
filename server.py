@@ -148,7 +148,8 @@ def api_devices():
 def api_device_update(device_id):
     b = body()
     with db.session() as c:
-        db.update_device(c, device_id, b.get("name"), b.get("color"), b.get("hidden"), b.get("icon"), b.get("night_guard"))
+        db.update_device(c, device_id, b.get("name"), b.get("color"), b.get("hidden"), b.get("icon"),
+                         b.get("night_guard"), b.get("phone"))
         return jsonify(db.list_devices(c))
 
 
@@ -472,6 +473,16 @@ def api_gps_sync():
             return jsonify({"ok": False, "error": str(e)}), 200
         db.set_status(c, gps_last_run=int(time.time()), gps_last_error="", gps_devices=checked)
         return jsonify({"ok": True, "devices": checked, "new": new})
+
+
+@app.get("/api/gps/sms")
+@protected
+def api_gps_sms():
+    """The SMS command list, with the server addresses already filled in from Settings.
+    The phone sends these, not the server, so they also work when the tracker has no data."""
+    import gps
+    with db.session() as c:
+        return jsonify({"commands": gps.sms_catalogue(c)})
 
 
 @app.post("/api/devices/<device_id>/command")

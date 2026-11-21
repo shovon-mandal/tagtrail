@@ -52,6 +52,12 @@ DEFAULT_SETTINGS = {
     "traccar_poll_seconds": "30", # how often to ask Traccar for new positions
     "ignition_alert": "1",        # GPS trackers: alert when the engine is started or switched off
     "low_volt_alert": "0",        # GPS trackers: alert below this vehicle voltage (0 = off)
+    "speed_alert_kmh": "0",       # GPS trackers: alert above this speed (0 = off)
+    "device_alarm_alert": "1",    # GPS trackers: pass on the tracker's own alarms (power cut, SOS, shock)
+    "traccar_port": "5023",       # the protocol port on your Traccar server (GT06 = 5023)
+    "sms_alt_name": "TrackerKing",            # the maker's own platform, for the "switch back" SMS
+    "sms_alt_server": "39.109.70.77,8011",    # its address and port
+    "default_device": "",         # which tracker the app opens on
 }
 
 SCHEMA = """
@@ -176,7 +182,8 @@ def init():
             c.execute("ALTER TABLE devices ADD COLUMN icon TEXT NOT NULL DEFAULT 'dot'")
         # GPS trackers (Traccar) live in the same tables as the tags
         for col, ddl in (("source", "TEXT NOT NULL DEFAULT 'tag'"),      # 'tag' | 'gps'
-                         ("gps_status", "TEXT NOT NULL DEFAULT ''")):    # Traccar's own online/offline
+                         ("gps_status", "TEXT NOT NULL DEFAULT ''"),     # Traccar's own online/offline
+                         ("phone", "TEXT NOT NULL DEFAULT ''")):         # the SIM in the tracker, for SMS commands
             if col not in cols:
                 c.execute(f"ALTER TABLE devices ADD COLUMN {col} {ddl}")
         pcols = [r[1] for r in c.execute("PRAGMA table_info(points)")]
@@ -256,7 +263,9 @@ def list_devices(c):
 ICONS = ("dot", "person", "bicycle", "motorbike", "car", "bag", "key", "pet")
 
 
-def update_device(c, device_id, name=None, color=None, hidden=None, icon=None, night_guard=None):
+def update_device(c, device_id, name=None, color=None, hidden=None, icon=None, night_guard=None, phone=None):
+    if phone is not None:
+        c.execute("UPDATE devices SET phone=? WHERE id=?", ("".join(ch for ch in phone if ch.isdigit() or ch == "+")[:20], device_id))
     if night_guard is not None:
         c.execute("UPDATE devices SET night_guard=? WHERE id=?", (1 if night_guard else 0, device_id))
     if icon in ICONS:

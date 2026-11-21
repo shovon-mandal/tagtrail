@@ -15,11 +15,13 @@ import db
 
 PRIORITY = {"watch": "urgent", "silent": "high", "move": "high", "exit": "default", "enter": "default",
             "watchmove": "high", "summary": "low", "system": "high", "guard": "low",
-            "ignition": "high", "ignoff": "low", "lowvolt": "high", "voltok": "low"}
+            "ignition": "high", "ignoff": "low", "lowvolt": "high", "voltok": "low",
+            "alarm": "urgent", "alarminfo": "default", "speed": "high"}
 TAGS = {"watch": "rotating_light", "watchmove": "rotating_light", "silent": "zzz", "move": "warning",
         "enter": "house", "exit": "walking", "summary": "spiral_calendar", "system": "warning", "guard": "shield",
-        "ignition": "key", "ignoff": "stop_button", "lowvolt": "low_battery", "voltok": "battery"}
-URGENT = {"watch", "watchmove", "system"}      # never silenced by quiet hours
+        "ignition": "key", "ignoff": "stop_button", "lowvolt": "low_battery", "voltok": "battery",
+        "alarm": "rotating_light", "alarminfo": "warning", "speed": "racing_car"}
+URGENT = {"watch", "watchmove", "system", "alarm", "ignition"}   # never silenced by quiet hours
 
 
 def in_hours(hour, start, end):
@@ -100,6 +102,8 @@ def handle_new_points(c, device_id, device_name, new_points, notify=True):
     # 4. GPS trackers only: the ignition was turned on or off, and a weak vehicle battery
     found += ignition_events(c, device_id, device_name, new_points, settings, places)
     found += voltage_events(c, device_id, device_name, new_points, settings)
+    found += alarm_events(c, device_id, device_name, new_points, settings)
+    found += speed_events(c, device_id, device_name, new_points, settings)
 
     for place_id, event, ts, text, lat, lon in found:
         emit(c, device_id, place_id, event, ts, text, lat, lon, url if notify else "")
@@ -118,7 +122,8 @@ def emit(c, device_id, place_id, event, ts, text, lat=None, lon=None, url=None):
         title = {"watch": "Moved while parked!", "watchmove": "Still moving", "silent": "Tag is silent",
                  "summary": "Yesterday", "system": "TagTrail needs attention", "guard": "Night guard",
                  "ignition": "Engine started", "ignoff": "Engine off",
-                 "lowvolt": "Battery low", "voltok": "Battery recovered"}.get(event, "TagTrail")
+                 "lowvolt": "Battery low", "voltok": "Battery recovered",
+                 "alarm": "Tracker alarm!", "alarminfo": "Tracker", "speed": "Speeding"}.get(event, "TagTrail")
         send_notification(url, title, msg, event, lat, lon, quiet=quiet_now(settings))
 
 
@@ -154,6 +159,69 @@ def ignition_events(c, device_id, device_name, new_points, settings, places):
     db.set_status(c, **{key: "1" if state else "0"})
     # One change at a time is the interesting one; a burst of backfilled history is not.
     return out[-2:]
+
+
+# What the tracker's own alarms mean, in words, and whether they are worth waking you for.
+DEVICE_ALARMS = {
+    "powerCut":    ("the power wire was cut", True),
+    "powerOff":    ("it lost power", True),
+    "sos":         ("the SOS button was pressed", True),
+    "vibration":   ("it felt a knock", True),
+    "movement":    ("it moved while armed", True),
+    "tampering":   ("someone is tampering with it", True),
+    "removing":    ("it was pulled off", True),
+    "lowBattery":  ("its own battery is low", False),
+    "lowPower":    ("the vehicle battery is low", False),
+    "overspeed":   ("it went over the speed set in the tracker", False),
+    "hardAcceleration": ("a hard acceleration", False),
+    "hardBraking": ("hard braking", False),
+    "hardCornering": ("a hard turn", False),
+    "fallDown":    ("it fell over", True),
+    "geofenceExit": ("it left the area set in the tracker", True),
+    "geofenceEnter": ("it entered the area set in the tracker", False),
+}
+
+
+def alarm_events(c, device_id, device_name, new_points, settings):
+    """Some things only the tracker itself can know - the power wire being cut, a knock
+    on the bike, the SOS button. Traccar passes those through as an `alarm` attribute."""
+    if settings.get("device_alarm_alert", "1") != "1":
+        return []
+    out, seen = [], set()
+    for p in _gps_points(new_points):
+        alarm = p["extra"].get("alarm")
+        if not alarm or alarm in seen:
+            continue
+        seen.add(alarm)
+        words, urgent = DEVICE_ALARMS.get(alarm, (f"alarm: {alarm}", True))
+        key = f"alarm_{device_id}_{alarm}"
+        if p["ts"] - int(db.get_status(c).get(key, "0") or 0) < 300:   # one per alarm per 5 min
+            continue
+        db.set_status(c, **{key: p["ts"]})
+        out.append((None, "alarm" if urgent else "alarminfo", p["ts"],
+                    f"{device_name}: {words}", p.get("lat"), p.get("lon")))
+    return out
+
+
+def speed_events(c, device_id, device_name, new_points, settings):
+    """Alert above a speed you set. Useful when someone else is riding the bike."""
+    try:
+        limit = float(settings.get("speed_alert_kmh", "0") or 0)
+    except ValueError:
+        limit = 0.0
+    if limit <= 0:
+        return []
+    over = [p for p in _gps_points(new_points) if isinstance(p.get("speed"), (int, float)) and p["speed"] > limit]
+    if not over:
+        return []
+    fastest = max(over, key=lambda p: p["speed"])
+    key = f"speed_{device_id}"
+    if fastest["ts"] - int(db.get_status(c).get(key, "0") or 0) < 600:   # at most one every 10 minutes
+        return []
+    db.set_status(c, **{key: fastest["ts"]})
+    return [(None, "speed", fastest["ts"],
+             f"{device_name} reached {round(fastest['speed'])} km/h (limit {round(limit)})",
+             fastest.get("lat"), fastest.get("lon"))]
 
 
 def voltage_events(c, device_id, device_name, new_points, settings):

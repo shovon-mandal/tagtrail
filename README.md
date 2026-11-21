@@ -123,13 +123,36 @@ The collector keeps fetching in the background from then on.
 The tracker appears next to the tags with a motorbike icon. **Locate now** asks it for a
 fresh fix over the network instead of waiting for its next scheduled report.
 
-Two alerts only a GPS tracker can give, both in the same Settings section:
+### Alerts only a GPS tracker can give
+
+All in **Settings > GPS trackers**, on top of the geofence, big-move and Watch alerts
+that work for every device:
 
 - **Engine alert** - the ignition was switched on or off. On a parked bike the engine
   starting is the earliest sign of a theft, before anything has moved.
+- **The tracker's own alarms** - the power wire cut, a knock on the bike, the SOS button,
+  it being pulled off. Things only the device itself can know.
 - **Low battery alert** - the vehicle's battery dropped below a voltage you set
   (11.8 V is a sensible start for a 12 V battery). A flat battery is the usual reason
   a tracker goes quiet.
+- **Speed alert** - above a speed you set. Useful when someone else is riding.
+
+### The Tracker panel
+
+Select a GPS tracker and press **Tracker**. Save the SIM number that is in the device
+once, and every SMS command becomes one tap: it opens your Messages app with the number
+and the text already filled in, and you press Send. Nothing is sent without you.
+
+It covers where it is (`WHERE#`, `URL#`), checking it (`STATUS#`, `CXZT`), the APN for
+each Bangladeshi operator, how often it reports, the power-saving mode, the time zone,
+restart and factory reset - and, built from your own settings, the two commands that
+matter most:
+
+- **Send to my Traccar** - points the device at your server.
+- **Send back to <maker>** - returns it to the platform it shipped with (set its name
+  and address in Settings, so the way back is always one tap).
+
+SMS works when the tracker has lost its mobile data, which is exactly when you need it.
 
 The demo server is public and clears old history, so it is for trying things out. For
 anything you rely on, run your own Traccar - it is a single install on the same board, or

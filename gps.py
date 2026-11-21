@@ -210,6 +210,8 @@ def to_point(pos):
         "total_km": (lambda v: round(v / 1000.0, 3) if isinstance(v, (int, float)) else None)(_attr(pos, "totalDistance")),
         "valid": pos.get("valid"),
         "address": (pos.get("address") or None),
+        "alarm": _attr(pos, "alarm"),              # the tracker's own alarm: sos, powerCut, vibration ...
+        "blocked": _attr(pos, "blocked"),          # engine currently cut by a command
     }
     return {
         "ts": ts,
@@ -295,6 +297,69 @@ COMMANDS = {
     "engine_on":  ("Release the engine",   "engineResume"),
     "alarm":      ("Sound the alarm",      "alarmArm"),
 }
+
+
+# ---------------------------------------------------------------- SMS commands
+# Commands the tracker understands over SMS, for a GT06 device (TrackerKing EC33 and the
+# many clones that share its firmware). The server never sends these: the phone does, so
+# the app turns each one into an sms: link with the number and the text already filled in.
+# That way a command works even when the tracker has no data, which is exactly when you
+# need it most.
+SMS_COMMANDS = [
+    # group,     key,          label,                   text,                  note
+    ("Where is it", "where",   "Coordinates",           "WHERE#",              "Latitude and longitude by SMS."),
+    ("Where is it", "url",     "Map link",              "URL#",                "A Google Maps link you can tap."),
+    ("Check it",    "status",  "Status",                "STATUS#",             "Power, data link, GPS fix, ignition, signal."),
+    ("Check it",    "info",    "Full settings",         "CXZT",                "Firmware, IMEI, server, APN, timezone, intervals."),
+    ("Check it",    "server?", "Which server?",         "SERVER#",             "Where the tracker is currently sending its data."),
+    ("Data (APN)",  "apn_robi",      "APN: Robi / Airtel", "APN,internet,,#",  "Set this once, for the SIM in the tracker."),
+    ("Data (APN)",  "apn_gp",        "APN: Grameenphone",  "APN,gpinternet,,#", ""),
+    ("Data (APN)",  "apn_bl",        "APN: Banglalink",    "APN,blweb,,#",     ""),
+    ("Data (APN)",  "apn_teletalk",  "APN: Teletalk",      "APN,gprsunlimited,,#", ""),
+    ("How often",   "t_live",  "Report every 10 s",     "TIMER,10,10#",        "Live tracking. Uses the most data and battery."),
+    ("How often",   "t_norm",  "Report every 30 s",     "TIMER,30,30#",        "A good balance, and the factory default."),
+    ("How often",   "t_save",  "Report every 5 min",    "TIMER,300,300#",      "Saves data when the bike is parked a lot."),
+    ("Power",       "pwr_full", "Never sleep",          "PWRMD,1#",            "GPS stays awake even with the ignition off. Flattens a battery faster."),
+    ("Power",       "pwr_save", "Sleep when parked",    "PWRMD,2#",            "The factory setting: GPS wakes with the ignition."),
+    ("Time",        "tz_bd",   "Time zone: Bangladesh", "TIMEZONE,E,6,0#",     "UTC+6."),
+    ("Last resort", "reboot",  "Restart the tracker",   "RESET#",              "Switches it off and on again. Settings are kept."),
+    ("Last resort", "factory", "Factory reset",         "FACTORY#",            "Wipes the server, APN and every setting. You have to set it all up again."),
+]
+
+
+def sms_catalogue(c):
+    """The SMS commands to show in the app, with the two server switches built from
+    the user's own settings so the addresses are never typed by hand."""
+    s = db.get_settings(c)
+    host, port = _server_parts(s.get("traccar_url", ""), s.get("traccar_port", "5023"))
+    alt_name = (s.get("sms_alt_name") or "the maker's platform").strip()
+    alt = (s.get("sms_alt_server") or "").strip()
+    servers = []
+    if host:
+        servers.append({"group": "Server", "key": "srv_mine", "label": f"Send to my Traccar ({host})",
+                        "text": f"SERVER,1,{host},{port},0#",
+                        "note": "Points the tracker at the server TagTrail reads. It should answer SERVER_OK."})
+    if alt and "," in alt:
+        a_host, a_port = [x.strip() for x in alt.split(",", 1)]
+        servers.append({"group": "Server", "key": "srv_alt", "label": f"Send back to {alt_name}",
+                        "text": f"SERVER,0,{a_host},{a_port},0#",
+                        "note": f"Returns the tracker to {alt_name}. TagTrail stops getting positions."})
+    rest = [{"group": g, "key": k, "label": l, "text": t, "note": n} for g, k, l, t, n in SMS_COMMANDS]
+    return servers + rest
+
+
+def _server_parts(url, port):
+    """https://traccar.example.com:8082 -> ('traccar.example.com', <protocol port>)"""
+    host = (url or "").strip()
+    for p in ("https://", "http://"):
+        if host.startswith(p):
+            host = host[len(p):]
+    host = host.split("/")[0].split(":")[0].strip()
+    try:
+        port = str(int(str(port).strip()))
+    except (TypeError, ValueError):
+        port = "5023"
+    return host, port
 
 
 def send_command(c, device_id, key):
