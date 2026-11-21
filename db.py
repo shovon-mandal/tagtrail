@@ -126,6 +126,12 @@ CREATE TABLE IF NOT EXISTS route_cache (
     coords      TEXT NOT NULL,              -- JSON [[lat, lon], ...] along roads (or the straight line)
     created_at  INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS tracker_replies (
+    device_id   TEXT NOT NULL,
+    ts          INTEGER NOT NULL,           -- when the tracker answered
+    text        TEXT NOT NULL,              -- its reply, as it sent it
+    UNIQUE(device_id, ts, text)
+);
 CREATE TABLE IF NOT EXISTS addresses (
     key         TEXT PRIMARY KEY,           -- lat,lon rounded to about 11 m
     text        TEXT NOT NULL,              -- street address from OpenStreetMap
@@ -389,6 +395,7 @@ def prune(c):
         return 0
     cutoff = int(time.time() - days * 86400)
     c.execute("DELETE FROM alerts WHERE ts < ? AND pinned=0", (cutoff,))   # kept alerts stay
+    c.execute("DELETE FROM tracker_replies WHERE ts < ?", (cutoff,))
     return c.execute("DELETE FROM points WHERE ts < ?", (cutoff,)).rowcount
 
 

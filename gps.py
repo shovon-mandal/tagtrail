@@ -275,6 +275,8 @@ def poll(c, tc=None, on_new=None):
                 res = (r.get("attributes") or {}).get("result")
                 ts = _ts(r)
                 if res and ts:
+                    c.execute("INSERT OR IGNORE INTO tracker_replies(device_id, ts, text) VALUES (?,?,?)",
+                              (did, int(ts), str(res)[:500]))
                     save_status(c, did, ts, str(res), tc, d.get("id"))
             result = f"ok {len(pts)}"
         except TraccarError as e:

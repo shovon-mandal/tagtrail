@@ -247,6 +247,15 @@ def _changes(pts, field):
     return out
 
 
+def _latest(pts, field, fallback=None):
+    """The newest value of one GPS reading (ignition, power ...) across a list of points."""
+    for p in reversed(pts):
+        v = (p.get("extra") or {}).get(field)
+        if v is not None:
+            return v
+    return fallback
+
+
 def day_summary(c, device_id, day=None):
     """Everything about one device on one day, for the Today card and the day details.
 
@@ -317,6 +326,10 @@ def day_summary(c, device_id, day=None):
 
     # the last engine / power change ever, not just today (a bike parked since yesterday)
     hist = db.get_points(c, device_id, now - 30 * 86400)
+    try:
+        out["state"] = json.loads((db.get_device(c, device_id) or {}).get("state") or "null")
+    except ValueError:
+        out["state"] = None
     last_ign = _changes(hist, "ignition")
     last_pwr = _changes(hist, "charge")
     last_on = next((t for t, v in reversed(last_ign) if v), None)
@@ -332,7 +345,10 @@ def day_summary(c, device_id, day=None):
         "volts_min": round(min(volts), 2) if volts else None,
         "volts_max": round(max(volts), 2) if volts else None,
         "events": [{"ts": t, "kind": "engine", "on": v} for t, v in ign],
-        "now": {"ignition": lx.get("ignition"), "power": lx.get("power"), "charge": lx.get("charge"),
+        # a command reply is stored as a position too, without the engine state: take each
+        # reading from the newest point that actually has it
+        "now": {"ignition": _latest(hist, "ignition", (out.get("state") or {}).get("acc")),
+                "power": _latest(hist, "power"), "charge": lx.get("charge"),
                 "speed": latest.get("speed"), "ts": latest.get("ts"),
                 "last_on": last_on, "last_off": last_off,
                 "battery": lx.get("battery"), "sat": lx.get("sat"), "rssi": lx.get("rssi"),

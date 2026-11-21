@@ -1142,11 +1142,14 @@ async function openTracker(d){
           ? `<b style="color:#2f9e44">Connected</b> &mdash; <b>Send</b> goes over the internet, instantly and free.`
           : `<b style="color:var(--amber)">Not connected</b> &mdash; <b>Send</b> will use SMS.`}</p>
         ${phone ? "" : `<p class="note" style="margin:0 0 10px;color:var(--amber)"><b>Add the SIM number above</b> so commands can also go by SMS when the tracker is offline.</p>`}
+        <h3 style="margin:4px 0 6px;font-size:13px;text-transform:uppercase;letter-spacing:.04em;opacity:.65">Replies over the internet</h3>
+        <ul class="list" id="trk-replies"><li class="empty">Loading ...</li></ul>
         ${groups.map(g => `<h3 style="margin:14px 0 6px;font-size:13px;text-transform:uppercase;letter-spacing:.04em;opacity:.65">${esc(g)}</h3>
           <ul class="list">${cmds.filter(x => x.group === g).map(btn).join("")}</ul>`).join("")}
-        <p class="note" style="margin:14px 0 0">The tracker replies by SMS, not into TagTrail. Read its answer in your Messages app. <b>Factory reset</b> wipes everything, including the server address &mdash; you would have to set it up from the start.</p>
+        <p class="note" style="margin:14px 0 0"><b>Send</b> over the internet: the answer appears at the top of this panel within about a minute. <b>SMS</b>: the answer comes back by SMS, in your Messages app. <b>Factory reset</b> wipes everything, including the server address &mdash; you would have to set it up from the start.</p>
       </div>`;
     dlg.querySelector("[data-x]").onclick = () => dlg.close();
+    drawReplies(d, $("#trk-replies"));
     dlg.querySelectorAll("[data-send]").forEach(b => b.onclick = async () => {
       const t = b.dataset.send;
       if (/^FACTORY/.test(t) && !(await ask("Factory reset wipes the server address, APN and every setting. The tracker stops reporting until you set it up again.", "Reset anyway"))) return;
@@ -1582,7 +1585,7 @@ function gpsStatus(d){
   const v = typeof x.power === "number" ? x.power : st?.volts ?? null;
   const vCls = v == null ? "off" : v < 11.8 ? "bad" : v < 12.2 ? "warn" : "ok";
   const src = st?.source || (typeof x.power === "number" ? (x.power > 9 ? "bike" : "battery") : null);
-  const ign = x.ignition ?? st?.acc;
+  const ign = x.ignition ?? (S.dayCache?.[d.id]?.data?.now?.ignition) ?? st?.acc;
   const chips = [
     `<span class="${online ? "ok" : "bad"}">${online ? "Online" : "Offline"}</span>`,
     ign === true ? `<span class="ok">Engine on</span>` : ign === false ? `<span class="off">Engine off</span>` : "",
@@ -1615,12 +1618,42 @@ async function setPowerMode(d, mode){
   S.devices = await api(`/api/devices/${encodeURIComponent(d.id)}`, {method:"PATCH", body:{power_mode: mode}});
   renderHero();
 }
+/* The tracker answers an internet command through Traccar a few seconds later. Fetch from
+   Traccar until the answer is in (up to about 45 s), then show it - in a toast, and in the
+   Tracker panel if it is open. */
+async function waitForReply(d, since){
+  for (let i = 0; i < 9; i++) {
+    await new Promise(r => setTimeout(r, 5000));
+    try {
+      await api("/api/gps/sync", {method:"POST"});
+      const got = await api(`/api/devices/${encodeURIComponent(d.id)}/replies?since=${since}`);
+      if (got.length) {
+        toast(`${d.name} replied: ${got[0].text}`, 9000);
+        S.devices = await api("/api/devices"); S.dayCache = {}; renderHero();
+        const box = $("#trk-replies"); if (box) drawReplies(d, box);
+        return got[0];
+      }
+    } catch(e) { /* keep waiting */ }
+  }
+  toast("No reply over the internet yet. The tracker may not answer this one online - send it by SMS to see the answer in Messages.", 8000);
+  return null;
+}
+async function drawReplies(d, box){
+  let rows = [];
+  try { rows = await api(`/api/devices/${encodeURIComponent(d.id)}/replies`); } catch(e) {}
+  box.innerHTML = rows.length
+    ? rows.slice(0, 8).map(r => `<li><div class="row" style="gap:10px;align-items:flex-start"><time style="flex:none;opacity:.7;font-size:12.5px;min-width:66px">${hmOr(r.ts)}</time>
+        <code style="white-space:pre-wrap;word-break:break-word;font-size:12.5px">${esc(r.text)}</code></div></li>`).join("")
+    : `<li class="empty">No replies yet. Commands sent with <b>Send</b> while the tracker is connected are answered here; SMS replies arrive in your Messages app.</li>`;
+}
+
 /* Send an SMS-style command: over the internet if the tracker is connected (instant, free),
    otherwise by SMS from this phone. Returns true once it is on its way. */
 async function sendToTracker(d, text, label){
   try {
+    const sentAt = Math.floor(Date.now() / 1000) - 5;
     const r = await api(`/api/devices/${encodeURIComponent(d.id)}/text`, {method:"POST", body:{text}});
-    if (r.ok) { toast(`${label}: sent over the internet.`); return true; }
+    if (r.ok) { toast(`${label}: sent. Waiting for the tracker's reply ...`, 4000); waitForReply(d, sentAt); return true; }
   } catch(e) { /* fall through to SMS */ }
   if (d.phone) {
     location.href = `sms:${encodeURIComponent(d.phone)}?body=${encodeURIComponent(text)}`;

@@ -222,6 +222,12 @@ matter most:
 
 SMS works when the tracker has lost its mobile data, which is exactly when you need it.
 
+**Where the answers show up.** A command sent with **Send** over the internet is answered
+the same way: TagTrail waits for the reply (up to about 45 seconds), shows it on screen,
+and keeps it in **Replies over the internet** at the top of the Tracker panel. A command
+sent by **SMS** is answered by SMS, in your phone's Messages app. A few commands may only
+answer by SMS; if no internet reply comes, TagTrail says so.
+
 The demo server is public and clears old history, so it is for trying things out. For
 anything you rely on, run your own Traccar - it is a single install on the same board, or
 on a free cloud VM if your home connection has no public IP (CGNAT), which is the usual

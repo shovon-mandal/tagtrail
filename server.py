@@ -588,6 +588,18 @@ def api_device_text(device_id):
     return jsonify({"ok": True})
 
 
+@app.get("/api/devices/<device_id>/replies")
+@protected
+def api_device_replies(device_id):
+    """What the tracker answered to commands sent over the internet, newest first.
+    ?since=<unix> returns only newer ones (the app asks this while waiting for an answer)."""
+    since = int(float(request.args.get("since", 0) or 0))
+    with db.session() as c:
+        rows = c.execute("SELECT ts, text FROM tracker_replies WHERE device_id=? AND ts>? ORDER BY ts DESC LIMIT 30",
+                         (device_id, since)).fetchall()
+    return jsonify([dict(r) for r in rows])
+
+
 @app.post("/api/devices/<device_id>/command")
 @protected
 def api_device_command(device_id):
