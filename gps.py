@@ -691,6 +691,9 @@ def save_config(c, device_id, ts, text):
 def record_reply(c, device_id, ts, text, via="net", tc=None, traccar_id=None):
     """Everything a tracker's answer can tell, whichever way it came (internet or SMS):
     keep it, read status and settings from it, and return a position if it holds one."""
+    # A reply stamped in the future (a tracker clock or time zone off by hours) would make every
+    # later STATUS# look "older" and be ignored - the card would stay stuck on old facts.
+    ts = min(int(ts), int(time.time()) + 60)
     c.execute("INSERT OR IGNORE INTO tracker_replies(device_id, ts, text, via) VALUES (?,?,?,?)",
               (device_id, int(ts), str(text)[:600], via))
     st = save_status(c, device_id, ts, str(text), tc, traccar_id)
@@ -708,6 +711,8 @@ def save_status(c, device_id, ts, text, tc=None, traccar_id=None):
     try:
         prev = json.loads(row["state"]) if row and row["state"] else None
     except ValueError:
+        prev = None
+    if prev and prev.get("ts", 0) > time.time() + 300:   # stuck on a future time: start again
         prev = None
     if prev and prev.get("ts", 0) >= int(ts):          # an older reply arriving late changes nothing
         return prev

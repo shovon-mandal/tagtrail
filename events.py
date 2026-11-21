@@ -372,7 +372,10 @@ def state_events(c, device_id, device_name, prev, st):
     # engine started clears it.
     key = f"armwarn_{device_id}"
     if st.get("acc") is False and st.get("armed") is False and settings.get("park_move_alert", "loud") != "off":
-        if ts - int(st.get("acc_since") or ts) >= 600 and db.get_status(c).get(key) != "1":
+        moved = int(float(db.get_status(c).get(f"moved_{device_id}", "0") or 0))
+        # the tracker drops Defense for a while after a knock and re-arms once still: only
+        # warn when it has been still for 10 minutes too
+        if ts - int(st.get("acc_since") or ts) >= 600 and ts - moved >= 600 and db.get_status(c).get(key) != "1":
             db.set_status(c, **{key: "1"})
             found.append(("alarminfo", f"{device_name}: parked, but the shock alarm is not armed - "
                                        "send DEFENSE,1# and SENALM,ON,0# (bike card, Commands, Anti-theft)"))
