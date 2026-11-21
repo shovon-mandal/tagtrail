@@ -266,7 +266,8 @@ a.btn{color:var(--ink);text-decoration:none;display:inline-block}
 .today .onoff{display:grid;gap:5px;margin:0 0 9px;padding:0 0 9px;border-bottom:1px solid var(--line)}
 .today .onoff div{display:flex;align-items:center;gap:8px;font-size:13px;min-width:0}
 .today .onoff b{font-size:14px;white-space:nowrap}
-.today .onoff span:last-child{opacity:.8;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.today .onoff span:last-child{opacity:.85;min-width:0}
+.today .onoff div{flex-wrap:wrap}
 .today .lamp{width:11px;height:11px;border-radius:50%;flex:none;background:var(--line);box-shadow:inset 0 0 0 1px rgba(0,0,0,.12)}
 .today .lamp.on{background:#2f9e44;box-shadow:0 0 0 3px color-mix(in srgb,#2f9e44 22%,transparent)}
 .today .lamp.bad{background:var(--signal);box-shadow:0 0 0 3px color-mix(in srgb,var(--signal) 22%,transparent)}
@@ -967,6 +968,7 @@ async function loadTracks(fit){
 }
 async function loadAll(){
   [S.devices, S.places, S.settings] = await Promise.all([api("/api/devices"), api("/api/places"), api("/api/settings")]);
+  shareTrackerPhones();
   const shown = S.devices.filter(d => !d.hidden);
   if (!S.selected || !S.devices.some(d => d.id === S.selected)) {
     // open on the tracker chosen in Settings, so the bike is on screen before anything else
@@ -1159,13 +1161,14 @@ async function openTracker(d){
           <div class="note" style="margin:1px 0 0"><code>${esc(x.text)}</code>${x.note ? " &middot; " + esc(x.note) : ""}</div></div>
         <span class="row" style="gap:5px;flex:none">
           <button class="btn small primary" data-send="${esc(x.text)}" data-label="${esc(x.label)}">Send</button>
-          ${href ? `<a class="btn small" href="${href}" title="Send by SMS">SMS</a>` : `<button class="btn small" data-copy="${esc(x.text)}">Copy</button>`}
+          ${href ? `<button class="btn small" data-sms="${esc(x.text)}" data-label="${esc(x.label)}" title="Send by SMS">SMS</button>` : `<button class="btn small" data-copy="${esc(x.text)}">Copy</button>`}
         </span></div></li>`;
     };
     dlg.innerHTML = `<div class="dlg-h"><h2>${esc(d.name)} &mdash; tracker</h2><button class="close" data-x aria-label="Close">&times;</button></div>
       <div class="dlg-b">
-        <div class="field wide"><div class="lbl"><b>SIM number in the tracker</b><span>Saved here so every command below is one tap. Nothing is sent without you pressing Send in your Messages app.</span></div>
-          <input type="tel" id="trk-phone" value="${esc(phone)}" placeholder="01XXXXXXXXX" inputmode="tel"></div>
+        <div class="field wide"><div class="lbl"><b>SIM number in the tracker</b><span>01XXXXXXXXX or +8801XXXXXXXXX, both work. In the TagTrail phone app, SMS commands go straight from the app and the tracker's SMS answers show up below. Nothing is ever sent unless you tap.</span></div>
+          <div class="row" style="gap:6px"><input type="tel" id="trk-phone" value="${esc(phone)}" placeholder="01XXXXXXXXX" inputmode="tel" style="flex:1;min-width:0">
+          <button class="btn small primary" id="trk-phone-save">Save</button></div></div>
         <p class="note" style="margin:0 0 10px">IMEI <code>${esc(imei)}</code> &middot; ${online
           ? `<b style="color:#2f9e44">Connected</b> &mdash; <b>Send</b> goes over the internet, instantly and free.`
           : `<b style="color:var(--amber)">Not connected</b> &mdash; <b>Send</b> will use SMS.`}</p>
@@ -1173,7 +1176,7 @@ async function openTracker(d){
         <h3 style="margin:4px 0 6px;font-size:13px;text-transform:uppercase;letter-spacing:.04em;opacity:.65">Your own command</h3>
         <div class="row" style="gap:6px;margin:0 0 12px"><input type="text" id="trk-custom" placeholder="e.g. CXZT or TIMER,10,30#" autocomplete="off" autocapitalize="characters" style="flex:1;min-width:0;font-family:monospace">
           <button class="btn small primary" id="trk-custom-send">Send</button>${phone ? `<button class="btn small" id="trk-custom-sms">SMS</button>` : ""}</div>
-        <h3 style="margin:4px 0 6px;font-size:13px;text-transform:uppercase;letter-spacing:.04em;opacity:.65">Replies over the internet</h3>
+        <h3 style="margin:4px 0 6px;font-size:13px;text-transform:uppercase;letter-spacing:.04em;opacity:.65">Tracker's replies</h3>
         <ul class="list" id="trk-replies"><li class="empty">Loading ...</li></ul>
         ${groups.map(g => `<h3 style="margin:14px 0 6px;font-size:13px;text-transform:uppercase;letter-spacing:.04em;opacity:.65">${esc(g)}</h3>
           <ul class="list">${cmds.filter(x => x.group === g).map(btn).join("")}</ul>`).join("")}
@@ -1185,8 +1188,7 @@ async function openTracker(d){
     $("#trk-custom-send").onclick = async () => { const t = ci.value.trim(); if (!t) return ci.focus();
       if (/^FACTORY/i.test(t) && !(await ask("Factory reset wipes the server address, APN and every setting.", "Reset anyway"))) return;
       await sendToTracker(d, t, t); };
-    const cs = $("#trk-custom-sms"); if (cs) cs.onclick = () => { const t = ci.value.trim(); if (!t) return ci.focus();
-      location.href = `sms:${encodeURIComponent(phone)}?body=${encodeURIComponent(t)}`; };
+    const cs = $("#trk-custom-sms"); if (cs) cs.onclick = () => { const t = ci.value.trim(); if (!t) return ci.focus(); smsTo(d, t, t); };
     ci.onkeydown = e => { if (e.key === "Enter") $("#trk-custom-send").click(); };
     dlg.querySelectorAll("[data-send]").forEach(b => b.onclick = async () => {
       const t = b.dataset.send;
@@ -1194,13 +1196,19 @@ async function openTracker(d){
       if (/^SERVER,0/.test(t) && !(await ask("After this the tracker reports to the maker's platform and TagTrail stops getting positions.", "Switch server", false))) return;
       b.disabled = true; await sendToTracker(d, t, b.dataset.label); b.disabled = false;
     });
+    dlg.querySelectorAll("[data-sms]").forEach(b => b.onclick = () => smsTo(d, b.dataset.sms, b.dataset.label));
     dlg.querySelectorAll("[data-copy]").forEach(b => b.onclick = () =>
       copyText(b.dataset.copy).then(ok => ok ? toast("Command copied") : showText("Send this by SMS", b.dataset.copy)));
     const inp = $("#trk-phone");
+    $("#trk-phone-save").onclick = () => inp.onchange();
+    inp.onkeydown = e => { if (e.key === "Enter") inp.onchange(); };
     inp.onchange = async () => {
+      const digits = inp.value.replace(/\D/g, "");
+      if (inp.value.trim() && digits.length < 10) return toast("That number looks too short. Use 01XXXXXXXXX.", 5000);
       S.devices = await api(`/api/devices/${encodeURIComponent(d.id)}`, {method:"PATCH", body:{phone: inp.value}});
       d = S.devices.find(x => x.id === d.id) || d;
-      toast(d.phone ? "Number saved" : "Number cleared"); draw();
+      shareTrackerPhones();
+      toast(d.phone ? `Saved: ${d.phone}` : "Number cleared"); draw();
     };
   };
   draw();
@@ -1349,7 +1357,10 @@ function renderHero(){
   const age = d.last_ts ? Date.now()/1000 - d.last_ts : Infinity;
   const fresh = age <= 900 ? 1 : Math.max(0, 1 - Math.log(age/900) / Math.log(172800/900));
   const C = 2 * Math.PI * 29, place = d.last ? (d.last.semantic || placeAt(d.last)) : null;
-  const line = d.last_ts
+  const heard = Math.max(d.last_ts || 0, d.state?.ts || 0);
+  const line = isGps(d.id) && (d.last_fix || heard)
+    ? `${place ? `At <b>${esc(place)}</b> &middot; ` : ""}Located <b>${d.last_fix ? ago(d.last_fix) : "never"}</b> &middot; heard ${heard ? ago(heard) : "never"}`
+    : d.last_ts
     ? (place ? t("At {0}, {1}", `<b>${esc(place)}</b>`, ago(d.last_ts)) : t("Last seen {0}", ago(d.last_ts)))
     : t("Waiting for the first report.") + (d.last_result ? " " + lastAnswer(d) + "." : "");
   h.innerHTML = `<div class="ringav" style="--c:${d.color}" title="${esc(d.last_ts ? dayname(d.last_ts) + " " + hm(d.last_ts) : "")}">
@@ -1390,7 +1401,10 @@ async function loadToday(d){
   let rows = "";
   if (t.gps) {
     const bikeOn = n.ignition === true;
-    const bikeSince = bikeOn ? n.last_on : n.last_off;
+    const stt0 = t.state || d.state || {};
+    let bikeSince = bikeOn ? n.last_on : n.last_off;
+    // the engine change was seen in a STATUS# reply, after the last position that said otherwise
+    if (stt0.acc != null && !!stt0.acc === bikeOn && (!bikeSince || (bikeOn ? n.last_off : n.last_on) > bikeSince)) bikeSince = stt0.ts;
     const age = d.last_ts ? Date.now()/1000 - d.last_ts : Infinity;
     const devOn = d.gps_status === "online" || (d.gps_status !== "offline" && age < 600);
     const stt = t.state || d.state || {};
@@ -1398,8 +1412,18 @@ async function loadToday(d){
     rows = `<div class="onoff">
       <div><span class="lamp ${bikeOn ? "on" : ""}"></span><b>Bike ${bikeOn ? "ON" : n.ignition === false ? "OFF" : "?"}</b>
         <span>${bikeSince ? `${bikeOn ? "since" : "off since"} ${hmOr(bikeSince)} (${ago(bikeSince)})` : "no change recorded yet"}</span></div>
+      ${(() => {
+        const keyWired = S.settings.red_on_ignition === "1";
+        if (!stt.source) return `<div><span class="lamp"></span><b>Power ?</b><span>not reported yet <button class="btn small" id="today-status" style="margin-left:6px">Check</button></span></div>`;
+        const own = stt.source === "battery";
+        const pctCell = own && stt.volts != null ? Math.max(0, Math.min(100, Math.round((stt.volts - 3.5) / 0.7 * 100))) : null;
+        return `<div><span class="lamp ${own ? (keyWired && stt.acc === false ? "" : "bad") : "on"}"></span><b>${own ? "Own battery" : "Bike power"}</b>
+          <span>${own ? `${pctCell != null ? pctCell + "% (" + stt.volts.toFixed(2) + " V)" : ""}${keyWired && stt.acc === false ? " - normal with the key off" : ""}`
+                      : `${stt.volts != null ? stt.volts.toFixed(1) + " V" : ""}`} &middot; checked ${hm(stt.ts)}
+            <button class="btn small" id="today-status" style="margin-left:4px">Check</button></span></div>`;
+      })()}
       <div><span class="lamp ${devOn ? "on" : "bad"}"></span><b>Device ${devOn ? "ON" : "OFF"}</b>
-        <span>${devOn ? (cut ? `<b style="color:var(--signal)">running on its own battery (${hm(stt.ts)})</b>` : `reporting, last ${ago(d.last_ts)}`)
+        <span>${devOn ? `connected, heard ${ago(Math.max(d.last_ts || 0, stt.ts || 0))}`
                        : d.last_ts ? `off since ${hmOr(d.last_ts)} (${ago(d.last_ts)})${cut ? ", power from the bike was lost" : ""}` : "never reported"}</span></div>
     </div>`;
   }
@@ -1421,6 +1445,7 @@ async function loadToday(d){
   const cu = $("#today-custom"); if (cu) cu.onclick = () => openDashCustom(d);
   $("#today-cal").onclick = () => openCalendar(d);
   const tl = $("#today-locate"); if (tl) tl.onclick = () => locateNow(d);
+  const ts2 = $("#today-status"); if (ts2) ts2.onclick = () => sendToTracker(d, "STATUS#", "Status check");
   if (pos && !addrFor(pos)) lookupAddr(pos).then(txt => { const a = $("#today-addr span"); if (txt && a && S.selected === d.id) a.textContent = txt; });
 }
 
@@ -1666,11 +1691,34 @@ async function setPowerMode(d, mode){
   S.devices = await api(`/api/devices/${encodeURIComponent(d.id)}`, {method:"PATCH", body:{power_mode: mode}});
   renderHero();
 }
+/* Send one SMS command. In the TagTrail phone app (1.1+) it goes straight from the app and
+   the tracker's SMS answer is read back into TagTrail; elsewhere the Messages app opens with
+   the number and text filled in. Either way it is only ever sent because the owner tapped. */
+function smsTo(d, text, label){
+  if (!d.phone) { toast("Save the tracker's SIM number first (Tracker panel).", 5000); openTracker(d); return false; }
+  const app = window.TagTrailApp;
+  if (app && app.sendSms) {
+    const r = app.sendSms(d.phone, text);
+    if (r === "ok") {
+      toast(`${label}: SMS sent. The tracker's answer will show here.`, 5000);
+      waitForReply(d, Math.floor(Date.now() / 1000) - 5, true);
+      return true;
+    }
+    if (r === "permission") { toast("Allow SMS for TagTrail, then tap again. Opening Messages for now.", 6000); }
+  }
+  location.href = `sms:${encodeURIComponent(d.phone)}?body=${encodeURIComponent(text)}`;
+  return true;
+}
+function shareTrackerPhones(){
+  const app = window.TagTrailApp;
+  if (app && app.setTrackerPhones) app.setTrackerPhones(S.devices.filter(x => isGps(x.id) && x.phone).map(x => x.phone).join(","));
+}
+
 /* The tracker answers an internet command through Traccar a few seconds later. Fetch from
    Traccar until the answer is in (up to about 45 s), then show it - in a toast, and in the
    Tracker panel if it is open. */
-async function waitForReply(d, since){
-  for (let i = 0; i < 9; i++) {
+async function waitForReply(d, since, bySms){
+  for (let i = 0; i < (bySms ? 24 : 9); i++) {
     await new Promise(r => setTimeout(r, 5000));
     try {
       await api("/api/gps/sync", {method:"POST"});
@@ -1683,14 +1731,15 @@ async function waitForReply(d, since){
       }
     } catch(e) { /* keep waiting */ }
   }
-  toast("No reply over the internet yet. The tracker may not answer this one online - send it by SMS to see the answer in Messages.", 8000);
+  toast(bySms ? "No SMS answer has reached TagTrail yet. Check Messages; the answer may still come."
+              : "No reply over the internet yet. The tracker may not answer this one online - use SMS instead.", 8000);
   return null;
 }
 async function drawReplies(d, box){
   let rows = [];
   try { rows = await api(`/api/devices/${encodeURIComponent(d.id)}/replies`); } catch(e) {}
   box.innerHTML = rows.length
-    ? rows.slice(0, 8).map(r => `<li><div class="row" style="gap:10px;align-items:flex-start"><time style="flex:none;opacity:.7;font-size:12.5px;min-width:66px">${hmOr(r.ts)}</time>
+    ? rows.slice(0, 8).map(r => `<li><div class="row" style="gap:10px;align-items:flex-start"><time style="flex:none;opacity:.7;font-size:12.5px;min-width:66px">${hmOr(r.ts)}<br><small>${r.via === "sms" ? "by SMS" : "internet"}</small></time>
         <code style="white-space:pre-wrap;word-break:break-word;font-size:12.5px">${esc(r.text)}</code></div></li>`).join("")
     : `<li class="empty">No replies yet. Commands sent with <b>Send</b> while the tracker is connected are answered here; SMS replies arrive in your Messages app.</li>`;
 }
@@ -1703,11 +1752,7 @@ async function sendToTracker(d, text, label){
     const r = await api(`/api/devices/${encodeURIComponent(d.id)}/text`, {method:"POST", body:{text}});
     if (r.ok) { toast(`${label}: sent. Waiting for the tracker's reply ...`, 4000); waitForReply(d, sentAt); return true; }
   } catch(e) { /* fall through to SMS */ }
-  if (d.phone) {
-    location.href = `sms:${encodeURIComponent(d.phone)}?body=${encodeURIComponent(text)}`;
-    toast(`Tracker is offline - press Send in Messages.`, 5000);
-    return true;
-  }
+  if (d.phone) { toast("Tracker is not connected - sending by SMS.", 4000); return smsTo(d, text, label); }
   const go = await ask(`The tracker is not connected, and no SIM number is saved for it.\n\nAdd the number in the Tracker panel, or send this by SMS yourself:\n${text}`, "Open Tracker panel", false);
   if (go) openTracker(d);
   return false;

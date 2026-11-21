@@ -131,6 +131,7 @@ CREATE TABLE IF NOT EXISTS tracker_replies (
     device_id   TEXT NOT NULL,
     ts          INTEGER NOT NULL,           -- when the tracker answered
     text        TEXT NOT NULL,              -- its reply, as it sent it
+    via         TEXT NOT NULL DEFAULT 'net', -- 'net' (internet, through Traccar) or 'sms' (forwarded by the phone app)
     UNIQUE(device_id, ts, text)
 );
 CREATE TABLE IF NOT EXISTS addresses (
@@ -196,6 +197,9 @@ def init():
             c.execute("ALTER TABLE devices ADD COLUMN last_result TEXT NOT NULL DEFAULT ''")
         if "last_check" not in cols:
             c.execute("ALTER TABLE devices ADD COLUMN last_check INTEGER")
+        rcols = [r[1] for r in c.execute("PRAGMA table_info(tracker_replies)")]
+        if rcols and "via" not in rcols:
+            c.execute("ALTER TABLE tracker_replies ADD COLUMN via TEXT NOT NULL DEFAULT 'net'")
         if "icon" not in cols:
             c.execute("ALTER TABLE devices ADD COLUMN icon TEXT NOT NULL DEFAULT 'dot'")
         # GPS trackers (Traccar) live in the same tables as the tags
@@ -274,6 +278,9 @@ def list_devices(c):
         last = c.execute("SELECT ts, lat, lon, accuracy, semantic, own_report, received_at, speed, course, extra "
                          "FROM points WHERE device_id=? ORDER BY ts DESC LIMIT 1", (r["id"],)).fetchone()
         d["last"] = _point(last) if last else None
+        # the newest position the GPS itself marked as a fix (not an old spot or a tower guess)
+        d["last_fix"] = c.execute("SELECT MAX(ts) FROM points WHERE device_id=? AND lat IS NOT NULL "
+                                  "AND (extra IS NULL OR extra NOT LIKE '%\"valid\":false%')", (r["id"],)).fetchone()[0]
         try:
             d["state"] = json.loads(d["state"]) if d.get("state") else None
         except ValueError:

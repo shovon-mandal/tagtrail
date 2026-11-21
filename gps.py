@@ -269,7 +269,11 @@ def poll(c, tc=None, on_new=None):
         err, result = "", ""
         try:
             raw = tc.route(d.get("id"), since, now + 60)
-            pts = [p for p in (to_point(r) for r in (raw or [])) if p]
+            # Traccar stores a command reply (and a heartbeat with no fix) as a "position" that
+            # repeats the last known spot with the new time. Keeping those as points made the app
+            # say "seen just now" with a location that could be hours old.
+            pts = [p for p in (to_point(r) for r in (raw or [])
+                               if not r.get("outdated") and not (r.get("attributes") or {}).get("result")) if p]
             # replies to STATUS# (and any other command) ride along as a `result` attribute
             for r in (raw or []):
                 res = (r.get("attributes") or {}).get("result")

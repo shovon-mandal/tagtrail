@@ -237,6 +237,15 @@ matter most:
 
 SMS works when the tracker has lost its mobile data, which is exactly when you need it.
 
+**SMS answers in TagTrail (phone app 1.1+).** The TagTrail Android app can read the
+SMS answers of your trackers - only from the SIM numbers saved in the Tracker panel; every
+other message is left alone - and pass them to the board, where they are read like an
+internet reply: STATUS# fills in the voltage, power source, power mode and engine state
+(and raises the engine and power alerts), WHERE# adds a position. It can also send the SMS
+itself when you tap, without opening Messages. Android asks for SMS permission the first
+time. Each SMS costs the usual rate on both SIMs - your phone's for the command, the
+tracker's for its answer - so TagTrail never sends one on its own.
+
 **Where the answers show up.** A command sent with **Send** over the internet is answered
 the same way: TagTrail waits for the reply (up to about 45 seconds), shows it on screen,
 and keeps it in **Replies over the internet** at the top of the Tracker panel. A command

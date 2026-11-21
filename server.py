@@ -588,6 +588,37 @@ def api_device_text(device_id):
     return jsonify({"ok": True})
 
 
+@app.post("/api/sms-in")
+@protected
+def api_sms_in():
+    """An SMS from a tracker, forwarded by the TagTrail phone app as it arrives.
+    Body: {"from": "+8801...", "text": "...", "ts": <unix>}. The sender is matched to a
+    tracker by the SIM number saved for it (last 10 digits, so 01..., 8801... and +8801...
+    all match). The reply is then read exactly like one that came over the internet:
+    STATUS# fills in voltage / power source / power mode / engine, WHERE# adds a position."""
+    import events
+    import gps
+    b = body()
+    digits = "".join(ch for ch in str(b.get("from", "")) if ch.isdigit())[-10:]
+    text = str(b.get("text", ""))[:600]
+    ts = int(float(b.get("ts") or time.time()))
+    if len(digits) < 8 or not text:
+        return jsonify({"ok": False, "error": "from and text are needed"}), 400
+    with db.session() as c:
+        row = next((r for r in c.execute("SELECT id, name, phone FROM devices WHERE phone != '' AND removed=0")
+                    if "".join(ch for ch in r["phone"] if ch.isdigit())[-10:] == digits), None)
+        if not row:
+            return jsonify({"ok": False, "error": "No tracker has this SIM number."}), 200
+        c.execute("INSERT OR IGNORE INTO tracker_replies(device_id, ts, text, via) VALUES (?,?,?,'sms')",
+                  (row["id"], ts, text))
+        st = gps.save_status(c, row["id"], ts, text)
+        wp = gps.parse_where(text, ts)
+        added = db.insert_points(c, row["id"], [wp]) if wp else []
+        if added:
+            events.handle_new_points(c, row["id"], row["name"], added)
+    return jsonify({"ok": True, "device": row["id"], "status": bool(st), "position": bool(added)})
+
+
 @app.get("/api/devices/<device_id>/replies")
 @protected
 def api_device_replies(device_id):
@@ -595,7 +626,7 @@ def api_device_replies(device_id):
     ?since=<unix> returns only newer ones (the app asks this while waiting for an answer)."""
     since = int(float(request.args.get("since", 0) or 0))
     with db.session() as c:
-        rows = c.execute("SELECT ts, text FROM tracker_replies WHERE device_id=? AND ts>? ORDER BY ts DESC LIMIT 30",
+        rows = c.execute("SELECT ts, text, via FROM tracker_replies WHERE device_id=? AND ts>? ORDER BY ts DESC LIMIT 30",
                          (device_id, since)).fetchall()
     return jsonify([dict(r) for r in rows])
 

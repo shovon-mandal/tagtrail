@@ -256,6 +256,20 @@ def _latest(pts, field, fallback=None):
     return fallback
 
 
+def _engine_now(pts, state):
+    """Engine on/off from whichever reading is newer: the last position that carried the
+    ignition flag, or the tracker's last STATUS# reply (ACC:ON/OFF)."""
+    p_ts, p_val = None, None
+    for p in reversed(pts):
+        v = (p.get("extra") or {}).get("ignition")
+        if v is not None:
+            p_ts, p_val = p["ts"], bool(v)
+            break
+    if state and state.get("acc") is not None and (p_ts is None or state.get("ts", 0) >= p_ts):
+        return bool(state["acc"])
+    return p_val
+
+
 def day_summary(c, device_id, day=None):
     """Everything about one device on one day, for the Today card and the day details.
 
@@ -347,7 +361,7 @@ def day_summary(c, device_id, day=None):
         "events": [{"ts": t, "kind": "engine", "on": v} for t, v in ign],
         # a command reply is stored as a position too, without the engine state: take each
         # reading from the newest point that actually has it
-        "now": {"ignition": _latest(hist, "ignition", (out.get("state") or {}).get("acc")),
+        "now": {"ignition": _engine_now(hist, out.get("state")),
                 "power": _latest(hist, "power"), "charge": lx.get("charge"),
                 "speed": latest.get("speed"), "ts": latest.get("ts"),
                 "last_on": last_on, "last_off": last_off,

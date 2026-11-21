@@ -244,6 +244,16 @@ def state_events(c, device_id, device_name, prev, st):
     url = settings.get("notify_url", "")
     found = []
     ts = st.get("ts") or int(datetime.datetime.now().timestamp())
+    # Engine: the same "ign_<id>" memory as the position-based check, so one change is
+    # announced once, whichever of the two notices it first.
+    if st.get("acc") is not None and settings.get("ignition_alert", "1") == "1":
+        key = f"ign_{device_id}"
+        before = db.get_status(c).get(key)
+        now_on = bool(st["acc"])
+        if before in ("0", "1") and (before == "1") != now_on:
+            found.append(("ignition" if now_on else "ignoff",
+                          f"{device_name}: engine started" if now_on else f"{device_name}: engine switched off"))
+        db.set_status(c, **{key: "1" if now_on else "0"})
     # With the 12 V wire on the ignition line, the own battery takes over every time the key
     # is turned off. That is expected, not a cut - only the same change with the ignition ON is.
     wired_to_key = settings.get("red_on_ignition", "0") == "1"
