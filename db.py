@@ -183,7 +183,8 @@ def init():
         # GPS trackers (Traccar) live in the same tables as the tags
         for col, ddl in (("source", "TEXT NOT NULL DEFAULT 'tag'"),      # 'tag' | 'gps'
                          ("gps_status", "TEXT NOT NULL DEFAULT ''"),     # Traccar's own online/offline
-                         ("phone", "TEXT NOT NULL DEFAULT ''")):         # the SIM in the tracker, for SMS commands
+                         ("phone", "TEXT NOT NULL DEFAULT ''"),          # the SIM in the tracker, for SMS commands
+                         ("power_mode", "TEXT NOT NULL DEFAULT ''")):    # 'awake' | 'save' - last mode sent from TagTrail
             if col not in cols:
                 c.execute(f"ALTER TABLE devices ADD COLUMN {col} {ddl}")
         pcols = [r[1] for r in c.execute("PRAGMA table_info(points)")]
@@ -245,7 +246,8 @@ def list_devices(c):
     rows = c.execute("""
         SELECT d.*, (SELECT MAX(ts) FROM points p WHERE p.device_id=d.id) AS last_ts,
                (SELECT COUNT(*) FROM points p WHERE p.device_id=d.id) AS n_points
-        FROM devices d WHERE d.removed=0 AND d.archived=0 ORDER BY d.created_at
+        FROM devices d WHERE d.removed=0 AND d.archived=0
+        ORDER BY (d.source='gps') DESC, d.created_at          -- live trackers first, then the tags
     """).fetchall()
     out = []
     for r in rows:
@@ -263,7 +265,10 @@ def list_devices(c):
 ICONS = ("dot", "person", "bicycle", "motorbike", "car", "bag", "key", "pet")
 
 
-def update_device(c, device_id, name=None, color=None, hidden=None, icon=None, night_guard=None, phone=None):
+def update_device(c, device_id, name=None, color=None, hidden=None, icon=None, night_guard=None, phone=None,
+                  power_mode=None):
+    if power_mode in ("awake", "save", ""):
+        c.execute("UPDATE devices SET power_mode=? WHERE id=?", (power_mode, device_id))
     if phone is not None:
         c.execute("UPDATE devices SET phone=? WHERE id=?", ("".join(ch for ch in phone if ch.isdigit() or ch == "+")[:20], device_id))
     if night_guard is not None:

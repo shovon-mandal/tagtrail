@@ -149,7 +149,7 @@ def api_device_update(device_id):
     b = body()
     with db.session() as c:
         db.update_device(c, device_id, b.get("name"), b.get("color"), b.get("hidden"), b.get("icon"),
-                         b.get("night_guard"), b.get("phone"))
+                         b.get("night_guard"), b.get("phone"), b.get("power_mode"))
         return jsonify(db.list_devices(c))
 
 
@@ -483,6 +483,23 @@ def api_gps_sms():
     import gps
     with db.session() as c:
         return jsonify({"commands": gps.sms_catalogue(c)})
+
+
+@app.post("/api/devices/<device_id>/text")
+@protected
+def api_device_text(device_id):
+    """Send an SMS-style command over the data link (through Traccar). When the tracker is
+    offline this answers ok=false with sms=true, and the app offers to send it by SMS."""
+    import gps
+    if not gps.is_gps(device_id):
+        return jsonify({"ok": False, "error": "This is a Bluetooth tag, not a GPS tracker."}), 200
+    text = (body().get("text") or "").strip()
+    with db.session() as c:
+        try:
+            gps.send_text(c, device_id, text)
+        except gps.TraccarError as e:
+            return jsonify({"ok": False, "sms": True, "error": str(e)}), 200
+    return jsonify({"ok": True})
 
 
 @app.post("/api/devices/<device_id>/command")

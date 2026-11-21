@@ -254,6 +254,10 @@ def poll(c, tc=None, on_new=None):
             continue
         db.upsert_device(c, did, name, source="gps", icon="motorbike")
         checked += 1
+        # The first GPS tracker becomes what the app opens on, unless the owner chose otherwise:
+        # a live bike is more useful on the first screen than a tag last seen hours ago.
+        if not db.get_settings(c).get("default_device"):
+            db.set_settings(c, {"default_device": did})
 
         last = c.execute("SELECT MAX(ts) FROM points WHERE device_id=?", (did,)).fetchone()[0]
         since = (last + 1) if last else (now - BACKFILL_DAYS * 86400)
@@ -360,6 +364,29 @@ def _server_parts(url, port):
     except (TypeError, ValueError):
         port = "5023"
     return host, port
+
+
+def send_text(c, device_id, text):
+    """Send an SMS-style command (e.g. PWRMD,1#) over the mobile data link instead of SMS.
+
+    Traccar wraps a `custom` command in the tracker's own protocol (for GT06 an
+    "online command" packet), so it reaches the device in a second or two, costs no
+    SMS, and the reply comes back through Traccar. It only works while the tracker is
+    connected; when it is not, the app falls back to a normal SMS."""
+    text = (text or "").strip()
+    if not text or len(text) > 160:
+        raise TraccarError("Empty or too long command.")
+    tc = client(c)
+    if tc is None:
+        raise TraccarError("GPS trackers are not switched on in Settings.")
+    uid = unique_id(device_id)
+    match = next((d for d in tc.devices() if str(d.get("uniqueId")) == uid), None)
+    if not match:
+        raise TraccarError("Traccar does not know this tracker any more.")
+    if match.get("status") != "online":
+        raise TraccarError("The tracker is not connected to the internet right now - send it by SMS instead.")
+    tc.send_command(match.get("id"), "custom", {"data": text})
+    return True
 
 
 def send_command(c, device_id, key):

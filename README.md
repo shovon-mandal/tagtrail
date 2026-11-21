@@ -137,11 +137,29 @@ that work for every device:
   a tracker goes quiet.
 - **Speed alert** - above a speed you set. Useful when someone else is riding.
 
+### At a glance
+
+Select the tracker and the card under its name shows **Online / Offline**, **Engine
+on / off**, the **bike battery voltage** (green, amber below 12.2 V, red below 11.8 V),
+whether the tracker has **power from the bike or is on its backup battery**, and the
+speed while it moves.
+
+Under that is **GPS when parked**: *Always on* keeps the GPS awake with the ignition off,
+so a bike that is pushed or carried away is still followed live; *Save* lets it sleep to
+spare the battery. One tap sends the command.
+
+The first GPS tracker becomes what TagTrail opens on, and trackers are listed before the
+tags. Change it under Settings > Open on.
+
 ### The Tracker panel
 
-Select a GPS tracker and press **Tracker**. Save the SIM number that is in the device
-once, and every SMS command becomes one tap: it opens your Messages app with the number
-and the text already filled in, and you press Send. Nothing is sent without you.
+Select a GPS tracker and press **Tracker**. Every command has two buttons:
+
+- **Send** - while the tracker is connected, goes over the internet through Traccar:
+  instant, no SMS charge, no SIM number needed. When it is not connected, falls back to SMS.
+- **SMS** - always by SMS, for when the data link itself is the problem. Save the SIM
+  number in the device once and it opens your Messages app with the number and text
+  already filled in; you press Send. Nothing is sent without you.
 
 It covers where it is (`WHERE#`, `URL#`), checking it (`STATUS#`, `CXZT`), the APN for
 each Bangladeshi operator, how often it reports, the power-saving mode, the time zone,

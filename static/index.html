@@ -243,6 +243,21 @@ a.btn{color:var(--ink);text-decoration:none;display:inline-block}
 .actions .primary{background:var(--river);color:#fff}
 .actions .on{background:var(--signal);color:#fff}
 .actions [aria-disabled="true"]{opacity:.45;pointer-events:none}
+/* GPS tracker status strip: the four things you want at a glance, right under the name */
+.gstat{display:flex;flex-wrap:wrap;gap:6px;margin-top:7px}
+.gstat span{display:inline-flex;align-items:center;gap:5px;font-size:12.5px;font-weight:600;border-radius:999px;padding:2px 10px;
+  background:var(--mist);color:var(--ink);border:1px solid var(--line)}
+.gstat span::before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor;opacity:.85}
+.gstat .ok{color:#2f9e44;background:color-mix(in srgb,#2f9e44 10%,var(--surface));border-color:color-mix(in srgb,#2f9e44 30%,transparent)}
+.gstat .bad{color:var(--signal);background:color-mix(in srgb,var(--signal) 10%,var(--surface));border-color:color-mix(in srgb,var(--signal) 30%,transparent)}
+.gstat .warn{color:var(--amber);background:color-mix(in srgb,var(--amber) 12%,var(--surface));border-color:color-mix(in srgb,var(--amber) 30%,transparent)}
+.gstat .off{opacity:.75}
+.pwrtoggle{display:flex;align-items:center;gap:10px;margin-top:9px;padding:8px 10px;border:1px solid var(--line);border-radius:var(--r-sm);background:var(--surface)}
+.pwrtoggle .t{flex:1;min-width:0;font-size:13px;line-height:1.3}
+.pwrtoggle .t b{display:block;font-size:13.5px}
+.pwrtoggle .seg{display:flex;border:1px solid var(--line);border-radius:999px;overflow:hidden;flex:none}
+.pwrtoggle .seg button{border:0;background:none;padding:5px 11px;font:600 12.5px/1 inherit;color:var(--ink);cursor:pointer}
+.pwrtoggle .seg button[aria-pressed="true"]{background:var(--c,#1f6feb);color:#fff}
 .watchchip{display:inline-flex;align-items:center;gap:6px;margin-top:5px;font-size:12.5px;font-weight:600;color:var(--signal);background:color-mix(in srgb,var(--signal) 11%,transparent);border-radius:999px;padding:1px 10px}
 .watchchip::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--signal);animation:blink 1.6s infinite}
 @keyframes blink{50%{opacity:.25}}
@@ -867,7 +882,8 @@ async function loadAll(){
   if (!S.selected || !S.devices.some(d => d.id === S.selected)) {
     // open on the tracker chosen in Settings, so the bike is on screen before anything else
     const pref = S.settings.default_device;
-    S.selected = (pref && shown.some(d => d.id === pref) ? pref : shown[0]?.id) || null;
+    S.selected = (pref && shown.some(d => d.id === pref) ? pref
+                  : (shown.find(d => isGps(d.id)) || shown[0])?.id) || null;
   }
   if (!S.visible.size && S.selected) S.visible.add(S.selected);
   renderTags(); drawPlaces(); renderPlaces(); renderSettings();
@@ -1020,25 +1036,38 @@ async function openTracker(d){
   const draw = () => {
     const phone = d.phone || "";
     const groups = [...new Set(cmds.map(x => x.group))];
+    /* "Send" tries the internet first (instant, free, works without a SIM number) and falls
+       back to SMS; "SMS" always uses SMS, for when the data link itself is the problem. */
+    const online = d.gps_status === "online";
     const btn = x => {
       const href = phone ? `sms:${encodeURIComponent(phone)}?body=${encodeURIComponent(x.text)}` : null;
       return `<li><div class="row" style="gap:8px;align-items:flex-start">
         <div style="flex:1;min-width:0"><b>${esc(x.label)}</b>
           <div class="note" style="margin:1px 0 0"><code>${esc(x.text)}</code>${x.note ? " &middot; " + esc(x.note) : ""}</div></div>
-        ${href ? `<a class="btn small primary" href="${href}" style="flex:none">Send</a>`
-               : `<button class="btn small" data-copy="${esc(x.text)}" style="flex:none">Copy</button>`}</div></li>`;
+        <span class="row" style="gap:5px;flex:none">
+          <button class="btn small primary" data-send="${esc(x.text)}" data-label="${esc(x.label)}">Send</button>
+          ${href ? `<a class="btn small" href="${href}" title="Send by SMS">SMS</a>` : `<button class="btn small" data-copy="${esc(x.text)}">Copy</button>`}
+        </span></div></li>`;
     };
     dlg.innerHTML = `<div class="dlg-h"><h2>${esc(d.name)} &mdash; tracker</h2><button class="close" data-x aria-label="Close">&times;</button></div>
       <div class="dlg-b">
         <div class="field wide"><div class="lbl"><b>SIM number in the tracker</b><span>Saved here so every command below is one tap. Nothing is sent without you pressing Send in your Messages app.</span></div>
           <input type="tel" id="trk-phone" value="${esc(phone)}" placeholder="01XXXXXXXXX" inputmode="tel"></div>
-        <p class="note" style="margin:0 0 10px">IMEI <code>${esc(imei)}</code>${d.gps_status ? ` &middot; Traccar says <b>${esc(d.gps_status)}</b>` : ""}</p>
-        ${phone ? "" : `<p class="note" style="margin:0 0 10px;color:var(--amber)"><b>Add the number above</b> and the Send buttons appear. Until then you can copy each command.</p>`}
+        <p class="note" style="margin:0 0 10px">IMEI <code>${esc(imei)}</code> &middot; ${online
+          ? `<b style="color:#2f9e44">Connected</b> &mdash; <b>Send</b> goes over the internet, instantly and free.`
+          : `<b style="color:var(--amber)">Not connected</b> &mdash; <b>Send</b> will use SMS.`}</p>
+        ${phone ? "" : `<p class="note" style="margin:0 0 10px;color:var(--amber)"><b>Add the SIM number above</b> so commands can also go by SMS when the tracker is offline.</p>`}
         ${groups.map(g => `<h3 style="margin:14px 0 6px;font-size:13px;text-transform:uppercase;letter-spacing:.04em;opacity:.65">${esc(g)}</h3>
           <ul class="list">${cmds.filter(x => x.group === g).map(btn).join("")}</ul>`).join("")}
         <p class="note" style="margin:14px 0 0">The tracker replies by SMS, not into TagTrail. Read its answer in your Messages app. <b>Factory reset</b> wipes everything, including the server address &mdash; you would have to set it up from the start.</p>
       </div>`;
     dlg.querySelector("[data-x]").onclick = () => dlg.close();
+    dlg.querySelectorAll("[data-send]").forEach(b => b.onclick = async () => {
+      const t = b.dataset.send;
+      if (/^FACTORY/.test(t) && !(await ask("Factory reset wipes the server address, APN and every setting. The tracker stops reporting until you set it up again.", "Reset anyway"))) return;
+      if (/^SERVER,0/.test(t) && !(await ask("After this the tracker reports to the maker's platform and TagTrail stops getting positions.", "Switch server", false))) return;
+      b.disabled = true; await sendToTracker(d, t, b.dataset.label); b.disabled = false;
+    });
     dlg.querySelectorAll("[data-copy]").forEach(b => b.onclick = () =>
       copyText(b.dataset.copy).then(ok => ok ? toast("Command copied") : showText("Send this by SMS", b.dataset.copy)));
     const inp = $("#trk-phone");
@@ -1199,8 +1228,58 @@ function renderHero(){
   h.innerHTML = `<div class="ringav" style="--c:${d.color}" title="${esc(d.last_ts ? dayname(d.last_ts) + " " + hm(d.last_ts) : "")}">
       <svg class="fresh" viewBox="0 0 64 64" aria-hidden="true"><circle class="bg" cx="32" cy="32" r="29"/><circle class="fg" cx="32" cy="32" r="29" stroke-dasharray="${C.toFixed(1)}" stroke-dashoffset="${(C * (1 - fresh)).toFixed(1)}"/></svg>
       ${avatar({...d, last_error: ""})}</div>
-    <div class="who"><h1>${esc(d.name)}</h1><p>${line}</p>${d.watch_on ? `<span class="watchchip">${d.watch_alerted ? "Moved while watched" : d.watch_lat == null ? "Watch on, waiting for a fresh report" : (d.watch_auto ? "Night guard since " : "Watching since ") + hm(d.watch_since)}</span>` : ""}${d.last_error ? `<button class="flag" data-gosys>${t("Tag problem")}</button>` : ""}</div>`;
+    <div class="who"><h1>${esc(d.name)}</h1><p>${line}</p>${isGps(d.id) ? gpsStatus(d) : ""}${d.watch_on ? `<span class="watchchip">${d.watch_alerted ? "Moved while watched" : d.watch_lat == null ? "Watch on, waiting for a fresh report" : (d.watch_auto ? "Night guard since " : "Watching since ") + hm(d.watch_since)}</span>` : ""}${d.last_error ? `<button class="flag" data-gosys>${t("Tag problem")}</button>` : ""}</div>`;
   h.querySelectorAll("[data-gosys]").forEach(b => b.onclick = () => { switchTab("system"); if (mobile()) sheet("half"); });
+  h.querySelectorAll("[data-pwr]").forEach(b => b.onclick = () => setPowerMode(d, b.dataset.pwr));
+}
+
+/* ---------- GPS tracker status, at a glance ----------
+   Connected?  Engine?  Bike battery?  Power to the tracker?  Plus the power-saving switch,
+   because whether the GPS sleeps when parked decides what you will see after a theft. */
+function gpsStatus(d){
+  const p = d.last || {}, x = p.extra || {}, age = d.last_ts ? Date.now()/1000 - d.last_ts : Infinity;
+  const online = d.gps_status === "online" || (d.gps_status !== "offline" && age < 600);
+  const v = typeof x.power === "number" ? x.power : null;
+  const vCls = v == null ? "off" : v < 11.8 ? "bad" : v < 12.2 ? "warn" : "ok";
+  const ext = x.charge === true || (v != null && v > 9);         // tracker fed from the bike, not its own cell
+  const chips = [
+    `<span class="${online ? "ok" : "bad"}">${online ? "Online" : "Offline"}</span>`,
+    x.ignition === true ? `<span class="ok">Engine on</span>` : x.ignition === false ? `<span class="off">Engine off</span>` : "",
+    v != null ? `<span class="${vCls}" title="Bike battery">${v.toFixed(1)} V</span>` : "",
+    x.charge != null || v != null ? `<span class="${ext ? "ok" : "bad"}" title="Where the tracker gets its power">${ext ? "Power connected" : "On backup battery"}</span>` : "",
+    p.speed > 2 ? `<span class="warn">${Math.round(p.speed)} km/h</span>` : "",
+    x.blocked === true ? `<span class="bad">Engine cut</span>` : "",
+  ].filter(Boolean).join("");
+  const mode = d.power_mode || "";
+  return `<div class="gstat">${chips}</div>
+    <div class="pwrtoggle" style="--c:${d.color}">
+      <div class="t"><b>GPS when parked</b>${mode === "awake" ? "Always on: live position even if the bike is pushed away." : mode === "save" ? "Sleeps with the ignition off: saves the bike battery." : "Tap one to set it. The tracker does not report which is on."}</div>
+      <div class="seg" role="group" aria-label="GPS when parked">
+        <button data-pwr="awake" aria-pressed="${mode === "awake"}">Always on</button>
+        <button data-pwr="save" aria-pressed="${mode === "save"}">Save</button></div></div>`;
+}
+async function setPowerMode(d, mode){
+  const text = mode === "awake" ? "PWRMD,1#" : "PWRMD,2#";
+  const ok = await sendToTracker(d, text, mode === "awake" ? "GPS always on" : "Power saving on");
+  if (!ok) return;
+  S.devices = await api(`/api/devices/${encodeURIComponent(d.id)}`, {method:"PATCH", body:{power_mode: mode}});
+  renderHero();
+}
+/* Send an SMS-style command: over the internet if the tracker is connected (instant, free),
+   otherwise by SMS from this phone. Returns true once it is on its way. */
+async function sendToTracker(d, text, label){
+  try {
+    const r = await api(`/api/devices/${encodeURIComponent(d.id)}/text`, {method:"POST", body:{text}});
+    if (r.ok) { toast(`${label}: sent over the internet.`); return true; }
+  } catch(e) { /* fall through to SMS */ }
+  if (d.phone) {
+    location.href = `sms:${encodeURIComponent(d.phone)}?body=${encodeURIComponent(text)}`;
+    toast(`Tracker is offline - press Send in Messages.`, 5000);
+    return true;
+  }
+  const go = await ask(`The tracker is not connected, and no SIM number is saved for it.\n\nAdd the number in the Tracker panel, or send this by SMS yourself:\n${text}`, "Open Tracker panel", false);
+  if (go) openTracker(d);
+  return false;
 }
 
 /* ---------- time range ---------- */
