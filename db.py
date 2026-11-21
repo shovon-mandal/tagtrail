@@ -207,7 +207,8 @@ def init():
                          ("gps_status", "TEXT NOT NULL DEFAULT ''"),     # Traccar's own online/offline
                          ("phone", "TEXT NOT NULL DEFAULT ''"),          # the SIM in the tracker, for SMS commands
                          ("power_mode", "TEXT NOT NULL DEFAULT ''"),     # 'awake' | 'save' - last mode sent from TagTrail
-                         ("state", "TEXT NOT NULL DEFAULT ''")):         # JSON: the tracker's last STATUS# reply, parsed
+                         ("state", "TEXT NOT NULL DEFAULT ''"),          # JSON: the tracker's last STATUS# reply, parsed
+                         ("config", "TEXT NOT NULL DEFAULT ''")):        # JSON: its settings, as it last reported them
             if col not in cols:
                 c.execute(f"ALTER TABLE devices ADD COLUMN {col} {ddl}")
         pcols = [r[1] for r in c.execute("PRAGMA table_info(points)")]
@@ -281,10 +282,11 @@ def list_devices(c):
         # the newest position the GPS itself marked as a fix (not an old spot or a tower guess)
         d["last_fix"] = c.execute("SELECT MAX(ts) FROM points WHERE device_id=? AND lat IS NOT NULL "
                                   "AND (extra IS NULL OR extra NOT LIKE '%\"valid\":false%')", (r["id"],)).fetchone()[0]
-        try:
-            d["state"] = json.loads(d["state"]) if d.get("state") else None
-        except ValueError:
-            d["state"] = None
+        for k in ("state", "config"):
+            try:
+                d[k] = json.loads(d[k]) if d.get(k) else None
+            except ValueError:
+                d[k] = None
         # best estimate from the latest reports (same rule as the UI); None when nothing in 6 h
         import analysis
         d["estimate"] = analysis.best_estimate(get_points(c, r["id"], int(time.time()) - 6 * 3600)) if last else None

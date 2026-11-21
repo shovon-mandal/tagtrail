@@ -54,6 +54,10 @@ class TraccarError(Exception):
     pass
 
 
+class BlockedCommand(TraccarError):
+    """A restart / reset command: refused outright, never retried another way."""
+
+
 class Traccar:
     """Minimal Traccar REST client. Standard library only, no extra dependency."""
 
@@ -279,11 +283,8 @@ def poll(c, tc=None, on_new=None):
                 res = (r.get("attributes") or {}).get("result")
                 ts = _ts(r)
                 if res and ts:
-                    c.execute("INSERT OR IGNORE INTO tracker_replies(device_id, ts, text) VALUES (?,?,?)",
-                              (did, int(ts), str(res)[:500]))
-                    save_status(c, did, ts, str(res), tc, d.get("id"))
-                    wp = parse_where(str(res), ts)          # a WHERE# answer is a position too
-                    if wp:
+                    _, wp = record_reply(c, did, ts, str(res), "net", tc, d.get("id"))
+                    if wp:                                  # a WHERE# answer is a position too
                         pts.append(wp)
             result = f"ok {len(pts)}"
         except TraccarError as e:
@@ -350,9 +351,17 @@ SMS_COMMANDS = [
     ("Power",       "pwr_full", "Never sleep",          "PWRMD,1#",            "GPS stays awake even with the ignition off. Flattens a battery faster."),
     ("Power",       "pwr_save", "Sleep when parked",    "PWRMD,2#",            "The factory setting: GPS wakes with the ignition."),
     ("Time",        "tz_bd",   "Time zone: Bangladesh", "TIMEZONE,E,6,0#",     "UTC+6."),
-    ("Last resort", "reboot",  "Restart the tracker",   "RESET#",              "Switches it off and on again. Settings are kept."),
-    ("Last resort", "factory", "Factory reset",         "FACTORY#",            "Wipes the server, APN and every setting. You have to set it all up again."),
 ]
+
+# Never sent from TagTrail - not by a button, not from the "your own command" box. A wrong tap
+# would wipe the server address, and the tracker would stop reporting until it is set up again
+# by hand. When one is really needed, the owner sends it by SMS from the phone.
+BLOCKED = ("FACTORY", "RESET", "RESTORE", "FORMAT", "INIT")
+
+
+def is_blocked(text):
+    t = (text or "").strip().upper()
+    return any(t.startswith(b) for b in BLOCKED)
 
 
 def sms_catalogue(c):
@@ -469,6 +478,63 @@ def parse_where(text, reply_ts):
     return {"ts": fix_ts, "lat": lat, "lon": lon, "alt": None, "accuracy": 10.0, "own_report": 0, "semantic": None,
             "speed": float(m.group(5)) if m.group(5) else None, "course": None,
             "extra": {"valid": fresh, "src": "where"}}
+
+
+# What the tracker says about its own settings, from three kinds of reply:
+#   CXZT    EC33MX_TrackerKing_LA_2PRO2IP_ZKW_v01; IMEI:867...; IP:39.109.70.77 Port:8011; gps:0;
+#           T1:30; T2:30; Vol:12.0V; Apn:internet; timezone:E6 00; acc:off; SP:180; GSM:LTE;
+#   SERVER  SERVER_OK,Currently in use Server:1,demo.traccar.org,5023,0;
+#   STATUS  ...;PWRMD:2;
+def parse_config(text):
+    t = text or ""
+    out = {}
+    m = re.search(r"Server:\s*(\d)\s*,\s*([^,;\s]+)\s*,\s*(\d+)", t, re.I)
+    if m:
+        out.update(server=m.group(2), port=int(m.group(3)), server_by="name" if m.group(1) == "1" else "IP")
+    m = re.search(r"\bIP:\s*([^\s;]+)\s*Port:\s*(\d+)", t, re.I)
+    if m:
+        out.update(server=m.group(1), port=int(m.group(2)))
+    m = re.match(r"\s*([A-Za-z0-9_.-]*_v\d+[A-Za-z0-9_.-]*)\s*;", t)
+    if m:
+        out["firmware"] = m.group(1)
+    for key, pat in (("imei", r"IMEI:\s*(\d{14,16})"), ("apn", r"Apn:\s*([^;]*)"), ("timezone", r"timezone:\s*([^;]*)"),
+                     ("t1", r"\bT1:\s*(\d+)"), ("t2", r"\bT2:\s*(\d+)"), ("sp", r"\bSP:\s*(\d+)"),
+                     ("network", r"GSM:\s*([^;]*)"), ("pwrmd", r"PWRMD:\s*(\d)")):
+        m = re.search(pat, t, re.I)
+        if m:
+            v = m.group(1).strip()
+            out[key] = int(v) if key in ("t1", "t2", "sp", "pwrmd") else v
+    return out
+
+
+def save_config(c, device_id, ts, text):
+    """Merge whatever settings this reply mentions into the device's record, each field with
+    the time the tracker last confirmed it. Older replies never overwrite newer facts."""
+    new = parse_config(text)
+    if not new:
+        return None
+    row = c.execute("SELECT config FROM devices WHERE id=?", (device_id,)).fetchone()
+    try:
+        cfg = json.loads(row["config"]) if row and row["config"] else {}
+    except ValueError:
+        cfg = {}
+    when = cfg.setdefault("_ts", {})
+    for k, v in new.items():
+        if int(ts) >= when.get(k, 0):
+            cfg[k] = v
+            when[k] = int(ts)
+    c.execute("UPDATE devices SET config=? WHERE id=?", (json.dumps(cfg, separators=(",", ":")), device_id))
+    return cfg
+
+
+def record_reply(c, device_id, ts, text, via="net", tc=None, traccar_id=None):
+    """Everything a tracker's answer can tell, whichever way it came (internet or SMS):
+    keep it, read status and settings from it, and return a position if it holds one."""
+    c.execute("INSERT OR IGNORE INTO tracker_replies(device_id, ts, text, via) VALUES (?,?,?,?)",
+              (device_id, int(ts), str(text)[:600], via))
+    st = save_status(c, device_id, ts, str(text), tc, traccar_id)
+    save_config(c, device_id, ts, str(text))
+    return st, parse_where(str(text), ts)
 
 
 def save_status(c, device_id, ts, text, tc=None, traccar_id=None):
@@ -588,6 +654,8 @@ def send_text(c, device_id, text):
     text = (text or "").strip()
     if not text or len(text) > 160:
         raise TraccarError("Empty or too long command.")
+    if is_blocked(text):
+        raise BlockedCommand("Restart and reset commands are not sent from TagTrail. Send it by SMS yourself if you really need it.")
     tc = client(c)
     if tc is None:
         raise TraccarError("GPS trackers are not switched on in Settings.")

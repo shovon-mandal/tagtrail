@@ -226,16 +226,26 @@ Select a GPS tracker and press **Tracker**. Every command has two buttons:
   number in the device once and it opens your Messages app with the number and text
   already filled in; you press Send. Nothing is sent without you.
 
+At the top, **Current settings**: what the tracker last reported about itself - where it is
+sending now (green when that is TagTrail's Traccar), TagTrail's server, the maker's main
+server it came with, power saving, APN, report intervals, time zone, network, firmware and
+IMEI - each with the time it was confirmed. It is filled in from every CXZT, SERVER and
+STATUS answer, by internet or SMS; **Refresh** asks for CXZT, which only reads.
+
 It covers where it is (`WHERE#`, `URL#`), checking it (`STATUS#`, `CXZT`), the APN for
-each Bangladeshi operator, how often it reports, the power-saving mode, the time zone,
-restart and factory reset - and, built from your own settings, the two commands that
-matter most:
+each Bangladeshi operator, how often it reports, the power-saving mode and the time zone -
+and, built from your own settings, the two commands that matter most:
 
 - **Send to my Traccar** - points the device at your server.
 - **Send back to <maker>** - returns it to the platform it shipped with (set its name
   and address in Settings, so the way back is always one tap).
 
 SMS works when the tracker has lost its mobile data, which is exactly when you need it.
+
+**Restart and reset are never sent from TagTrail** - no button, and the "your own command"
+box refuses them too, by internet and by SMS. One wrong tap would wipe the server address
+and the tracker would go silent. The panel only shows the codes (`RESET#`, `FACTORY#`) for
+the rare case you need to type one yourself in Messages.
 
 **SMS answers in TagTrail (phone app 1.1+).** The TagTrail Android app can read the
 SMS answers of your trackers - only from the SIM numbers saved in the Tracker panel; every

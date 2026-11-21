@@ -583,6 +583,8 @@ def api_device_text(device_id):
     with db.session() as c:
         try:
             gps.send_text(c, device_id, text)
+        except gps.BlockedCommand as e:                 # no SMS fallback for these, ever
+            return jsonify({"ok": False, "blocked": True, "sms": False, "error": str(e)}), 200
         except gps.TraccarError as e:
             return jsonify({"ok": False, "sms": True, "error": str(e)}), 200
     return jsonify({"ok": True})
@@ -609,10 +611,7 @@ def api_sms_in():
                     if "".join(ch for ch in r["phone"] if ch.isdigit())[-10:] == digits), None)
         if not row:
             return jsonify({"ok": False, "error": "No tracker has this SIM number."}), 200
-        c.execute("INSERT OR IGNORE INTO tracker_replies(device_id, ts, text, via) VALUES (?,?,?,'sms')",
-                  (row["id"], ts, text))
-        st = gps.save_status(c, row["id"], ts, text)
-        wp = gps.parse_where(text, ts)
+        st, wp = gps.record_reply(c, row["id"], ts, text, "sms")
         added = db.insert_points(c, row["id"], [wp]) if wp else []
         if added:
             events.handle_new_points(c, row["id"], row["name"], added)
