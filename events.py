@@ -43,12 +43,15 @@ def send_notification(url, title, message, event=None, lat=None, lon=None, quiet
     and a tap action that opens the location in Google Maps."""
     if not url:
         return False
-    headers = {"Title": title.encode("ascii", "ignore").decode() or "TagTrail",
+    def ascii_header(s):   # ntfy headers must be ASCII; a stray non-ASCII char gives 400
+        return str(s).encode("ascii", "ignore").decode()
+    headers = {"Title": ascii_header(title) or "TagTrail",
                "Tags": TAGS.get(event, "round_pushpin"),
                "Priority": "min" if quiet and event not in URGENT else PRIORITY.get(event, "default")}
     if lat is not None and lon is not None:
-        headers["Click"] = analysis.maps_link(lat, lon)
-        headers["Actions"] = f"view, Open map, {analysis.maps_link(lat, lon)}"
+        link = ascii_header(analysis.maps_link(lat, lon))   # comma already %2C-encoded in maps_link
+        headers["Click"] = link
+        headers["Actions"] = f"view, Open map, {link}"
     try:
         req = urllib.request.Request(url, data=message.encode("utf-8"), method="POST", headers=headers)
         urllib.request.urlopen(req, timeout=10).read()

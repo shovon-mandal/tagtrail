@@ -221,4 +221,6 @@ def best_estimate(points):
 
 
 def maps_link(lat, lon):
-    return f"https://www.google.com/maps/search/?api=1&query={lat:.6f},{lon:.6f}"
+    # %2C for the comma between lat and lon: a raw comma breaks ntfy's Actions header, which
+    # is itself comma-separated (it caused "400 Bad Request" on every alert that had a location)
+    return f"https://www.google.com/maps/search/?api=1&query={lat:.6f}%2C{lon:.6f}"
