@@ -7,6 +7,7 @@ TagTrail - things the collector does between location checks:
   suggest_places()   places where the tags stop again and again, so the owner can name them
 """
 import datetime
+import json
 import glob
 import os
 import sqlite3
@@ -302,9 +303,13 @@ def day_summary(c, device_id, day=None):
         end = min(b, now)
         engine_s += max(0, end - on_since)
         rides.append({"on": on_since, "off": None, "minutes": round(max(0, end - on_since) / 60)})
-    for r in rides:                                # distance of each ride
+    for r in rides:                                # distance of each ride, and where it began and ended
         seg = [p for p in pts if r["on"] <= p["ts"] <= (r["off"] or b)]
         r["km"] = round(_distance_km(c, seg, s)[0], 2)
+        g = analysis.geo_points(seg)
+        if g:
+            r["from"] = {"lat": g[0]["lat"], "lon": g[0]["lon"], "place": analysis.label_place(g[0]["lat"], g[0]["lon"], db.list_places(c))}
+            r["to"] = {"lat": g[-1]["lat"], "lon": g[-1]["lon"], "place": analysis.label_place(g[-1]["lat"], g[-1]["lon"], db.list_places(c))}
 
     speeds = [p["speed"] for p in pts if isinstance(p.get("speed"), (int, float))]
     moving = [v for v in speeds if v >= 3]
@@ -326,8 +331,7 @@ def day_summary(c, device_id, day=None):
         "avg_speed": round(sum(moving) / len(moving), 1) if moving else None,
         "volts_min": round(min(volts), 2) if volts else None,
         "volts_max": round(max(volts), 2) if volts else None,
-        "events": ([{"ts": t, "kind": "engine", "on": v} for t, v in ign] +
-                   [{"ts": t, "kind": "power", "on": v} for t, v in pwr]),
+        "events": [{"ts": t, "kind": "engine", "on": v} for t, v in ign],
         "now": {"ignition": lx.get("ignition"), "power": lx.get("power"), "charge": lx.get("charge"),
                 "speed": latest.get("speed"), "ts": latest.get("ts"),
                 "last_on": last_on, "last_off": last_off,
@@ -339,7 +343,47 @@ def day_summary(c, device_id, day=None):
     })
     out["events"].sort(key=lambda e: e["ts"])
     out["backup"] = backup_status(c, device_id, a, b)
+    dev = db.get_device(c, device_id) or {}
+    try:
+        out["state"] = json.loads(dev.get("state") or "null")
+    except ValueError:
+        out["state"] = None
+    out["power_mode"] = dev.get("power_mode") or ""
     return out
+
+
+def calendar(c, device_id, month=None):
+    """Distance and engine time for every day of a month, for the calendar view.
+    Finished days are cached (their history no longer changes); today is always fresh."""
+    import gps
+    today = datetime.date.today()
+    first = datetime.date.fromisoformat(month + "-01") if month else today.replace(day=1)
+    nxt = (first.replace(day=28) + datetime.timedelta(days=4)).replace(day=1)
+    c.execute("CREATE TABLE IF NOT EXISTS day_cache (device_id TEXT, day TEXT, data TEXT, PRIMARY KEY(device_id, day))")
+    days, d = [], first
+    while d < nxt:
+        iso = d.isoformat()
+        if d > today:
+            days.append({"date": iso, "future": True})
+        else:
+            row = c.execute("SELECT data FROM day_cache WHERE device_id=? AND day=?", (device_id, iso)).fetchone() if d < today else None
+            if row:
+                days.append(json.loads(row["data"]))
+            else:
+                full = day_summary(c, device_id, iso)
+                item = {"date": iso, "km": full["km"], "reports": full["reports"],
+                        "engine_minutes": full.get("engine_minutes"), "rides": len(full.get("rides") or []),
+                        "first": full.get("first"), "last": full.get("last")}
+                if d < today:
+                    c.execute("INSERT OR REPLACE INTO day_cache(device_id, day, data) VALUES (?,?,?)",
+                              (device_id, iso, json.dumps(item)))
+                days.append(item)
+        d += datetime.timedelta(days=1)
+    done = [x for x in days if not x.get("future")]
+    return {"month": first.strftime("%Y-%m"), "gps": gps.is_gps(device_id), "days": days,
+            "total_km": round(sum(x.get("km") or 0 for x in done), 1),
+            "active_days": sum(1 for x in done if (x.get("km") or 0) > 0.2),
+            "engine_minutes": sum(x.get("engine_minutes") or 0 for x in done)}
 
 
 def backup_status(c, gps_id, a=None, b=None):

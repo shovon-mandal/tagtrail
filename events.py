@@ -15,7 +15,7 @@ import db
 
 PRIORITY = {"watch": "urgent", "silent": "high", "move": "high", "exit": "default", "enter": "default",
             "watchmove": "high", "summary": "low", "system": "high", "guard": "low",
-            "ignition": "high", "ignoff": "low", "lowvolt": "high", "voltok": "low",
+            "ignition": "high", "ignoff": "default", "lowvolt": "high", "voltok": "low",
             "alarm": "urgent", "alarminfo": "default", "speed": "high", "backup": "urgent"}
 TAGS = {"watch": "rotating_light", "watchmove": "rotating_light", "silent": "zzz", "move": "warning",
         "enter": "house", "exit": "walking", "summary": "spiral_calendar", "system": "warning", "guard": "shield",
@@ -230,6 +230,46 @@ def backup_events(c, device_id, device_name, geo, settings, places):
     return [(None, "backup", p["ts"],
              f"{row['name']}: GPS {quiet}, but the backup tag {device_name} saw it{' at ' + where if where else ''}",
              p["lat"], p["lon"])]
+
+
+def state_events(c, device_id, device_name, prev, st):
+    """Alerts from the tracker's own STATUS# reply, which is the only place this tracker
+    reports where its power comes from and its supply voltage.
+
+    - bike -> own battery: the 12 V wire was disconnected or cut. Urgent: it is exactly
+      what a thief does to a wired tracker, and the backup cell lasts hours, not days.
+    - own battery -> bike: power back.
+    - voltage under the Low battery alert setting, and back above it."""
+    settings = db.get_settings(c)
+    url = settings.get("notify_url", "")
+    found = []
+    ts = st.get("ts") or int(datetime.datetime.now().timestamp())
+    if prev and prev.get("source") and st.get("source") and prev["source"] != st["source"]:
+        if st["source"] == "battery":
+            found.append(("alarm", f"{device_name}: power from the bike lost - running on its own battery"
+                                   + (f" ({st['volts']:.1f} V)" if st.get("volts") else "")))
+        else:
+            found.append(("voltok", f"{device_name}: power from the bike is back"
+                                    + (f" ({st['volts']:.1f} V)" if st.get("volts") else "")))
+    try:
+        limit = float(settings.get("low_volt_alert", "0") or 0)
+    except ValueError:
+        limit = 0.0
+    v = st.get("volts")
+    if limit > 0 and v is not None and st.get("source") == "bike":
+        key = f"lowvolt_{device_id}"
+        was_low = db.get_status(c).get(key) == "1"
+        if v < limit and not was_low:
+            db.set_status(c, **{key: "1"})
+            found.append(("lowvolt", f"{device_name}: bike battery down to {v:.1f} V"))
+        elif v >= limit + 0.3 and was_low:
+            db.set_status(c, **{key: "0"})
+            found.append(("voltok", f"{device_name}: bike battery back to {v:.1f} V"))
+    last = c.execute("SELECT lat, lon FROM points WHERE device_id=? AND lat IS NOT NULL ORDER BY ts DESC LIMIT 1",
+                     (device_id,)).fetchone()
+    for event, text in found:
+        emit(c, device_id, None, event, ts, text, last["lat"] if last else None, last["lon"] if last else None, url)
+    return found
 
 
 def speed_events(c, device_id, device_name, new_points, settings):

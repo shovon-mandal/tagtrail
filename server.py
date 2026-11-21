@@ -430,6 +430,9 @@ def api_settings_save():
         if values.get("traccar_pass") in ("********",):   # left untouched in the form
             values.pop("traccar_pass")
         db.set_settings(c, values)
+        if any(k.startswith(("stop_", "path_")) for k in values):   # distances are computed with these
+            c.execute("CREATE TABLE IF NOT EXISTS day_cache (device_id TEXT, day TEXT, data TEXT, PRIMARY KEY(device_id, day))")
+            c.execute("DELETE FROM day_cache")
         return jsonify(_safe_settings(db.get_settings(c)))
 
 
@@ -532,6 +535,18 @@ def api_address():
         with db.session() as c:
             c.execute("INSERT OR REPLACE INTO addresses(key, text, created_at) VALUES (?,?,?)", (key, text, int(time.time())))
     return jsonify({"text": text})
+
+
+@app.get("/api/calendar")
+@protected
+def api_calendar():
+    """?device=<id>&month=YYYY-MM: distance and engine time for every day of the month."""
+    import features
+    with db.session() as c:
+        try:
+            return jsonify(features.calendar(c, request.args.get("device", ""), request.args.get("month") or None))
+        except ValueError:
+            return jsonify({"error": "Bad month, use YYYY-MM."}), 400
 
 
 @app.get("/api/day/all")

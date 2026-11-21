@@ -55,6 +55,7 @@ GPS trackers are read through a [Traccar](https://www.traccar.org/) server - the
 - **Daily backup** of the database on the board (last 7 kept, downloadable from Settings).
 - **System page** that checks collector, Google login, phone alerts, every tag, storage and auto-update, and says how to fix each problem; one-click collector restart.
 - Full-screen map, floating tag chips, app-style navigation, swipeable sheet on phones, dark mode, optional password.
+- One tap hides the panel for a full-screen map, on phone and PC; one tap brings it back. 12-hour or 24-hour clock.
 
 ## How it works
 
@@ -151,6 +152,21 @@ spare the battery. One tap sends the command.
 The first GPS tracker becomes what TagTrail opens on, and trackers are listed before the
 tags. Change it under Settings > Open on.
 
+### Battery, power source and power saving - read from the tracker itself
+
+Many cheap 4G trackers (the TrackerKing EC33 among them) do not send their supply voltage
+or power mode with positions; they only say it in the reply to `STATUS#`. TagTrail sends
+`STATUS#` to each connected tracker every 10 minutes **over the internet, never by SMS**,
+and reads the reply that comes back through Traccar: bike battery voltage, whether the
+tracker is fed by the bike or by its own cell, the ignition, and the power saving mode.
+
+- The 12 V wire disconnected or cut raises an urgent alert, and its return a normal one.
+- The Low battery alert uses this voltage.
+- **Power saving mode** on the card shows what the tracker last *confirmed*, not only what
+  was sent. Choose *Off* (GPS always on) and TagTrail keeps it that way: a tracker drops
+  back to the factory mode after a reboot or a power cut, and when its reply shows that,
+  TagTrail sends `PWRMD,1#` again by itself (at most once every 30 minutes).
+
 ### Today, and every other day
 
 Below the status sits the **Today** card. Its first two lines answer the questions you
@@ -166,6 +182,9 @@ engine time, top / average speed, rides, speed now, bike battery voltage, the tr
 battery, power source, mobile signal, satellites, odometer, the day's voltage range, stops,
 last update, last engine on / off. Values are coloured green, amber or red where that means
 something. The choice is saved on the board, so phone and PC show the same card.
+
+**Calendar** shows a month with the kilometres of every day, shaded by distance, and the
+month's total, riding days and engine time. Tap a day to open it.
 
 **Details** opens the whole day - distance, engine time, rides with their own distance
 (tap **Map** to see one), top and average speed, lowest and highest battery voltage,

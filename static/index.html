@@ -286,6 +286,28 @@ a.btn{color:var(--ink);text-decoration:none;display:inline-block}
 .today .bk.alarm{color:var(--signal);font-weight:600}
 .today .tag2{font-size:10.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;border-radius:4px;padding:1px 5px;background:var(--mist);flex:none}
 @media (max-width:420px){.today .tg{grid-template-columns:repeat(2,1fr)}}
+.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
+.cal .wd{font-size:11px;text-align:center;opacity:.6;padding:2px 0}
+.cal .cd{aspect-ratio:1/1.05;border:1px solid var(--line);border-radius:8px;padding:3px 4px;display:flex;flex-direction:column;justify-content:space-between;
+  align-items:flex-start;font:inherit;color:var(--ink);cursor:pointer;min-width:0;
+  background:color-mix(in srgb,var(--c) calc(var(--a,0) * 100%),var(--surface))}
+.cal .cd span{font-size:11.5px;opacity:.8}
+.cal .cd b{font:700 13px/1 "Figtree",sans-serif;align-self:flex-end}
+.cal .cd i{font-size:9.5px;opacity:.55;font-style:normal;align-self:flex-end}
+.cal .cd[style*="--a:0."] b{color:var(--ink)}
+.cal .cd.now{outline:2px solid var(--c);outline-offset:-1px}
+.cal .cd.fut{opacity:.35;cursor:default}
+.daydlg .ev.ride{align-items:flex-start}
+#paneltoggle{position:fixed;z-index:660;top:calc(50% - 26px);left:416px;width:28px;height:52px;border-radius:0 10px 10px 0;border:1px solid var(--line);border-left:0;
+  background:var(--surface);box-shadow:var(--shadow);display:grid;place-items:center;cursor:pointer;color:var(--ink);padding:0}
+#paneltoggle svg{width:16px;height:16px;transition:transform .2s}
+body.panel-off #panel{display:none}
+body.panel-off #paneltoggle{left:0}
+body.panel-off #paneltoggle svg{transform:rotate(180deg)}
+/* the whole card scrolls as one, so a tall bike card never leaves a sliver to scroll in */
+#panel{display:block;overflow-y:auto;overscroll-behavior:contain}
+#panel .tabpane{overflow:visible;min-height:50vh}
+#panel nav.tabs{position:sticky;bottom:0;z-index:3}
 .daydlg .nav{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 10px}
 .daydlg .nav b{font-size:15px}
 .daydlg .kv{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:0 0 12px}
@@ -295,7 +317,7 @@ a.btn{color:var(--ink);text-decoration:none;display:inline-block}
 .daydlg h3{margin:14px 0 6px;font-size:12.5px;text-transform:uppercase;letter-spacing:.04em;opacity:.65}
 .daydlg .ev{display:flex;gap:10px;align-items:center;padding:5px 0;border-bottom:1px solid var(--line);font-size:13.5px}
 .daydlg .ev .dot{width:9px;height:9px;border-radius:50%;flex:none}
-.daydlg .ev time{font-variant-numeric:tabular-nums;width:46px;flex:none;opacity:.8}
+.daydlg .ev time{font-variant-numeric:tabular-nums;width:66px;flex:none;opacity:.8;white-space:nowrap}
 .daydlg .bar{height:7px;border-radius:4px;background:var(--c);min-width:2px}
 @media (max-width:420px){.daydlg .kv{grid-template-columns:repeat(2,1fr)}}
 .watchchip{display:inline-flex;align-items:center;gap:6px;margin-top:5px;font-size:12.5px;font-weight:600;color:var(--signal);background:color-mix(in srgb,var(--signal) 11%,transparent);border-radius:999px;padding:1px 10px}
@@ -452,11 +474,20 @@ input.tgl:checked{background:var(--river)} input.tgl:checked::after{left:21px}
   .handle{position:sticky;top:0;background:var(--surface);z-index:3}
   nav.tabs{position:sticky;bottom:0;z-index:3}
   .toast{top:calc(118px + env(safe-area-inset-top))}
+  #paneltoggle{top:auto;left:auto;right:10px;bottom:calc(52vh + 138px);width:46px;height:46px;border-radius:50%;border:1px solid var(--line)}
+  #paneltoggle svg{transform:rotate(-90deg)}
+  body.sheet-mini #paneltoggle{bottom:calc(var(--mini,170px) + 138px)}
+  body.sheet-full #paneltoggle{display:none}
+  body.panel-off #paneltoggle{left:auto;bottom:calc(24px + env(safe-area-inset-bottom))}
+  body.panel-off #paneltoggle svg{transform:rotate(90deg)}
+  body.panel-off .replay{bottom:calc(84px + env(safe-area-inset-bottom))}
+  body.panel-off .locate{bottom:calc(150px + env(safe-area-inset-bottom))}
 }
 </style>
 </head>
 <body>
 <main id="mapwrap"><div id="map" aria-label="Map"></div></main>
+<button id="paneltoggle" aria-label="Hide the panel" title="Hide the panel (full map)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m15 6-6 6 6 6"/></svg></button>
 
 <div id="topbar">
   <div class="cluster">
@@ -570,7 +601,9 @@ const S = {
 
 /* ---------- time helpers ---------- */
 const pad = n => String(n).padStart(2, "0");
-const hm = ts => { const d = new Date(ts*1000); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+const hm = ts => { const d = new Date(ts*1000), h = d.getHours();
+  if ((window.S && S.settings && S.settings.clock_12h) === "0") return `${pad(h)}:${pad(d.getMinutes())}`;
+  return `${h % 12 || 12}:${pad(d.getMinutes())} ${h < 12 ? "AM" : "PM"}`; };
 const dayStart = ts => { const d = new Date(ts*1000); d.setHours(0,0,0,0); return d.getTime()/1000; };
 const dayname = ts => {
   const today = dayStart(Date.now()/1000), d0 = dayStart(ts), d = new Date(ts*1000);
@@ -1081,7 +1114,7 @@ const privateHost = h => /^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[0
    then Send. This keeps working when the tracker has lost its mobile data, which is
    the moment you most need to reach it. */
 async function openTracker(d){
-  const dlg = $("#dlg");
+  const dlg = $("#dlg"); dlg.classList.remove("daydlg");
   const imei = d.id.replace(/^gps:/, "");
   let cmds = [];
   try { cmds = (await api("/api/gps/sms")).commands; } catch(e) { toast(e.message, 5000); }
@@ -1134,7 +1167,7 @@ async function openTracker(d){
 }
 
 async function openShare(d){
-  const dlg = $("#dlg");
+  const dlg = $("#dlg"); dlg.classList.remove("daydlg");
   let hours = 8, made = null;
   const draw = async () => {
     const shares = (await api("/api/shares")).filter(x => x.device_id === d.id);
@@ -1319,26 +1352,28 @@ async function loadToday(d){
     const bikeSince = bikeOn ? n.last_on : n.last_off;
     const age = d.last_ts ? Date.now()/1000 - d.last_ts : Infinity;
     const devOn = d.gps_status === "online" || (d.gps_status !== "offline" && age < 600);
-    const cut = n.power_lost && (!n.power_back || n.power_lost > n.power_back);
+    const stt = t.state || d.state || {};
+    const cut = stt.source === "battery";
     rows = `<div class="onoff">
       <div><span class="lamp ${bikeOn ? "on" : ""}"></span><b>Bike ${bikeOn ? "ON" : n.ignition === false ? "OFF" : "?"}</b>
         <span>${bikeSince ? `${bikeOn ? "since" : "off since"} ${hmOr(bikeSince)} (${ago(bikeSince)})` : "no change recorded yet"}</span></div>
       <div><span class="lamp ${devOn ? "on" : "bad"}"></span><b>Device ${devOn ? "ON" : "OFF"}</b>
-        <span>${devOn ? (cut ? `<b style="color:var(--signal)">on backup battery since ${hmOr(n.power_lost)}</b>` : `reporting, last ${ago(d.last_ts)}`)
-                       : d.last_ts ? `off since ${hmOr(d.last_ts)} (${ago(d.last_ts)})${cut ? `, power cut ${hmOr(n.power_lost)}` : ""}` : "never reported"}</span></div>
+        <span>${devOn ? (cut ? `<b style="color:var(--signal)">running on its own battery (${hm(stt.ts)})</b>` : `reporting, last ${ago(d.last_ts)}`)
+                       : d.last_ts ? `off since ${hmOr(d.last_ts)} (${ago(d.last_ts)})${cut ? ", power from the bike was lost" : ""}` : "never reported"}</span></div>
     </div>`;
   }
   box.hidden = false;
   const pos = t.gps ? (n.lat != null ? n : null) : (d.last?.lat != null ? d.last : null);
   box.innerHTML = `${rows}${pos ? `<a class="addr" id="today-addr" href="${mapsDir(pos)}" target="_blank" rel="noopener">${ui("nav")}<span>${esc(addrFor(pos) || `${pos.lat.toFixed(5)}, ${pos.lon.toFixed(5)}`)}</span></a>` : ""}
     <div class="tg">${cells.map(([v, k, cls]) => `<div class="${cls || ""}"><b>${v}</b><small>${k}</small></div>`).join("")}</div>
-    <div class="tl">${t.gps ? `<span>Last bike on <b>${hmOr(n.last_on)}</b> &middot; off <b>${hmOr(n.last_off)}</b></span>` : "<span></span>"}
-      <span class="row" style="gap:5px;flex:none">${t.gps ? `<button class="btn small" id="today-custom" title="Choose what this card shows">Customize</button>` : ""}<button class="btn small" id="today-more">Details</button></span></div>
+    <div class="tl"><span></span>
+      <span class="row" style="gap:5px;flex:none">${t.gps ? `<button class="btn small" id="today-custom" title="Choose what this card shows">Customize</button>` : ""}<button class="btn small" id="today-cal">Calendar</button><button class="btn small" id="today-more">Details</button></span></div>
     ${b ? `<div class="bk${b.newer ? " alarm" : ""}"><span class="tag2">Backup tag</span>
       <span>${b.newer ? `GPS is silent, but <b>${esc(b.name)}</b> was seen ${ago(b.last)}` :
         `${esc(b.name)}: ${b.last ? `seen ${ago(b.last)}` : "not seen yet"}${b.apart_m != null ? `, ${km(b.apart_m)} from the GPS` : ""}${b.km ? ` &middot; ${b.km.toFixed(1)} km today` : ""}`}</span></div>` : ""}`;
   $("#today-more").onclick = () => openDay(d);
   const cu = $("#today-custom"); if (cu) cu.onclick = () => openDashCustom(d);
+  $("#today-cal").onclick = () => openCalendar(d);
   if (pos && !addrFor(pos)) lookupAddr(pos).then(txt => { const a = $("#today-addr span"); if (txt && a && S.selected === d.id) a.textContent = txt; });
 }
 
@@ -1353,10 +1388,13 @@ const DASH = {
   avg_speed:   ["Average speed",    t => [t.avg_speed != null ? `${Math.round(t.avg_speed)} km/h` : "-", "Avg moving"]],
   rides:       ["Rides today",      t => [String((t.rides || []).length), (t.rides || []).length === 1 ? "Ride" : "Rides"]],
   speed:       ["Speed now",        (t, n) => [n.speed != null ? `${Math.round(n.speed)} km/h` : "-", "Speed now"]],
-  bike_volts:  ["Bike battery (V)", (t, n) => { const v = n.power; return [v != null ? `${Number(v).toFixed(1)} V` : "-", "Bike battery", v == null ? "" : v < 11.8 ? "bad" : v < 12.2 ? "warn" : "ok"]; }],
+  bike_volts:  ["Bike battery (V)", (t, n) => { const v = n.power ?? t.state?.volts; return [v != null ? `${Number(v).toFixed(1)} V` : "-", "Bike battery", v == null ? "" : v < 11.8 ? "bad" : v < 12.2 ? "warn" : "ok"]; }],
   device_batt: ["Tracker's own battery", (t, n) => [pct(n.battery), "Tracker battery", n.battery == null ? "" : n.battery < 20 ? "bad" : n.battery < 50 ? "warn" : "ok"]],
-  power_src:   ["Power source",     (t, n) => [n.charge === false ? "Own battery" : n.charge === true ? "Bike" : "-", "Powered by", n.charge === false ? "bad" : n.charge === true ? "ok" : ""]],
-  signal:      ["Mobile signal",    (t, n) => [n.rssi != null ? `${n.rssi}/5` : "-", "Signal", n.rssi == null ? "" : n.rssi <= 1 ? "bad" : n.rssi <= 2 ? "warn" : "ok"]],
+  power_src:   ["Power source",     t => { const src = t.state?.source; return [src === "battery" ? "Own battery" : src === "bike" ? "Bike" : "-", "Powered by", src === "battery" ? "bad" : src === "bike" ? "ok" : ""]; }],
+  signal:      ["Mobile signal",    (t, n) => { const w = t.state?.signal;
+    if (n.rssi == null && w) return [w[0].toUpperCase() + w.slice(1), "Signal", w === "strong" ? "ok" : w === "weak" ? "bad" : "warn"];
+    return [n.rssi != null ? `${n.rssi}/5` : "-", "Signal", n.rssi == null ? "" : n.rssi <= 1 ? "bad" : n.rssi <= 2 ? "warn" : "ok"]; }],
+  power_mode:  ["Power saving mode", t => { const m = t.state?.pwrmd; return [m == null ? "-" : m >= 2 ? "On" : "Off", "Power saving", m == null ? "" : m >= 2 ? "warn" : "ok"]; }],
   sats:        ["GPS satellites",   (t, n) => [n.sat != null ? String(n.sat) : "-", "Satellites", n.sat == null ? "" : n.sat < 4 ? "bad" : n.sat < 7 ? "warn" : "ok"]],
   odometer:    ["Odometer",         (t, n) => [n.odometer != null ? `${Math.round(n.odometer)} km` : "-", "Odometer"]],
   volts_range: ["Battery low / high today", t => [t.volts_min != null ? `${t.volts_min.toFixed(1)}-${t.volts_max.toFixed(1)}` : "-", "Volts today"]],
@@ -1391,6 +1429,48 @@ async function openDashCustom(d){
     };
   };
   draw(); dlg.showModal();
+}
+
+/* ---------- calendar ----------
+   A month at a glance: kilometres for every day, shaded by how far. Tap a day for its
+   full details - rides from where to where, engine time, speeds, battery. */
+async function openCalendar(d, month){
+  const dlg = $("#dlg");
+  dlg.classList.add("daydlg");
+  const draw = async (m) => {
+    let r;
+    try { r = await api(`/api/calendar?device=${encodeURIComponent(d.id)}${m ? "&month=" + m : ""}`); }
+    catch(e) { return toast(e.message, 5000); }
+    const [y, mo] = r.month.split("-").map(Number);
+    const first = new Date(y, mo - 1, 1), lead = (first.getDay() + 6) % 7;      // weeks start on Monday
+    const shiftM = k => { const x = new Date(y, mo - 1 + k, 1); return `${x.getFullYear()}-${pad(x.getMonth() + 1)}`; };
+    const thisMonth = `${new Date().getFullYear()}-${pad(new Date().getMonth() + 1)}`;
+    const max = Math.max(1, ...r.days.map(x => x.km || 0));
+    const today = isoDay(Date.now() / 1000);
+    const cell = x => {
+      if (x.future) return `<div class="cd fut"><span>${+x.date.slice(8)}</span></div>`;
+      const k = x.km || 0, a = k > 0.05 ? .12 + .78 * Math.sqrt(k / max) : 0;
+      return `<button class="cd${x.date === today ? " now" : ""}" data-date="${x.date}" style="--a:${a.toFixed(2)}" title="${x.date}">
+        <span>${+x.date.slice(8)}</span>${k > 0.05 ? `<b>${k < 10 ? k.toFixed(1) : Math.round(k)}</b>` : x.reports ? `<i>parked</i>` : ""}</button>`;
+    };
+    dlg.innerHTML = `<div class="dlg-h"><h2>${esc(d.name)} &mdash; calendar</h2><button class="close" data-x aria-label="Close">&times;</button></div>
+      <div class="dlg-b" style="--c:${d.color}">
+        <div class="nav"><button class="btn small" data-m="${shiftM(-1)}">&lsaquo;</button>
+          <b>${first.toLocaleDateString(undefined, {month:"long", year:"numeric"})}</b>
+          <button class="btn small" data-m="${shiftM(1)}" ${r.month >= thisMonth ? "disabled" : ""}>&rsaquo;</button></div>
+        <div class="kv"><div><b>${r.total_km} km</b><small>This month</small></div>
+          <div><b>${r.active_days}</b><small>Days ridden</small></div>
+          ${r.gps ? `<div><b>${durMin(r.engine_minutes)}</b><small>Engine ran</small></div>` : `<div><b>${r.active_days ? (r.total_km / r.active_days).toFixed(1) : 0} km</b><small>Per riding day</small></div>`}</div>
+        <div class="cal">${["Mon","Tue","Wed","Thu","Fri","Sat","Sun"].map(w => `<div class="wd">${w}</div>`).join("")}
+          ${"<div></div>".repeat(lead)}${r.days.map(cell).join("")}</div>
+        <p class="note" style="margin:10px 0 0">Kilometres per day; darker is further. Tap a day to see its rides, from where to where.</p>
+      </div>`;
+    dlg.querySelector("[data-x]").onclick = () => dlg.close();
+    dlg.querySelectorAll("[data-m]").forEach(b => b.onclick = () => draw(b.dataset.m));
+    dlg.querySelectorAll("[data-date]").forEach(b => b.onclick = () => { dlg.close(); openDay(d, b.dataset.date); });
+  };
+  await draw(month);
+  if (!dlg.open) dlg.showModal();
 }
 
 /* ---------- street address of the current position (OpenStreetMap, cached on the board) ---------- */
@@ -1449,16 +1529,18 @@ async function openDay(d, date){
     dlg.innerHTML = `<div class="dlg-h"><h2>${esc(d.name)}</h2><button class="close" data-x aria-label="Close">&times;</button></div>
       <div class="dlg-b">
         <div class="nav"><button class="btn small" data-day="${shift(-1)}">&lsaquo; Previous</button>
+          <button class="btn small" data-cal="${isoDay(t.start).slice(0, 7)}">Calendar</button>
           <b>${isToday ? "Today" : day.toLocaleDateString(undefined, {weekday:"short", day:"numeric", month:"short"})}</b>
           <button class="btn small" data-day="${shift(1)}" ${isToday ? "disabled" : ""}>Next &rsaquo;</button></div>
         <div class="kv">${kv.map(([v, k]) => `<div><b>${v}</b><small>${k}</small></div>`).join("")}</div>
 
         ${t.gps ? `<h3>Now</h3>
           <div class="ev"><span class="dot" style="background:${n.ignition ? "#2f9e44" : "var(--line)"}"></span><span>Engine <b>${n.ignition === true ? "on" : n.ignition === false ? "off" : "unknown"}</b> &middot; last on ${hmOr(n.last_on)}, last off ${hmOr(n.last_off)}</span></div>
-          <div class="ev"><span class="dot" style="background:${n.charge === false ? "var(--signal)" : "#2f9e44"}"></span><span>Power <b>${n.charge === false ? "on backup battery" : "from the bike"}</b>${n.power != null ? ` &middot; ${Number(n.power).toFixed(2)} V` : ""}${n.power_lost ? ` &middot; last lost ${hmOr(n.power_lost)}` : ""}</span></div>` : ""}
+          ${t.state ? `<div class="ev"><span class="dot" style="background:${t.state.source === "battery" ? "var(--signal)" : "#2f9e44"}"></span><span>Power <b>${t.state.source === "battery" ? "from its own battery" : "from the bike"}</b>${t.state.volts != null ? ` &middot; ${t.state.volts.toFixed(1)} V` : ""} &middot; power saving <b>${t.state.pwrmd >= 2 ? "on" : "off"}</b> &middot; checked ${hm(t.state.ts)}</span></div>` : ""}` : ""}
 
-        ${t.gps && (t.rides || []).length ? `<h3>Rides</h3>${t.rides.map(r => `<div class="ev"><time>${hm(r.on)}</time>
-            <span style="flex:1">${r.off ? `to ${hm(r.off)}` : "still running"} &middot; ${durMin(r.minutes)} &middot; <b>${(r.km || 0).toFixed(1)} km</b></span>
+        ${t.gps && (t.rides || []).length ? `<h3>Rides</h3>${t.rides.map((r, i) => `<div class="ev ride">
+            <div style="flex:1;min-width:0"><b>${hm(r.on)} &rarr; ${r.off ? hm(r.off) : "now"}</b> &middot; ${durMin(r.minutes)} &middot; <b>${(r.km || 0).toFixed(1)} km</b>
+              ${r.from ? `<div class="note" style="margin:2px 0 0">From <span data-where="${i}:from">${esc(r.from.place || "...")}</span> to <span data-where="${i}:to">${esc(r.to?.place || "...")}</span></div>` : ""}</div>
             <button class="btn small" data-ride="${r.on}:${r.off || ""}">Map</button></div>`).join("")}` : ""}
 
         ${t.gps && (t.events || []).length ? `<h3>Engine and power</h3>${t.events.map(e => `<div class="ev"><time>${hm(e.ts)}</time><span class="dot" style="background:${evCol(e)}"></span><span>${evName(e)}</span></div>`).join("")}` : ""}
@@ -1473,12 +1555,18 @@ async function openDay(d, date){
       </div>`;
     dlg.querySelector("[data-x]").onclick = () => dlg.close();
     dlg.querySelectorAll("[data-day]").forEach(btn => btn.onclick = () => draw(btn.dataset.day));
+    dlg.querySelectorAll("[data-cal]").forEach(btn => btn.onclick = () => { dlg.close(); openCalendar(d, btn.dataset.cal); });
+    // start and end of each ride as a street name, when it is not a named place
+    (t.rides || []).forEach((r, i) => ["from", "to"].forEach(k => {
+      const pt = r[k], el = dlg.querySelector(`[data-where="${i}:${k}"]`);
+      if (!pt || pt.place || !el) return;
+      lookupAddr(pt).then(txt => { if (el.isConnected) el.textContent = txt || `${pt.lat.toFixed(4)}, ${pt.lon.toFixed(4)}`; });
+    }));
     dlg.querySelectorAll("[data-ride]").forEach(btn => btn.onclick = () => {
       const [a, b] = btn.dataset.ride.split(":").map(Number);
       dlg.close(); showRange(a - 60, (b || Date.now()/1000) + 60);
     });
   };
-  dlg.addEventListener("close", () => dlg.classList.remove("daydlg"), {once: true});
   await draw(date);
   dlg.showModal();
 }
@@ -1487,30 +1575,42 @@ async function openDay(d, date){
    Connected?  Engine?  Bike battery?  Power to the tracker?  Plus the power-saving switch,
    because whether the GPS sleeps when parked decides what you will see after a theft. */
 function gpsStatus(d){
-  const p = d.last || {}, x = p.extra || {}, age = d.last_ts ? Date.now()/1000 - d.last_ts : Infinity;
+  const p = d.last || {}, x = p.extra || {}, st = d.state || null, age = d.last_ts ? Date.now()/1000 - d.last_ts : Infinity;
   const online = d.gps_status === "online" || (d.gps_status !== "offline" && age < 600);
-  const v = typeof x.power === "number" ? x.power : null;
+  // Voltage and power source come from the tracker's STATUS# reply (it does not send them with
+  // positions). A position-packet voltage is used only when a tracker happens to send one.
+  const v = typeof x.power === "number" ? x.power : st?.volts ?? null;
   const vCls = v == null ? "off" : v < 11.8 ? "bad" : v < 12.2 ? "warn" : "ok";
-  const ext = x.charge === true || (v != null && v > 9);         // tracker fed from the bike, not its own cell
+  const src = st?.source || (typeof x.power === "number" ? (x.power > 9 ? "bike" : "battery") : null);
+  const ign = x.ignition ?? st?.acc;
   const chips = [
     `<span class="${online ? "ok" : "bad"}">${online ? "Online" : "Offline"}</span>`,
-    x.ignition === true ? `<span class="ok">Engine on</span>` : x.ignition === false ? `<span class="off">Engine off</span>` : "",
-    v != null ? `<span class="${vCls}" title="Bike battery">${v.toFixed(1)} V</span>` : "",
-    x.charge != null || v != null ? `<span class="${ext ? "ok" : "bad"}" title="Where the tracker gets its power">${ext ? "Powered by bike battery" : "On its own battery"}</span>` : "",
+    ign === true ? `<span class="ok">Engine on</span>` : ign === false ? `<span class="off">Engine off</span>` : "",
+    v != null ? `<span class="${vCls}" title="Bike battery${st?.ts ? ", measured " + hm(st.ts) : ""}">${Number(v).toFixed(1)} V</span>` : "",
+    src ? `<span class="${src === "bike" ? "ok" : "bad"}" title="Where the tracker gets its power">${src === "bike" ? "Powered by bike battery" : "On its own battery"}</span>` : "",
     p.speed > 2 ? `<span class="warn">${Math.round(p.speed)} km/h</span>` : "",
     x.blocked === true ? `<span class="bad">Engine cut</span>` : "",
   ].filter(Boolean).join("");
-  const mode = d.power_mode || "";
+  /* Power saving mode. ON = the GPS sleeps while the ignition is off (factory, PWRMD 2).
+     OFF = the GPS stays on all the time (PWRMD 1). What the tracker itself last reported is
+     shown next to it, so the switch never claims something the device is not doing. */
+  const want = d.power_mode === "awake" ? "off" : d.power_mode === "save" ? "on" : "";
+  const real = st?.pwrmd == null ? "" : st.pwrmd >= 2 ? "on" : "off";
+  const shown = real || want;
+  const note = !real ? (want ? "Sent - waiting for the tracker to confirm." : "Checking with the tracker ...")
+    : want && want !== real ? `<b style="color:var(--signal)">Tracker still reports ${real.toUpperCase()}</b> - TagTrail keeps re-sending it.`
+    : real === "off" ? `GPS stays on with the engine off. Confirmed ${hm(st.ts)}.`
+    : `GPS sleeps when the engine is off. Confirmed ${hm(st.ts)}.`;
   return `<div class="gstat">${chips}</div>
     <div class="pwrtoggle" style="--c:${d.color}">
-      <div class="t"><b>GPS when parked</b>${mode === "awake" ? "Always on: live position even if the bike is pushed away." : mode === "save" ? "Sleeps with the ignition off: saves the bike battery." : "Tap one to set it. The tracker does not report which is on."}</div>
-      <div class="seg" role="group" aria-label="GPS when parked">
-        <button data-pwr="awake" aria-pressed="${mode === "awake"}">Always on</button>
-        <button data-pwr="save" aria-pressed="${mode === "save"}">Save</button></div></div>`;
+      <div class="t"><b>Power saving mode</b>${note}</div>
+      <div class="seg" role="group" aria-label="Power saving mode">
+        <button data-pwr="save" aria-pressed="${shown === "on"}">On</button>
+        <button data-pwr="awake" aria-pressed="${shown === "off"}">Off</button></div></div>`;
 }
 async function setPowerMode(d, mode){
   const text = mode === "awake" ? "PWRMD,1#" : "PWRMD,2#";
-  const ok = await sendToTracker(d, text, mode === "awake" ? "GPS always on" : "Power saving on");
+  const ok = await sendToTracker(d, text, mode === "awake" ? "Power saving off (GPS always on)" : "Power saving on");
   if (!ok) return;
   S.devices = await api(`/api/devices/${encodeURIComponent(d.id)}`, {method:"PATCH", body:{power_mode: mode}});
   renderHero();
@@ -1983,6 +2083,7 @@ function renderSettings(){
     ${num("poll_seconds", "Moving or watched tags", "Checked this often.", "s", 'min="10" max="3600" step="5"')}
     ${num("idle_poll_seconds", "Parked tags", "Checked this often when they have not moved for 30 minutes.", "s", 'min="30" max="7200" step="30"')}
     ${num("retention_days", "Keep history", "0 keeps everything.", "days", 'min="0" max="3650"')}
+    <label class="field"><div class="lbl"><b>12-hour clock</b><span>9:05 PM instead of 21:05.</span></div><input type="checkbox" data-s="clock_12h" ${s.clock_12h !== "0" ? "checked" : ""}></label>
     <div class="field"><div class="lbl"><b>Open on</b><span>Which tracker is selected when you start TagTrail.</span></div>
       <select data-s="default_device"><option value="">First in the list</option>${S.devices.filter(d => !d.hidden).map(d => `<option value="${esc(d.id)}" ${s.default_device === d.id ? "selected" : ""}>${esc(d.name)}</option>`).join("")}</select></div>
   </section>
@@ -2010,6 +2111,7 @@ function renderSettings(){
     <div class="field wide"><div class="lbl"><b>Email</b><span>Your Traccar account.</span></div><input type="email" data-s="traccar_user" value="${esc(s.traccar_user || "")}" placeholder="you@example.com" autocomplete="off"></div>
     <div class="field wide"><div class="lbl"><b>Password</b><span>Kept on the board only; never sent back to this page.</span></div><input type="password" data-s="traccar_pass" value="${esc(s.traccar_pass || "")}" placeholder="${s.traccar_pass ? "unchanged" : ""}" autocomplete="new-password"></div>
     ${num("traccar_poll_seconds", "Ask Traccar every", "How often to look for new positions.", "s", 'min="15" max="3600" step="5"')}
+    ${num("status_poll_minutes", "Check battery and power mode every", "TagTrail sends the tracker STATUS# over the internet (never SMS, no charge) and reads the voltage, power source and power saving mode from its reply. 0 switches it off.", "min", 'min="0" max="1440"')}
     <div class="field"><div class="lbl"><b>Backup tag</b><span>A Bluetooth tag hidden somewhere else on the same bike. The GPS stays the main tracker; the tag is shown under it, and if the GPS goes quiet while the tag is still seen, the bike's card says so in red. A thief who finds and cuts the wired tracker rarely finds the tag too.</span></div>
       <select data-s="backup_tag"><option value="">None</option>${S.devices.filter(d => !isGps(d.id)).map(d => `<option value="${esc(d.id)}" ${s.backup_tag === d.id ? "selected" : ""}>${esc(d.name)}</option>`).join("")}</select></div>
     <label class="field"><div class="lbl"><b>Engine alert</b><span>Tell me when the ignition is switched on or off. On a parked bike, the engine starting is the earliest sign of a theft - earlier than any movement.</span></div><input type="checkbox" data-s="ignition_alert" ${s.ignition_alert !== "0" ? "checked" : ""}></label>
@@ -2060,6 +2162,7 @@ function renderSettings(){
     if (k === "backup_tag" || /^(stop_|path_)/.test(k)) S.dayCache = {};
     if (/^(stop_|path_|route_)/.test(k)) { S.routes = {}; loadTracks(false); }
     if (k === "other_trails") drawTrails();
+    if (k === "clock_12h") { renderHero(); renderTags(); }
     if (k === "notify_url") { loadHealth(); renderSettings(); }
   });
   const gpsRes = $("#s-gps-res");
@@ -2176,7 +2279,7 @@ async function loadBackups(){
 
 /* ---------- archive: hide a tag you are not using, with everything about it ---------- */
 function confirmArchive(d){
-  const dlg = $("#dlg");
+  const dlg = $("#dlg"); dlg.classList.remove("daydlg");
   dlg.innerHTML = `<div class="dlg-h"><h2>Archive ${esc(d.name)}?</h2><button class="close" data-x aria-label="Close">&times;</button></div>
     <div class="dlg-b">
       <ul style="margin:6px 0 14px;padding-left:20px;line-height:1.6">
@@ -2379,6 +2482,20 @@ function closeSheetOnMobile(){ if (mobile()) sheet("mini"); }
   }
 })();
 function openSheetOnMobile(){ if (mobile()) sheet("half"); }
+
+/* ---------- hide / show the panel (full map) ----------
+   One tap hides the panel and leaves the whole screen to the map; one tap brings it back.
+   Shown by default; the choice is remembered on this phone or PC. */
+function setPanel(show){
+  document.body.classList.toggle("panel-off", !show);
+  const b = $("#paneltoggle");
+  b.setAttribute("aria-label", show ? "Hide the panel" : "Show the panel");
+  b.title = show ? "Hide the panel (full map)" : "Show the panel";
+  try { localStorage.setItem("tt_panel", show ? "1" : "0"); } catch(e) {}
+  setTimeout(() => map.invalidateSize(), 50);
+}
+$("#paneltoggle").onclick = () => setPanel(document.body.classList.contains("panel-off"));
+try { if (localStorage.getItem("tt_panel") === "0") setPanel(false); } catch(e) {}
 
 /* ---------- status + auto refresh ---------- */
 async function poll(first){

@@ -59,7 +59,9 @@ DEFAULT_SETTINGS = {
     "sms_alt_server": "39.109.70.77,8011",    # its address and port
     "default_device": "",         # which tracker the app opens on
     "dash_tiles": "today_km,engine,top_speed,rides,bike_volts,device_batt,signal,updated",   # Today card tiles, in order
-    "show_address": "1",          # look up the street address of the current position (OpenStreetMap)
+    "show_address": "1",
+    "status_poll_minutes": "10",  # ask connected trackers for STATUS# (voltage, power mode) this often; 0 = never
+    "clock_12h": "1",             # show times as 9:05 PM instead of 21:05          # look up the street address of the current position (OpenStreetMap)
     "other_trails": "0",          # 1 = also draw the trails of the devices you are not looking at
     "backup_tag": "",             # a Bluetooth tag hidden on the same bike: the fallback when the GPS goes quiet
 }
@@ -193,7 +195,8 @@ def init():
         for col, ddl in (("source", "TEXT NOT NULL DEFAULT 'tag'"),      # 'tag' | 'gps'
                          ("gps_status", "TEXT NOT NULL DEFAULT ''"),     # Traccar's own online/offline
                          ("phone", "TEXT NOT NULL DEFAULT ''"),          # the SIM in the tracker, for SMS commands
-                         ("power_mode", "TEXT NOT NULL DEFAULT ''")):    # 'awake' | 'save' - last mode sent from TagTrail
+                         ("power_mode", "TEXT NOT NULL DEFAULT ''"),     # 'awake' | 'save' - last mode sent from TagTrail
+                         ("state", "TEXT NOT NULL DEFAULT ''")):         # JSON: the tracker's last STATUS# reply, parsed
             if col not in cols:
                 c.execute(f"ALTER TABLE devices ADD COLUMN {col} {ddl}")
         pcols = [r[1] for r in c.execute("PRAGMA table_info(points)")]
@@ -264,6 +267,10 @@ def list_devices(c):
         last = c.execute("SELECT ts, lat, lon, accuracy, semantic, own_report, received_at, speed, course, extra "
                          "FROM points WHERE device_id=? ORDER BY ts DESC LIMIT 1", (r["id"],)).fetchone()
         d["last"] = _point(last) if last else None
+        try:
+            d["state"] = json.loads(d["state"]) if d.get("state") else None
+        except ValueError:
+            d["state"] = None
         # best estimate from the latest reports (same rule as the UI); None when nothing in 6 h
         import analysis
         d["estimate"] = analysis.best_estimate(get_points(c, r["id"], int(time.time()) - 6 * 3600)) if last else None

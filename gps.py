@@ -214,6 +214,7 @@ def to_point(pos):
         "total_km": (lambda v: round(v / 1000.0, 3) if isinstance(v, (int, float)) else None)(_attr(pos, "totalDistance")),
         "valid": pos.get("valid"),
         "address": (pos.get("address") or None),
+        "result": _attr(pos, "result"),            # text reply to a command sent over the data link
         "alarm": _attr(pos, "alarm"),              # the tracker's own alarm: sos, powerCut, vibration ...
         "blocked": _attr(pos, "blocked"),          # engine currently cut by a command
     }
@@ -269,6 +270,12 @@ def poll(c, tc=None, on_new=None):
         try:
             raw = tc.route(d.get("id"), since, now + 60)
             pts = [p for p in (to_point(r) for r in (raw or [])) if p]
+            # replies to STATUS# (and any other command) ride along as a `result` attribute
+            for r in (raw or []):
+                res = (r.get("attributes") or {}).get("result")
+                ts = _ts(r)
+                if res and ts:
+                    save_status(c, did, ts, str(res), tc, d.get("id"))
             result = f"ok {len(pts)}"
         except TraccarError as e:
             pts, err, result = [], str(e), "error"
@@ -284,6 +291,10 @@ def poll(c, tc=None, on_new=None):
         total_new += len(new)
         if new and on_new:
             on_new(did, name, new)
+    try:
+        ask_status(c)
+    except TraccarError:
+        pass
     return checked, total_new
 
 
@@ -368,6 +379,136 @@ def _server_parts(url, port):
     except (TypeError, ValueError):
         port = "5023"
     return host, port
+
+
+# ---------------------------------------------------------------- the tracker's own status report
+# This tracker (GT06 firmware, TrackerKing EC33) does not put its supply voltage or power
+# mode in its GPRS position packets - only in its reply to STATUS#. So TagTrail asks for
+# STATUS# over the data link every few minutes and reads the reply, which comes back
+# through Traccar as a `result`. A typical reply:
+#
+#   Charging:12.1V;GPRS:Link Up;NW Signal Level:strong;PPP_STATE:1;GPS+BD:OFF;
+#   ACC:OFF;Defense:OFF;PWRMD:2;
+#   Only battery:4.00V;GPRS:Link Down; ...                (12 V wire disconnected or cut)
+import re
+
+_STATUS_FIELDS = re.compile(r"([A-Za-z_+ ]+):([^;]*)")
+
+
+def parse_status(text):
+    """Turn a STATUS# reply into readings. Unknown fields are ignored, so a different
+    firmware still yields whatever it shares."""
+    if not text or ";" not in text:
+        return None
+    raw = {k.strip().lower(): v.strip() for k, v in _STATUS_FIELDS.findall(text)}
+    out = {}
+    for key, src in (("charging", "bike"), ("only battery", "battery")):
+        if key in raw:
+            m = re.search(r"([\d.]+)\s*V", raw[key], re.I)
+            out["source"] = src                         # where the tracker is drawing power from
+            if m:
+                out["volts"] = float(m.group(1))
+    if "acc" in raw:
+        out["acc"] = raw["acc"].upper() == "ON"
+    gps_key = next((k for k in raw if k.startswith("gps")), None)
+    if gps_key:
+        v = raw[gps_key].upper()
+        out["gps"] = "fixed" if v.startswith("FIX") else "on" if v.startswith("ON") else "off"
+        m = re.search(r"SVS Used in fix:(\d+)", text, re.I)
+        if m:
+            out["sats"] = int(m.group(1))
+    if "pwrmd" in raw:
+        try:
+            out["pwrmd"] = int(raw["pwrmd"])            # 2 = sleeps with ignition off (factory); lower = stays awake
+        except ValueError:
+            pass
+    if "gprs" in raw:
+        out["data"] = raw["gprs"].lower().replace("link ", "")
+    if "nw signal level" in raw:
+        out["signal"] = raw["nw signal level"].lower()
+    if "defense" in raw:
+        out["armed"] = raw["defense"].upper() == "ON"
+    return out or None
+
+
+def save_status(c, device_id, ts, text, tc=None, traccar_id=None):
+    """Keep the latest parsed STATUS# reply on the device row (a JSON blob), raise alerts
+    for what changed, and put the power mode back if the tracker dropped the one chosen."""
+    st = parse_status(text)
+    if not st:
+        return None
+    row = c.execute("SELECT name, state, power_mode FROM devices WHERE id=?", (device_id,)).fetchone()
+    try:
+        prev = json.loads(row["state"]) if row and row["state"] else None
+    except ValueError:
+        prev = None
+    if prev and prev.get("ts", 0) >= int(ts):          # an older reply arriving late changes nothing
+        return prev
+    st["ts"] = int(ts)
+    st["raw"] = text[:300]
+    c.execute("UPDATE devices SET state=? WHERE id=?", (json.dumps(st, separators=(",", ":")), device_id))
+    import events
+    events.state_events(c, device_id, row["name"] if row else device_id, prev, st)
+    if tc is not None and traccar_id is not None and row:
+        keep_power_mode(c, device_id, row["power_mode"], st, tc, traccar_id)
+    return st
+
+
+def keep_power_mode(c, device_id, wanted, st, tc, traccar_id):
+    """The tracker forgets its power mode after a reboot or a power cut (PWRMD goes back to
+    the factory 2). If the owner chose "always on", put it back - over the data link, at most
+    once every 30 minutes, so a tracker that refuses the command is not pestered."""
+    mode = st.get("pwrmd")
+    if mode is None or wanted not in ("awake", "save"):
+        return False
+    want_awake = wanted == "awake"
+    if (mode < 2) == want_awake:
+        return False
+    key = f"pwrmd_fix_{device_id}"
+    if time.time() - float(db.get_status(c).get(key, "0") or 0) < 1800:
+        return False
+    db.set_status(c, **{key: int(time.time())})
+    try:
+        tc.send_command(traccar_id, "custom", {"data": "PWRMD,1#" if want_awake else "PWRMD,2#"})
+        print(f"[gps] {device_id}: power mode was {mode}, sent it back to {'always on' if want_awake else 'power saving'}")
+        return True
+    except TraccarError:
+        return False
+
+
+def ask_status(c):
+    """Send STATUS# over the data link to every connected tracker whose last reply is older
+    than the set interval. Free and silent: no SMS. Returns how many were asked."""
+    s = db.get_settings(c)
+    try:
+        every = float(s.get("status_poll_minutes", "10") or 0) * 60
+    except ValueError:
+        every = 600.0
+    if every <= 0:
+        return 0
+    tc = client(c)
+    if tc is None:
+        return 0
+    asked, now = 0, time.time()
+    for d in tc.devices():
+        if d.get("status") != "online":
+            continue
+        did = PREFIX + str(d.get("uniqueId") or "")
+        row = c.execute("SELECT state FROM devices WHERE id=?", (did,)).fetchone()
+        last_ask = float(db.get_status(c).get(f"status_ask_{did}", "0") or 0)
+        try:
+            last_reply = json.loads(row["state"]).get("ts", 0) if row and row["state"] else 0
+        except ValueError:
+            last_reply = 0
+        if now - max(last_ask, last_reply) < every:
+            continue
+        try:
+            tc.send_command(d.get("id"), "custom", {"data": "STATUS#"})
+            asked += 1
+        except TraccarError:
+            pass
+        db.set_status(c, **{f"status_ask_{did}": int(now)})
+    return asked
 
 
 def send_text(c, device_id, text):
