@@ -276,7 +276,10 @@ def day_summary(c, device_id, day=None):
         """Changes during the day. The first reading only says what the state was, so it
         counts as a change only when it differs from the last reading of the day before."""
         ch, prev = _changes(pts, field), state_before(field)
-        if ch and (prev is None or ch[0][1] == prev):
+        # with no earlier reading, only the unremarkable state (engine off, power connected)
+        # is dropped: an engine found running is worth listing as a start
+        boring = {"ignition": False, "charge": True}[field]
+        if ch and (ch[0][1] == prev or (prev is None and ch[0][1] == boring)):
             ch = ch[1:]
         return ch
 
@@ -328,6 +331,8 @@ def day_summary(c, device_id, day=None):
         "now": {"ignition": lx.get("ignition"), "power": lx.get("power"), "charge": lx.get("charge"),
                 "speed": latest.get("speed"), "ts": latest.get("ts"),
                 "last_on": last_on, "last_off": last_off,
+                "battery": lx.get("battery"), "sat": lx.get("sat"), "rssi": lx.get("rssi"),
+                "lat": latest.get("lat"), "lon": latest.get("lon"),
                 "power_lost": next((t for t, v in reversed(last_pwr) if not v), None),
                 "power_back": next((t for t, v in reversed(last_pwr) if v), None),
                 "odometer": lx.get("total_km")},

@@ -189,6 +189,10 @@ def to_point(pos):
     ts = _ts(pos)
     if ts is None or pos.get("latitude") is None:
         return None
+    # A tracker with no fix yet (just powered on, or LBS with no geolocation service on the
+    # server) can send 0,0 - a point in the Atlantic that draws a line across the whole map.
+    if abs(pos.get("latitude") or 0) < 0.001 and abs(pos.get("longitude") or 0) < 0.001:
+        return None
     sats = _attr(pos, "sat", "satVisible")
     acc = pos.get("accuracy") or 0
     if not acc:

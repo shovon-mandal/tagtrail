@@ -158,6 +158,15 @@ actually ask: **Bike ON / OFF** and since when, **Device ON / OFF** and since wh
 whether it is on its backup battery after a power cut). Then the day's distance, how long
 the engine ran, top speed and number of rides.
 
+Above the numbers is the **current street address** (OpenStreetMap, looked up on the board
+and cached, so a parked bike costs one lookup); tap it to navigate there.
+
+**Customize** on the card picks which readings it shows and in what order: distance,
+engine time, top / average speed, rides, speed now, bike battery voltage, the tracker's own
+battery, power source, mobile signal, satellites, odometer, the day's voltage range, stops,
+last update, last engine on / off. Values are coloured green, amber or red where that means
+something. The choice is saved on the board, so phone and PC show the same card.
+
 **Details** opens the whole day - distance, engine time, rides with their own distance
 (tap **Map** to see one), top and average speed, lowest and highest battery voltage,
 odometer, and every engine and power change with its time. **Previous / Next** step

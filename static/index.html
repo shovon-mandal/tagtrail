@@ -112,7 +112,10 @@ svg{flex:none}
 .handle{display:none}
 .brand{display:flex;align-items:center;gap:8px;font-family:var(--display);font-weight:700;font-size:19px;padding:16px 20px 0;color:var(--ink)}
 .brand svg{width:24px;height:24px;color:var(--river)}
-.head.hero{padding:14px 20px 12px;display:flex;align-items:center;gap:14px;min-height:84px}
+.head.hero{padding:14px 20px 12px;display:flex;flex-wrap:wrap;align-items:center;gap:0 14px;min-height:84px;flex:none}
+.herowide{flex-basis:100%;min-width:0}
+.herowide:empty{display:none}
+.herowide .gstat{margin-top:10px}
 .ringav{position:relative;width:64px;height:64px;flex:none;display:grid;place-items:center}
 .ringav svg.fresh{position:absolute;inset:0;width:64px;height:64px;transform:rotate(-90deg)}
 .ringav .fresh .bg{fill:none;stroke:var(--mist);stroke-width:4}
@@ -124,7 +127,7 @@ svg{flex:none}
 .hero h1{font-family:var(--display);font-size:24px;line-height:1.1;margin:0;font-weight:700;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .hero p{margin:3px 0 0;color:var(--ink-2);font-size:14px;line-height:1.35}
 .hero p b{color:var(--ink);font-weight:600}
-.facts{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:0 20px 12px}
+.facts{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:0 20px 12px;flex:none}
 .facts div{background:var(--mist);border-radius:var(--r-sm);padding:7px 10px;font-size:12px;color:var(--ink-2);line-height:1.25;min-width:0}
 .facts .findhub{grid-column:1 / 3;text-align:center;font-size:12.5px;padding:6px 10px}
 .facts b{display:block;font-size:14px;color:var(--ink);font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -256,7 +259,7 @@ a.btn{color:var(--ink);text-decoration:none;display:inline-block}
 .pwrtoggle .t{flex:1;min-width:0;font-size:13px;line-height:1.3}
 .pwrtoggle .t b{display:block;font-size:13.5px}
 .pwrtoggle .seg{display:flex;border:1px solid var(--line);border-radius:999px;overflow:hidden;flex:none}
-.pwrtoggle .seg button{border:0;background:none;padding:5px 11px;font:600 12.5px/1 inherit;color:var(--ink);cursor:pointer}
+.pwrtoggle .seg button{border:0;background:none;padding:5px 11px;white-space:nowrap;font:600 12.5px/1 inherit;color:var(--ink);cursor:pointer}
 .pwrtoggle .seg button[aria-pressed="true"]{background:var(--c,#1f6feb);color:#fff}
 /* Today card: the day's numbers under the status chips */
 .today{margin-top:9px;border:1px solid var(--line);border-radius:var(--r-sm);background:var(--surface);padding:9px 10px}
@@ -267,6 +270,12 @@ a.btn{color:var(--ink);text-decoration:none;display:inline-block}
 .today .lamp{width:11px;height:11px;border-radius:50%;flex:none;background:var(--line);box-shadow:inset 0 0 0 1px rgba(0,0,0,.12)}
 .today .lamp.on{background:#2f9e44;box-shadow:0 0 0 3px color-mix(in srgb,#2f9e44 22%,transparent)}
 .today .lamp.bad{background:var(--signal);box-shadow:0 0 0 3px color-mix(in srgb,var(--signal) 22%,transparent)}
+.today .tg .ok b{color:#2f9e44} .today .tg .warn b{color:var(--amber)} .today .tg .bad b{color:var(--signal)}
+.today .addr{display:flex;align-items:flex-start;gap:7px;margin:0 0 9px;font-size:13.5px;font-weight:600;color:var(--ink);text-decoration:none;line-height:1.3}
+.today .addr svg{width:15px;height:15px;flex:none;margin-top:1px;color:var(--river)}
+.today .addr span{min-width:0}
+.dashpick{max-height:min(52vh,460px);overflow-y:auto;margin:0 -4px;padding:0 4px}
+.dashpick li{display:flex;align-items:center;gap:8px;padding:6px 0}
 .today .tg{display:grid;grid-template-columns:repeat(4,1fr);gap:4px 8px}
 .today .tg div{min-width:0}
 .today .tg b{display:block;font:700 15px/1.2 "Figtree",sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -390,6 +399,13 @@ input.tgl:checked{background:var(--river)} input.tgl:checked::after{left:21px}
 .stopicon{width:28px;height:28px;border-radius:50%;background:var(--stop);color:#fff;font:700 12.5px/24px "Figtree",sans-serif;text-align:center;border:2px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.3)}
 .nowicon{width:20px;height:20px;border-radius:50%;background:var(--c);border:3px solid #fff;box-shadow:0 0 0 0 var(--c);animation:pulse 2s infinite}
 .replayicon{width:20px;height:20px;border-radius:50%;background:#fff;border:5px solid var(--c);box-shadow:0 1px 6px rgba(0,0,0,.4)}
+.kindchip{display:inline-block;vertical-align:1px;margin-left:3px;font:800 9px/1 "Figtree",sans-serif;letter-spacing:.06em;padding:2px 4px;border-radius:4px;border:1px solid var(--c)}
+.kindchip.gps{background:var(--c);color:#fff}
+.kindchip.tag{background:transparent;color:var(--c)}
+.nowicon{position:relative}
+.nowicon .kind{position:absolute;left:50%;top:100%;transform:translate(-50%,3px);font:800 9.5px/1 "Figtree",sans-serif;letter-spacing:.06em;
+  padding:2px 4px;border-radius:4px;color:#fff;background:var(--c);border:1.5px solid #fff;box-shadow:0 1px 3px rgba(0,0,0,.3);white-space:nowrap;pointer-events:none}
+.nowicon .kind.tag{background:#fff;color:var(--c);border-color:var(--c);top:auto;bottom:100%;transform:translate(-50%,-3px)}
 .nowicon.ic,.replayicon.ic{width:36px;height:36px;display:grid;place-items:center;background:var(--c);border:3px solid #fff}
 .nowicon.ic svg,.replayicon.ic svg{width:18px;height:18px}
 @keyframes pulse{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--c) 60%,transparent)}70%{box-shadow:0 0 0 16px transparent}100%{box-shadow:0 0 0 0 transparent}}
@@ -727,6 +743,10 @@ function drawTrail(id, main){
       L.circleMarker([p.lat, p.lon], {radius: 4, color: "#fff", weight: 1.5, fillColor: color, fillOpacity: 1})
         .bindPopup(`<b>Seen here ${hm(p.ts)}</b>, ${dayname(p.ts)}<br>` + reportPopup(p)).addTo(pathLayer);
     }
+  } else if (!main && S.settings.other_trails !== "1") {
+    // Another device on the map (the backup tag, say) only shows where it is now. A tag is seen
+    // only when a phone passes it, so its trail is long straight lines across the city that
+    // say nothing about the route and bury the selected device's real path.
   } else if (style === "line" || style === "road") {
     // path with fade: older segments are lighter. long gaps are dashed (no reports in between)
     for (let i = 1; i < pts.length; i++) {
@@ -776,7 +796,8 @@ function drawTrail(id, main){
   }
   const last = pts[pts.length-1];
   const ic = devIcon(id), big = ic !== "dot";
-  L.marker([last.lat,last.lon], {icon: L.divIcon({className:"", html:`<div class="nowicon${big ? " ic" : ""}" style="--c:${color}">${iconSvg(ic, "#fff")}</div>`, iconSize: big ? [34,34] : [18,18]}), zIndexOffset: 900})
+  const kind = isGps(id) ? "GPS" : "TAG";
+  L.marker([last.lat,last.lon], {icon: L.divIcon({className:"", html:`<div class="nowicon${big ? " ic" : ""}" style="--c:${color}">${iconSvg(ic, "#fff")}<span class="kind ${kind.toLowerCase()}">${kind}</span></div>`, iconSize: big ? [34,34] : [18,18]}), zIndexOffset: main ? 950 : 900})
     .bindPopup(`<b>${esc(devName(id))}</b><br>` + reportPopup(last))
     .addTo(trailLayer);
 }
@@ -1168,7 +1189,7 @@ function renderTags(){
   box.innerHTML = S.devices.filter(d => !d.hidden).map(d => `
     <div class="tag" style="--c:${d.color}" aria-pressed="${d.id === S.selected}">
       <button class="sel" data-id="${esc(d.id)}">${avatar(d)}
-        <span><span class="nm">${esc(d.name)}</span><span class="sub">${d.last_error ? t("Tag problem") : d.last_ts ? ago(d.last_ts) : "Waiting for first report"}</span></span></button>
+        <span><span class="nm">${esc(d.name)} <span class="kindchip ${isGps(d.id) ? "gps" : "tag"}">${isGps(d.id) ? "GPS" : "TAG"}</span></span><span class="sub">${d.last_error ? t("Tag problem") : d.last_ts ? ago(d.last_ts) : "Waiting for first report"}</span></span></button>
       ${d.id === S.selected ? "" : `<button class="eye ${S.visible.has(d.id) ? "" : "off"}" data-eye="${esc(d.id)}" title="${esc(t("Show on map"))}" aria-label="${esc(t("Show on map"))}: ${esc(d.name)}">${EYE}</button>`}
     </div>`).join("") + (S.devices.some(d => d.hidden) ? `<button class="tag" id="hiddenchip" style="padding:8px 14px;color:var(--ink-2)">${S.devices.filter(d => d.hidden).length} hidden</button>` : "");
   const hc = $("#hiddenchip"); if (hc) hc.onclick = () => { switchTab("settings"); if (mobile()) sheet("full"); };
@@ -1223,6 +1244,7 @@ function renderFacts(){
   const box = $("#facts"), d = S.devices.find(x => x.id === S.selected), p = d?.last;
   if (!p) { box.innerHTML = ""; box.hidden = true; return; }
   box.hidden = false;
+  if (isGps(d.id)) { box.innerHTML = ""; box.hidden = true; return; }   // chips + Today card already say it all
   const s = srcOf(p), me = myPhone();
   /* A GPS tracker reports things a Bluetooth tag never can - speed, the bike's battery,
      how many satellites it has and whether the ignition is on - so it gets its own tiles. */
@@ -1231,7 +1253,7 @@ function renderFacts(){
     return [
       [kmh(g.speed), g.moving ? "Speed (moving)" : "Speed"],
       g.power ? [g.power, "Bike battery"] : [accTxt(p.accuracy), "Accuracy"],
-      [`${hm(p.ts)}, ${ago(p.ts)}`, "Fixed at"],
+      [`${hm(p.ts)}, ${ago(p.ts)}`, "Location updated"],
       g.ignition ? [g.ignition, "Ignition"] : [g.sat != null ? `${g.sat} sats` : (delayTxt(p) || "-"), g.sat != null ? "Satellites" : "Reached TagTrail"],
     ];
   })() : [
@@ -1259,7 +1281,8 @@ function renderHero(){
   h.innerHTML = `<div class="ringav" style="--c:${d.color}" title="${esc(d.last_ts ? dayname(d.last_ts) + " " + hm(d.last_ts) : "")}">
       <svg class="fresh" viewBox="0 0 64 64" aria-hidden="true"><circle class="bg" cx="32" cy="32" r="29"/><circle class="fg" cx="32" cy="32" r="29" stroke-dasharray="${C.toFixed(1)}" stroke-dashoffset="${(C * (1 - fresh)).toFixed(1)}"/></svg>
       ${avatar({...d, last_error: ""})}</div>
-    <div class="who"><h1>${esc(d.name)}</h1><p>${line}</p>${isGps(d.id) ? gpsStatus(d) : ""}<div class="today" id="today" hidden></div>${d.watch_on ? `<span class="watchchip">${d.watch_alerted ? "Moved while watched" : d.watch_lat == null ? "Watch on, waiting for a fresh report" : (d.watch_auto ? "Night guard since " : "Watching since ") + hm(d.watch_since)}</span>` : ""}${d.last_error ? `<button class="flag" data-gosys>${t("Tag problem")}</button>` : ""}</div>`;
+    <div class="who"><h1>${esc(d.name)}</h1><p>${line}</p>${d.watch_on ? `<span class="watchchip">${d.watch_alerted ? "Moved while watched" : d.watch_lat == null ? "Watch on, waiting for a fresh report" : (d.watch_auto ? "Night guard since " : "Watching since ") + hm(d.watch_since)}</span>` : ""}${d.last_error ? `<button class="flag" data-gosys>${t("Tag problem")}</button>` : ""}</div>
+    <div class="herowide">${isGps(d.id) ? gpsStatus(d) : ""}<div class="today" id="today" hidden></div></div>`;
   h.querySelectorAll("[data-gosys]").forEach(b => b.onclick = () => { switchTab("system"); if (mobile()) sheet("half"); });
   h.querySelectorAll("[data-pwr]").forEach(b => b.onclick = () => setPowerMode(d, b.dataset.pwr));
   loadToday(d);
@@ -1280,12 +1303,7 @@ async function loadToday(d){
   const box = $("#today");
   if (!box || S.selected !== d.id) return;
   const t = S.dayCache[d.id].data, n = t.now || {};
-  const cells = t.gps ? [
-    [`${(t.km || 0).toFixed(1)} km`, "Today"],
-    [durMin(t.engine_minutes), "Engine ran"],
-    [t.max_speed != null ? `${Math.round(t.max_speed)} km/h` : "-", "Top speed"],
-    [String((t.rides || []).length), (t.rides || []).length === 1 ? "Ride" : "Rides"],
-  ] : [
+  const cells = t.gps ? dashKeys().map(k => DASH[k] && DASH[k][1](t, n, d)).filter(Boolean) : [
     [`${(t.km || 0).toFixed(1)} km`, "Today"],
     [String(t.stops || 0), "Stops"],
     [String(t.reports || 0), "Reports"],
@@ -1311,13 +1329,81 @@ async function loadToday(d){
     </div>`;
   }
   box.hidden = false;
-  box.innerHTML = `${rows}<div class="tg">${cells.map(([v, k]) => `<div><b>${v}</b><small>${k}</small></div>`).join("")}</div>
-    ${t.gps ? `<div class="tl"><span>Last bike on <b>${hmOr(n.last_on)}</b> &middot; off <b>${hmOr(n.last_off)}</b></span>
-      <button class="btn small" id="today-more">Details</button></div>` : `<div class="tl"><span></span><button class="btn small" id="today-more">Details</button></div>`}
+  const pos = t.gps ? (n.lat != null ? n : null) : (d.last?.lat != null ? d.last : null);
+  box.innerHTML = `${rows}${pos ? `<a class="addr" id="today-addr" href="${mapsDir(pos)}" target="_blank" rel="noopener">${ui("nav")}<span>${esc(addrFor(pos) || `${pos.lat.toFixed(5)}, ${pos.lon.toFixed(5)}`)}</span></a>` : ""}
+    <div class="tg">${cells.map(([v, k, cls]) => `<div class="${cls || ""}"><b>${v}</b><small>${k}</small></div>`).join("")}</div>
+    <div class="tl">${t.gps ? `<span>Last bike on <b>${hmOr(n.last_on)}</b> &middot; off <b>${hmOr(n.last_off)}</b></span>` : "<span></span>"}
+      <span class="row" style="gap:5px;flex:none">${t.gps ? `<button class="btn small" id="today-custom" title="Choose what this card shows">Customize</button>` : ""}<button class="btn small" id="today-more">Details</button></span></div>
     ${b ? `<div class="bk${b.newer ? " alarm" : ""}"><span class="tag2">Backup tag</span>
       <span>${b.newer ? `GPS is silent, but <b>${esc(b.name)}</b> was seen ${ago(b.last)}` :
         `${esc(b.name)}: ${b.last ? `seen ${ago(b.last)}` : "not seen yet"}${b.apart_m != null ? `, ${km(b.apart_m)} from the GPS` : ""}${b.km ? ` &middot; ${b.km.toFixed(1)} km today` : ""}`}</span></div>` : ""}`;
   $("#today-more").onclick = () => openDay(d);
+  const cu = $("#today-custom"); if (cu) cu.onclick = () => openDashCustom(d);
+  if (pos && !addrFor(pos)) lookupAddr(pos).then(txt => { const a = $("#today-addr span"); if (txt && a && S.selected === d.id) a.textContent = txt; });
+}
+
+/* ---------- dashboard tiles ----------
+   Every reading the Today card can show. The owner picks which, and in what order
+   (Customize on the card, or Settings > GPS trackers). Each returns [value, label, colour]. */
+const pct = v => v == null ? "-" : `${Math.round(v)}%`;
+const DASH = {
+  today_km:    ["Distance today",   t => [`${(t.km || 0).toFixed(1)} km`, "Today"]],
+  engine:      ["Engine run time",  t => [durMin(t.engine_minutes), "Engine ran"]],
+  top_speed:   ["Top speed today",  t => [t.max_speed != null ? `${Math.round(t.max_speed)} km/h` : "-", "Top speed"]],
+  avg_speed:   ["Average speed",    t => [t.avg_speed != null ? `${Math.round(t.avg_speed)} km/h` : "-", "Avg moving"]],
+  rides:       ["Rides today",      t => [String((t.rides || []).length), (t.rides || []).length === 1 ? "Ride" : "Rides"]],
+  speed:       ["Speed now",        (t, n) => [n.speed != null ? `${Math.round(n.speed)} km/h` : "-", "Speed now"]],
+  bike_volts:  ["Bike battery (V)", (t, n) => { const v = n.power; return [v != null ? `${Number(v).toFixed(1)} V` : "-", "Bike battery", v == null ? "" : v < 11.8 ? "bad" : v < 12.2 ? "warn" : "ok"]; }],
+  device_batt: ["Tracker's own battery", (t, n) => [pct(n.battery), "Tracker battery", n.battery == null ? "" : n.battery < 20 ? "bad" : n.battery < 50 ? "warn" : "ok"]],
+  power_src:   ["Power source",     (t, n) => [n.charge === false ? "Own battery" : n.charge === true ? "Bike" : "-", "Powered by", n.charge === false ? "bad" : n.charge === true ? "ok" : ""]],
+  signal:      ["Mobile signal",    (t, n) => [n.rssi != null ? `${n.rssi}/5` : "-", "Signal", n.rssi == null ? "" : n.rssi <= 1 ? "bad" : n.rssi <= 2 ? "warn" : "ok"]],
+  sats:        ["GPS satellites",   (t, n) => [n.sat != null ? String(n.sat) : "-", "Satellites", n.sat == null ? "" : n.sat < 4 ? "bad" : n.sat < 7 ? "warn" : "ok"]],
+  odometer:    ["Odometer",         (t, n) => [n.odometer != null ? `${Math.round(n.odometer)} km` : "-", "Odometer"]],
+  volts_range: ["Battery low / high today", t => [t.volts_min != null ? `${t.volts_min.toFixed(1)}-${t.volts_max.toFixed(1)}` : "-", "Volts today"]],
+  stops:       ["Stops today",      t => [String(t.stops || 0), "Stops"]],
+  updated:     ["Last location update", (t, n) => [n.ts ? hm(n.ts) : "-", n.ts ? "Updated " + ago(n.ts) : "Updated"]],
+  last_on:     ["Last engine on",   (t, n) => [hmOr(n.last_on), "Engine on"]],
+  last_off:    ["Last engine off",  (t, n) => [hmOr(n.last_off), "Engine off"]],
+};
+const DASH_DEFAULT = "today_km,engine,top_speed,rides,bike_volts,device_batt,signal,updated";
+const dashKeys = () => (S.settings.dash_tiles || DASH_DEFAULT).split(",").map(x => x.trim()).filter(k => DASH[k]);
+
+async function openDashCustom(d){
+  const dlg = $("#ask");
+  let order = [...dashKeys(), ...Object.keys(DASH).filter(k => !dashKeys().includes(k))];
+  let on = new Set(dashKeys());
+  const draw = () => {
+    dlg.innerHTML = `<div class="dlg-b" style="padding-top:18px"><p style="margin:0 0 4px;font-weight:700;font-size:16px">Customize the card</p>
+      <p class="note" style="margin:0 0 10px">Tick what to show; the arrows set the order. Four fit on a row.</p>
+      <ul class="list dashpick">${order.map((k, i) => `<li><label class="row" style="gap:9px;flex:1;cursor:pointer"><input type="checkbox" data-k="${k}" ${on.has(k) ? "checked" : ""}><span>${esc(DASH[k][0])}</span></label>
+        <button class="btn small" data-up="${i}" ${i ? "" : "disabled"} aria-label="Move up">&uarr;</button></li>`).join("")}</ul>
+      <div class="row" style="justify-content:space-between;margin-top:12px"><button class="btn" data-reset>Default</button>
+        <span class="row" style="gap:6px"><button class="btn" data-no>Cancel</button><button class="btn primary" data-ok>Save</button></span></div></div>`;
+    dlg.querySelectorAll("[data-k]").forEach(c => c.onchange = () => { c.checked ? on.add(c.dataset.k) : on.delete(c.dataset.k); });
+    dlg.querySelectorAll("[data-up]").forEach(b => b.onclick = () => { const i = +b.dataset.up; [order[i-1], order[i]] = [order[i], order[i-1]]; draw(); });
+    dlg.querySelector("[data-reset]").onclick = () => { on = new Set(DASH_DEFAULT.split(",")); order = [...DASH_DEFAULT.split(","), ...Object.keys(DASH).filter(k => !on.has(k))]; draw(); };
+    dlg.querySelector("[data-no]").onclick = () => dlg.close();
+    dlg.querySelector("[data-ok]").onclick = async () => {
+      const val = order.filter(k => on.has(k)).join(",");
+      if (!val) return toast("Pick at least one.");
+      S.settings = await api("/api/settings", {method:"POST", body:{dash_tiles: val}});
+      dlg.close(); toast("Saved"); loadToday(d);
+    };
+  };
+  draw(); dlg.showModal();
+}
+
+/* ---------- street address of the current position (OpenStreetMap, cached on the board) ---------- */
+const addrKey = p => `${p.lat.toFixed(4)},${p.lon.toFixed(4)}`;
+const addrFor = p => (S.addr || {})[addrKey(p)];
+async function lookupAddr(p){
+  S.addr = S.addr || {};
+  const k = addrKey(p);
+  if (k in S.addr) return S.addr[k];
+  S.addr[k] = "";                                  // one request per spot, even if the card redraws meanwhile
+  try { const r = await api(`/api/address?lat=${p.lat}&lon=${p.lon}`); S.addr[k] = r.text || ""; }
+  catch(e) { /* coordinates stay on screen */ }
+  return S.addr[k];
 }
 
 /* Show one stretch of time on the map (a ride), the same way a trip from the Trail tab is shown. */
@@ -1383,7 +1469,7 @@ async function openDay(d, date){
             <span style="width:34%;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(x.name)}${x.id === S.settings.backup_tag ? " <small>(backup)</small>" : ""}</span>
             <span style="flex:1"><div class="bar" style="width:${(x.km / max * 100).toFixed(1)}%"></div></span>
             <b style="width:62px;text-align:right">${x.km.toFixed(1)} km</b></div>`).join("")}
-        <p class="note" style="margin:10px 0 0">The GPS tracker measures every turn; a tag is only seen when a phone passes it, so its distance is a straight-line estimate between sightings and usually comes out lower.</p>
+        <p class="note" style="margin:10px 0 0">The GPS tracker measures every turn. A tag is only seen when a phone passes it, so its distance is straight lines between sightings: lower when it misses parts of the trip, higher when a finder phone's position is off. Trust the GPS figure.</p>
       </div>`;
     dlg.querySelector("[data-x]").onclick = () => dlg.close();
     dlg.querySelectorAll("[data-day]").forEach(btn => btn.onclick = () => draw(btn.dataset.day));
@@ -1410,7 +1496,7 @@ function gpsStatus(d){
     `<span class="${online ? "ok" : "bad"}">${online ? "Online" : "Offline"}</span>`,
     x.ignition === true ? `<span class="ok">Engine on</span>` : x.ignition === false ? `<span class="off">Engine off</span>` : "",
     v != null ? `<span class="${vCls}" title="Bike battery">${v.toFixed(1)} V</span>` : "",
-    x.charge != null || v != null ? `<span class="${ext ? "ok" : "bad"}" title="Where the tracker gets its power">${ext ? "Power connected" : "On backup battery"}</span>` : "",
+    x.charge != null || v != null ? `<span class="${ext ? "ok" : "bad"}" title="Where the tracker gets its power">${ext ? "Powered by bike battery" : "On its own battery"}</span>` : "",
     p.speed > 2 ? `<span class="warn">${Math.round(p.speed)} km/h</span>` : "",
     x.blocked === true ? `<span class="bad">Engine cut</span>` : "",
   ].filter(Boolean).join("");
@@ -1946,6 +2032,7 @@ function renderSettings(){
     ${num("path_max_speed_kmh", "Max speed", "Faster jumps are treated as wrong reports.", "km/h", 'min="10" max="500"')}
     ${num("path_max_accuracy_m", "Max report error", "Less accurate reports are left out of the path.", "m", 'min="20" max="5000"')}
     ${num("path_gap_minutes", "Break the line after", "No straight line across a longer gap.", "min", 'min="5" max="1440"')}
+    <label class="field"><div class="lbl"><b>Trails of the other devices</b><span>Off: devices you are not looking at only show where they are now. A tag's trail is straight lines between the moments a phone happened to pass it, which clutter the map.</span></div><input type="checkbox" data-s="other_trails" ${s.other_trails === "1" ? "checked" : ""}></label>
     <div class="field"><div class="lbl"><b>Road route for</b><span>The Road path follows roads that suit this. Steps are looked up once on the free OpenStreetMap routing service and kept on the board.</span></div>
       <select data-s="route_profile">${[["bike", "Bicycle"], ["car", "Car / motorbike"], ["foot", "Walking"]].map(([v, l]) => `<option value="${v}" ${(s.route_profile || "bike") === v ? "selected" : ""}>${l}</option>`).join("")}</select></div>
   </section>
@@ -1972,6 +2059,7 @@ function renderSettings(){
     if (k === "maps_api_key") setBase(S.base);
     if (k === "backup_tag" || /^(stop_|path_)/.test(k)) S.dayCache = {};
     if (/^(stop_|path_|route_)/.test(k)) { S.routes = {}; loadTracks(false); }
+    if (k === "other_trails") drawTrails();
     if (k === "notify_url") { loadHealth(); renderSettings(); }
   });
   const gpsRes = $("#s-gps-res");

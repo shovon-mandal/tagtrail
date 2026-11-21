@@ -58,6 +58,9 @@ DEFAULT_SETTINGS = {
     "sms_alt_name": "TrackerKing",            # the maker's own platform, for the "switch back" SMS
     "sms_alt_server": "39.109.70.77,8011",    # its address and port
     "default_device": "",         # which tracker the app opens on
+    "dash_tiles": "today_km,engine,top_speed,rides,bike_volts,device_batt,signal,updated",   # Today card tiles, in order
+    "show_address": "1",          # look up the street address of the current position (OpenStreetMap)
+    "other_trails": "0",          # 1 = also draw the trails of the devices you are not looking at
     "backup_tag": "",             # a Bluetooth tag hidden on the same bike: the fallback when the GPS goes quiet
 }
 
@@ -119,6 +122,11 @@ CREATE TABLE IF NOT EXISTS shares (
 CREATE TABLE IF NOT EXISTS route_cache (
     key         TEXT PRIMARY KEY,           -- profile + both end points of one path step
     coords      TEXT NOT NULL,              -- JSON [[lat, lon], ...] along roads (or the straight line)
+    created_at  INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS addresses (
+    key         TEXT PRIMARY KEY,           -- lat,lon rounded to about 11 m
+    text        TEXT NOT NULL,              -- street address from OpenStreetMap
     created_at  INTEGER NOT NULL
 );
 CREATE TABLE IF NOT EXISTS status (
