@@ -460,6 +460,11 @@ input.tgl:checked{background:var(--river)} input.tgl:checked::after{left:21px}
   #panel.full{height:88vh}
   #panel.mini{height:auto}
   #panel.mini .range,#panel.mini .daypick,#panel.mini .custom,#panel.mini .tabpane{display:none}
+  /* pulled down: only the name, the status chips and the buttons, so most of the screen is map */
+  #panel.mini .herowide .pwrtoggle,#panel.mini .today,#panel.mini nav.tabs{display:none}
+  #panel.mini .head.hero{padding-bottom:4px}
+  #panel.mini .ringav{width:44px;height:44px}#panel.mini .ringav svg.fresh{width:44px;height:44px}#panel.mini .ringav .av{width:34px;height:34px}
+  #panel.mini .hero h1{font-size:18px}
   #panel.dragging{transition:none}
   .handle{display:block;width:100%;border:0;background:none;padding:10px 0 2px;touch-action:none}
   .handle::before{content:"";display:block;width:42px;height:5px;border-radius:3px;background:var(--line);margin:0 auto}
