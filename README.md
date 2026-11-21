@@ -124,7 +124,7 @@ The collector keeps fetching in the background from then on.
 The tracker appears next to the tags with a motorbike icon.
 
 **Locate now** gets a fresh GPS fix, never an old spot or a mobile-tower guess. If power
-saving has the GPS asleep, it wakes it (`PWRMD,1#`), asks for the position (`WHERE#`),
+saving has the GPS asleep, it wakes it (`PWRMD,0#`), asks for the position (`WHERE#`),
 waits up to two and a half minutes for a fix newer than the tap, flies the map there, and
 puts power saving back. The card always says what the position on screen is: a green
 **GPS fix** with its time, or an amber **Last known spot** when the tracker has no fix.
@@ -160,6 +160,14 @@ spare the battery. One tap sends the command.
 The first GPS tracker becomes what TagTrail opens on, and trackers are listed before the
 tags. Change it under Settings > Open on.
 
+### Engine off: where it stopped, then every few minutes
+
+The moment the engine is switched off you get a notification with where it stopped (a
+named place or the street), and from then on TagTrail asks the tracker for its position
+every 5 minutes (Settings > GPS trackers), over the internet - free, no SMS. **Locate now**
+asks at once. With power saving on, the GPS is asleep and those answers repeat the last fix
+(kept, but never shown as a new location); turn power saving off for a fresh fix each time.
+
 ### Wiring the 12 V wire to the ignition
 
 If the red wire is joined to the ignition line instead of straight to the battery, tick
@@ -180,7 +188,9 @@ tracker is fed by the bike or by its own cell, the ignition, and the power savin
 - **Power saving mode** on the card shows what the tracker last *confirmed*, not only what
   was sent. Choose *Off* (GPS always on) and TagTrail keeps it that way: a tracker drops
   back to the factory mode after a reboot or a power cut, and when its reply shows that,
-  TagTrail sends `PWRMD,1#` again by itself (at most once every 30 minutes).
+  TagTrail sends `PWRMD,0#` again by itself (at most once every 10 minutes). On this
+  firmware `PWRMD,1#` is ignored; `PWRMD,0#` turns power saving off and the tracker then
+  reports `PWRMD:1`.
 
 ### Today, and every other day
 

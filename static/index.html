@@ -1734,7 +1734,8 @@ function gpsStatus(d){
         <button data-pwr="awake" aria-pressed="${shown === "off"}">Off</button></div></div>`;
 }
 async function setPowerMode(d, mode){
-  const text = mode === "awake" ? "PWRMD,1#" : "PWRMD,2#";
+  // this firmware ignores PWRMD,1#; PWRMD,0# switches power saving off (it then reports PWRMD:1)
+  const text = mode === "awake" ? "PWRMD,0#" : "PWRMD,2#";
   const ok = await sendToTracker(d, text, mode === "awake" ? "Power saving off (GPS always on)" : "Power saving on");
   if (!ok) return;
   S.devices = await api(`/api/devices/${encodeURIComponent(d.id)}`, {method:"PATCH", body:{power_mode: mode}});
@@ -2298,6 +2299,7 @@ function renderSettings(){
     <div class="field wide"><div class="lbl"><b>Email</b><span>Your Traccar account.</span></div><input type="email" data-s="traccar_user" value="${esc(s.traccar_user || "")}" placeholder="you@example.com" autocomplete="off"></div>
     <div class="field wide"><div class="lbl"><b>Password</b><span>Kept on the board only; never sent back to this page.</span></div><input type="password" data-s="traccar_pass" value="${esc(s.traccar_pass || "")}" placeholder="${s.traccar_pass ? "unchanged" : ""}" autocomplete="new-password"></div>
     ${num("traccar_poll_seconds", "Ask Traccar every", "How often to look for new positions.", "s", 'min="15" max="3600" step="5"')}
+    ${num("parked_locate_minutes", "Engine off: ask for the position every", "While the engine is off the tracker reports rarely. TagTrail asks it where it is this often, over the internet (free, no SMS). With power saving on its GPS is asleep and the answer is its last fix; turn power saving off for a fresh fix each time. 0 switches it off.", "min", 'min="0" max="240"')}
     ${num("status_poll_minutes", "Check battery and power mode every", "TagTrail sends the tracker STATUS# over the internet (never SMS, no charge) and reads the voltage, power source and power saving mode from its reply. 0 switches it off.", "min", 'min="0" max="1440"')}
     <div class="field"><div class="lbl"><b>Backup tag</b><span>A Bluetooth tag hidden somewhere else on the same bike. The GPS stays the main tracker; the tag is shown under it, and if the GPS goes quiet while the tag is still seen, the bike's card says so in red. A thief who finds and cuts the wired tracker rarely finds the tag too.</span></div>
       <select data-s="backup_tag"><option value="">None</option>${S.devices.filter(d => !isGps(d.id)).map(d => `<option value="${esc(d.id)}" ${s.backup_tag === d.id ? "selected" : ""}>${esc(d.name)}</option>`).join("")}</select></div>

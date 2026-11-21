@@ -111,8 +111,22 @@ def handle_new_points(c, device_id, device_name, new_points, notify=True):
     return found
 
 
+WHERE_EVENTS = {"ignition", "ignoff", "alarm", "backup", "watch", "speed", "lowvolt"}
+
+
 def emit(c, device_id, place_id, event, ts, text, lat=None, lon=None, url=None):
     """Store one alert and push it to the phone."""
+    # say where, for the alerts you act on: a named place if there is one, else the street
+    if event in WHERE_EVENTS and lat is not None and " at " not in text and " near " not in text:
+        where = analysis.label_place(lat, lon, db.list_places(c))
+        if not where:
+            try:
+                import address
+                where = address.lookup_with(c, lat, lon)
+            except Exception:
+                where = ""
+        if where:
+            text = f"{text} at {where}"
     msg = text if event == "summary" else f"{text} ({datetime.datetime.fromtimestamp(ts).strftime('%d %b %H:%M')})"
     db.add_alert(c, device_id, place_id, event, ts, msg, lat, lon)
     print(f"[alert] {msg}")

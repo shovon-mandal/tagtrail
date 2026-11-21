@@ -34,6 +34,11 @@ import urllib.request
 import db
 
 PREFIX = "gps:"
+# Power saving off ("GPS stays awake"). On the TrackerKing EC33 firmware PWRMD,1# is ignored,
+# while PWRMD,0# was accepted (the tracker then reports PWRMD:1). PWRMD,2# is the factory
+# power saving. The reported value is read as: 2 = power saving on, anything lower = off.
+PWRMD_AWAKE = "PWRMD,0#"
+PWRMD_SAVE = "PWRMD,2#"
 TIMEOUT = 25
 KNOTS_TO_KMH = 1.852
 BACKFILL_DAYS = 7          # history pulled in the first time a tracker is seen
@@ -298,8 +303,8 @@ def poll(c, tc=None, on_new=None):
             # answers to STATUS#, CXZT, WHERE# ... (see Traccar.command_results for why events)
             for res, ts in _command_answers(c, tc, d.get("id"), did, raw, now):
                 _, wp = record_reply(c, did, ts, res, "net", tc, d.get("id"))
-                if wp:                                      # a WHERE# answer is a position too
-                    pts.append(wp)
+                if wp and wp["extra"].get("valid"):         # a fresh WHERE# fix is a position too;
+                    pts.append(wp)                          # a repeat of an old one is not
             result = f"ok {len(pts)}"
         except TraccarError as e:
             pts, err, result = [], str(e), "error"
@@ -317,6 +322,7 @@ def poll(c, tc=None, on_new=None):
             on_new(did, name, new)
     try:
         ask_status(c)
+        parked_locate(c, tc)
     except TraccarError:
         pass
     return checked, total_new
@@ -421,7 +427,7 @@ SMS_COMMANDS = [
     ("How often",   "t_live",  "Report every 10 s",     "TIMER,10,10#",        "Live tracking. Uses the most data and battery."),
     ("How often",   "t_norm",  "Report every 30 s",     "TIMER,30,30#",        "A good balance, and the factory default."),
     ("How often",   "t_save",  "Report every 5 min",    "TIMER,300,300#",      "Saves data when the bike is parked a lot."),
-    ("Power",       "pwr_full", "Never sleep",          "PWRMD,1#",            "GPS stays awake even with the ignition off. Flattens a battery faster."),
+    ("Power",       "pwr_full", "Never sleep",          "PWRMD,0#",            "Power saving off: GPS stays awake with the ignition off (the tracker then reports PWRMD:1)."),
     ("Power",       "pwr_save", "Sleep when parked",    "PWRMD,2#",            "The factory setting: GPS wakes with the ignition."),
     ("Time",        "tz_bd",   "Time zone: Bangladesh", "TIMEZONE,E,6,0#",     "UTC+6."),
 ]
@@ -644,15 +650,60 @@ def keep_power_mode(c, device_id, wanted, st, tc, traccar_id):
     if (mode < 2) == want_awake:
         return False
     key = f"pwrmd_fix_{device_id}"
-    if time.time() - float(db.get_status(c).get(key, "0") or 0) < 1800:
+    if time.time() - float(db.get_status(c).get(key, "0") or 0) < 600:
         return False
     db.set_status(c, **{key: int(time.time())})
     try:
-        tc.send_command(traccar_id, "custom", {"data": "PWRMD,1#" if want_awake else "PWRMD,2#"})
-        print(f"[gps] {device_id}: power mode was {mode}, sent it back to {'always on' if want_awake else 'power saving'}")
+        tc.send_command(traccar_id, "custom", {"data": PWRMD_AWAKE if want_awake else PWRMD_SAVE})
+        print(f"[gps] {device_id}: power mode was {mode}, sent {PWRMD_AWAKE if want_awake else PWRMD_SAVE}")
         return True
     except TraccarError:
         return False
+
+
+def parked_locate(c, tc):
+    """With the engine off a tracker reports rarely, so a bike pushed or carried away could go
+    unseen for a long time. While the engine is off, ask each connected tracker for its
+    position (WHERE#) every `parked_locate_minutes`. The answer comes back over the internet:
+    free, no SMS. With power saving on, the GPS is asleep and the answer is the last fix
+    (stored, but never shown as a fresh location); with it off, each answer is a new fix."""
+    s = db.get_settings(c)
+    try:
+        every = float(s.get("parked_locate_minutes", "5") or 0) * 60
+    except ValueError:
+        every = 300.0
+    if every <= 0:
+        return 0
+    asked, now = 0, time.time()
+    for d in tc.devices():
+        if d.get("status") != "online":
+            continue
+        did = PREFIX + str(d.get("uniqueId") or "")
+        row = c.execute("SELECT state FROM devices WHERE id=?", (did,)).fetchone()
+        try:
+            st = json.loads(row["state"]) if row and row["state"] else {}
+        except ValueError:
+            st = {}
+        ign = c.execute("SELECT extra FROM points WHERE device_id=? AND extra LIKE '%ignition%' ORDER BY ts DESC LIMIT 1",
+                        (did,)).fetchone()
+        try:
+            pos_ign = json.loads(ign["extra"]).get("ignition") if ign else None
+        except ValueError:
+            pos_ign = None
+        engine_on = st.get("acc") if st.get("acc") is not None else pos_ign
+        if engine_on is not False:                   # running (it reports by itself) or unknown
+            continue
+        last_fix = c.execute("SELECT MAX(ts) FROM points WHERE device_id=? AND lat IS NOT NULL", (did,)).fetchone()[0] or 0
+        last_ask = float(db.get_status(c).get(f"parked_ask_{did}", "0") or 0)
+        if now - max(last_fix, last_ask) < every:
+            continue
+        try:
+            tc.send_command(d.get("id"), "custom", {"data": "WHERE#"})
+            asked += 1
+        except TraccarError:
+            pass
+        db.set_status(c, **{f"parked_ask_{did}": int(now)})
+    return asked
 
 
 def ask_status(c):
@@ -693,7 +744,7 @@ def ask_status(c):
 def locate(c, device_id):
     """Get a fresh GPS fix now. With power saving on, the GPS is asleep while the ignition is
     off and the tracker would answer with its last spot (or a mobile-tower guess), so wake the
-    GPS first (PWRMD,1#), then ask for the position (WHERE#). The app waits for a fix newer
+    GPS first (power saving off), then ask for the position (WHERE#). The app waits for a fix newer
     than this moment and then calls locate_done(), which puts power saving back if it was on."""
     st = {}
     row = c.execute("SELECT state FROM devices WHERE id=?", (device_id,)).fetchone()
@@ -703,7 +754,7 @@ def locate(c, device_id):
         st = {}
     asleep = st.get("pwrmd") is None or st.get("pwrmd") >= 2
     if asleep:
-        send_text(c, device_id, "PWRMD,1#")
+        send_text(c, device_id, PWRMD_AWAKE)
     send_text(c, device_id, "WHERE#")
     return {"sent_at": int(time.time()), "woke": asleep}
 
@@ -713,12 +764,12 @@ def locate_done(c, device_id):
     row = c.execute("SELECT power_mode FROM devices WHERE id=?", (device_id,)).fetchone()
     if row and row["power_mode"] == "awake":
         return False
-    send_text(c, device_id, "PWRMD,2#")
+    send_text(c, device_id, PWRMD_SAVE)
     return True
 
 
 def send_text(c, device_id, text):
-    """Send an SMS-style command (e.g. PWRMD,1#) over the mobile data link instead of SMS.
+    """Send an SMS-style command (e.g. STATUS#) over the mobile data link instead of SMS.
 
     Traccar wraps a `custom` command in the tracker's own protocol (for GT06 an
     "online command" packet), so it reaches the device in a second or two, costs no

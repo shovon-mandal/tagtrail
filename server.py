@@ -491,50 +491,16 @@ def api_day():
             return jsonify({"error": "Bad date, use YYYY-MM-DD."}), 400
 
 
-_ADDR_LOCK = threading.Lock()
-_ADDR_LAST = [0.0]
-
-
 @app.get("/api/address")
 @protected
 def api_address():
-    """Street address for a position, from OpenStreetMap (Nominatim), cached on the board.
-    Positions are rounded to about 11 m, so a parked bike costs one lookup, not one a minute.
-    Nominatim asks for at most one request a second and a real User-Agent; both are kept."""
+    """Street address for a position (see address.py)."""
+    import address
     try:
         lat, lon = float(request.args["lat"]), float(request.args["lon"])
     except (KeyError, ValueError):
         return jsonify({"error": "lat and lon are needed"}), 400
-    key = f"{lat:.4f},{lon:.4f}"
-    with db.session() as c:
-        if db.get_settings(c).get("show_address", "1") != "1":
-            return jsonify({"text": ""})
-        row = c.execute("SELECT text FROM addresses WHERE key=?", (key,)).fetchone()
-    if row:
-        return jsonify({"text": row["text"], "cached": True})
-    with _ADDR_LOCK:
-        wait = 1.1 - (time.time() - _ADDR_LAST[0])
-        if wait > 0:
-            time.sleep(wait)
-        _ADDR_LAST[0] = time.time()
-        url = ("https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=17&addressdetails=1"
-               f"&accept-language=en&lat={lat:.6f}&lon={lon:.6f}")
-        req = urllib.request.Request(url, headers={"User-Agent": "TagTrail/1.0 (self-hosted tracker; github.com/shovon-mandal/tagtrail)"})
-        try:
-            with urllib.request.urlopen(req, timeout=10) as r:
-                data = json.loads(r.read())
-        except Exception as e:                      # noqa: BLE001 - no address is not an error worth a 500
-            return jsonify({"text": "", "error": str(e)[:120]})
-    a = data.get("address") or {}
-    # short and readable: "Road, Area, City" rather than the full nine-part display name
-    parts = [a.get("road") or a.get("pedestrian") or a.get("amenity"),
-             a.get("suburb") or a.get("neighbourhood") or a.get("quarter") or a.get("village"),
-             a.get("city") or a.get("town") or a.get("county")]
-    text = ", ".join(dict.fromkeys(x for x in parts if x)) or (data.get("display_name") or "")[:120]
-    if text:
-        with db.session() as c:
-            c.execute("INSERT OR REPLACE INTO addresses(key, text, created_at) VALUES (?,?,?)", (key, text, int(time.time())))
-    return jsonify({"text": text})
+    return jsonify({"text": address.lookup(lat, lon)})
 
 
 @app.get("/api/calendar")
