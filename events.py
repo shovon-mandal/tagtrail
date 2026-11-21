@@ -50,7 +50,8 @@ def send_notification(url, title, message, event=None, lat=None, lon=None, quiet
                "Priority": "min" if quiet and event not in URGENT else PRIORITY.get(event, "default")}
     if lat is not None and lon is not None:
         link = ascii_header(analysis.maps_link(lat, lon))   # comma already %2C-encoded in maps_link
-        headers["Click"] = link
+        # No "Click": tapping the notification opens the app and shows the message, instead of
+        # jumping straight to the map. The map opens only on the explicit "Open map" button.
         headers["Actions"] = f"view, Open map, {link}"
     try:
         req = urllib.request.Request(url, data=message.encode("utf-8"), method="POST", headers=headers)
