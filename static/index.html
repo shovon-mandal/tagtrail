@@ -1660,7 +1660,8 @@ const DASH = {
     // positions from this tracker carry no battery level; the STATUS# own-cell voltage does
     let b = n.battery;
     if (b == null && t.state?.source === "battery" && t.state?.volts != null) b = Math.max(0, Math.min(100, (t.state.volts - 3.5) / 0.7 * 100));
-    return [pct(b), "Tracker battery", b == null ? "" : b < 20 ? "bad" : b < 50 ? "warn" : "ok"]; }],
+    const v = t.state?.source === "battery" && t.state?.volts != null ? ` \u00b7 ${t.state.volts.toFixed(2)} V` : "";
+    return [pct(b) + (b != null ? v : ""), "Tracker battery", b == null ? "" : b < 20 ? "bad" : b < 50 ? "warn" : "ok"]; }],
   power_src:   ["Power source",     t => { const src = t.state?.source; return [src === "battery" ? "Own battery" : src === "bike" ? "Bike" : "-", "Powered by", src === "battery" ? "bad" : src === "bike" ? "ok" : ""]; }],
   signal:      ["Mobile signal",    (t, n) => { const w = t.state?.signal;
     if (n.rssi == null && w) return [w[0].toUpperCase() + w.slice(1), "Signal", w === "strong" ? "ok" : w === "weak" ? "bad" : "warn"];
@@ -1860,7 +1861,7 @@ function gpsStatus(d){
     v != null && st?.source !== "battery" ? `<span class="${vCls}" title="Bike battery${st?.ts ? ", measured " + hm(st.ts) : ""}">${Number(v).toFixed(1)} V</span>` : "",
     src ? (() => {
       const keyOff = S.settings.red_on_ignition === "1" && ign === false;
-      const cell = src === "battery" && st?.volts != null ? ` ${Math.max(0, Math.min(100, Math.round((st.volts - 3.5) / 0.7 * 100)))}%` : "";
+      const cell = src === "battery" && st?.volts != null ? ` ${Math.max(0, Math.min(100, Math.round((st.volts - 3.5) / 0.7 * 100)))}% (${st.volts.toFixed(2)} V)` : "";
       return `<span class="${src === "bike" ? "ok" : keyOff ? "warn" : "bad"}" title="Where the tracker gets its power">${src === "bike" ? "Powered by bike battery" : `On its own battery${cell}`}</span>`;
     })() : "",
     p.speed > 2 ? `<span class="warn">${Math.round(p.speed)} km/h</span>` : "",
