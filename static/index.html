@@ -1751,6 +1751,13 @@ function smsTo(d, text, label){
     }
     if (r === "permission") { toast("Allow SMS for TagTrail, then tap again. Opening Messages for now.", 6000); }
   }
+  // A PC has no SIM: an sms: link usually does nothing there. Show what to send instead.
+  const phoneish = /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent);
+  if (!phoneish) {
+    showText(`Send this SMS from your phone to ${d.phone}`, text);
+    copyText(text).then(ok => ok && toast("Command copied. Send it from your phone to " + d.phone + ".", 6000));
+    return false;
+  }
   location.href = `sms:${encodeURIComponent(d.phone)}?body=${encodeURIComponent(text)}`;
   return true;
 }
