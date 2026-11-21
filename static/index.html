@@ -511,9 +511,9 @@ input.tgl:checked{background:var(--river)} input.tgl:checked::after{left:21px}
   #panel.mini .head.hero{padding-bottom:4px}
   #panel.mini .ringav{width:44px;height:44px}#panel.mini .ringav svg.fresh{width:44px;height:44px}#panel.mini .ringav .av{width:34px;height:34px}
   #panel.mini .hero h1{font-size:18px}
-  #panel.dragging{transition:none;overflow:hidden}
-  #panel{will-change:height}
+  #panel.dragging{transition:none}
   .handle{display:block;width:100%;border:0;background:none;padding:10px 0 2px;touch-action:none}
+  #panel .head.hero{touch-action:pan-x}
   .handle::before{content:"";display:block;width:42px;height:5px;border-radius:3px;background:var(--line);margin:0 auto}
   .brand{display:none}
   .head.hero{padding:6px 16px 10px;min-height:0}
@@ -2917,15 +2917,14 @@ function closeSheetOnMobile(){ if (mobile()) sheet("mini"); }
     if (!g.decided) {
       if (Math.abs(dy) < 6 && Math.abs(dx) < 6) return;
       g.decided = true;
-      // full: the content scrolls, and only a pull down from its top moves the sheet;
-      // half / mini: a vertical drag moves the sheet (like a map app), unless the content was scrolled
-      g.drag = Math.abs(dy) > Math.abs(dx) && (g.grip || g.mode === "mini" ||
-               (g.top0 <= 0 && (dy > 0 || g.mode === "half")));
+      // The content always scrolls natively (smooth). The sheet moves only from the handle /
+      // header, when pulled down (mini: nothing to scroll), or when pulled down from the very
+      // top of the content - where the browser has nothing to scroll anyway.
+      g.drag = Math.abs(dy) > Math.abs(dx) && (g.grip || g.mode === "mini" || (g.top0 <= 0 && dy > 0));
       if (!g.drag) { g = null; return; }
       g.y0 = t.clientY; g.h0 = P().offsetHeight;          // start from here: no jump
       P().classList.add("dragging");
     }
-    e.preventDefault();
     const dt = e.timeStamp - g.t;
     if (dt > 0) g.v = 0.8 * ((t.clientY - g.y) / dt) + 0.2 * g.v;   // px per ms, smoothed
     g.y = t.clientY; g.t = e.timeStamp;
@@ -2949,10 +2948,15 @@ function closeSheetOnMobile(){ if (mobile()) sheet("mini"); }
     sheet(next);
   };
   const panel = P();
+  // Passive on the whole sheet, so the browser never waits for this code before scrolling -
+  // that wait is what made scrolling feel sticky. Only the handle and header (which never
+  // scroll) take the touch for themselves.
   panel.addEventListener("touchstart", start, {passive:true});
-  panel.addEventListener("touchmove", move, {passive:false});
+  panel.addEventListener("touchmove", move, {passive:true});
   panel.addEventListener("touchend", end);
   panel.addEventListener("touchcancel", end);
+  for (const el of [$("#handle"), document.querySelector("#panel .head")])
+    if (el) el.addEventListener("touchmove", e => { if (g && g.drag && e.cancelable) e.preventDefault(); }, {passive:false});
 })();
 function openSheetOnMobile(){ if (mobile()) sheet("half"); }
 
