@@ -646,6 +646,8 @@ def keep_power_mode(c, device_id, wanted, st, tc, traccar_id):
     mode = st.get("pwrmd")
     if mode is None or wanted not in ("awake", "save"):
         return False
+    if db.get_settings(c).get("auto_power_mode", "0") != "1":   # owner sends it himself (the card offers it)
+        return False
     want_awake = wanted == "awake"
     if (mode < 2) == want_awake:
         return False

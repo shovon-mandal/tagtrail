@@ -186,11 +186,10 @@ tracker is fed by the bike or by its own cell, the ignition, and the power savin
 - The 12 V wire disconnected or cut raises an urgent alert, and its return a normal one.
 - The Low battery alert uses this voltage.
 - **Power saving mode** on the card shows what the tracker last *confirmed*, not only what
-  was sent. Choose *Off* (GPS always on) and TagTrail keeps it that way: a tracker drops
-  back to the factory mode after a reboot or a power cut, and when its reply shows that,
-  TagTrail sends `PWRMD,0#` again by itself (at most once every 10 minutes). On this
-  firmware `PWRMD,1#` is ignored; `PWRMD,0#` turns power saving off and the tracker then
-  reports `PWRMD:1`.
+  was sent. Choose *Off* (GPS always on, `PWRMD,0#` - this firmware ignores `PWRMD,1#` and then reports
+  `PWRMD:1`). The tracker drops back to the factory mode after a reboot or a power cut; the card
+  then says so and offers **Send again**, or tick "Keep the power saving mode by itself" to have
+  TagTrail re-send it every 10 minutes.
 
 ### Today, and every other day
 
