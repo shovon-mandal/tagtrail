@@ -27,6 +27,7 @@ import traceback
 import db
 import events
 import features
+import gps
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 GFMT_DIR = os.environ.get("GFMT_DIR", os.path.join(HERE, "GoogleFindMyTools"))
@@ -466,6 +467,45 @@ def run_round(client, devices):
     return done
 
 
+# ---------------------------------------------------------------- GPS trackers (Traccar)
+def gps_round():
+    """One pass over the GPS trackers. Returns the seconds to wait before the next one."""
+    with db.session() as c:
+        cfg = gps.config(c)
+        wait = cfg["interval"]
+        if not cfg["enabled"] or not cfg["url"]:
+            return max(30.0, wait)
+        try:
+            checked, new = gps.poll(c, on_new=lambda did, name, pts: events.handle_new_points(c, did, name, pts))
+            db.set_status(c, gps_last_run=int(time.time()), gps_last_error="",
+                          gps_devices=checked, gps_last_new=new)
+            if new:
+                print(f"[gps] {checked} tracker(s), {new} new position(s)")
+        except gps.TraccarError as e:
+            db.set_status(c, gps_last_run=int(time.time()), gps_last_error=str(e))
+            print(f"[gps] {e}")
+            wait = max(wait, 60.0)      # a server that is down is not hammered
+        return wait
+
+
+def gps_loop(stop):
+    """GPS trackers report on their own schedule, so they are polled on their own clock -
+    a slow Find Hub round must never hold up the live position of a bike."""
+    while not stop.is_set():
+        try:
+            wait = gps_round()
+        except Exception:
+            traceback.print_exc()
+            wait = 60.0
+        stop.wait(wait)
+
+
+def start_gps_thread():
+    stop = threading.Event()
+    threading.Thread(target=gps_loop, args=(stop,), daemon=True, name="gps").start()
+    return stop
+
+
 def main():
     sys.stdout.reconfigure(line_buffering=True)   # print each line to the log right away (systemd/journalctl)
     ap = argparse.ArgumentParser(description="TagTrail collector")
@@ -476,14 +516,21 @@ def main():
     global CLIENT
     db.init()
     wait_for_internet()
+    gps_stop = start_gps_thread()       # GPS trackers run on their own clock, next to the tags
     client = CLIENT = FindHubClient()   # first run opens Chrome for Google login (see README)
     devices = client.list_devices()
     if args.list:
         for name, cid in devices:
             print(f"{name}: {cid}")
+        gps_stop.set()
         return
     if not devices:
-        sys.exit("No Find Hub tags on this Google account.")
+        with db.session() as c:
+            if not gps.config(c)["enabled"]:
+                gps_stop.set()
+                sys.exit("No Find Hub tags on this Google account, and no GPS tracker set up "
+                         "(Settings > GPS trackers).")
+        print("[collector] no Find Hub tags; running for GPS trackers only")
     with db.session() as c:
         for name, cid in devices:
             db.upsert_device(c, cid, name)
@@ -521,8 +568,13 @@ def main():
                 db.set_status(c, last_error=f"{time.strftime('%Y-%m-%d %H:%M')} {e}")
             time.sleep(5)
         if args.once:
+            gps_round()
             break
+        if not devices:
+            time.sleep(5)        # GPS-only: nothing to schedule, let the gps thread do the work
+            continue
         wait_until_due(next_due)
+    gps_stop.set()
 
 
 if __name__ == "__main__":

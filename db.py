@@ -10,6 +10,7 @@ Tables:
   settings  - key/value app settings (stop radius, retention, notify url ...)
   status    - collector heartbeat (last run, last error)
 """
+import json
 import os
 import sqlite3
 import time
@@ -44,6 +45,11 @@ DEFAULT_SETTINGS = {
     "route_profile": "bike",      # road route on the map: bike, car or foot
     "password_hint": "",          # shown on the login page after Cancel (keep it cryptic)
     "public_url": "",             # address people outside can open (Tailscale Funnel), used for share links
+    "traccar_enabled": "0",       # GPS trackers: 1 = also collect from a Traccar server
+    "traccar_url": "https://demo.traccar.org",   # the address you log in to
+    "traccar_user": "",           # Traccar account email
+    "traccar_pass": "",           # Traccar account password
+    "traccar_poll_seconds": "30", # how often to ask Traccar for new positions
 }
 
 SCHEMA = """
@@ -166,6 +172,17 @@ def init():
             c.execute("ALTER TABLE devices ADD COLUMN last_check INTEGER")
         if "icon" not in cols:
             c.execute("ALTER TABLE devices ADD COLUMN icon TEXT NOT NULL DEFAULT 'dot'")
+        # GPS trackers (Traccar) live in the same tables as the tags
+        for col, ddl in (("source", "TEXT NOT NULL DEFAULT 'tag'"),      # 'tag' | 'gps'
+                         ("gps_status", "TEXT NOT NULL DEFAULT ''")):    # Traccar's own online/offline
+            if col not in cols:
+                c.execute(f"ALTER TABLE devices ADD COLUMN {col} {ddl}")
+        pcols = [r[1] for r in c.execute("PRAGMA table_info(points)")]
+        for col, ddl in (("speed", "REAL"),      # km/h, GPS only
+                         ("course", "REAL"),     # heading in degrees, GPS only
+                         ("extra", "TEXT")):     # JSON: power, battery, sat, ignition ...
+            if col not in pcols:
+                c.execute(f"ALTER TABLE points ADD COLUMN {col} {ddl}")
 
 
 # ---------------------------------------------------------------- settings
@@ -197,14 +214,15 @@ def get_status(c):
 
 
 # ---------------------------------------------------------------- devices
-def upsert_device(c, device_id, name):
+def upsert_device(c, device_id, name, source="tag", icon=None):
     row = c.execute("SELECT id FROM devices WHERE id=?", (device_id,)).fetchone()
-    if row:   # keep a name the owner set in TagTrail; otherwise follow the name in Find Hub
+    if row:   # keep a name the owner set in TagTrail; otherwise follow the name in Find Hub / Traccar
         c.execute("UPDATE devices SET name=? WHERE id=? AND name_custom=0", (name, device_id))
+        c.execute("UPDATE devices SET source=? WHERE id=?", (source, device_id))
         return
     n = c.execute("SELECT COUNT(*) FROM devices").fetchone()[0]
-    c.execute("INSERT INTO devices(id, name, color, created_at) VALUES (?,?,?,?)",
-              (device_id, name, PALETTE[n % len(PALETTE)], int(time.time())))
+    c.execute("INSERT INTO devices(id, name, color, created_at, source, icon) VALUES (?,?,?,?,?,?)",
+              (device_id, name, PALETTE[n % len(PALETTE)], int(time.time()), source, icon or "dot"))
 
 
 def set_device_check(c, device_id, error="", result=""):
@@ -223,9 +241,9 @@ def list_devices(c):
     out = []
     for r in rows:
         d = dict(r)
-        last = c.execute("SELECT ts, lat, lon, accuracy, semantic, own_report, received_at FROM points WHERE device_id=? ORDER BY ts DESC LIMIT 1",
-                         (r["id"],)).fetchone()
-        d["last"] = dict(last) if last else None
+        last = c.execute("SELECT ts, lat, lon, accuracy, semantic, own_report, received_at, speed, course, extra "
+                         "FROM points WHERE device_id=? ORDER BY ts DESC LIMIT 1", (r["id"],)).fetchone()
+        d["last"] = _point(last) if last else None
         # best estimate from the latest reports (same rule as the UI); None when nothing in 6 h
         import analysis
         d["estimate"] = analysis.best_estimate(get_points(c, r["id"], int(time.time()) - 6 * 3600)) if last else None
@@ -290,7 +308,8 @@ def list_archived_devices(c):
 
 # ---------------------------------------------------------------- points
 def insert_points(c, device_id, points):
-    """points: iterable of dicts (ts, lat, lon, alt, accuracy, own_report, semantic).
+    """points: iterable of dicts (ts, lat, lon, alt, accuracy, own_report, semantic)
+    and, for GPS trackers, (speed, course, extra).
     Returns the list of points that were actually new (duplicates are skipped)."""
     now = int(time.time())
     new = []
@@ -298,11 +317,15 @@ def insert_points(c, device_id, points):
         if p.get("lat") is None:  # semantic-only report: NULLs never collide in UNIQUE, so check by hand
             if c.execute("SELECT 1 FROM points WHERE device_id=? AND ts=? AND lat IS NULL", (device_id, int(p["ts"]))).fetchone():
                 continue
+        extra = p.get("extra")
+        if isinstance(extra, dict):
+            extra = json.dumps(extra, separators=(",", ":"))
         cur = c.execute(
-            "INSERT OR IGNORE INTO points(device_id, ts, lat, lon, alt, accuracy, own_report, semantic, received_at) "
-            "VALUES (?,?,?,?,?,?,?,?,?)",
+            "INSERT OR IGNORE INTO points(device_id, ts, lat, lon, alt, accuracy, own_report, semantic, "
+            "received_at, speed, course, extra) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
             (device_id, int(p["ts"]), p.get("lat"), p.get("lon"), p.get("alt"), p.get("accuracy"),
-             1 if p.get("own_report") else 0, p.get("semantic"), now))
+             1 if p.get("own_report") else 0, p.get("semantic"), now,
+             p.get("speed"), p.get("course"), extra))
         if cur.rowcount:
             new.append(p)
     return new
@@ -311,9 +334,21 @@ def insert_points(c, device_id, points):
 def get_points(c, device_id, since_ts, until_ts=None):
     until_ts = until_ts or int(time.time()) + 60
     rows = c.execute(
-        "SELECT ts, lat, lon, alt, accuracy, own_report, semantic, received_at FROM points "
+        "SELECT ts, lat, lon, alt, accuracy, own_report, semantic, received_at, speed, course, extra FROM points "
         "WHERE device_id=? AND ts>=? AND ts<=? ORDER BY ts", (device_id, since_ts, until_ts)).fetchall()
-    return [dict(r) for r in rows]
+    return [_point(r) for r in rows]
+
+
+def _point(row):
+    """Row -> dict, with the GPS extras unpacked from JSON."""
+    p = dict(row)
+    raw = p.pop("extra", None)
+    if raw:
+        try:
+            p["extra"] = json.loads(raw)
+        except ValueError:
+            pass
+    return p
 
 
 def prune(c):

@@ -129,7 +129,7 @@ svg{flex:none}
 .facts .findhub{grid-column:1 / 3;text-align:center;font-size:12.5px;padding:6px 10px}
 .facts b{display:block;font-size:14px;color:var(--ink);font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .facts .src{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px;vertical-align:0}
-.src.own{background:var(--own)} .src.net{background:#7b5cd6} .src.sem{background:var(--amber)}
+.src.own{background:var(--own)} .src.net{background:#7b5cd6} .src.sem{background:var(--amber)} .src.gps{background:#0c8599}
 .seg{display:flex;gap:4px;background:var(--mist);border-radius:999px;padding:3px;margin:0 0 14px}
 .seg button{flex:1;border:0;background:none;border-radius:999px;padding:5px 0;font-size:13px;color:var(--ink-2)}
 .seg button[aria-pressed="true"]{background:var(--surface);color:var(--ink);font-weight:600;box-shadow:0 1px 4px rgba(20,48,43,.14)}
@@ -737,6 +737,14 @@ function drawTrail(id, main){
 
 function reportPopup(p){
   const s = srcOf(p), me = myPhone();
+  if (s === "gps") {
+    const g = gpsFacts(p);
+    return `<b>${SRC.gps}</b><br>${dayname(p.ts)}, ${hm(p.ts)} (${ago(p.ts)})<br>Speed ${kmh(g.speed)}`
+      + (g.power ? `<br>Bike battery ${g.power}` : "")
+      + (g.ignition ? `<br>Ignition ${g.ignition.toLowerCase()}` : "")
+      + (g.sat != null ? `<br>${g.sat} satellites` : "")
+      + (g.total != null ? `<br>Odometer ${g.total.toFixed(1)} km` : "");
+  }
   return `<b>${SRC[s]}</b><br>Seen ${dayname(p.ts)}, ${hm(p.ts)} (${ago(p.ts)})<br>Accuracy ${accTxt(p.accuracy)}`
     + (delayTxt(p) ? `<br>Reached TagTrail ${delayTxt(p)}` : "")
     + (me && p.lat != null ? `<br>${km(hav(p, me.last))} from ${esc(me.name)} now` : "");
@@ -901,15 +909,32 @@ function renderActions(){
   const box = $("#actions"), d = S.devices.find(x => x.id === S.selected);
   if (!d) { box.innerHTML = ""; return; }
   const p = bestPoint(d), none = p ? "" : ' aria-disabled="true"';
+  /* A GPS tracker can be asked for a fresh fix over the mobile network; a tag can only be
+     rung, and only when a phone of yours is within Bluetooth range. Different buttons. */
+  const gps = isGps(d.id);
   box.innerHTML = `
     <a class="primary" href="${p ? mapsDir(p) : "#"}" target="_blank" rel="noopener"${none}>${ui("nav")}Navigate</a>
-    <button id="act-ring" class="${S.ringing === d.id ? "on" : ""}">${ui("ring")}${S.ringing === d.id ? "Stop" : "Ring"}</button>
+    ${gps ? `<button id="act-locate">${ui("ring")}Locate now</button>`
+          : `<button id="act-ring" class="${S.ringing === d.id ? "on" : ""}">${ui("ring")}${S.ringing === d.id ? "Stop" : "Ring"}</button>`}
     <button id="act-watch" class="${d.watch_on ? "on" : ""}"${none} aria-pressed="${!!d.watch_on}">${ui("watch")}${d.watch_on ? "Watching" : "Watch"}</button>
     <button id="act-share"${none}>${ui("share")}Share</button>
-    <a href="https://www.google.com/android/find/" target="_blank" rel="noopener">${ui("near")}Nearby</a>`;
-  $("#act-ring").onclick = () => ring(d);
+    ${gps ? "" : `<a href="https://www.google.com/android/find/" target="_blank" rel="noopener">${ui("near")}Nearby</a>`}`;
+  if (gps) $("#act-locate").onclick = () => locateNow(d);
+  else $("#act-ring").onclick = () => ring(d);
   $("#act-watch").onclick = () => toggleWatch(d);
   $("#act-share").onclick = () => openShare(d);
+}
+/* Ask a GPS tracker for a position right now, then pull whatever Traccar has. */
+async function locateNow(d){
+  const btn = $("#act-locate"); if (btn) btn.classList.add("on");
+  try {
+    const r = await api(`/api/devices/${encodeURIComponent(d.id)}/command`, {method:"POST", body:{command:"position"}});
+    toast(r.ok ? "Asked the tracker for a fresh fix." : r.error, r.ok ? 3000 : 6000);
+  } catch(e) { toast(e.message, 6000); }
+  await new Promise(r => setTimeout(r, 6000));
+  try { await api("/api/gps/sync", {method:"POST"}); S.devices = await api("/api/devices"); renderTags(); await loadTracks(false); }
+  catch(e) { /* the background round will pick it up */ }
+  if (btn) btn.classList.remove("on");
 }
 async function ring(d){
   const start = S.ringing !== d.id;
@@ -1046,9 +1071,22 @@ function renderTags(){
 }
 /* the hero: the selected tag, with a ring that empties as its last sighting gets older */
 /* where a report came from */
-const srcOf = p => p.semantic && p.lat == null ? "sem" : p.own_report ? "own" : "net";
-const SRC = {own: "Your phone", net: "Another Android phone (Find Hub network)", sem: "Google place name"};
-const SRC_SHORT = {own: "Your phone", net: "Find Hub network", sem: "Place name"};
+const isGps = id => typeof id === "string" && id.startsWith("gps:");
+const srcOf = p => p.speed != null || p.extra ? "gps" : p.semantic && p.lat == null ? "sem" : p.own_report ? "own" : "net";
+const SRC = {own: "Your phone", net: "Another Android phone (Find Hub network)", sem: "Google place name",
+             gps: "The tracker's own GPS fix"};
+const SRC_SHORT = {own: "Your phone", net: "Find Hub network", sem: "Place name", gps: "GPS tracker"};
+/* ---------- GPS tracker readings ---------- */
+const kmh = v => v == null ? "-" : `${Math.round(v)} km/h`;
+const volts = v => v == null ? null : `${Number(v).toFixed(2)} V`;
+const gpsFacts = p => {
+  const x = p.extra || {};
+  return {
+    speed: p.speed, power: volts(x.power), battery: x.battery, sat: x.sat,
+    ignition: x.ignition === true ? "On" : x.ignition === false ? "Off" : null,
+    moving: x.motion === true, total: x.total_km, address: x.address,
+  };
+};
 const accTxt = a => a ? `±${a >= 1000 ? (a/1000).toFixed(1) + " km" : Math.round(a) + " m"}` : "unknown";
 const delayTxt = p => p.received_at && p.received_at >= p.ts ? (p.received_at - p.ts < 90 ? "right away" : span(p.received_at - p.ts) + " later") : "";
 /* Best estimate. A report is the finder phone's own GPS position, not the tag's, and carries
@@ -1075,7 +1113,17 @@ function renderFacts(){
   if (!p) { box.innerHTML = ""; box.hidden = true; return; }
   box.hidden = false;
   const s = srcOf(p), me = myPhone();
-  const cells = [
+  /* A GPS tracker reports things a Bluetooth tag never can - speed, the bike's battery,
+     how many satellites it has and whether the ignition is on - so it gets its own tiles. */
+  const cells = s === "gps" ? (() => {
+    const g = gpsFacts(p);
+    return [
+      [kmh(g.speed), g.moving ? "Speed (moving)" : "Speed"],
+      g.power ? [g.power, "Bike battery"] : [accTxt(p.accuracy), "Accuracy"],
+      [`${hm(p.ts)}, ${ago(p.ts)}`, "Fixed at"],
+      g.ignition ? [g.ignition, "Ignition"] : [g.sat != null ? `${g.sat} sats` : (delayTxt(p) || "-"), g.sat != null ? "Satellites" : "Reached TagTrail"],
+    ];
+  })() : [
     [`<span class="src ${s}"></span>${SRC_SHORT[s]}`, "Seen by"],
     (() => { const e = estFor(S.selected);
       if (s === "sem") return [esc(p.semantic), "Google says"];
@@ -1274,8 +1322,13 @@ function buildReports(tr){
   for (const {p, i} of rows) {
     const s = srcOf(p), where = p.lat == null ? esc(p.semantic || "") : (placeAt(p) ? esc(placeAt(p)) : "");
     const extra = [delayTxt(p) && "reached TagTrail " + delayTxt(p), me && p.lat != null && km(hav(p, me.last)) + " from " + esc(me.name)].filter(Boolean).join(", ");
-    html += `<li ${p.lat != null ? `data-rep="${i}"` : ""}><span class="src ${s}"></span><span class="w">${hm(p.ts)} <span class="note">${dayname(p.ts)}</span></span><span class="acc">${s === "sem" ? "" : accTxt(p.accuracy)}</span>
-      <span class="m">${SRC_SHORT[s]}${where ? ", " + where : ""}${extra ? ". " + extra[0].toUpperCase() + extra.slice(1) : ""}</span></li>`;
+    /* For a GPS fix the useful number is the speed, not how accurate the fix was. */
+    const g = s === "gps" ? gpsFacts(p) : null;
+    const right = s === "sem" ? "" : g ? kmh(g.speed) : accTxt(p.accuracy);
+    const detail = g ? [g.ignition && "ignition " + g.ignition.toLowerCase(), g.power, g.sat != null && g.sat + " sats"].filter(Boolean).join(", ")
+                     : SRC_SHORT[s];
+    html += `<li ${p.lat != null ? `data-rep="${i}"` : ""}><span class="src ${s}"></span><span class="w">${hm(p.ts)} <span class="note">${dayname(p.ts)}</span></span><span class="acc">${right}</span>
+      <span class="m">${detail || SRC_SHORT[s]}${where ? ", " + where : ""}${extra ? ". " + extra[0].toUpperCase() + extra.slice(1) : ""}</span></li>`;
   }
   return html + `</ul>`;
 }
@@ -1564,6 +1617,19 @@ function renderSettings(){
 
   <section class="card" id="s-archived" hidden></section>
 
+  <section class="card"><h3>GPS trackers</h3>
+    <p class="note" style="margin:0 0 10px">A Bluetooth tag is only seen when an Android phone walks past it. A GPS tracker wired into the bike reports its own position over the mobile network, so it gives a live trail with speed and the bike's battery voltage. TagTrail reads them through a <a href="https://www.traccar.org/" target="_blank" rel="noopener">Traccar</a> server: the free <code>demo.traccar.org</code> to try it out, or your own later. Point the tracker at that server by SMS, then fill this in.</p>
+    <label class="field"><div class="lbl"><b>Collect GPS trackers</b><span>Ask Traccar for new positions in the background.</span></div><input type="checkbox" data-s="traccar_enabled" ${s.traccar_enabled === "1" ? "checked" : ""}></label>
+    <div class="field wide"><div class="lbl"><b>Server address</b><span>The same address you log in to in a browser.</span></div><input type="url" data-s="traccar_url" value="${esc(s.traccar_url || "")}" placeholder="https://demo.traccar.org"></div>
+    <div class="field wide"><div class="lbl"><b>Email</b><span>Your Traccar account.</span></div><input type="email" data-s="traccar_user" value="${esc(s.traccar_user || "")}" placeholder="you@example.com" autocomplete="off"></div>
+    <div class="field wide"><div class="lbl"><b>Password</b><span>Kept on the board only; never sent back to this page.</span></div><input type="password" data-s="traccar_pass" value="${esc(s.traccar_pass || "")}" placeholder="${s.traccar_pass ? "unchanged" : ""}" autocomplete="new-password"></div>
+    ${num("traccar_poll_seconds", "Ask Traccar every", "How often to look for new positions.", "s", 'min="15" max="3600" step="5"')}
+    <div class="row" style="margin:10px 0 0;flex-wrap:wrap;gap:8px">
+      <button class="btn small" id="s-gps-test">Test connection</button>
+      <button class="btn small" id="s-gps-sync">Fetch now</button>
+      <span class="note" id="s-gps-res"></span></div>
+  </section>
+
   <section class="card"><h3>Stops and path</h3>
     ${num("stop_radius_m", "Stop radius", "Reports closer than this count as the same place.", "m", 'min="10" max="1000"')}
     ${num("stop_min_minutes", "Minimum stop", "Shorter stays count as passing by.", "min", 'min="1" max="600"')}
@@ -1597,6 +1663,33 @@ function renderSettings(){
     if (/^(stop_|path_|route_)/.test(k)) { S.routes = {}; loadTracks(false); }
     if (k === "notify_url") { loadHealth(); renderSettings(); }
   });
+  const gpsRes = $("#s-gps-res");
+  const gpsTest = $("#s-gps-test");
+  if (gpsTest) gpsTest.onclick = async () => {
+    gpsRes.textContent = "Checking ...";
+    const pw = pane.querySelector('[data-s="traccar_pass"]').value;
+    try {
+      const r = await api("/api/gps/test", {method:"POST", body:{
+        url: pane.querySelector('[data-s="traccar_url"]').value.trim(),
+        user: pane.querySelector('[data-s="traccar_user"]').value.trim(),
+        password: pw === "********" ? "" : pw}});
+      gpsRes.innerHTML = r.ok
+        ? (r.devices.length
+            ? `Connected. ${r.devices.length} tracker(s): ` + r.devices.map(d => `<b>${esc(d.name || d.uniqueId)}</b> (${esc(d.status || "?")})`).join(", ")
+            : "Connected, but this account has no tracker yet. Add one in Traccar with your device's IMEI.")
+        : `<b style="color:var(--signal)">${esc(r.error)}</b>`;
+    } catch(e) { gpsRes.innerHTML = `<b style="color:var(--signal)">${esc(e.message)}</b>`; }
+  };
+  const gpsSync = $("#s-gps-sync");
+  if (gpsSync) gpsSync.onclick = async () => {
+    gpsRes.textContent = "Fetching ...";
+    try {
+      const r = await api("/api/gps/sync", {method:"POST"});
+      gpsRes.innerHTML = r.ok ? `${r.devices} tracker(s), ${r.new} new position(s).`
+                              : `<b style="color:var(--signal)">${esc(r.error)}</b>`;
+      if (r.ok) { S.devices = await api("/api/devices"); renderTags(); await loadTracks(false); }
+    } catch(e) { gpsRes.innerHTML = `<b style="color:var(--signal)">${esc(e.message)}</b>`; }
+  };
   const setup = $("#s-notify-setup"), renew = $("#s-notify-new");
   const makeTopic = async () => {
     const r = await api("/api/notify/setup", {method:"POST"}); S.settings = r.settings; loadHealth(); renderSettings();
@@ -1759,13 +1852,24 @@ function healthChecks(){
     out.push(h.notify ? {level:"ok", title:"Phone alerts", detail:"On. Alerts are pushed to your phone."}
                       : {level:"warn", title:"Phone alerts", detail:"Off. Alerts only show inside TagTrail.", fix:"Settings, Phone alerts: create your alert topic (takes a minute)."});
   }
+  // GPS trackers (Traccar)
+  const gp = h.gps || {};
+  if (gp.enabled) {
+    if (!gp.configured) out.push({level:"warn", title:"GPS trackers", detail:"Switched on, but the Traccar email is missing.", fix:"Settings, GPS trackers: fill in the server address and your Traccar email, then press Test connection."});
+    else if (gp.last_error) out.push({level:"bad", title:"GPS trackers", detail:"Traccar: " + esc(gp.last_error), fix:"Settings, GPS trackers: press Test connection to see what the server says."});
+    else if (!gp.last_run) out.push({level:"warn", title:"GPS trackers", detail:"Switched on, but nothing has been fetched yet.", fix:"Settings, GPS trackers: press Fetch now. If the collector was already running, restart it below."});
+    else out.push({level:"ok", title:"GPS trackers", detail:`${gp.devices} tracker(s) from ${esc(gp.url)}, last fetched ${ago(gp.last_run)}.`});
+  }
   // tags
   for (const g of h.tags) {
-    const title = t("Tag: {0}", esc(g.name));
+    const title = (isGps(g.id) ? "GPS tracker: {0}" : "Tag: {0}").replace("{0}", esc(g.name));
     if (g.last_error) out.push({level:"bad", title, detail:t("Error: {0}", esc(g.last_error)), fix:t("Press \"Restart collector\". If the error stays, log in again on the PC and copy the new secrets.json to the board."), restart: c.can_restart});
+    else if (!g.n_points && isGps(g.id)) out.push({level:"warn", title, detail:`No position yet. Traccar was last asked ${ago(g.last_check)}.`, fix:"The tracker has not reported to Traccar yet. Check that it has power and a SIM with data, and that its server is set to yours (SMS: <code>STATUS#</code>)."});
     else if (!g.n_points) out.push({level:"warn", title, detail:t("No location yet. Google was last asked {0}.", ago(g.last_check)) + " " + lastAnswer(g), fix:t("Normal if the tag is somewhere with no Android phones around. If it is with you, check that Bluetooth and Find Hub are on in your phone.")});
     else if (g.last_result === "noanswer") out.push({level:"bad", title, detail:t("No location for {0}.", span(now - g.last_ts)) + " " + lastAnswer(g) + ".", fix:t("Google's answers are not reaching TagTrail. Press \"Restart collector\". TagTrail also restarts by itself when this happens to every tag."), restart: c.can_restart});
+    else if (isGps(g.id) && now - g.last_ts > 3600) out.push({level:"warn", title, detail:`No position for ${span(now - g.last_ts)}.`, fix:"A parked tracker reports rarely, so a few hours is normal. Longer than that usually means no mobile data, no power, or the ignition wire is off. Check with SMS: <code>STATUS#</code>."});
     else if (now - g.last_ts > 2 * 86400) out.push({level:"warn", title, detail:t("No location for {0}.", span(now - g.last_ts)) + (g.last_result ? " " + lastAnswer(g) + "." : ""), fix:t("Normal if the tag is somewhere with no Android phones around. If it is with you, check that Bluetooth and Find Hub are on in your phone.") + " Not using this tag any more? Archive it in Settings, Tags."});
+    else if (isGps(g.id)) out.push({level:"ok", title, detail:`Last position ${ago(g.last_ts)}, ${g.n_points} saved.`});
     else out.push({level:"ok", title, detail:t("Last location {0}, {1} reports saved.", ago(g.last_ts), g.n_points) + " " + lastAnswer(g)});
   }
   // the board itself

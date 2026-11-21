@@ -280,10 +280,14 @@ def api_export():
 
     buf = io.StringIO()
     w = csv.writer(buf)
-    w.writerow(["time_local", "unix_ts", "lat", "lon", "altitude", "accuracy_m", "own_report", "semantic"])
+    w.writerow(["time_local", "unix_ts", "lat", "lon", "altitude", "accuracy_m", "own_report", "semantic",
+                "speed_kmh", "course", "volts", "satellites", "ignition"])   # last five: GPS trackers only
     for p in points:
+        x = p.get("extra") or {}
         w.writerow([time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(p["ts"])), p["ts"],
-                    p["lat"], p["lon"], p["alt"], p["accuracy"], p["own_report"], p["semantic"] or ""])
+                    p["lat"], p["lon"], p["alt"], p["accuracy"], p["own_report"], p["semantic"] or "",
+                    p.get("speed", ""), p.get("course", ""),
+                    x.get("power", ""), x.get("sat", ""), x.get("ignition", "")])
     return Response(buf.getvalue(), mimetype="text/csv",
                     headers={"Content-Disposition": f"attachment; filename=tagtrail_{safe}_{stamp}.csv"})
 
@@ -407,15 +411,83 @@ def api_alerts_test():
 @protected
 def api_settings():
     with db.session() as c:
-        return jsonify(db.get_settings(c))
+        return jsonify(_safe_settings(db.get_settings(c)))
+
+
+def _safe_settings(s):
+    """The Traccar password never leaves the server; the app only needs to know it is set."""
+    s = dict(s)
+    s["traccar_pass"] = "********" if s.get("traccar_pass") else ""
+    return s
 
 
 @app.post("/api/settings")
 @protected
 def api_settings_save():
     with db.session() as c:
-        db.set_settings(c, body())
-        return jsonify(db.get_settings(c))
+        values = body()
+        if values.get("traccar_pass") in ("********",):   # left untouched in the form
+            values.pop("traccar_pass")
+        db.set_settings(c, values)
+        return jsonify(_safe_settings(db.get_settings(c)))
+
+
+# ---------------------------------------------------------------- GPS trackers (Traccar)
+@app.post("/api/gps/test")
+@protected
+def api_gps_test():
+    """Try the Traccar details the user just typed and list what is on that account."""
+    import gps
+    b = body()
+    with db.session() as c:
+        s = db.get_settings(c)
+    url = (b.get("url") or s.get("traccar_url", "")).strip()
+    user = (b.get("user") or s.get("traccar_user", "")).strip()
+    # an empty password field means "keep the saved one", so the user never has to retype it
+    pw = b.get("password")
+    if pw in (None, ""):
+        pw = s.get("traccar_pass", "")
+    try:
+        found = gps.test(url, user, pw)
+    except gps.TraccarError as e:
+        return jsonify({"ok": False, "error": str(e)}), 200
+    except Exception as e:                       # noqa: BLE001 - never 500 on a typo
+        return jsonify({"ok": False, "error": str(e) or e.__class__.__name__}), 200
+    return jsonify({"ok": True, "devices": found})
+
+
+@app.post("/api/gps/sync")
+@protected
+def api_gps_sync():
+    """Fetch from Traccar right now instead of waiting for the next round."""
+    import events
+    import gps
+    with db.session() as c:
+        if not gps.config(c)["enabled"]:
+            return jsonify({"ok": False, "error": "Switch GPS trackers on first."}), 200
+        try:
+            checked, new = gps.poll(c, on_new=lambda did, name, pts: events.handle_new_points(c, did, name, pts))
+        except gps.TraccarError as e:
+            db.set_status(c, gps_last_error=str(e))
+            return jsonify({"ok": False, "error": str(e)}), 200
+        db.set_status(c, gps_last_run=int(time.time()), gps_last_error="", gps_devices=checked)
+        return jsonify({"ok": True, "devices": checked, "new": new})
+
+
+@app.post("/api/devices/<device_id>/command")
+@protected
+def api_device_command(device_id):
+    """Send a tracker one of the commands in gps.COMMANDS (position, engine, alarm)."""
+    import gps
+    if not gps.is_gps(device_id):
+        return jsonify({"ok": False, "error": "This is a Bluetooth tag, not a GPS tracker."}), 200
+    key = (body().get("command") or "").strip()
+    with db.session() as c:
+        try:
+            label = gps.send_command(c, device_id, key)
+        except gps.TraccarError as e:
+            return jsonify({"ok": False, "error": str(e)}), 200
+    return jsonify({"ok": True, "sent": label})
 
 
 @app.get("/api/status")
@@ -643,6 +715,13 @@ def api_health():
                     "auto_update": _run("systemctl", "is-active", "tagtrail-update.timer")},
         "refresh": {"result": st.get("refresh_result", ""), "at": int(st.get("refresh_at") or 0)},
         "notify": bool(db_settings.get("notify_url")),
+        "gps": {"enabled": db_settings.get("traccar_enabled") == "1",
+                "url": db_settings.get("traccar_url", ""),
+                "configured": bool(db_settings.get("traccar_url") and db_settings.get("traccar_user")),
+                "last_run": int(st.get("gps_last_run") or 0),
+                "last_error": st.get("gps_last_error", ""),
+                "devices": int(st.get("gps_devices") or 0),
+                "interval": db_settings.get("traccar_poll_seconds", "30")},
         "board": _board(),
         "backup": {"at": int(st.get("backup_at") or 0), "count": len(__import__("features").list_backups())},
         "started": int(st.get("started") or 0),

@@ -1,10 +1,26 @@
 # TagTrail
 
-Location history for Google Find Hub Bluetooth tags (tested target: Hoco E101).
+Location history for Google Find Hub Bluetooth tags (tested target: Hoco E101) and for wired GPS trackers.
 
 Google's Find Hub app only shows the last known location of a tag. TagTrail keeps polling it, stores every report in a local SQLite database and shows the full trail on a map: the path, where the tag stopped, and when it arrived at or left a place.
 
 Everything runs on your own machine. Location reports are end-to-end encrypted by Google and are decrypted locally; nothing is sent to any third-party server.
+
+## Two kinds of tracker, one map
+
+| | Bluetooth tag | GPS tracker |
+|---|---|---|
+| How it is located | an Android phone has to walk past it | its own GPS chip, every few seconds |
+| Needs | nothing on the tag | 12 V from the vehicle and a SIM with data |
+| Gives | sparse points, gaps are normal | a live trail, speed, battery voltage, ignition |
+| Good for | "where did I leave it" | "where is my bike right now" |
+
+Both end up in the same database and on the same map, so the trail, stops, trips,
+geofences, alerts, replay and export work the same way for either.
+
+GPS trackers are read through a [Traccar](https://www.traccar.org/) server - the free
+`demo.traccar.org` to try it out, or your own instance later. See
+[GPS trackers](#gps-trackers) below.
 
 ## Features
 
@@ -43,7 +59,8 @@ Everything runs on your own machine. Location reports are end-to-end encrypted b
 ## How it works
 
 ```
-BLE tag  ->  nearby Android phones  ->  Google Find Hub (encrypted)  ->  TagTrail collector  ->  SQLite  ->  map UI
+BLE tag       ->  nearby Android phones  ->  Google Find Hub (encrypted)  ->  collector  ->  SQLite  ->  map UI
+GPS tracker   ->  mobile network         ->  Traccar server              ->  gps.poll   ->  SQLite  ->  map UI
 ```
 
 The tag has no GPS. It is located when an Android phone passes nearby, so data is sparse and gaps are normal. TagTrail is good for "where was it today", not for live or safety-critical tracking.
@@ -76,6 +93,41 @@ python server.py      # http://localhost:8080
 
 For the real tag, clone GoogleFindMyTools into the project folder, install its requirements and run `python collector.py` next to the server. See [SETUP-BN.md](SETUP-BN.md) for the full guide (Bangla-English), including Raspberry Pi / VPS deployment with systemd.
 
+## GPS trackers
+
+A wired GPS tracker (any model Traccar supports - this was built against a GT06-protocol
+4G tracker, the TrackerKing EC33) reports its own position over the mobile network, so it
+gives a live trail that a Bluetooth tag never can, plus speed, the vehicle's battery
+voltage, satellite count and the ignition state.
+
+TagTrail does not speak the trackers' protocols itself; it reads them from a Traccar server.
+
+**1. Point the tracker at a Traccar server.** Send the tracker an SMS. For a GT06 device:
+
+```
+SERVER,1,demo.traccar.org,5023,0#
+```
+
+It should answer `SERVER_OK`. `5023` is Traccar's GT06 port; other protocols use other
+ports, listed in Traccar's `conf/traccar.xml`. Check the tracker is alive with `STATUS#` -
+you want `GPRS:Link Up` and `GPS:FIXED`. On most trackers the GPS only switches on when
+the ignition (ACC) wire sees 12 V.
+
+**2. Make a Traccar account** at <https://demo.traccar.org> (or your own server) and add a
+device there with the tracker's **IMEI** as the identifier.
+
+**3. Fill it in** under **Settings > GPS trackers**: the server address, your Traccar email
+and password. Press **Test connection** - it lists the trackers it found - then **Fetch now**.
+The collector keeps fetching in the background from then on.
+
+The tracker appears next to the tags with a motorbike icon. **Locate now** asks it for a
+fresh fix over the network instead of waiting for its next scheduled report.
+
+The demo server is public and clears old history, so it is for trying things out. For
+anything you rely on, run your own Traccar - it is a single install on the same board, or
+on a free cloud VM if your home connection has no public IP (CGNAT), which is the usual
+case in Bangladesh.
+
 ## Android app
 
 `android/` contains a small Android app (APK) that opens your TagTrail server full screen, remembers its address, handles the password and saves CSV/GPX exports to Downloads. The collector still runs on a PC, Raspberry Pi or VPS; the app is the viewer.
@@ -88,6 +140,7 @@ The APK is built by GitHub Actions (`.github/workflows/android.yml`) and attache
 |------|---------|
 | `launcher.py` | one-command setup, first login, collector + server |
 | `collector.py` | polls Find Hub, decrypts reports, stores new points, checks geofences |
+| `gps.py` | reads wired GPS trackers from a Traccar server into the same tables |
 | `db.py` | SQLite schema and queries |
 | `analysis.py` | distance, stop detection, geofence logic |
 | `events.py` | alerts and push notifications (geofence, big move, Watch mode) |

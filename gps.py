@@ -1,0 +1,312 @@
+"""
+TagTrail - GPS tracker source (Traccar).
+
+A Bluetooth tag is only seen when some Android phone walks past it. A GPS tracker
+wired into the bike reports its own position every few seconds over the mobile
+network, so it gives a live, continuous trail that a tag never can.
+
+This module talks to a Traccar server (the free demo one, or your own) and copies
+every position it has into the same `points` table the tags use. From there on the
+rest of TagTrail - map, trail, stops, trips, geofences, alerts, replay, export -
+treats a GPS tracker exactly like a tag.
+
+    bike GPS tracker  ->  mobile network  ->  Traccar server  ->  gps.poll()  ->  SQLite  ->  map UI
+
+Device ids are prefixed so the two sources can never collide:
+
+    tag          <Google canonic id>
+    GPS tracker  gps:<Traccar uniqueId>          e.g. gps:867689067163784
+
+Traccar REST API (https://www.traccar.org/api-reference/) with HTTP Basic auth:
+
+    GET /api/devices                                   the trackers on the account
+    GET /api/positions                                 latest position of each
+    GET /api/reports/route?deviceId=&from=&to=         every position in a time range
+    POST /api/commands/send                            ask a tracker to do something
+"""
+import base64
+import json
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+
+import db
+
+PREFIX = "gps:"
+TIMEOUT = 25
+KNOTS_TO_KMH = 1.852
+BACKFILL_DAYS = 7          # history pulled in the first time a tracker is seen
+MAX_WINDOW_DAYS = 31       # never ask Traccar for more than this in one request
+
+
+def is_gps(device_id):
+    return bool(device_id) and device_id.startswith(PREFIX)
+
+
+def unique_id(device_id):
+    """gps:867689067163784 -> 867689067163784"""
+    return device_id[len(PREFIX):] if is_gps(device_id) else device_id
+
+
+# ---------------------------------------------------------------- client
+class TraccarError(Exception):
+    pass
+
+
+class Traccar:
+    """Minimal Traccar REST client. Standard library only, no extra dependency."""
+
+    def __init__(self, url, user, password):
+        self.url = (url or "").strip().rstrip("/")
+        if self.url and "://" not in self.url:
+            self.url = "https://" + self.url
+        self.user = (user or "").strip()
+        self.password = password or ""
+        if not self.url:
+            raise TraccarError("No Traccar server address set.")
+
+    # -- plumbing ---------------------------------------------------
+    def _request(self, path, params=None, method="GET", payload=None):
+        url = self.url + path
+        if params:
+            url += "?" + urllib.parse.urlencode(params)
+        data = json.dumps(payload).encode() if payload is not None else None
+        req = urllib.request.Request(url, data=data, method=method)
+        req.add_header("Accept", "application/json")
+        if data is not None:
+            req.add_header("Content-Type", "application/json")
+        if self.user:
+            token = base64.b64encode(f"{self.user}:{self.password}".encode()).decode()
+            req.add_header("Authorization", "Basic " + token)
+        try:
+            with urllib.request.urlopen(req, timeout=TIMEOUT) as r:
+                raw = r.read()
+        except urllib.error.HTTPError as e:
+            if e.code in (401, 403):
+                raise TraccarError("Traccar refused the email or password.") from e
+            if e.code == 404:
+                raise TraccarError(f"Traccar has no {path} - is the server address right?") from e
+            body = ""
+            try:
+                body = e.read().decode(errors="replace")[:200].strip()
+            except Exception:
+                pass
+            raise TraccarError(f"Traccar answered {e.code}{': ' + body if body else ''}") from e
+        except urllib.error.URLError as e:
+            raise TraccarError(f"Cannot reach the Traccar server ({e.reason}).") from e
+        except TimeoutError as e:
+            raise TraccarError("The Traccar server did not answer in time.") from e
+        if not raw:
+            return []
+        try:
+            return json.loads(raw)
+        except ValueError as e:
+            raise TraccarError("The server answered something that is not Traccar "
+                               "(check the address - it should be the web address you log in to).") from e
+
+    @staticmethod
+    def _iso(ts):
+        return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(int(ts)))
+
+    # -- calls ------------------------------------------------------
+    def devices(self):
+        """Every tracker on the account."""
+        return self._request("/api/devices")
+
+    def positions(self):
+        """The latest position of every tracker (one request for all of them)."""
+        return self._request("/api/positions")
+
+    def route(self, traccar_id, since_ts, until_ts=None):
+        """Every position of one tracker in a time range."""
+        until_ts = int(until_ts or time.time() + 60)
+        since_ts = max(int(since_ts), until_ts - MAX_WINDOW_DAYS * 86400)
+        return self._request("/api/reports/route", {
+            "deviceId": traccar_id,
+            "from": self._iso(since_ts),
+            "to": self._iso(until_ts),
+        })
+
+    def send_command(self, traccar_id, cmd_type, attributes=None):
+        return self._request("/api/commands/send", method="POST", payload={
+            "deviceId": traccar_id,
+            "type": cmd_type,
+            "attributes": attributes or {},
+        })
+
+
+# ---------------------------------------------------------------- settings
+def config(c):
+    s = db.get_settings(c)
+    return {
+        "enabled": s.get("traccar_enabled", "0") == "1",
+        "url": s.get("traccar_url", ""),
+        "user": s.get("traccar_user", ""),
+        "password": s.get("traccar_pass", ""),
+        "interval": max(15.0, _num(s.get("traccar_poll_seconds"), 30)),
+    }
+
+
+def _num(v, fallback):
+    try:
+        return float(v)
+    except (TypeError, ValueError):
+        return float(fallback)
+
+
+def client(c):
+    cfg = config(c)
+    if not cfg["enabled"] or not cfg["url"]:
+        return None
+    return Traccar(cfg["url"], cfg["user"], cfg["password"])
+
+
+# ---------------------------------------------------------------- conversion
+def _attr(pos, *names):
+    a = pos.get("attributes") or {}
+    for n in names:
+        if a.get(n) is not None:
+            return a[n]
+    return None
+
+
+def _ts(pos):
+    """Traccar times are ISO-8601 UTC, e.g. 2026-11-21T14:50:14.000+00:00."""
+    raw = pos.get("fixTime") or pos.get("deviceTime") or pos.get("serverTime")
+    if not raw:
+        return None
+    txt = str(raw).replace("Z", "+00:00")
+    try:
+        import datetime
+        return int(datetime.datetime.fromisoformat(txt).timestamp())
+    except ValueError:
+        return None
+
+
+def to_point(pos):
+    """One Traccar position -> one TagTrail point."""
+    ts = _ts(pos)
+    if ts is None or pos.get("latitude") is None:
+        return None
+    sats = _attr(pos, "sat", "satVisible")
+    acc = pos.get("accuracy") or 0
+    if not acc:
+        # A GPS fix carries no accuracy field. Use the satellite count as a stand-in so the
+        # path cleaner and the "best estimate" circle have something sensible to work with.
+        try:
+            n = int(sats)
+        except (TypeError, ValueError):
+            n = 0
+        acc = 8.0 if n >= 8 else 15.0 if n >= 5 else 30.0 if n else 20.0
+    extra = {
+        "power": _attr(pos, "power"),              # vehicle battery, volts
+        "battery": _attr(pos, "battery", "batteryLevel"),
+        "charge": _attr(pos, "charge"),
+        "ignition": _attr(pos, "ignition"),        # ACC wire: engine on / off
+        "motion": _attr(pos, "motion"),
+        "sat": sats,
+        "rssi": _attr(pos, "rssi"),
+        "total_km": (lambda v: round(v / 1000.0, 3) if isinstance(v, (int, float)) else None)(_attr(pos, "totalDistance")),
+        "valid": pos.get("valid"),
+        "address": (pos.get("address") or None),
+    }
+    return {
+        "ts": ts,
+        "lat": pos.get("latitude"),
+        "lon": pos.get("longitude"),
+        "alt": pos.get("altitude"),
+        "accuracy": float(acc),
+        "own_report": 0,
+        "semantic": None,
+        "speed": round((pos.get("speed") or 0) * KNOTS_TO_KMH, 1),   # knots -> km/h
+        "course": pos.get("course"),
+        "extra": {k: v for k, v in extra.items() if v is not None},
+    }
+
+
+# ---------------------------------------------------------------- polling
+def poll(c, tc=None, on_new=None):
+    """Fetch everything new from Traccar into the points table.
+
+    `on_new(device_id, device_name, new_points)` is called for each tracker that got
+    new positions, so the collector can run geofences and alerts over them.
+    Returns (checked, new_points) counts.
+    """
+    tc = tc or client(c)
+    if tc is None:
+        return 0, 0
+    now = int(time.time())
+    devices = tc.devices()
+    if not isinstance(devices, list):
+        raise TraccarError("Traccar did not return a device list.")
+
+    checked = total_new = 0
+    for d in devices:
+        uid = str(d.get("uniqueId") or "").strip()
+        if not uid:
+            continue
+        did = PREFIX + uid
+        name = (d.get("name") or uid).strip()
+        if db.is_removed(c, did):
+            continue
+        db.upsert_device(c, did, name, source="gps", icon="motorbike")
+        checked += 1
+
+        last = c.execute("SELECT MAX(ts) FROM points WHERE device_id=?", (did,)).fetchone()[0]
+        since = (last + 1) if last else (now - BACKFILL_DAYS * 86400)
+        err, result = "", ""
+        try:
+            raw = tc.route(d.get("id"), since, now + 60)
+            pts = [p for p in (to_point(r) for r in (raw or [])) if p]
+            result = f"ok {len(pts)}"
+        except TraccarError as e:
+            pts, err, result = [], str(e), "error"
+
+        new = db.insert_points(c, did, pts) if pts else []
+        if result.startswith("ok"):
+            result += f" {len(new)}"
+        db.set_device_check(c, did, err, result)
+        # Traccar's own status is more reliable than "did we just get a point":
+        # a parked tracker with the engine off still reports, just rarely.
+        if d.get("status"):
+            c.execute("UPDATE devices SET gps_status=? WHERE id=?", (d.get("status"), did))
+        total_new += len(new)
+        if new and on_new:
+            on_new(did, name, new)
+    return checked, total_new
+
+
+def test(url, user, password):
+    """Check one set of Traccar details. Returns a list of trackers found."""
+    tc = Traccar(url, user, password)
+    devices = tc.devices()
+    if not isinstance(devices, list):
+        raise TraccarError("Traccar did not return a device list.")
+    return [{"id": d.get("id"), "uniqueId": d.get("uniqueId"), "name": d.get("name"),
+             "status": d.get("status"), "lastUpdate": d.get("lastUpdate")} for d in devices]
+
+
+# ---------------------------------------------------------------- commands
+COMMANDS = {
+    # label shown in the app        Traccar command type
+    "position":   ("Ask for position now", "positionSingle"),
+    "engine_off": ("Cut the engine",       "engineStop"),
+    "engine_on":  ("Release the engine",   "engineResume"),
+    "alarm":      ("Sound the alarm",      "alarmArm"),
+}
+
+
+def send_command(c, device_id, key):
+    """Ask a GPS tracker to do something, through Traccar."""
+    if key not in COMMANDS:
+        raise TraccarError("Unknown command.")
+    tc = client(c)
+    if tc is None:
+        raise TraccarError("Traccar is not switched on in Settings.")
+    uid = unique_id(device_id)
+    match = next((d for d in tc.devices() if str(d.get("uniqueId")) == uid), None)
+    if not match:
+        raise TraccarError("Traccar does not know this tracker any more.")
+    tc.send_command(match.get("id"), COMMANDS[key][1])
+    return COMMANDS[key][0]
