@@ -1548,7 +1548,7 @@ const DASH = {
   last_on:     ["Last engine on",   (t, n) => [hmOr(n.last_on), "Engine on"]],
   last_off:    ["Last engine off",  (t, n) => [hmOr(n.last_off), "Engine off"]],
 };
-const DASH_DEFAULT = "today_km,engine,top_speed,rides,bike_volts,device_batt,signal,updated";
+const DASH_DEFAULT = "today_km,top_speed,rides,updated";
 const dashKeys = () => (S.settings.dash_tiles || DASH_DEFAULT).split(",").map(x => x.trim()).filter(k => DASH[k]);
 
 async function openDashCustom(d){

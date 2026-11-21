@@ -58,7 +58,7 @@ DEFAULT_SETTINGS = {
     "sms_alt_name": "TrackerKing",            # the maker's own platform, for the "switch back" SMS
     "sms_alt_server": "39.109.70.77,8011",    # its address and port
     "default_device": "",         # which tracker the app opens on
-    "dash_tiles": "today_km,engine,top_speed,rides,bike_volts,device_batt,signal,updated",   # Today card tiles, in order
+    "dash_tiles": "today_km,top_speed,rides,updated",   # Today card tiles, in order
     "show_address": "1",
     "auto_power_mode": "0",       # 1 = re-send the chosen power saving mode by itself when the tracker drops it
     "park_move_alert": "loud",    # bike moved while parked: loud (urgent) | quiet (low priority) | off
