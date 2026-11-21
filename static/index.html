@@ -1290,7 +1290,11 @@ async function openTracker(d){
       s = Math.round(s);
       if (!(s >= 5 && s <= 18000)) return toast("Between 5 seconds and 300 minutes.", 4000);
       const t1 = (d.config || {}).t1 || 30, lbl = s < 60 ? `${s} sec` : `${(s / 60).toFixed(s % 60 ? 1 : 0)} min`;
-      await sendToTracker(d, `TIMER,${t1},${s}#`, `Engine off: every ${lbl}`);
+      const ok = await sendToTracker(d, `TIMER,${t1},${s}#`, `Engine off: every ${lbl}`);
+      if (ok) {   // show the choice now; TIMER_OK from the tracker confirms it on the board
+        d.config = {...(d.config || {}), t2: s};
+        dlg.querySelectorAll("[data-t2]").forEach(x => x.classList.toggle("primary", +x.dataset.t2 === s));
+      }
     };
     dlg.querySelectorAll("[data-t2]").forEach(b => b.onclick = () => sendT2(+b.dataset.t2));
     $("#trk-park-set").onclick = () => { const m = +$("#trk-park-min").value; if (m > 0) sendT2(m * 60); };
@@ -1649,7 +1653,11 @@ const DASH = {
   rides:       ["Rides today",      t => [String((t.rides || []).length), (t.rides || []).length === 1 ? "Ride" : "Rides"]],
   speed:       ["Speed now",        (t, n) => [n.speed != null ? `${Math.round(n.speed)} km/h` : "-", "Speed now"]],
   bike_volts:  ["Bike battery (V)", (t, n) => { if (t.state?.source === "battery") return ["-", "Bike battery (key off)"]; const v = t.state?.volts ?? n.power; return [v != null ? `${Number(v).toFixed(1)} V` : "-", "Bike battery", v == null ? "" : v < 11.8 ? "bad" : v < 12.2 ? "warn" : "ok"]; }],
-  device_batt: ["Tracker's own battery", (t, n) => [pct(n.battery), "Tracker battery", n.battery == null ? "" : n.battery < 20 ? "bad" : n.battery < 50 ? "warn" : "ok"]],
+  device_batt: ["Tracker's own battery", (t, n) => {
+    // positions from this tracker carry no battery level; the STATUS# own-cell voltage does
+    let b = n.battery;
+    if (b == null && t.state?.source === "battery" && t.state?.volts != null) b = Math.max(0, Math.min(100, (t.state.volts - 3.5) / 0.7 * 100));
+    return [pct(b), "Tracker battery", b == null ? "" : b < 20 ? "bad" : b < 50 ? "warn" : "ok"]; }],
   power_src:   ["Power source",     t => { const src = t.state?.source; return [src === "battery" ? "Own battery" : src === "bike" ? "Bike" : "-", "Powered by", src === "battery" ? "bad" : src === "bike" ? "ok" : ""]; }],
   signal:      ["Mobile signal",    (t, n) => { const w = t.state?.signal;
     if (n.rssi == null && w) return [w[0].toUpperCase() + w.slice(1), "Signal", w === "strong" ? "ok" : w === "weak" ? "bad" : "warn"];

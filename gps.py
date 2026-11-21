@@ -668,10 +668,24 @@ def parse_config(text):
     return out
 
 
+def _timer_ok(c, device_id, ts, text):
+    """TIMER_OK says the last TIMER,T1,T2# was taken: the values are the ones sent."""
+    if not re.search(r"\bTIMER_?OK\b", text or "", re.I):
+        return {}
+    try:
+        sent = json.loads(db.get_status(c).get(f"timer_sent_{device_id}") or "{}")
+    except ValueError:
+        return {}
+    if not sent or abs(int(ts) - sent.get("ts", 0)) > 900:
+        return {}
+    return {"t1": sent["t1"], "t2": sent["t2"]}
+
+
 def save_config(c, device_id, ts, text):
     """Merge whatever settings this reply mentions into the device's record, each field with
     the time the tracker last confirmed it. Older replies never overwrite newer facts."""
     new = parse_config(text)
+    new.update(_timer_ok(c, device_id, ts, text))
     if not new:
         return None
     row = c.execute("SELECT config FROM devices WHERE id=?", (device_id,)).fetchone()
@@ -1001,6 +1015,10 @@ def send_text(c, device_id, text):
     if match.get("status") != "online":
         raise TraccarError("The tracker is not connected to the internet right now - send it by SMS instead.")
     tc.send_command(match.get("id"), "custom", {"data": text})
+    m = re.match(r"\s*TIMER\s*,\s*(\d+)\s*,\s*(\d+)\s*#", text, re.I)
+    if m:     # the tracker answers only TIMER_OK - remember what was asked, see save_config
+        db.set_status(c, **{f"timer_sent_{device_id}": json.dumps({"t1": int(m.group(1)), "t2": int(m.group(2)),
+                                                                     "ts": int(time.time())})})
     return True
 
 
