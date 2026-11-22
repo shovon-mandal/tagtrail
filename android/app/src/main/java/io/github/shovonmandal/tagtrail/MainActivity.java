@@ -59,6 +59,7 @@ public class MainActivity extends Activity {
     private static final String KEY_PASS = "auth_pass";
     private static final int REQ_STORAGE = 7;
     private static final int REQ_SMS = 8;
+    private static final int REQ_NOTIFY = 9;
 
     private static final int INK = Color.parseColor("#17262E");
     private static final int MUTED = Color.parseColor("#5B6B72");
@@ -74,6 +75,7 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
+        AlertService.start(this);                    // own phone alerts, if switched on
         String url = prefs.getString(KEY_URL, "");
         pendingHash = hashFromIntent(getIntent());   // opened from a notification?
         if (url.isEmpty()) {
@@ -366,7 +368,72 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public String version() {
-            return "1.1";
+            return "1.3";
+        }
+
+        /** "on" / "off" and what the listener is doing, for the Settings page. */
+        @JavascriptInterface
+        public String appAlerts() {
+            boolean on = AlertService.enabled(MainActivity.this);
+            return (on ? "on" : "off") + "|" + prefs.getString(AlertService.K_STATE, "");
+        }
+
+        /**
+         * Turn TagTrail's own phone alerts on or off. On: ask the board for the alert server
+         * address and token (/api/notify/app), allow notifications, start listening. The page
+         * hears back through window.onAppAlerts("ok" | "error: ...").
+         */
+        @JavascriptInterface
+        public void setAppAlerts(boolean on) {
+            if (!on) {
+                prefs.edit().putBoolean(AlertService.K_ON, false).apply();
+                AlertService.stop(MainActivity.this);
+                reply("ok");
+                return;
+            }
+            if (Build.VERSION.SDK_INT >= 33
+                    && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                runOnUiThread(() -> requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, REQ_NOTIFY));
+            }
+            new Thread(() -> {
+                try {
+                    String base = prefs.getString(KEY_URL, "").replaceAll("/+$", "");
+                    HttpURLConnection c = (HttpURLConnection) new URL(base + "/api/notify/app").openConnection();
+                    c.setConnectTimeout(10000);
+                    c.setReadTimeout(15000);
+                    String auth = authHeader();
+                    if (auth != null) c.setRequestProperty("Authorization", auth);
+                    int code = c.getResponseCode();
+                    java.io.InputStream is = code < 400 ? c.getInputStream() : c.getErrorStream();
+                    StringBuilder sb = new StringBuilder();
+                    if (is != null) {
+                        java.io.BufferedReader r = new java.io.BufferedReader(new java.io.InputStreamReader(is, StandardCharsets.UTF_8));
+                        String line;
+                        while ((line = r.readLine()) != null) sb.append(line);
+                    }
+                    org.json.JSONObject j = new org.json.JSONObject(sb.length() > 0 ? sb.toString() : "{}");
+                    if (code != 200 || !j.optBoolean("ok")) {
+                        reply("error: " + j.optString("error", "HTTP " + code));
+                        return;
+                    }
+                    prefs.edit()
+                            .putString(AlertService.K_SERVER, j.getString("server"))
+                            .putString(AlertService.K_TOPIC, j.getString("topic"))
+                            .putString(AlertService.K_TOKEN, j.optString("token", ""))
+                            .putBoolean(AlertService.K_ON, true)
+                            .apply();
+                    AlertService.start(MainActivity.this);
+                    runOnUiThread(() -> askBatteryExemption());
+                    reply("ok");
+                } catch (Exception e) {
+                    reply("error: " + e.getMessage());
+                }
+            }).start();
+        }
+
+        private void reply(String r) {
+            String js = "window.onAppAlerts&&window.onAppAlerts(" + org.json.JSONObject.quote(r) + ")";
+            runOnUiThread(() -> { if (webView != null) webView.evaluateJavascript(js, null); });
         }
 
         /**
@@ -415,6 +482,19 @@ public class MainActivity extends Activity {
             } catch (Exception e) {
                 return "error: " + e.getMessage();
             }
+        }
+    }
+
+    /** Alerts must arrive with the screen off: ask Android not to put TagTrail to sleep. */
+    private void askBatteryExemption() {
+        if (Build.VERSION.SDK_INT < 23) return;
+        try {
+            android.os.PowerManager pm = (android.os.PowerManager) getSystemService(POWER_SERVICE);
+            if (pm != null && pm.isIgnoringBatteryOptimizations(getPackageName())) return;
+            Intent i = new Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                    Uri.parse("package:" + getPackageName()));
+            startActivity(i);
+        } catch (Exception ignored) {
         }
     }
 

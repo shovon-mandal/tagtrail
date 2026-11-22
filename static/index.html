@@ -1156,6 +1156,19 @@ async function panic(d){
     setTimeout(() => openShare(dd), 600);
   } catch(e) { toast(e.message); if (b) { b.disabled = false; b.querySelector("b").textContent = "Panic"; } }
 }
+/* TagTrail's own phone alerts (Android app 1.3+): the app listens to the board's ntfy itself */
+function appAlertsField(){
+  const A = window.TagTrailApp;
+  if (!A) return "";
+  if (!A.appAlerts) return `<div class="field"><div class="lbl"><b>Alerts in the TagTrail app</b><span>Update the TagTrail app (GitHub, release android-latest) to get alerts straight in it, without the ntfy app.</span></div></div>`;
+  const [on, state] = (A.appAlerts() || "off|").split("|");
+  return `<div class="field"><div class="lbl"><b>Alerts in the TagTrail app</b><span>The app keeps its own connection to the board and shows alerts itself - theft alerts ring like an alarm. Then you can mute the ntfy app (keep its ntfy.sh topic as the backup).${on === "on" && state ? ` Now: <b>${esc(state)}</b>.` : ""}</span></div>
+    <input type="checkbox" class="tgl" id="s-appalerts" ${on === "on" ? "checked" : ""}></div>`;
+}
+window.onAppAlerts = r => {
+  toast(r === "ok" ? (window.TagTrailApp.appAlerts().startsWith("on") ? "TagTrail app alerts on - allow notifications and 'no battery limits' if Android asks" : "TagTrail app alerts off") : "Could not turn it on: " + r.replace(/^error: /, ""), 7000);
+  if ($("#panel").dataset.tab === "settings") setTimeout(renderSettings, 1500);
+};
 /* phone alerts for one device: its own switch, else on for GPS trackers and off for tags */
 function notifyOn(d){ return d.notify === "1" || (d.notify !== "0" && isGps(d.id)); }
 /* Ask a GPS tracker for a position right now, then pull whatever Traccar has. */
@@ -2504,6 +2517,7 @@ function renderSettings(){
       <div class="row" style="margin-bottom:10px;flex-wrap:wrap"><button class="btn small primary" id="s-test">Send a test</button>${pt ? `<a class="btn small" href="ntfy://${esc(pt[1])}/${esc(pt[2])}">Open in ntfy</a>` : ""}</div>
       <div class="field"><div class="lbl"><b>Backup through ntfy.sh</b><span>${b2 ? `If the board's server ever fails, the alert goes to ntfy.sh topic <code>${esc(b2)}</code> instead - keep it subscribed in the ntfy app.` : "No backup address yet."}</span></div>
         ${b2 ? `<input type="checkbox" class="tgl" data-s="notify_backup" ${s.notify_backup !== "0" ? "checked" : ""}>` : `<button class="btn small" id="s-notify-new">Add backup</button>`}</div>
+      ${appAlertsField()}
       <p class="note" style="margin:4px 0 0">To go back to ntfy.sh only: <code>bash deploy/ntfy.sh off</code> on the board.</p>`;
     })()
     : s.notify_url ? `<div class="okline">Phone alerts are on</div>
@@ -2683,6 +2697,8 @@ function renderSettings(){
   if (setup) setup.onclick = makeTopic;
   if (renew) renew.onclick = async () => { if (await ask("Make a new topic? Phones subscribed to the old one stop getting alerts.", "Make new topic", false)) makeTopic(); };
   const test = $("#s-test");
+  const aa = $("#s-appalerts");
+  if (aa) aa.onchange = () => window.TagTrailApp.setAppAlerts(aa.checked);
   if (test) test.onclick = async () => {
     try {
       const r = await api("/api/alerts/test", {method:"POST"});

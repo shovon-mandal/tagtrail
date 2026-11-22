@@ -886,6 +886,20 @@ def api_notify_setup():
         return jsonify({"url": url, "topic": topic, "settings": db.get_settings(c)})
 
 
+@app.get("/api/notify/app")
+@protected
+def api_notify_app():
+    """For the TagTrail phone app's own alerts: where the board's ntfy is and the token to
+    read it. Only behind the TagTrail login; the app keeps it on the phone."""
+    with db.session() as c:
+        s = db.get_settings(c)
+    pub = (s.get("notify_public") or "").rstrip("/")
+    if not pub or "/" not in pub.split("://", 1)[-1] or not s.get("notify_token"):
+        return jsonify({"ok": False, "error": "The board has no own alert server yet - run: bash deploy/ntfy.sh"}), 400
+    server, topic = pub.rsplit("/", 1)
+    return jsonify({"ok": True, "server": server, "topic": topic, "token": s["notify_token"]})
+
+
 @app.post("/api/summary/send")
 @protected
 def api_summary_send():
