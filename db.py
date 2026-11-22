@@ -26,6 +26,10 @@ DEFAULT_SETTINGS = {
     "retention_days": "90",       # older points are pruned
     "poll_seconds": "10",         # collector interval (seconds, minimum 10)
     "notify_url": "",             # optional: ntfy.sh topic URL or any webhook (POST text)
+    "notify_token": "",           # access token for notify_url (the board's own ntfy, deploy/ntfy.sh)
+    "notify_public": "",          # the phone's address of the board's own ntfy topic (via Funnel)
+    "notify_url2": "",            # backup push address, used only when notify_url fails
+    "notify_token2": "",          # its token, if it needs one
     "move_alert_m": "0",
     "path_max_speed_kmh": "120",  # path cleaning: faster jumps are treated as bad reports
     "path_max_accuracy_m": "200", # path cleaning: reports less accurate than this are ignored
@@ -71,6 +75,7 @@ DEFAULT_SETTINGS = {
     "guard_move_sec": "15",       # moving: check every this many seconds
     "guard_move_m": "40",         # a jump bigger than this between fixes counts as movement
     "guard_move_window_min": "3", # after movement, keep polling fast for this long
+    "notify_backup": "1",         # main push address fails -> try notify_url2 (e.g. ntfy.sh)
     "auto_saver": "1",
     "auto_arm": "1",              # parked 10 min and the shock alarm not armed: arm it (DEFENSE,1# + SENALM,ON,0#)            # parked on its own cell: wake the tracker less as the battery empties
     "panic_min": "10",            # Panic button: keep locating fast this long

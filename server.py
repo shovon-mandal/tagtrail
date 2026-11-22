@@ -450,11 +450,19 @@ def api_alerts_clear_read():
 def api_alerts_test():
     import events
     with db.session() as c:
-        url = db.get_settings(c).get("notify_url", "")
+        s = db.get_settings(c)
+    url = s.get("notify_url", "")
     if not url:
         return jsonify({"ok": False, "error": "Add a notification URL first"}), 400
-    ok = events.send_notification(url, "TagTrail works", "Phone alerts are set up. You will get a message here when a tag needs attention.")
-    return jsonify({"ok": ok, "error": "" if ok else "Could not reach the notification URL"})
+    msg = "Phone alerts are set up. You will get a message here when a tag needs attention."
+    ok = events.send_notification(url, "TagTrail works", msg, token=s.get("notify_token", ""))
+    why = (events.LAST_FAIL or {}).get("why", "") if not ok else ""
+    out = {"ok": ok, "main": ok, "error": "" if ok else f"Main address failed: {why or 'no answer'}"}
+    if s.get("notify_url2") and s.get("notify_url2") != url:
+        ok2 = events.send_notification(s["notify_url2"], "TagTrail works (backup)", msg, token=s.get("notify_token2", ""))
+        out["backup"] = ok2
+        out["ok"] = ok or ok2
+    return jsonify(out)
 
 
 # ---------------------------------------------------------------- settings / status
@@ -469,6 +477,8 @@ def _safe_settings(s):
     """The Traccar password never leaves the server; the app only needs to know it is set."""
     s = dict(s)
     s["traccar_pass"] = "********" if s.get("traccar_pass") else ""
+    for k in ("notify_token", "notify_token2"):      # ntfy access tokens stay on the board too
+        s[k] = "********" if s.get(k) else ""
     return s
 
 
@@ -477,8 +487,9 @@ def _safe_settings(s):
 def api_settings_save():
     with db.session() as c:
         values = body()
-        if values.get("traccar_pass") in ("********",):   # left untouched in the form
-            values.pop("traccar_pass")
+        for k in ("traccar_pass", "notify_token", "notify_token2"):
+            if values.get(k) in ("********",):              # left untouched in the form
+                values.pop(k)
         db.set_settings(c, values)
         if any(k.startswith(("stop_", "path_")) for k in values):   # distances are computed with these
             c.execute("CREATE TABLE IF NOT EXISTS day_cache (device_id TEXT, day TEXT, data TEXT, PRIMARY KEY(device_id, day))")
@@ -867,7 +878,11 @@ def api_notify_setup():
     topic = "tagtrail-" + secrets.token_hex(6)
     url = f"https://ntfy.sh/{topic}"
     with db.session() as c:
-        db.set_settings(c, {"notify_url": url})
+        s = db.get_settings(c)
+        if s.get("notify_token"):     # the main address is the board's own ntfy: this becomes the backup
+            db.set_settings(c, {"notify_url2": url})
+        else:
+            db.set_settings(c, {"notify_url": url})
         return jsonify({"url": url, "topic": topic, "settings": db.get_settings(c)})
 
 
@@ -954,6 +969,9 @@ def api_health():
         "notify": bool(db_settings.get("notify_url")),
         "notify_fail": (lambda v: json.loads(v) if v else None)(st.get("notify_fail")),
         "notify_ok": int(st.get("notify_ok") or 0),
+        "notify_via": st.get("notify_via", ""),
+        "notify_selfhosted": bool(db_settings.get("notify_token")),
+        "notify_backup": bool(db_settings.get("notify_url2")) and db_settings.get("notify_backup", "1") == "1",
         "gps": {"enabled": db_settings.get("traccar_enabled") == "1",
                 "url": db_settings.get("traccar_url", ""),
                 "configured": bool(db_settings.get("traccar_url") and db_settings.get("traccar_user")),

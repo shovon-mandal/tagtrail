@@ -2497,9 +2497,19 @@ function renderSettings(){
       <div class="themeseg" id="s-theme" style="min-width:210px">${["auto","light","dark"].map(x => `<button data-theme="${x}" aria-pressed="${themeChoice() === x}">${x[0].toUpperCase() + x.slice(1)}</button>`).join("")}</div></div></section>
 
   <section class="card"><h3>Phone alerts</h3>
-    ${s.notify_url ? `<div class="okline">Phone alerts are on</div>
+    ${s.notify_token ? (() => {
+      const pub = s.notify_public || "", pt = pub.match(/^https:\/\/([^/]+)\/([\w-]+)$/), b2 = (s.notify_url2 || "").match(/^https:\/\/ntfy\.sh\/([\w-]+)$/)?.[1];
+      return `<div class="okline">Phone alerts: your own server on the board</div>
+      <p class="note" style="margin:0 0 8px">No daily limit, nothing passes through anyone else.${pt ? ` Server <code>https://${esc(pt[1])}</code>, topic <code>${esc(pt[2])}</code>, login <code>tagtrail</code> (password: printed by <code>bash deploy/ntfy.sh</code> on the board).` : ""}</p>
+      <div class="row" style="margin-bottom:10px;flex-wrap:wrap"><button class="btn small primary" id="s-test">Send a test</button>${pt ? `<a class="btn small" href="ntfy://${esc(pt[1])}/${esc(pt[2])}">Open in ntfy</a>` : ""}</div>
+      <div class="field"><div class="lbl"><b>Backup through ntfy.sh</b><span>${b2 ? `If the board's server ever fails, the alert goes to ntfy.sh topic <code>${esc(b2)}</code> instead - keep it subscribed in the ntfy app.` : "No backup address yet."}</span></div>
+        ${b2 ? `<input type="checkbox" class="tgl" data-s="notify_backup" ${s.notify_backup !== "0" ? "checked" : ""}>` : `<button class="btn small" id="s-notify-new">Add backup</button>`}</div>
+      <p class="note" style="margin:4px 0 0">To go back to ntfy.sh only: <code>bash deploy/ntfy.sh off</code> on the board.</p>`;
+    })()
+    : s.notify_url ? `<div class="okline">Phone alerts are on</div>
       <p class="note" style="margin:0 0 8px">${topic ? `ntfy topic <code>${esc(topic)}</code>. To add another phone, subscribe to the same topic in its ntfy app.` : `Sending to ${esc(s.notify_url)}`}</p>
-      <div class="row" style="margin-bottom:12px;flex-wrap:wrap"><button class="btn small primary" id="s-test">Send a test</button>${topic ? `<a class="btn small" href="ntfy://ntfy.sh/${esc(topic)}">Open in ntfy</a>` : ""}<button class="btn small" id="s-notify-new">New topic</button></div>`
+      <div class="row" style="margin-bottom:12px;flex-wrap:wrap"><button class="btn small primary" id="s-test">Send a test</button>${topic ? `<a class="btn small" href="ntfy://ntfy.sh/${esc(topic)}">Open in ntfy</a>` : ""}<button class="btn small" id="s-notify-new">New topic</button></div>
+      <p class="note" style="margin:0">Free ntfy.sh allows about 250 alerts a day. For your own server on the board, with no limit and ntfy.sh kept as backup, run <code>bash deploy/ntfy.sh</code> on the board.</p>`
     : `<p class="note">Alerts appear in the Alerts tab. To get them as phone notifications, even when TagTrail is closed, use the free ntfy app:</p>
       <ol class="steps">
         <li>Install <a href="https://play.google.com/store/apps/details?id=io.heckel.ntfy" target="_blank" rel="noopener">ntfy from Play Store</a>.</li>
@@ -2673,7 +2683,14 @@ function renderSettings(){
   if (setup) setup.onclick = makeTopic;
   if (renew) renew.onclick = async () => { if (await ask("Make a new topic? Phones subscribed to the old one stop getting alerts.", "Make new topic", false)) makeTopic(); };
   const test = $("#s-test");
-  if (test) test.onclick = async () => { try { await api("/api/alerts/test", {method:"POST"}); toast("Test sent. Check your phone."); } catch(e) { toast(e.message, 5000); } };
+  if (test) test.onclick = async () => {
+    try {
+      const r = await api("/api/alerts/test", {method:"POST"});
+      const parts = [r.main ? "main: sent" : "main: FAILED"];
+      if (r.backup !== undefined) parts.push(r.backup ? "backup: sent" : "backup: FAILED");
+      toast(`Test - ${parts.join(", ")}. Check your phone.${r.error ? " " + r.error : ""}`, 7000);
+    } catch(e) { toast(e.message, 5000); }
+  };
   $("#s-summary").onclick = async () => { const r = await api("/api/summary/send", {method:"POST"}); toast("Summary sent"); loadAlerts(); };
   $("#s-weekly").onclick = async () => { try { await api("/api/weekly/send", {method:"POST"}); toast("Weekly report sent"); loadAlerts(); } catch(e) { toast(e.message); } };
   if (window.TagTrailApp) $("#s-server").onclick = () => window.TagTrailApp.changeServer();
@@ -2826,10 +2843,13 @@ function healthChecks(){
     else if (!h.login.secrets) out.push({level:"bad", title:t("Google login"), detail:t("The login file secrets.json is missing."), fix:t("Log in on the PC once (double-click TagTrail), then copy <code>GoogleFindMyTools/Auth/secrets.json</code> to the same folder on the board.")});
     else out.push({level:"ok", title:t("Google login"), detail:t("Login file (secrets.json) is in place.")});
     const nf = h.notify_fail, nfRecent = nf && nf.ts > (h.notify_ok || 0) && h.now - nf.ts < 86400;
+    const viaBackup = h.notify_via === "backup" && h.now - (h.notify_ok || 0) < 86400;
     out.push(!h.notify ? {level:"warn", title:"Phone alerts", detail:"Off. Alerts only show inside TagTrail.", fix:"Settings, Phone alerts: create your alert topic (takes a minute)."}
       : nfRecent ? {level:"bad", title:"Phone alerts", detail:`The last alert did not reach your phone (${esc(nf.why || "error")}, ${ago(nf.ts)}). It is still in the Alerts tab.`,
                     fix: nf.code === 429 ? "The free ntfy.sh allows about 250 alerts a day. It resets by itself; heavy testing uses it up. Turn off alerts you do not need (e.g. Engine off) to save room for theft alerts." : "Check the board's internet. Settings, Phone alerts: Send test."}
-      : {level:"ok", title:"Phone alerts", detail:`On. Alerts are pushed to your phone${h.notify_ok ? `, last delivered ${ago(h.notify_ok)}` : ""}.`});
+      : viaBackup ? {level:"warn", title:"Phone alerts", detail:`The board's own alert server did not answer${nf ? ` (${esc(nf.why || "error")})` : ""}; the last alert went through the ntfy.sh backup ${ago(h.notify_ok)}.`,
+                    fix:"On the board: sudo systemctl status ntfy, and tailscale funnel status. Running bash deploy/ntfy.sh again fixes most things."}
+      : {level:"ok", title:"Phone alerts", detail:`On${h.notify_selfhosted ? ", through your own server on the board" + (h.notify_backup ? " (ntfy.sh as backup)" : "") : ""}. ${h.notify_ok ? `Last delivered ${ago(h.notify_ok)}.` : ""}`});
   }
   // GPS trackers (Traccar)
   const gp = h.gps || {};

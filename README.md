@@ -368,3 +368,14 @@ bash deploy/funnel.sh off    # turn it off again
 ```
 
 TagTrail then has a public https address; new share links use it. Share links open without a password; everything else needs the TagTrail password.
+
+## Your own phone-alert server (no daily limit)
+
+The free ntfy.sh allows about 250 alerts a day. To run ntfy on the board itself, reachable from anywhere through Tailscale Funnel on port 8443 (TagTrail keeps 443):
+
+```bash
+bash deploy/ntfy.sh          # install and set up (safe to run again)
+bash deploy/ntfy.sh off      # back to ntfy.sh only
+```
+
+It installs ntfy from its official apt repository, requires a login (nobody else can read or send), creates the login `tagtrail` for your phone and an access token for TagTrail, and keeps your old ntfy.sh topic as the **backup**: if the board's server ever fails, the alert goes through ntfy.sh instead. In the ntfy app, add the user (Settings > Manage users) and subscribe to the topic on the printed server; keep the ntfy.sh topic subscribed too. Settings > Phone alerts shows both and has *Send a test* for each.

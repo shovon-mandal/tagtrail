@@ -41,7 +41,26 @@ def quiet_now(settings):
     return in_hours(datetime.datetime.now().hour, settings.get("quiet_start", 23), settings.get("quiet_end", 7))
 
 
-def send_notification(url, title, message, event=None, lat=None, lon=None, quiet=False):
+def deliver(settings, title, message, event=None, lat=None, lon=None, quiet=False, url=None):
+    """Push one alert. First the main address (TagTrail's own ntfy on the board, or ntfy.sh),
+    then - only if that fails - the backup address, so an alert is never lost because one
+    server is down or over its limit. Returns which one took it: "main", "backup" or ""."""
+    main = url or settings.get("notify_url", "")
+    token = settings.get("notify_token", "") if main == settings.get("notify_url", "") else ""
+    global MAIN_FAIL
+    if main and send_notification(main, title, message, event, lat, lon, quiet, token=token):
+        MAIN_FAIL = None
+        return "main"
+    MAIN_FAIL = LAST_FAIL                  # why the main one failed (the backup's success resets LAST_FAIL)
+    backup = settings.get("notify_url2", "")
+    if backup and backup != main and settings.get("notify_backup", "1") == "1":
+        if send_notification(backup, title, message, event, lat, lon, quiet,
+                             token=settings.get("notify_token2", "")):
+            return "backup"
+    return ""
+
+
+def send_notification(url, title, message, event=None, lat=None, lon=None, quiet=False, token=""):
     """POST to ntfy.sh (or any webhook). ntfy reads the headers: priority, emoji tag,
     and a tap action that opens the location in Google Maps."""
     if not url:
@@ -55,6 +74,8 @@ def send_notification(url, title, message, event=None, lat=None, lon=None, quiet
     # the tagtrail:// deep link; on anything else it harmlessly does nothing). Google Maps is a
     # separate "Open map" button, so a tap never jumps straight to the map.
     headers["Click"] = "tagtrail://alerts"
+    if token:                              # a self-hosted ntfy with logins: TagTrail's access token
+        headers["Authorization"] = f"Bearer {token}"
     if lat is not None and lon is not None:
         link = ascii_header(analysis.maps_link(lat, lon))   # comma already %2C-encoded in maps_link
         headers["Actions"] = f"view, Open map, {link}"
@@ -74,6 +95,7 @@ def send_notification(url, title, message, event=None, lat=None, lon=None, quiet
 
 
 LAST_FAIL = None
+MAIN_FAIL = None
 
 
 def handle_new_points(c, device_id, device_name, new_points, notify=True):
@@ -173,8 +195,11 @@ def emit(c, device_id, place_id, event, ts, text, lat=None, lon=None, url=None):
                  "offline": "Tracker went silent!", "offlinelow": "Tracker offline", "online": "Tracker back online"}.get(event, "TagTrail")
         if kind:
             title = f"{title} ({kind})"
-        if send_notification(url, title, msg, event, lat, lon, quiet=quiet_now(settings)):
-            db.set_status(c, notify_ok=int(ts))
+        via = deliver(settings, title, msg, event, lat, lon, quiet=quiet_now(settings), url=url)
+        if via:
+            db.set_status(c, notify_ok=int(ts), notify_via=via)
+            if via == "backup" and MAIN_FAIL:      # the main one failed: show why on the System tab
+                db.set_status(c, notify_fail=json.dumps(MAIN_FAIL))
         elif LAST_FAIL:
             db.set_status(c, notify_fail=json.dumps(LAST_FAIL))
 
