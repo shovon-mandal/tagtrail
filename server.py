@@ -712,6 +712,39 @@ def api_device_watch(device_id):
         return jsonify(db.list_devices(c))
 
 
+@app.post("/api/devices/<device_id>/panic")
+@protected
+def api_device_panic(device_id):
+    """One tap when the bike is gone or something is wrong: Watch on where it is now, ask the
+    tracker for a fresh position and its status, and keep asking fast for `panic_min` minutes.
+    The UI then opens the share sheet with the live link."""
+    import events, features, gps
+    now = int(time.time())
+    with db.session() as c:
+        dev = db.get_device(c, device_id)
+        if not dev:
+            return jsonify({"error": "no such device"}), 404
+        if not dev.get("watch_on"):
+            features.arm_watch(c, device_id, None)
+        minutes = db.setting_float(c, "panic_min") or 10
+        db.set_status(c, **{f"panic_until_{device_id}": now + int(minutes * 60), "locate_now": "1"})
+        asked = []
+        if gps.is_gps(device_id):
+            gps.mark_moved(c, device_id, now)
+            for cmd in ("WHERE#", "STATUS#"):
+                try:
+                    gps.send_text(c, device_id, cmd)
+                    asked.append(cmd)
+                except Exception as e:
+                    print(f"[panic] {cmd}: {e}")
+        last = c.execute("SELECT lat, lon, ts FROM points WHERE device_id=? AND lat IS NOT NULL ORDER BY ts DESC LIMIT 1",
+                         (device_id,)).fetchone()
+        events.emit(c, device_id, None, "panic", now, f"Panic pressed for {dev['name']} - watching and locating fast",
+                    last["lat"] if last else None, last["lon"] if last else None)
+        return jsonify({"ok": True, "asked": asked, "minutes": minutes,
+                        "last": dict(last) if last else None, "devices": db.list_devices(c)})
+
+
 # ---------------------------------------------------------------- play sound (done by the collector, it holds the Google login)
 @app.post("/api/devices/<device_id>/sound")
 @protected
@@ -844,6 +877,15 @@ def api_summary_send():
     import features
     with db.session() as c:
         text = features.daily_summary(c, force=True)
+    return jsonify({"ok": True, "text": text})
+
+
+@app.post("/api/weekly/send")
+@protected
+def api_weekly_send():
+    import features
+    with db.session() as c:
+        text = features.weekly_report(c, force=True)
     return jsonify({"ok": True, "text": text})
 
 

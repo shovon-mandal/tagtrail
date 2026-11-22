@@ -37,6 +37,8 @@ DEFAULT_SETTINGS = {
     "watch_radius_m": "150",      # Watch mode: alert when the tag moves farther than this from where it was parked
     "daily_summary": "1",         # send yesterday's summary every morning (1 = on)
     "summary_hour": "8",          # local hour for the daily summary
+    "weekly_report": "1",         # last week's report once a week (1 = on)
+    "weekly_day": "fri",          # which day it comes (mon..sun), at summary_hour
     "night_guard_start": "23",    # Night guard: Watch turns on by itself at this hour ...
     "night_guard_end": "7",       # ... and off again at this hour (for tags with Night guard on)
     "quiet_hours": "0",           # 1 = ordinary alerts arrive silently at night (theft alerts never do)
@@ -69,6 +71,7 @@ DEFAULT_SETTINGS = {
     "guard_move_sec": "15",       # moving: check every this many seconds
     "guard_move_m": "40",         # a jump bigger than this between fixes counts as movement
     "guard_move_window_min": "3", # after movement, keep polling fast for this long
+    "panic_min": "10",            # Panic button: keep locating fast this long
     "offline_alert_min": "30",    # GPS tracker off the internet this long -> alert (urgent while parked); 0 = off
     "red_on_ignition": "0",       # 1 = the tracker's 12 V wire is on the ignition line: own battery with the key off is normal
     "status_poll_minutes": "10",  # ask connected trackers for STATUS# (voltage, power mode) this often; 0 = never

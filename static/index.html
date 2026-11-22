@@ -256,6 +256,10 @@ a.btn{color:var(--ink);text-decoration:none;display:inline-block}
 
 /* ---------- actions under the tag card ---------- */
 .actions{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin:0 20px 12px}
+.actions .panicbtn{grid-column:1/-1;flex-direction:row!important;justify-content:center;gap:8px;background:var(--signal)!important;color:#fff!important;border-color:var(--signal)!important;padding:10px!important;font-size:14px}
+.actions .panicbtn small{opacity:.85;font-size:12px;font-weight:400}
+.actions .panicbtn svg{width:18px;height:18px}
+#panel.mini .actions .panicbtn{display:none}
 .actions .notifyrow{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 12px;border:1px solid var(--line);border-radius:var(--r-sm);background:var(--surface);font-size:13.5px;cursor:pointer}
 .actions .notifyrow span{display:flex;align-items:center;gap:6px;flex-wrap:wrap;min-width:0}
 .actions .notifyrow svg{width:16px;height:16px}
@@ -1122,8 +1126,10 @@ function renderActions(){
     <button id="act-share"${none}>${ui("share")}Share</button>
     ${gps ? `<button id="act-tracker">${ui("sim")}Tracker</button>`
           : `<a href="https://www.google.com/android/find/" target="_blank" rel="noopener">${ui("near")}Nearby</a>`}
+    ${gps ? `<button id="act-panic" class="panicbtn">${ui("watch")}<b>Panic</b> <small>bike missing? watch, locate fast, share</small></button>` : ""}
     <label class="notifyrow"><span>${ui("bell")}<b>Phone alerts</b> <small>${notifyOn(d) ? "this device's alerts reach your phone" : "off - alerts stay in the Alerts tab"}</small></span>
       <input type="checkbox" id="act-notify" role="switch" ${notifyOn(d) ? "checked" : ""}></label>`;
+  if (gps) $("#act-panic").onclick = () => panic(d);
   $("#act-notify").onchange = async e => {
     const on = e.target.checked;
     try {
@@ -1136,6 +1142,19 @@ function renderActions(){
   else $("#act-ring").onclick = () => ring(d);
   $("#act-watch").onclick = () => toggleWatch(d);
   $("#act-share").onclick = () => openShare(d);
+}
+/* Panic: the bike is gone or something is wrong. Watch on, fresh position + status now,
+   fast locating for 10 minutes, then the share sheet with the live location. */
+async function panic(d){
+  if (!confirm(`Panic for ${d.name}?\n\nWatch turns on, the tracker is asked where it is every 15 s for 10 minutes, and you can share its live location.`)) return;
+  const b = $("#act-panic"); if (b) { b.disabled = true; b.querySelector("b").textContent = "Locating..."; }
+  try {
+    const r = await api(`/api/devices/${encodeURIComponent(d.id)}/panic`, {method:"POST"});
+    S.devices = r.devices; renderActions(); toast(`Locating ${d.name} every 15 s for ${r.minutes} min`, 6000);
+    loadAlerts?.();
+    const dd = S.devices.find(x => x.id === d.id) || d;
+    setTimeout(() => openShare(dd), 600);
+  } catch(e) { toast(e.message); if (b) { b.disabled = false; b.querySelector("b").textContent = "Panic"; } }
 }
 /* phone alerts for one device: its own switch, else on for GPS trackers and off for tags */
 function notifyOn(d){ return d.notify === "1" || (d.notify !== "0" && isGps(d.id)); }
@@ -2337,7 +2356,7 @@ const AL = {enter:["house","Arrived"], exit:["walk","Left"], move:["arrow","Move
             lowvolt:["warn","Battery low"], voltok:["bell","Battery recovered"],
             alarm:["warn","Tracker alarm"], alarminfo:["warn","Tracker"], speed:["arrow","Speeding"],
             backup:["warn","Backup tag"], parkmove:["warn","Moved while parked"], parkmovelow:["warn","Moved while parked"],
-            offline:["warn","Tracker went silent"], offlinelow:["moon","Tracker offline"], online:["bell","Tracker back online"]};
+            offline:["warn","Tracker went silent"], panic:["warn","Panic pressed"], weekly:["cal","Weekly report"], offlinelow:["moon","Tracker offline"], online:["bell","Tracker back online"]};
 function alertItem(a){
   const [ic, lbl] = AL[a.event] || ["bell", "Alert"], isNew = S.freshAlerts?.has(a.id);
   return `<li class="${isNew ? "unseen" : ""} ${a.pinned ? "pinned" : ""}" data-id="${a.id}" ${a.lat != null ? `data-lat="${a.lat}" data-lon="${a.lon}"` : ""}>
@@ -2504,6 +2523,9 @@ function renderSettings(){
     <div class="field"><div class="lbl"><b>Morning summary</b><span>Yesterday's distance, stops and places for every tag.</span></div><input type="checkbox" class="tgl" data-s="daily_summary" ${s.daily_summary === "1" ? "checked" : ""}></div>
     <div class="field"><div class="lbl"><b>Send at</b><span>Time on the board.</span></div><select data-s="summary_hour">${hours}</select></div>
     <div class="field"><div class="lbl"><b>Try it</b><span>Send yesterday's summary now.</span></div><button class="btn small" id="s-summary">Send now</button></div>
+    <div class="field"><div class="lbl"><b>Weekly report</b><span>Last 7 days: km, rides, engine time, top speed, tracker battery, theft signals.</span></div><input type="checkbox" class="tgl" data-s="weekly_report" ${s.weekly_report !== "0" ? "checked" : ""}></div>
+    <div class="field"><div class="lbl"><b>Comes on</b><span>At the same time as the summary.</span></div><select data-s="weekly_day">${["sat","sun","mon","tue","wed","thu","fri"].map(x => `<option value="${x}" ${(s.weekly_day || "fri") === x ? "selected" : ""}>${{sat:"Saturday",sun:"Sunday",mon:"Monday",tue:"Tuesday",wed:"Wednesday",thu:"Thursday",fri:"Friday"}[x]}</option>`).join("")}</select></div>
+    <div class="field"><div class="lbl"><b>Try it</b><span>Send last week's report now.</span></div><button class="btn small" id="s-weekly">Send now</button></div>
   </section>
 
   <section class="card"><h3>Tracking</h3>
@@ -2643,6 +2665,7 @@ function renderSettings(){
   const test = $("#s-test");
   if (test) test.onclick = async () => { try { await api("/api/alerts/test", {method:"POST"}); toast("Test sent. Check your phone."); } catch(e) { toast(e.message, 5000); } };
   $("#s-summary").onclick = async () => { const r = await api("/api/summary/send", {method:"POST"}); toast("Summary sent"); loadAlerts(); };
+  $("#s-weekly").onclick = async () => { try { await api("/api/weekly/send", {method:"POST"}); toast("Weekly report sent"); loadAlerts(); } catch(e) { toast(e.message); } };
   if (window.TagTrailApp) $("#s-server").onclick = () => window.TagTrailApp.changeServer();
   const cu = $("#s-copyurl"); if (cu) cu.onclick = () => copyText(s.public_url).then(ok => ok ? toast("Address copied") : showText("Copy this address", s.public_url));
   const s2 = $("#s-server2"); if (s2) s2.onclick = () => window.TagTrailApp.changeServer();

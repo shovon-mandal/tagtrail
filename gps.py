@@ -975,7 +975,8 @@ def guard_poll(c, tc):
             continue
         moved_ts = float(db.get_status(c).get(f"moved_{did}", "0") or 0)
 
-        moving = (now - moved_ts) < move_window
+        panic = now < float(db.get_status(c).get(f"panic_until_{did}", "0") or 0)   # Panic button
+        moving = (now - moved_ts) < move_window or panic
         if moving:
             interval = move_every
         elif moved_ts and (now - moved_ts) > settle_after:

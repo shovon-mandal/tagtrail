@@ -15,12 +15,13 @@ import db
 
 
 PRIORITY = {"watch": "urgent", "silent": "high", "move": "high", "exit": "default", "enter": "default",
-            "watchmove": "high", "summary": "low", "system": "high", "guard": "low",
+            "watchmove": "high", "summary": "low", "weekly": "low", "panic": "urgent", "system": "high", "guard": "low",
             "ignition": "high", "ignoff": "default", "lowvolt": "high", "voltok": "low",
             "alarm": "urgent", "alarminfo": "default", "speed": "high", "backup": "urgent",
             "parkmove": "urgent", "parkmovelow": "low", "offline": "urgent", "offlinelow": "high", "online": "low"}
 TAGS = {"watch": "rotating_light", "watchmove": "rotating_light", "silent": "zzz", "move": "warning",
-        "enter": "house", "exit": "walking", "summary": "spiral_calendar", "system": "warning", "guard": "shield",
+        "enter": "house", "exit": "walking", "summary": "spiral_calendar", "weekly": "bar_chart", "panic": "sos",
+        "system": "warning", "guard": "shield",
         "ignition": "key", "ignoff": "stop_button", "lowvolt": "low_battery", "voltok": "battery",
         "alarm": "rotating_light", "alarminfo": "warning", "speed": "racing_car", "backup": "mag",
         "parkmove": "rotating_light", "parkmovelow": "warning", "offline": "rotating_light", "offlinelow": "warning",
@@ -146,7 +147,7 @@ def emit(c, device_id, place_id, event, ts, text, lat=None, lon=None, url=None):
                 where = ""
         if where:
             text = f"{text} at {where}"
-    msg = text if event == "summary" else f"{text} ({datetime.datetime.fromtimestamp(ts).strftime('%d %b %H:%M')})"
+    msg = text if event in ("summary", "weekly") else f"{text} ({datetime.datetime.fromtimestamp(ts).strftime('%d %b %H:%M')})"
     # which kind of tracker saw it: a live GPS fix, or a Bluetooth tag a passing phone happened to see
     # ("*" = about TagTrail itself or every device: no label)
     kind = "GPS" if (device_id or "").startswith("gps:") else "TAG" if device_id and device_id != "*" else ""
@@ -163,7 +164,7 @@ def emit(c, device_id, place_id, event, ts, text, lat=None, lon=None, url=None):
             url = ""
     if url:
         title = {"watch": "Moved while parked!", "watchmove": "Still moving", "silent": "Tag is silent",
-                 "summary": "Yesterday", "system": "TagTrail needs attention", "guard": "Night guard",
+                 "summary": "Yesterday", "weekly": "Your week", "panic": "PANIC - bike", "system": "TagTrail needs attention", "guard": "Night guard",
                  "ignition": "Engine started", "ignoff": "Engine off",
                  "lowvolt": "Battery low", "voltok": "Battery recovered",
                  "alarm": "Tracker alarm!", "alarminfo": "Tracker", "speed": "Speeding",

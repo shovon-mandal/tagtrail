@@ -559,6 +559,7 @@ def main():
             with db.session() as c:
                 features.check_silent(c)
                 features.daily_summary(c)
+                features.weekly_report(c)
                 features.night_guard(c)
             with db.session() as c:
                 features.daily_backup(c)

@@ -132,6 +132,66 @@ def daily_summary(c, force=False):
     return text
 
 
+# ---------------------------------------------------------------- weekly report
+WEEKDAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
+
+
+def build_weekly(c, end_day=None):
+    """The last 7 days (up to yesterday) for every device: distance, and for a GPS tracker
+    engine time, rides, top speed and the tracker's own battery; then the week's theft
+    signals and other alerts. Plain text for the phone."""
+    end = (datetime.date.fromisoformat(end_day) if end_day else datetime.date.today()) - datetime.timedelta(days=1)
+    days = [(end - datetime.timedelta(days=i)).isoformat() for i in range(6, -1, -1)]
+    a = int(datetime.datetime.combine(datetime.date.fromisoformat(days[0]), datetime.time()).timestamp())
+    b = a + 7 * 86400
+    lines = [f"{datetime.date.fromisoformat(days[0]).strftime('%d %b')} - {end.strftime('%d %b')}"]
+    for d in db.list_devices(c):
+        if d.get("hidden"):
+            continue
+        sums = [day_summary(c, d["id"], day) for day in days]
+        km = sum(x["km"] for x in sums)
+        seen = sum(1 for x in sums if x["reports"])
+        if d.get("source") == "gps":
+            eng = sum(x.get("engine_minutes") or 0 for x in sums)
+            rides = sum(x.get("rides") or 0 for x in sums)
+            top = max([x["max_speed"] for x in sums if x.get("max_speed")] or [0])
+            busiest = max(sums, key=lambda x: x["km"])
+            line = (f"{d['name']}: {km:.1f} km, {rides} ride{'s' if rides != 1 else ''}, engine {_fmt_dur(eng)}"
+                    + (f", top {top:.0f} km/h" if top else "")
+                    + (f". Most: {datetime.date.fromisoformat(busiest['date']).strftime('%a')} {busiest['km']:.1f} km" if busiest["km"] else ""))
+            st = d.get("state") or {}
+            if isinstance(st, dict) and st.get("volts") is not None and st.get("source") == "battery":
+                pct = max(0, min(100, round((st["volts"] - 3.5) / 0.7 * 100)))
+                line += f". Tracker battery now {pct}% ({st['volts']:.2f} V)"
+        else:
+            line = f"{d['name']}: {km:.1f} km, seen on {seen} of 7 days"
+        lines.append(line)
+    q = ",".join("?" * len(db.THEFT_EVENTS))
+    theft = c.execute(f"SELECT COUNT(*) FROM alerts WHERE ts>=? AND ts<? AND event IN ({q})", (a, b, *db.THEFT_EVENTS)).fetchone()[0]
+    other = c.execute(f"SELECT COUNT(*) FROM alerts WHERE ts>=? AND ts<? AND event NOT IN ({q}) AND event!='summary'",
+                      (a, b, *db.THEFT_EVENTS)).fetchone()[0]
+    offline = c.execute("SELECT COUNT(*) FROM alerts WHERE ts>=? AND ts<? AND event IN ('offline','offlinelow')", (a, b)).fetchone()[0]
+    lines.append(f"Theft signals: {theft or 'none'}" + (f" (tracker offline {offline}x)" if offline else "") + f". Other alerts: {other}.")
+    return "\n".join(lines)
+
+
+def weekly_report(c, force=False):
+    """Once a week on `weekly_day` after `summary_hour`: last week's report to the phone."""
+    s = db.get_settings(c)
+    if not force and s.get("weekly_report", "1") != "1":
+        return None
+    now = datetime.datetime.now()
+    today = now.date().isoformat()
+    day = (s.get("weekly_day") or "fri").lower()[:3]
+    if not force and (WEEKDAYS[now.weekday()] != day or now.hour < int(_num(s, "summary_hour", 8))
+                      or db.get_status(c).get("weekly_sent") == today):
+        return None
+    text = build_weekly(c)
+    db.set_status(c, weekly_sent=today)
+    events.emit(c, "*", None, "weekly", int(time.time()), f"Last week\n{text}")
+    return text
+
+
 # ---------------------------------------------------------------- place suggestions
 def suggest_places(c, days=30, min_visits=3, limit=5):
     """Stops that repeat at the same spot (within 150 m) and are not inside a named place yet."""
