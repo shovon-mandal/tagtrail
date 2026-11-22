@@ -157,6 +157,10 @@ def emit(c, device_id, place_id, event, ts, text, lat=None, lon=None, url=None):
     settings = db.get_settings(c)
     if url is None:
         url = settings.get("notify_url", "")
+        # this device's phone alerts switched off: keep it in the Alerts tab only.
+        # (TagTrail problems - event "system" - always reach the phone.)
+        if url and event != "system" and not db.device_notifies(c, device_id):
+            url = ""
     if url:
         title = {"watch": "Moved while parked!", "watchmove": "Still moving", "silent": "Tag is silent",
                  "summary": "Yesterday", "system": "TagTrail needs attention", "guard": "Night guard",

@@ -188,7 +188,7 @@ def api_device_update(device_id):
     b = body()
     with db.session() as c:
         db.update_device(c, device_id, b.get("name"), b.get("color"), b.get("hidden"), b.get("icon"),
-                         b.get("night_guard"), b.get("phone"), b.get("power_mode"))
+                         b.get("night_guard"), b.get("phone"), b.get("power_mode"), b.get("notify"))
         return jsonify(db.list_devices(c))
 
 

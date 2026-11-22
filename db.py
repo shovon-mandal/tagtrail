@@ -218,7 +218,8 @@ def init():
                          ("phone", "TEXT NOT NULL DEFAULT ''"),          # the SIM in the tracker, for SMS commands
                          ("power_mode", "TEXT NOT NULL DEFAULT ''"),     # 'awake' | 'save' - last mode sent from TagTrail
                          ("state", "TEXT NOT NULL DEFAULT ''"),          # JSON: the tracker's last STATUS# reply, parsed
-                         ("config", "TEXT NOT NULL DEFAULT ''")):        # JSON: its settings, as it last reported them
+                         ("config", "TEXT NOT NULL DEFAULT ''"),         # JSON: its settings, as it last reported them
+                         ("notify", "TEXT NOT NULL DEFAULT ''")):        # phone alerts: '1' on, '0' off, '' = default
             if col not in cols:
                 c.execute(f"ALTER TABLE devices ADD COLUMN {col} {ddl}")
         pcols = [r[1] for r in c.execute("PRAGMA table_info(points)")]
@@ -354,8 +355,24 @@ def _security(c, device_id):
 ICONS = ("dot", "person", "bicycle", "motorbike", "car", "bag", "key", "pet")
 
 
+def device_notifies(c, device_id):
+    """Push this device's alerts to the phone? Its own switch if set; otherwise on for a GPS
+    tracker (theft alerts must never be missed) and off for tags and other devices - they
+    are switched on one by one from their card. Alerts always land in the Alerts tab."""
+    if not device_id or device_id == "*":
+        return True
+    r = c.execute("SELECT notify, source FROM devices WHERE id=?", (device_id,)).fetchone()
+    if not r:
+        return True
+    if r["notify"] in ("0", "1"):
+        return r["notify"] == "1"
+    return r["source"] == "gps"
+
+
 def update_device(c, device_id, name=None, color=None, hidden=None, icon=None, night_guard=None, phone=None,
-                  power_mode=None):
+                  power_mode=None, notify=None):
+    if notify is not None:
+        c.execute("UPDATE devices SET notify=? WHERE id=?", ("1" if notify else "0", device_id))
     if power_mode in ("awake", "save", ""):
         c.execute("UPDATE devices SET power_mode=? WHERE id=?", (power_mode, device_id))
     if phone is not None:

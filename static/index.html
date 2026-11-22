@@ -256,6 +256,12 @@ a.btn{color:var(--ink);text-decoration:none;display:inline-block}
 
 /* ---------- actions under the tag card ---------- */
 .actions{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin:0 20px 12px}
+.actions .notifyrow{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 12px;border:1px solid var(--line);border-radius:var(--r-sm);background:var(--surface);font-size:13.5px;cursor:pointer}
+.actions .notifyrow span{display:flex;align-items:center;gap:6px;flex-wrap:wrap;min-width:0}
+.actions .notifyrow svg{width:16px;height:16px}
+.actions .notifyrow small{color:var(--ink-2);font-size:12px}
+.actions .notifyrow input{width:42px;height:24px;accent-color:var(--river);flex:none}
+#panel.mini .actions .notifyrow{display:none}
 .actions a,.actions button{border:0;background:var(--mist);border-radius:var(--r-md);padding:9px 4px 7px;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:12.5px;font-weight:600;color:var(--ink);text-decoration:none;line-height:1.1}
 .actions svg{width:21px;height:21px}
 .actions .primary{background:var(--river);color:#fff}
@@ -1115,12 +1121,24 @@ function renderActions(){
     <button id="act-watch" class="${d.watch_on ? "on" : ""}"${none} aria-pressed="${!!d.watch_on}">${ui("watch")}${d.watch_on ? "Watching" : "Watch"}</button>
     <button id="act-share"${none}>${ui("share")}Share</button>
     ${gps ? `<button id="act-tracker">${ui("sim")}Tracker</button>`
-          : `<a href="https://www.google.com/android/find/" target="_blank" rel="noopener">${ui("near")}Nearby</a>`}`;
+          : `<a href="https://www.google.com/android/find/" target="_blank" rel="noopener">${ui("near")}Nearby</a>`}
+    <label class="notifyrow"><span>${ui("bell")}<b>Phone alerts</b> <small>${notifyOn(d) ? "this device's alerts reach your phone" : "off - alerts stay in the Alerts tab"}</small></span>
+      <input type="checkbox" id="act-notify" role="switch" ${notifyOn(d) ? "checked" : ""}></label>`;
+  $("#act-notify").onchange = async e => {
+    const on = e.target.checked;
+    try {
+      S.devices = await api(`/api/devices/${encodeURIComponent(d.id)}`, {method:"PATCH", body:{notify: on}});
+      toast(on ? `Phone alerts on for ${d.name}` : `Phone alerts off for ${d.name} - still listed in Alerts`);
+      renderActions?.();
+    } catch(err) { e.target.checked = !on; toast(err.message); }
+  };
   if (gps) { $("#act-locate").onclick = () => locateNow(d); $("#act-tracker").onclick = () => openTracker(d); }
   else $("#act-ring").onclick = () => ring(d);
   $("#act-watch").onclick = () => toggleWatch(d);
   $("#act-share").onclick = () => openShare(d);
 }
+/* phone alerts for one device: its own switch, else on for GPS trackers and off for tags */
+function notifyOn(d){ return d.notify === "1" || (d.notify !== "0" && isGps(d.id)); }
 /* Ask a GPS tracker for a position right now, then pull whatever Traccar has. */
 /* Locate now: a fresh GPS fix, never an old spot or a mobile-tower guess.
    1. wake the GPS if power saving has it asleep, and ask for the position (WHERE#)
