@@ -474,6 +474,9 @@ input.tgl:checked{background:var(--river)} input.tgl:checked::after{left:21px}
 .mapnote{position:fixed;top:76px;left:50%;transform:translateX(-50%);z-index:750;background:var(--ink);color:var(--surface);padding:8px 16px;border-radius:999px;font-size:14px;display:none;box-shadow:var(--shadow)}
 .mapnote.on{display:block}
 .locate{position:fixed;z-index:640;right:16px;bottom:104px}
+.playrange{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;margin:2px 0 6px}
+.playrange svg{width:14px;height:14px}
+.playrange-none{margin:2px 0 8px}
 .replay{position:fixed;z-index:640;left:432px;right:16px;bottom:20px;display:flex;align-items:center;gap:12px;background:var(--surface);border-radius:999px;padding:6px 8px 6px 6px;box-shadow:var(--shadow);max-width:680px;margin:0 auto}
 .replay .play{width:42px;height:42px;border-radius:50%;border:0;background:var(--c,var(--river));color:#fff;display:grid;place-items:center;flex:none}
 .replay .play svg{width:16px;height:16px}
@@ -2260,6 +2263,10 @@ function renderTrail(){
     <div><b>${km(sm.distance_m)}</b>${t("moved")}</div>
     <div><b>${sm.stops}</b>${t("stops")}</div>
     <div><b>${sm.geo_points}</b>${t("reports")}</div></div>`;
+  const canPlay = tr && trackPts(tr).length >= 2;
+  if (dev?.n_points) html += canPlay
+    ? `<button class="btn primary playrange" id="playrange">${playSvg()} Play back this range on the map</button>`
+    : `<p class="note playrange-none">No movement to play back in this range. Pick a day the bike was ridden (the time buttons above, or Day - Exact time).</p>`;
 
   if (dev?.last_error) {
     html += `<div class="problem"><b>${t("TagTrail cannot read this tag right now.")}</b><br>${esc(dev.last_error)}<br><button class="btn small" data-gosys style="margin-top:6px">${t("Open System page")}</button></div>`;
@@ -2285,6 +2292,11 @@ function renderTrail(){
       <p class="note">${t("Stops are places where the tag stayed within {0} m for at least {1} min. Change this in Settings.", tr.params.radius_m, tr.params.min_minutes)}</p></div>`;
   pane.innerHTML = html;
   pane.querySelectorAll("[data-gosys]").forEach(b => b.onclick = () => switchTab("system"));
+  { const pr = $("#playrange"); if (pr) pr.onclick = () => {
+      S.clip = null;
+      sheet("mini");                       // get the panel out of the way so the play bar shows
+      setTimeout(() => { resetReplay(); $("#scrub").value = 0; scrubTo(0); $("#play").click(); }, 360);
+  }; }
   pane.querySelectorAll("[data-view]").forEach(b => b.onclick = () => { S.view = b.dataset.view; renderTrail(); });
   pane.querySelectorAll("[data-play]").forEach(b => b.onclick = () => {
     const [a, z] = b.dataset.play.split(",").map(Number);
