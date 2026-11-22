@@ -482,6 +482,9 @@ input.tgl:checked{background:var(--river)} input.tgl:checked::after{left:21px}
 #tab-play .pbrow{margin-bottom:8px}
 #tab-play input,#tab-play select{padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink);font-size:14px}
 #tab-play .pbquick{flex-wrap:wrap}
+#tab-play .pbcheck{display:flex;gap:9px;align-items:flex-start;margin:4px 0 10px;font-size:13px;cursor:pointer}
+#tab-play .pbcheck input{width:20px;height:20px;flex:none;margin-top:1px;accent-color:var(--river)}
+#tab-play .pbcheck b{color:var(--ink)}#tab-play .pbcheck span{color:var(--ink-2)}
 nav.tabs{overflow-x:auto}
 #tab-play .btn svg{width:14px;height:14px;flex:none}
 #tab-play .btn.primary{display:inline-flex;align-items:center;gap:7px}
@@ -1045,7 +1048,27 @@ function resetReplay(){
   const top = []; let mx = 0;
   for (const p of raw) { if (p.speed != null && p.speed > mx && p.speed < 200) mx = p.speed; top.push(mx); }
   S.rp = {cum, raw, top, total: cum[cum.length - 1] || 0};
+  // Skip parking: the stretches the bike was moving (between stops). The replay then plays
+  // only these and jumps over the parked time.
+  let moving = null;
+  if (S.skipPark && tr && pts.length >= 2) {
+    const stops = (tr.stops || []).filter(s => s.end > t0 && s.start < t1).sort((a, b) => a.start - b.start);
+    moving = []; let at = t0;
+    for (const s of stops) { if (s.start > at) moving.push([at, s.start]); at = Math.max(at, s.end); }
+    if (t1 > at) moving.push([at, t1]);
+    if (!moving.length) moving = null;      // all parked: nothing to skip to
+  }
+  S.rpMoving = moving;
   $("#rstats").hidden = true;
+}
+/* map the slider 0..1000 to a real time - across moving stretches only when Skip parking is on */
+function mapV(v, t0, t1){
+  const iv = S.rpMoving;
+  if (!iv || !iv.length) return t0 + (t1 - t0) * v / 1000;
+  const total = iv.reduce((s, x) => s + (x[1] - x[0]), 0);
+  let off = total * v / 1000;
+  for (const [a, b] of iv) { const d = b - a; if (off <= d) return a + off; off -= d; }
+  return iv[iv.length - 1][1];
 }
 /* distance travelled, speed now and top speed so far, at replay time t (segment i-1 -> i, fraction f) */
 function replayStats(t, pts, i, f, stopped){
@@ -1116,7 +1139,7 @@ const T = t;   // scrubTo() uses "t" for time
 function scrubTo(v){
   const {pts, t0, t1} = replayPts();
   if (pts.length < 2) return;
-  const t = t0 + (t1 - t0) * v / 1000;
+  const t = mapV(v, t0, t1);
   let i = pts.findIndex(p => p.ts >= t); if (i <= 0) i = 1;
   const a = pts[i-1], b = pts[i], f = b.ts === a.ts ? 1 : Math.min(1, Math.max(0, (t - a.ts) / (b.ts - a.ts)));
   let pos = [a.lat + (b.lat - a.lat) * f, a.lon + (b.lon - a.lon) * f];
@@ -2451,6 +2474,7 @@ function renderPlay(){
     <div class="row" style="margin:4px 0 8px"><button class="btn primary" id="pb-go">${playSvg()} Load &amp; play</button>
       <button class="btn small" id="pb-whole">Whole day</button></div>
     <div class="row pbquick" style="margin-bottom:6px"><button class="btn small" data-pbq="today">Today</button><button class="btn small" data-pbq="yest">Yesterday</button></div>
+    <label class="pbcheck"><input type="checkbox" id="pb-skip" ${S.skipPark ? "checked" : ""}><span><b>Skip parking</b> - replay only the moving parts, jump over the time it stood still</span></label>
     <div id="pb-trips"></div>`;
   pane.innerHTML = h;
   const dev = () => $("#pb-dev") ? $("#pb-dev").value : S.selected;
@@ -2481,6 +2505,11 @@ function renderPlay(){
     const b0 = new Date(d + "T00:00").getTime() / 1000;
     loadRange(b0, Math.min(Date.now() / 1000, b0 + 86400), true);
   };
+  { const sk = $("#pb-skip"); if (sk) sk.onchange = () => {
+      S.skipPark = sk.checked;
+      if (S.tracks[S.selected] && !$("#replay").hidden) { const wasPlaying = !!playing; resetReplay(); $("#scrub").value = 0; scrubTo(0); if (wasPlaying) $("#play").click(); }
+      toast(sk.checked ? "Skipping parked time" : "Playing the whole time");
+  }; }
   pane.querySelectorAll("[data-pbq]").forEach(b => b.onclick = () => {
     const day = b.dataset.pbq === "yest" ? dayStart(Date.now() / 1000) - 86400 : dayStart(Date.now() / 1000);
     $("#pb-date").value = isoDay(day);
