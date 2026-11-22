@@ -352,7 +352,38 @@ def _security(c, device_id):
     out["signals_24h"] = c.execute(f"SELECT COUNT(*) FROM alerts WHERE device_id=? AND event IN ({q}) AND ts>?",
                                    (device_id, *THEFT_EVENTS, int(time.time()) - 86400)).fetchone()[0]
     out["last_reply"] = c.execute("SELECT MAX(ts) FROM tracker_replies WHERE device_id=?", (device_id,)).fetchone()[0]
+    out["battery_eta"] = _battery_eta(c, device_id)
     return out
+
+
+def _battery_eta(c, device_id, hours=12):
+    """How long the tracker's own cell may last at the rate it is falling now: a straight line
+    through the STATUS# voltages ('Only battery:3.72V') of the last `hours`, measured only
+    while it was on its own cell. Rough - a Li-ion cell does not fall evenly - but it tells
+    hours from days. None until there are 3+ readings over 1+ hour that show a drop."""
+    import re as _re
+    since = int(time.time()) - hours * 3600
+    pts = []
+    for r in c.execute("SELECT ts, text FROM tracker_replies WHERE device_id=? AND ts>? ORDER BY ts", (device_id, since)):
+        m = _re.search(r"Only battery:\s*([\d.]+)\s*V", r["text"] or "", _re.I)
+        if m:
+            pts.append((r["ts"], float(m.group(1))))
+        elif _re.search(r"Charging:", r["text"] or "", _re.I):
+            pts = []                       # back on bike power: the fall starts again from here
+    if len(pts) < 3 or pts[-1][0] - pts[0][0] < 3600:
+        return None
+    n = len(pts)
+    mt = sum(t for t, _ in pts) / n
+    mv = sum(v for _, v in pts) / n
+    den = sum((t - mt) ** 2 for t, _ in pts)
+    slope = sum((t - mt) * (v - mv) for t, v in pts) / den if den else 0   # V per second
+    per_h = -slope * 3600
+    v_now = pts[-1][1]
+    if per_h < 0.002:                      # flat (or rising): no sensible estimate yet
+        return {"rate_v_h": round(per_h, 4), "hours": None, "volts": v_now, "span_h": round((pts[-1][0] - pts[0][0]) / 3600, 1)}
+    left = max(0.0, (v_now - 3.5) / per_h)
+    return {"rate_v_h": round(per_h, 4), "hours": round(left, 1), "volts": v_now,
+            "span_h": round((pts[-1][0] - pts[0][0]) / 3600, 1)}
 
 
 ICONS = ("dot", "person", "bicycle", "motorbike", "car", "bag", "key", "pet")

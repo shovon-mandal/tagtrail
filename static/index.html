@@ -1946,7 +1946,11 @@ function securityPanel(d){
   rows.push(["Last contact", `${contact ? ago(contact) : "never"}${st.signal ? ` &middot; signal ${esc(st.signal)}` : ""}${st.data ? ` &middot; data ${esc(st.data)}` : ""}`]);
   if (st.source === "battery" && st.volts != null) {
     const pct = Math.max(0, Math.min(100, Math.round((st.volts - 3.5) / 0.7 * 100)));
-    rows.push(["Tracker battery", `<b class="${pct < 20 ? "bad" : pct < 45 ? "warnc" : "ok"}">${pct}%</b> (${st.volts.toFixed(2)} V, own cell)`]);
+    const eta = sec.battery_eta;
+    const etaTxt = !eta ? " &middot; <span class=\"mut\">runtime: measuring (needs 1 h of readings)</span>"
+      : eta.hours == null ? " &middot; <span class=\"mut\">holding steady</span>"
+      : ` &middot; <b class="${eta.hours < 6 ? "bad" : eta.hours < 24 ? "warnc" : "ok"}">about ${eta.hours < 1 ? "under 1 h" : eta.hours < 48 ? Math.round(eta.hours) + " h" : Math.round(eta.hours / 24) + " days"} left</b> <span class="mut">(rough, -${(eta.rate_v_h * 1000).toFixed(0)} mV/h)</span>`;
+    rows.push(["Tracker battery", `<b class="${pct < 20 ? "bad" : pct < 45 ? "warnc" : "ok"}">${pct}%</b> (${st.volts.toFixed(2)} V, own cell)${etaTxt}`]);
   } else if (st.source === "bike" && st.volts != null) rows.push(["Bike battery", `${st.volts.toFixed(1)} V &middot; tracker on bike power`]);
   if (sec.spot) rows.push(["Parked spot", `<a href="https://www.google.com/maps?q=${sec.spot.lat},${sec.spot.lon}" target="_blank" rel="noopener">open in Maps</a>`]);
   return `<div class="secgrid"><div class="sechead">${ui("watch")}Security</div>${rows.map(([k, v]) => `<div class="k">${k}</div><div class="v">${v}</div>`).join("")}</div>`;
