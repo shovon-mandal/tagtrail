@@ -368,7 +368,7 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public String version() {
-            return "1.4";
+            return "1.5";
         }
 
         /** "on" / "off" and what the listener is doing, for the Settings page. */
@@ -376,13 +376,15 @@ public class MainActivity extends Activity {
         public String appAlerts() {
             boolean on = AlertService.enabled(MainActivity.this);
             return (on ? "on" : "off") + "|" + prefs.getString(AlertService.K_STATE, "")
-                    + "|" + AlertService.mode(MainActivity.this);
+                    + "|" + (AlertService.flag(MainActivity.this, AlertService.K_POPUP) ? 1 : 0)
+                    + (AlertService.flag(MainActivity.this, AlertService.K_SOUND) ? 1 : 0)
+                    + (AlertService.flag(MainActivity.this, AlertService.K_VIBE) ? 1 : 0);
         }
 
-        /** How alerts sound: "normal" | "vibrate" | "silent". */
+        /** Pop-up on screen, sound and vibration - each on or off, independently. */
         @JavascriptInterface
-        public void setAlertMode(String m) {
-            AlertService.setMode(MainActivity.this, m);
+        public void setAlertFlags(boolean popup, boolean sound, boolean vibrate) {
+            AlertService.setFlags(MainActivity.this, popup, sound, vibrate);
         }
 
         /** Open Android's own settings for the theft channel, to fine-tune sound per type. */

@@ -47,20 +47,25 @@ public class AlertService extends Service {
     static final String K_TOKEN = "alerts_token";
     static final String K_SINCE = "alerts_since";
     static final String K_STATE = "alerts_state";     // what the Settings page shows
-    static final String K_MODE = "alerts_mode";       // "normal" | "vibrate" | "silent"
+    // Three independent switches (default on). Pop-up = theft/urgent alerts show on top of the
+    // screen (heads-up); Sound and Vibrate are separate, so "pop up but no sound, no vibration"
+    // is possible. Android fixes a channel's sound/importance at creation, so the chosen
+    // combination is baked into the channel id and a change makes fresh channels.
+    static final String K_POPUP = "alerts_popup";
+    static final String K_SOUND = "alerts_sound";
+    static final String K_VIBE  = "alerts_vibrate";
 
     static final String CH_RUN = "tt_running";
-    // the alert channels carry the mode in their id, so changing the mode makes fresh channels
-    // (Android remembers a channel's sound/vibration by id and will not let the app change them)
 
-    static String mode(Context ctx) {
-        String m = ctx.getSharedPreferences(PREFS, MODE_PRIVATE).getString(K_MODE, "normal");
-        return (m.equals("vibrate") || m.equals("silent")) ? m : "normal";
+    static boolean flag(Context ctx, String k) {
+        return !ctx.getSharedPreferences(PREFS, MODE_PRIVATE).getString(k, "1").equals("0");
     }
-
-    static String chTheft(Context ctx) { return "tt_theft_" + mode(ctx); }
-    static String chAlert(Context ctx) { return "tt_alerts_" + mode(ctx); }
-    static String chInfo(Context ctx) { return "tt_info_" + mode(ctx); }
+    static String key(Context ctx) {
+        return (flag(ctx, K_POPUP) ? "p1" : "p0") + (flag(ctx, K_SOUND) ? "s1" : "s0") + (flag(ctx, K_VIBE) ? "v1" : "v0");
+    }
+    static String chTheft(Context ctx) { return "tt_theft_" + key(ctx); }
+    static String chAlert(Context ctx) { return "tt_alerts_" + key(ctx); }
+    static String chInfo(Context ctx) { return "tt_info_" + key(ctx); }
 
     private static final int RUN_ID = 1;
 
@@ -96,9 +101,12 @@ public class AlertService extends Service {
         ctx.getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString(K_STATE, s).apply();
     }
 
-    static void setMode(Context ctx, String m) {
-        ctx.getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString(K_MODE, m).apply();
-        createChannels(ctx);     // make (or reuse) the channels for the new mode
+    static void setFlags(Context ctx, boolean popup, boolean sound, boolean vibrate) {
+        ctx.getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                .putString(K_POPUP, popup ? "1" : "0")
+                .putString(K_SOUND, sound ? "1" : "0")
+                .putString(K_VIBE, vibrate ? "1" : "0").apply();
+        createChannels(ctx);     // fresh channels for the new combination
     }
 
     @Override
@@ -237,34 +245,40 @@ public class AlertService extends Service {
         run.setShowBadge(false);
         nm.createNotificationChannel(run);
 
-        String m = mode(ctx);
-        boolean silent = m.equals("silent"), vibrate = m.equals("vibrate");
-        // the normal phone notification tone - not the alarm ringtone
+        boolean popup = flag(ctx, K_POPUP), snd = flag(ctx, K_SOUND), vib = flag(ctx, K_VIBE);
+        // the normal phone notification tone - never the alarm ringtone
         android.net.Uri sound = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION);
         AudioAttributes aa = new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION)
                 .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build();
 
-        // theft/urgent: pops up (heads-up), but with the normal tone; silent/vibrate drop the sound
+        // theft/urgent: HIGH makes it pop up on top (heads-up); DEFAULT just shows it. Sound and
+        // vibration are set independently, so "pop up, no sound, no vibration" works.
         NotificationChannel theft = new NotificationChannel(chTheft(ctx), "Theft and urgent alerts",
-                silent ? NotificationManager.IMPORTANCE_DEFAULT : NotificationManager.IMPORTANCE_HIGH);
+                popup ? NotificationManager.IMPORTANCE_HIGH : NotificationManager.IMPORTANCE_DEFAULT);
         theft.setDescription("Moving while parked, tracker alarms, tracker gone silent, panic");
-        theft.enableVibration(!silent);
-        if (!silent) theft.setVibrationPattern(new long[]{0, 400, 200, 400});
-        if (silent || vibrate) theft.setSound(null, null); else theft.setSound(sound, aa);
+        theft.enableVibration(vib);
+        if (vib) theft.setVibrationPattern(new long[]{0, 400, 200, 400});
+        theft.setSound(snd ? sound : null, snd ? aa : null);
         theft.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
         nm.createNotificationChannel(theft);
 
-        NotificationChannel alert = new NotificationChannel(chAlert(ctx), "Alerts",
-                silent ? NotificationManager.IMPORTANCE_LOW : NotificationManager.IMPORTANCE_DEFAULT);
+        NotificationChannel alert = new NotificationChannel(chAlert(ctx), "Alerts", NotificationManager.IMPORTANCE_DEFAULT);
         alert.setDescription("Engine, places, battery and other alerts");
-        alert.enableVibration(!silent);
-        if (silent || vibrate) alert.setSound(null, null); else alert.setSound(sound, aa);
+        alert.enableVibration(vib);
+        alert.setSound(snd ? sound : null, snd ? aa : null);
         nm.createNotificationChannel(alert);
 
         NotificationChannel info = new NotificationChannel(chInfo(ctx), "Reports and info", NotificationManager.IMPORTANCE_LOW);
         info.setDescription("Daily summary, weekly report, back online");
         info.setSound(null, null);
         nm.createNotificationChannel(info);
+
+        // tidy away channels from other combinations
+        for (NotificationChannel ch : nm.getNotificationChannels()) {
+            String id = ch.getId();
+            if ((id.startsWith("tt_theft_") || id.startsWith("tt_alerts_") || id.startsWith("tt_info_"))
+                    && !id.endsWith(key(ctx))) nm.deleteNotificationChannel(id);
+        }
     }
 
     private Notification.Builder builder(String channel) {
@@ -304,11 +318,13 @@ public class AlertService extends Service {
                 .setWhen(m.optLong("time", System.currentTimeMillis() / 1000) * 1000)
                 .setContentIntent(openAlerts(id));
         if (Build.VERSION.SDK_INT < 26) {        // channels do this on newer Android
-            String mo = mode(this);
-            b.setPriority(prio >= 4 ? Notification.PRIORITY_HIGH : prio <= 2 ? Notification.PRIORITY_LOW : Notification.PRIORITY_DEFAULT);
-            if (mo.equals("silent")) b.setDefaults(0);
-            else if (mo.equals("vibrate")) b.setDefaults(Notification.DEFAULT_VIBRATE);
-            else b.setDefaults(Notification.DEFAULT_SOUND | Notification.DEFAULT_VIBRATE);
+            boolean popup = flag(this, K_POPUP);
+            b.setPriority(prio >= 4 ? (popup ? Notification.PRIORITY_HIGH : Notification.PRIORITY_DEFAULT)
+                    : prio <= 2 ? Notification.PRIORITY_LOW : Notification.PRIORITY_DEFAULT);
+            int d = 0;
+            if (flag(this, K_SOUND)) d |= Notification.DEFAULT_SOUND;
+            if (flag(this, K_VIBE)) d |= Notification.DEFAULT_VIBRATE;
+            b.setDefaults(d);
         }
         // "Open map" button (sent by TagTrail as an ntfy view action)
         JSONArray actions = m.optJSONArray("actions");
