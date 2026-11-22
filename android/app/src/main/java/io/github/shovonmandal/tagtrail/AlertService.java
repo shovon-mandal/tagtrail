@@ -304,10 +304,10 @@ public class AlertService extends Service {
                 .setWhen(m.optLong("time", System.currentTimeMillis() / 1000) * 1000)
                 .setContentIntent(openAlerts(id));
         if (Build.VERSION.SDK_INT < 26) {        // channels do this on newer Android
-            String m = mode(this);
+            String mo = mode(this);
             b.setPriority(prio >= 4 ? Notification.PRIORITY_HIGH : prio <= 2 ? Notification.PRIORITY_LOW : Notification.PRIORITY_DEFAULT);
-            if (m.equals("silent")) b.setDefaults(0);
-            else if (m.equals("vibrate")) b.setDefaults(Notification.DEFAULT_VIBRATE);
+            if (mo.equals("silent")) b.setDefaults(0);
+            else if (mo.equals("vibrate")) b.setDefaults(Notification.DEFAULT_VIBRATE);
             else b.setDefaults(Notification.DEFAULT_SOUND | Notification.DEFAULT_VIBRATE);
         }
         // "Open map" button (sent by TagTrail as an ntfy view action)
