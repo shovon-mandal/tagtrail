@@ -483,6 +483,15 @@ input.tgl:checked{background:var(--river)} input.tgl:checked::after{left:21px}
 .replay input[type=range]{flex:1;accent-color:var(--c,var(--river));min-width:0}
 .replay .speed{flex:none;min-width:48px;height:34px;border:0;background:var(--mist);border-radius:999px;font-weight:600;font-variant-numeric:tabular-nums}
 .replay[hidden]{display:none}
+/* every button shows that it was pressed */
+button,.btn,a.btn,.actions>a,.actions>button,.tag,.tag .sel,nav.tabs button,.alist li,.themeseg button,label.notifyrow,.round{
+  -webkit-tap-highlight-color:transparent;transition:transform .09s ease,filter .09s ease,background-color .15s,box-shadow .15s}
+button:not(:disabled):active,.btn:active,a.btn:active,.actions>a:active,.actions>button:not(:disabled):active,
+.tag:active,nav.tabs button:active,.alist li:active,.themeseg button:active,label.notifyrow:active,.round:active{
+  transform:scale(.94);filter:brightness(.88)}
+.leaflet-container button:active{transform:scale(.96)}
+button:disabled,.btn[aria-disabled="true"],.actions>a[aria-disabled="true"]{opacity:.5;filter:grayscale(.3)}
+button:focus-visible,.btn:focus-visible,a:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
 .replay{flex-wrap:wrap}
 .replay .rstats{flex-basis:100%;order:-1;display:flex;gap:6px 14px;flex-wrap:wrap;padding:2px 10px 0;font-size:12.5px;color:var(--ink-2);font-variant-numeric:tabular-nums}
 .replay .rstats b{color:var(--ink);font-size:13.5px}
@@ -903,6 +912,10 @@ function drawTrail(id, main){
       if (moving.length <= 40) m.bindTooltip(hm(p.ts), {permanent: true, direction: "right", offset: [6, 0], className: "timelabel"});
     });
   }
+  if (main && pts.length > 1) {        // a wide invisible line over the path: tap it for time, speed, distance
+    L.polyline(pts.map(p => [p.lat, p.lon]), {weight: 26, opacity: 0, interactive: true, bubblingMouseEvents: false})
+      .on("click", pathTap).addTo(pathLayer);
+  }
   if (main) {
     for (const p of (S.raw ? pts : [])) {       // report dots only in raw view, keeps the clean map tidy
       const s = srcOf(p);
@@ -993,7 +1006,15 @@ function resetReplay(){
 }
 /* distance travelled, speed now and top speed so far, at replay time t (segment i-1 -> i, fraction f) */
 function replayStats(t, pts, i, f, stopped){
-  const R = S.rp; if (!R) return;
+  const x = statsAt(t, pts, i, f, stopped); if (!x) return;
+  const el = $("#rstats"); el.hidden = false;
+  el.innerHTML = `<span>Gone <b>${kmTxt(x.dist)}</b> / ${kmTxt(x.total)}</span>`
+    + `<span class="${x.v != null && x.v >= 60 ? "fast" : ""}">Speed <b>${x.v == null ? "-" : Math.round(x.v) + " km/h"}</b></span>`
+    + (x.top ? `<span>Top so far <b>${Math.round(x.top)} km/h</b></span>` : "");
+}
+const kmTxt = m => m >= 1000 ? (m / 1000).toFixed(m >= 10000 ? 1 : 2) + " km" : Math.round(m) + " m";
+function statsAt(t, pts, i, f, stopped){
+  const R = S.rp; if (!R || !pts[i]) return null;
   const a = pts[i-1], b = pts[i];
   const dist = (R.cum[i-1] || 0) + hav(a, b) * f;
   // speed: the tracker's own reading near t (GPS); else from the path between two reports
@@ -1004,11 +1025,44 @@ function replayStats(t, pts, i, f, stopped){
   else if (j >= 0 && R.raw[j].speed != null && t - R.raw[j].ts <= 120) v = R.raw[j].speed;
   else if (b.ts > a.ts) v = hav(a, b) / (b.ts - a.ts) * 3.6;
   const top = j >= 0 ? R.top[j] : 0;
-  const km = m => m >= 1000 ? (m / 1000).toFixed(m >= 10000 ? 1 : 2) + " km" : Math.round(m) + " m";
-  const el = $("#rstats"); el.hidden = false;
-  el.innerHTML = `<span>Gone <b>${km(dist)}</b> / ${km(R.total)}</span>`
-    + `<span class="${v != null && v >= 60 ? "fast" : ""}">Speed <b>${v == null ? "-" : Math.round(v) + " km/h"}</b></span>`
-    + (top ? `<span>Top so far <b>${Math.round(top)} km/h</b></span>` : "");
+  return {dist, v, top, total: R.total};
+}
+/* Tap anywhere on the selected device's path: when it was there, how fast, how far it had gone. */
+function pathTap(e){
+  const id = S.selected, tr = S.tracks[id]; if (!tr) return;
+  const pts = trackPts(tr); if (pts.length < 2) return;
+  const P = map.latLngToLayerPoint(e.latlng);
+  let best = null;
+  for (let k = 1; k < pts.length; k++) {
+    const A = map.latLngToLayerPoint([pts[k-1].lat, pts[k-1].lon]), B = map.latLngToLayerPoint([pts[k].lat, pts[k].lon]);
+    const dx = B.x - A.x, dy = B.y - A.y, L2 = dx*dx + dy*dy;
+    const f = L2 ? Math.max(0, Math.min(1, ((P.x - A.x)*dx + (P.y - A.y)*dy) / L2)) : 0;
+    const d = Math.hypot(A.x + f*dx - P.x, A.y + f*dy - P.y);
+    if (!best || d < best.d) best = {d, k, f};
+  }
+  if (!best || best.d > 30) return;
+  const a = pts[best.k-1], b = pts[best.k], t = a.ts + (b.ts - a.ts) * best.f;
+  const st = tr.stops.find(s => t >= s.start && t <= s.end);
+  const x = statsAt(t, pts, best.k, best.f, !!st) || {};
+  const t0 = pts[0].ts, t1 = pts[pts.length-1].ts;
+  const html = `<b>${hm(Math.round(t))}</b>, ${dayname(t)}<br>`
+    + (st ? `Stopped${st.place ? " at " + esc(st.place) : ""} (${hm(st.start)} - ${hm(st.end)})<br>`
+          : `Speed <b>${x.v == null ? "-" : Math.round(x.v) + " km/h"}</b><br>`)
+    + `Gone <b>${kmTxt(x.dist || 0)}</b> of ${kmTxt(x.total || 0)} by then`
+    + (x.top ? `<br>Top speed so far ${Math.round(x.top)} km/h` : "")
+    + `<br><button class="btn small" style="margin-top:6px" onclick="replayFrom(${t})">Replay from here</button>`;
+  // keep it clear of the device chips at the top and of the sheet / replay bar at the bottom
+  const m = mobile();
+  L.popup({offset:[0,-4], autoPanPaddingTopLeft:[16, m ? 200 : 90],
+           autoPanPaddingBottomRight:[16, m ? $("#panel").offsetHeight + 110 : 110]})
+    .setLatLng(e.latlng).setContent(html).openOn(map);
+}
+function replayFrom(t){
+  const pts = trackPts(S.tracks[S.selected]); if (pts.length < 2) return;
+  map.closePopup();
+  const v = (t - pts[0].ts) / Math.max(1, pts[pts.length-1].ts - pts[0].ts) * 1000;
+  $("#scrub").value = v; scrubTo(v);
+  $("#play").click();
 }
 function showClock(ts, idle, label){
   const c = $("#clock");
