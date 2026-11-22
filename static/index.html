@@ -497,6 +497,18 @@ button:focus-visible,.btn:focus-visible,a:focus-visible{outline:3px solid var(--
 .replay .rstats b{color:var(--ink);font-size:13.5px}
 .replay .rstats .fast b{color:var(--signal)}
 .replay .rstats[hidden]{display:none}
+.replay .rclip{order:1;flex-basis:100%;margin-top:2px;border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:3px 12px;font-size:12px;color:var(--ink-2)}
+.replay .rclip[hidden]{display:none}
+ul.trips{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+ul.trips li{display:flex;align-items:center;gap:10px;padding:8px 10px;border:1px solid var(--line);border-radius:var(--r-sm);background:var(--surface)}
+ul.trips .tplay{flex:none;width:38px;height:38px;border-radius:50%;background:var(--river);color:#fff;border:0;display:flex;align-items:center;justify-content:center}
+ul.trips .tplay svg{width:15px;height:15px;margin-left:2px}
+ul.trips .tbody{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1;cursor:pointer}
+ul.trips .msg{font-weight:600;font-size:14px}
+ul.trips .meta{color:var(--ink-2);font-size:12.5px}
+.seg.small button{padding:5px 9px;font-size:12.5px}
+.clockrow{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:10px;font-size:13px;color:var(--ink-2)}
+.clockrow input[type=time]{padding:5px 7px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink)}
 
 .stopicon{width:28px;height:28px;border-radius:50%;background:var(--stop);color:#fff;font:700 12.5px/24px "Figtree",sans-serif;text-align:center;border:2px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.3)}
 .nowicon{width:20px;height:20px;border-radius:50%;background:var(--c);border:3px solid #fff;box-shadow:0 0 0 0 var(--c);animation:pulse 2s infinite}
@@ -620,6 +632,7 @@ button:focus-visible,.btn:focus-visible,a:focus-visible{outline:3px solid var(--
   <input type="range" id="scrub" min="0" max="1000" step="any" value="1000" aria-label="Trail time">
   <button class="speed" id="speed" aria-label="Playback speed" title="Playback speed">1x</button>
   <div class="rstats" id="rstats" hidden></div>
+  <button class="rclip" id="rclip" hidden data-t="Whole range">&#10005; Whole range</button>
 </div>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
@@ -699,6 +712,7 @@ const hm = ts => { const d = new Date(ts*1000), h = d.getHours();
   if ((window.S && S.settings && S.settings.clock_12h) === "0") return `${pad(h)}:${pad(d.getMinutes())}`;
   return `${h % 12 || 12}:${pad(d.getMinutes())} ${h < 12 ? "AM" : "PM"}`; };
 const dayStart = ts => { const d = new Date(ts*1000); d.setHours(0,0,0,0); return d.getTime()/1000; };
+const hhmm = s => { const [h, m] = (s || "0:0").split(":").map(Number); return (h * 3600 + m * 60); };   // local clock -> seconds into the day
 const dayname = ts => {
   const today = dayStart(Date.now()/1000), d0 = dayStart(ts), d = new Date(ts*1000);
   const rel = d0 === today ? t("Today") : (today - d0 > 80000 && today - d0 < 90000) ? t("Yesterday") : "";
@@ -983,9 +997,22 @@ $("#speed").onclick = () => {
   speed = SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length];
   $("#speed").textContent = speed + "x";
 };
+/* the span the replay bar covers: the whole window, or a clip (one trip / a clock range) */
+function replayPts(){
+  const tr = S.tracks[S.selected];
+  if (!tr) return {pts: [], t0: 0, t1: 0};
+  let pts = trackPts(tr);
+  if (S.clip) {
+    const c = pts.filter(p => p.ts >= S.clip.a && p.ts <= S.clip.z);
+    if (c.length >= 2) return {pts: c, t0: S.clip.a, t1: S.clip.z};
+    S.clip = null;                       // nothing in the clip: fall back to the whole window
+  }
+  return {pts, t0: pts.length ? pts[0].ts : 0, t1: pts.length ? pts[pts.length-1].ts : 0};
+}
 function resetReplay(){
   stopPlay();
-  const tr = S.tracks[S.selected], pts = tr ? trackPts(tr) : [];
+  const {pts, t0, t1} = replayPts();
+  const tr = S.tracks[S.selected];
   const bar = $("#replay");
   bar.hidden = pts.length < 2;
   bar.style.setProperty("--c", devColor(S.selected));
@@ -995,10 +1022,11 @@ function resetReplay(){
   $("#scrub").value = 1000;
   showClock(pts.length ? pts[pts.length-1].ts : null, true);
   setPlayIcon(false);
-  // for the live numbers while replaying: distance along the path, speeds from the raw reports
+  $("#rclip").hidden = !S.clip;
+  // for the live numbers while replaying: distance along the span, speeds from the raw reports
   const cum = [0];
   for (let k = 1; k < pts.length; k++) cum.push(cum[k-1] + hav(pts[k-1], pts[k]));
-  const raw = (tr?.points || []).filter(p => p.lat != null).sort((a, b) => a.ts - b.ts);
+  const raw = (tr?.points || []).filter(p => p.lat != null && p.ts >= t0 - 1 && p.ts <= t1 + 1).sort((a, b) => a.ts - b.ts);
   const top = []; let mx = 0;
   for (const p of raw) { if (p.speed != null && p.speed > mx && p.speed < 200) mx = p.speed; top.push(mx); }
   S.rp = {cum, raw, top, total: cum[cum.length - 1] || 0};
@@ -1071,13 +1099,14 @@ function showClock(ts, idle, label){
 }
 const T = t;   // scrubTo() uses "t" for time
 function scrubTo(v){
-  const pts = trackPts(S.tracks[S.selected]);
-  const t0 = pts[0].ts, t1 = pts[pts.length-1].ts, t = t0 + (t1 - t0) * v / 1000;
+  const {pts, t0, t1} = replayPts();
+  if (pts.length < 2) return;
+  const t = t0 + (t1 - t0) * v / 1000;
   let i = pts.findIndex(p => p.ts >= t); if (i <= 0) i = 1;
   const a = pts[i-1], b = pts[i], f = b.ts === a.ts ? 1 : Math.min(1, Math.max(0, (t - a.ts) / (b.ts - a.ts)));
   let pos = [a.lat + (b.lat - a.lat) * f, a.lon + (b.lon - a.lon) * f];
   let done = pts.slice(0, i).map(p => [p.lat, p.lon]).concat([pos]);
-  const route = !S.raw && S.pathStyle !== "line" ? S.routes[routeKey(S.selected, S.tracks[S.selected])] : null;
+  const route = !S.clip && !S.raw && S.pathStyle !== "line" ? S.routes[routeKey(S.selected, S.tracks[S.selected])] : null;
   if (route && route.legs.length) [done, pos] = alongRoute(route.legs, t, done, pos);
   if (map.hasLayer(pathLayer)) map.removeLayer(pathLayer);      // while replaying, only the travelled path is drawn
   const color = devColor(S.selected);
@@ -1135,6 +1164,23 @@ $("#play").onclick = async () => {
   playing = requestAnimationFrame(step);
 };
 $("#scrub").oninput = e => { stopPlay(); scrubTo(+e.target.value); };
+$("#rclip").onclick = () => { S.clip = null; resetReplay(); if (S.tracks[S.selected]) fitTrack(S.selected); };
+/* play one clip (a trip or a clock window): set it, fit the map, start from the beginning */
+function playClip(a, z){
+  S.clip = {a, z};
+  fitClip(a, z);
+  resetReplay();
+  $("#scrub").value = 0; scrubTo(0);
+  $("#play").click();
+}
+function fitClip(a, z){
+  const pts = trackPts(S.tracks[S.selected]).filter(p => p.ts >= a && p.ts <= z);
+  if (pts.length) map.fitBounds(L.latLngBounds(pts.map(p => [p.lat, p.lon])).pad(0.25), {animate: true});
+}
+function fitTrack(id){
+  const pts = trackPts(S.tracks[id]);
+  if (pts.length) map.fitBounds(L.latLngBounds(pts.map(p => [p.lat, p.lon])).pad(0.15));
+}
 
 /* ---------- data loading ---------- */
 function windowQuery(){
@@ -1142,6 +1188,7 @@ function windowQuery(){
   return S.hours === "custom" && S.from ? `from=${S.from}&to=${S.to}` : `hours=${S.hours}`;
 }
 async function loadTracks(fit){
+  S.clip = null;                         // a new range clears any single-trip clip
   const ids = [...S.visible];
   const res = await Promise.all(ids.map(id => api(`/api/track?device=${encodeURIComponent(id)}&${windowQuery()}`)));
   S.tracks = {}; ids.forEach((id, i) => S.tracks[id] = res[i]);
@@ -2229,13 +2276,23 @@ function renderTrail(){
   pane.innerHTML = html;
   pane.querySelectorAll("[data-gosys]").forEach(b => b.onclick = () => switchTab("system"));
   pane.querySelectorAll("[data-view]").forEach(b => b.onclick = () => { S.view = b.dataset.view; renderTrail(); });
-  pane.querySelectorAll("[data-trip]").forEach(li => li.onclick = async () => {
-    const [a, z] = li.dataset.trip.split(",").map(Number);
-    S.hours = "custom"; S.from = a - 120; S.to = z + 120; pressRange("none");
-    $("#daypick").classList.remove("on"); $("#custom").classList.remove("on");
-    S.view = "timeline"; await loadTracks(true); closeSheetOnMobile();
-    toast("Showing this trip. Pick a time range to go back.", 4000);
+  pane.querySelectorAll("[data-play]").forEach(b => b.onclick = () => {
+    const [a, z] = b.dataset.play.split(",").map(Number);
+    playClip(a, z); closeSheetOnMobile();
   });
+  pane.querySelectorAll("[data-trip]").forEach(el => el.onclick = () => {
+    const [a, z] = el.dataset.trip.split(",").map(Number);
+    S.clip = {a, z}; fitClip(a, z); resetReplay(); closeSheetOnMobile();
+    toast("Just this trip. Press play, or 'Whole range' to go back.", 4000);
+  });
+  pane.querySelectorAll("[data-tsort]").forEach(b => b.onclick = () => { S.tripSort = b.dataset.tsort; renderTrail(); });
+  { const go = $("#ckgo"); if (go) go.onclick = () => {
+      const base = +go.dataset.base, f = $("#ckfrom").value, t = $("#ckto").value;
+      if (!f || !t) return;
+      const a = base + hhmm(f), z = base + hhmm(t);
+      if (z <= a) return toast("End time must be after the start.");
+      playClip(a, z); closeSheetOnMobile();
+  }; }
   if (view === "insights" && dev?.n_points) loadInsights(dev, color);
   pane.querySelectorAll("[data-rep]").forEach(li => li.onclick = () => {
     const p = S.tracks[S.selected].points[+li.dataset.rep];
@@ -2289,6 +2346,12 @@ async function loadInsights(dev, color){
   });
 }
 /* trips: every move between two stops, with where it started and ended */
+function tripSpeeds(tr, a, z){
+  const raw = (tr.points || []).filter(p => p.lat != null && p.ts >= a && p.ts <= z);
+  let top = 0, sum = 0, n = 0;
+  for (const p of raw) if (p.speed != null && p.speed < 200) { top = Math.max(top, p.speed); sum += p.speed; n++; }
+  return {top, avg: n ? sum / n : null};
+}
 function buildTrips(tr){
   const pts = trackPts(tr), stops = tr.stops;
   if (pts.length < 2) return `<div class="empty">No trips in this time range.</div>`;
@@ -2304,11 +2367,34 @@ function buildTrips(tr){
   const tail = seg(prevEnd, pts[pts.length - 1].ts);
   if (tail.n >= 2 && tail.d > 200) trips.push({from: prev === null ? "Start of range" : label(stops[prev], prev), to: "Last report", start: prevEnd, end: pts[pts.length - 1].ts, d: tail.d});
   if (!trips.length) return `<div class="empty">No trips in this time range. A trip is a move of more than 200 m between two stops.</div>`;
-  const total = trips.reduce((a, x) => a + x.d, 0);
-  return `<p class="note" style="margin:0 0 6px">${trips.length} trip${trips.length > 1 ? "s" : ""}, ${km(total)} in total. Tap one to see only that trip.</p><ul class="alist">` + trips.reverse().map(x => `
-    <li data-trip="${x.start},${x.end}" style="cursor:pointer"><span class="ai enter">${ui("route")}</span>
-      <span class="msg">${esc(x.from)} → ${esc(x.to)}</span>
-      <span class="meta">${dayname(x.start)}, ${hm(x.start)} - ${hm(x.end)}, ${km(x.d)} in ${dur((x.end - x.start) / 60)}</span></li>`).join("") + `</ul>`;
+  for (const x of trips) { const sp = tripSpeeds(tr, x.start, x.end); x.top = sp.top; x.avg = sp.avg; x.mins = (x.end - x.start) / 60; }
+  const total = trips.reduce((a, x) => a + x.d, 0), movMin = trips.reduce((a, x) => a + x.mins, 0);
+  const sort = S.tripSort || "recent";
+  const sorted = [...trips];
+  if (sort === "recent") sorted.reverse();
+  else if (sort === "far") sorted.sort((a, b) => b.d - a.d);
+  else if (sort === "fast") sorted.sort((a, b) => (b.top || 0) - (a.top || 0));
+  else if (sort === "long") sorted.sort((a, b) => b.mins - a.mins);
+  const sseg = (k, lbl) => `<button data-tsort="${k}" aria-pressed="${sort === k}">${lbl}</button>`;
+  return `<p class="note" style="margin:0 0 6px">${trips.length} trip${trips.length > 1 ? "s" : ""}, ${km(total)} moving over ${dur(movMin)}. Play one to replay it, or tap to see just that trip on the map.</p>
+    <div class="seg small" role="group" style="margin-bottom:8px">${sseg("recent", "Recent")}${sseg("far", "Farthest")}${sseg("fast", "Fastest")}${sseg("long", "Longest")}</div>
+    ${clockRangeRow(pts)}
+    <ul class="trips">` + sorted.map(x => `
+    <li><button class="tplay" data-play="${x.start},${x.end}" aria-label="Replay this trip">${playSvg()}</button>
+      <span class="tbody" data-trip="${x.start},${x.end}">
+        <span class="msg">${esc(x.from)} → ${esc(x.to)}</span>
+        <span class="meta">${dayname(x.start)}, ${hm(x.start)}-${hm(x.end)} &middot; ${km(x.d)} in ${dur(x.mins)}${x.top ? ` &middot; top ${Math.round(x.top)} km/h` : ""}${x.avg ? `, avg ${Math.round(x.avg)}` : ""}</span>
+      </span></li>`).join("") + `</ul>`;
+}
+function playSvg(){ return '<svg viewBox="0 0 16 16"><path d="M4 2 L14 8 L4 14 Z" fill="currentColor"/></svg>'; }
+/* a quick clock window on the day being shown (his "6 ta to 7 ta") */
+function clockRangeRow(pts){
+  const base = dayStart(pts[0].ts);
+  const cur = S.clip ? `${hm(S.clip.a)} - ${hm(S.clip.z)}` : "";
+  return `<div class="clockrow"><span>Clock window</span>
+    <input type="time" id="ckfrom" value="06:00"> <span>to</span> <input type="time" id="ckto" value="07:00">
+    <button class="btn small" id="ckgo" data-base="${base}">Replay</button>
+    ${cur ? `<span class="note">now: ${cur}</span>` : ""}</div>`;
 }
 function buildReports(tr){
   const me = myPhone();
