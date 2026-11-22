@@ -371,6 +371,8 @@ def _watch_connection(c, devices, now):
         if d.get("status") == "online":
             if st.get(f"offline_told_{did}") == "1":
                 events.emit(c, did, None, "online", now, f"{row['name']}: tracker back online")
+                # it may have lost its settings while dead: let the saver and auto-arm set them again
+                db.set_status(c, **{f"saver_{did}": "", f"saver_at_{did}": 0, f"armtry_{did}": 0})
             db.set_status(c, **{key: 0, f"offline_told_{did}": "0"})
             continue
         since = int(float(st.get(key) or 0))

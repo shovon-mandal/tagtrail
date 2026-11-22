@@ -1928,7 +1928,7 @@ function securityPanel(d){
   const lim = +(s.guard_move_m || 40);
   const rows = [];
   // 1. shock alarm
-  rows.push(["Shock alarm", st.armed === true ? `<b class="ok">Armed</b>` : st.armed === false ? `<b class="${parked ? "bad" : "mut"}">Not armed</b>${parked ? " - send DEFENSE,1#" : " (arms itself after the key is off)"}` : "unknown"]);
+  rows.push(["Shock alarm", st.armed === true ? `<b class="ok">Armed</b>` : st.armed === false ? `<b class="${parked ? "bad" : "mut"}">Not armed</b>${parked ? (s.auto_arm !== "0" ? " - TagTrail arms it after 10 min still" : " - send DEFENSE,1#") : " (arms itself after the key is off)"}` : "unknown"]);
   // 2. parked where, how long, how far now
   if (parked && st.acc_since) {
     const away = sec.away_m;
@@ -2576,6 +2576,7 @@ function renderSettings(){
     ${num("guard_settle_hours", "Still this long, then slow down to", "After sitting still this many hours, switch to the slower rate below - to save the tracker's own battery when the key is off.", "h", 'min="0" max="48" step="0.5"')}
     ${num("guard_settled_min", "  the slower rate", "The check rate once it has been still a long time.", "min", 'min="1" max="1440"')}
     ${num("guard_move_sec", "Moving: check every", "The fast rate while it is moving.", "s", 'min="10" max="600"')}
+    <div class="field"><div class="lbl"><b>Auto arm</b><span>Parked 10 minutes and the shock alarm is not armed (the tracker forgets it after its battery runs flat or a reset): TagTrail arms it by itself. You are told only if that does not work.</span></div><input type="checkbox" class="tgl" data-s="auto_arm" ${s.auto_arm !== "0" ? "checked" : ""}></div>
     <div class="field"><div class="lbl"><b>Auto battery saver</b><span>Parked on its own battery, TagTrail makes the tracker wake less as the battery empties: report every 15 min above 60%, every 30 min below, GPS on 3 / 2 / 1 min after a knock, status checked every 30 min. The shock alarm stays on, so a knock is still reported at once. Off: your own choices stay as they are.</span></div><input type="checkbox" class="tgl" data-s="auto_saver" ${s.auto_saver !== "0" ? "checked" : ""}></div>
     ${num("offline_alert_min", "Tracker offline alert after", "Tell me when the tracker has been off the internet this long - urgent while the bike is parked (a pulled SIM or a smashed tracker looks like this). 0 switches it off.", "min", 'min="0" max="1440"')}
     ${num("guard_move_m", "Counts as moving when it jumps", "A jump bigger than this between two fixes, or a knock the tracker reports, switches to the fast rate.", "m", 'min="10" max="1000"')}` : ""}

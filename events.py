@@ -394,12 +394,28 @@ def state_events(c, device_id, device_name, prev, st):
         moved = int(float(db.get_status(c).get(f"moved_{device_id}", "0") or 0))
         # the tracker drops Defense for a while after a knock and re-arms once still: only
         # warn when it has been still for 10 minutes too
-        if ts - int(st.get("acc_since") or ts) >= 600 and ts - moved >= 600 and db.get_status(c).get(key) != "1":
-            db.set_status(c, **{key: "1"})
-            found.append(("alarminfo", f"{device_name}: parked, but the shock alarm is not armed - "
-                                       "send DEFENSE,1# and SENALM,ON,0# (bike card, Commands, Anti-theft)"))
+        stat = db.get_status(c)
+        tried = int(float(stat.get(f"armtry_{device_id}", "0") or 0))
+        if ts - int(st.get("acc_since") or ts) >= 600 and ts - moved >= 600:
+            if not tried and settings.get("auto_arm", "1") == "1":
+                # Full auto: arm it ourselves (it forgets after a full power loss or a reset)
+                import gps
+                try:
+                    gps.send_text(c, device_id, "DEFENSE,1#")
+                    gps.send_text(c, device_id, "SENALM,ON,0#")
+                    db.set_status(c, **{f"armtry_{device_id}": int(ts)})
+                    print(f"[guard] {device_id}: not armed - sent DEFENSE,1# and SENALM,ON,0#")
+                except Exception as e:
+                    print(f"[guard] {device_id}: auto-arm failed: {e}")
+                    db.set_status(c, **{f"armtry_{device_id}": int(ts)})
+            elif (not tried or ts - tried >= 900) and stat.get(key) != "1":
+                # still not armed 15 min after arming it ourselves: tell the owner
+                db.set_status(c, **{key: "1"})
+                found.append(("alarminfo", f"{device_name}: parked, but the shock alarm is not armed"
+                                           + (" even after TagTrail tried to arm it" if tried else "")
+                                           + " - send DEFENSE,1# and SENALM,ON,0# (bike card, Commands, Anti-theft)"))
     elif st.get("armed") is True or st.get("acc") is True:
-        db.set_status(c, **{key: "0"})
+        db.set_status(c, **{key: "0", f"armtry_{device_id}": 0})
     last = c.execute("SELECT lat, lon FROM points WHERE device_id=? AND lat IS NOT NULL ORDER BY ts DESC LIMIT 1",
                      (device_id,)).fetchone()
     for event, text in found:

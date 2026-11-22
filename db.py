@@ -71,7 +71,8 @@ DEFAULT_SETTINGS = {
     "guard_move_sec": "15",       # moving: check every this many seconds
     "guard_move_m": "40",         # a jump bigger than this between fixes counts as movement
     "guard_move_window_min": "3", # after movement, keep polling fast for this long
-    "auto_saver": "1",            # parked on its own cell: wake the tracker less as the battery empties
+    "auto_saver": "1",
+    "auto_arm": "1",              # parked 10 min and the shock alarm not armed: arm it (DEFENSE,1# + SENALM,ON,0#)            # parked on its own cell: wake the tracker less as the battery empties
     "panic_min": "10",            # Panic button: keep locating fast this long
     "offline_alert_min": "30",    # GPS tracker off the internet this long -> alert (urgent while parked); 0 = off
     "red_on_ignition": "0",       # 1 = the tracker's 12 V wire is on the ignition line: own battery with the key off is normal
