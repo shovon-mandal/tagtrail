@@ -364,7 +364,7 @@ def _watch_connection(c, devices, now):
         if db.is_removed(c, did):
             continue
         seen.add(did)
-        row = c.execute("SELECT name, state, archived FROM devices WHERE id=?", (did,)).fetchone()
+        row = c.execute("SELECT name, state, config, archived FROM devices WHERE id=?", (did,)).fetchone()
         if not row or row["archived"]:
             continue
         key = f"offline_since_{did}"
@@ -377,7 +377,13 @@ def _watch_connection(c, devices, now):
         if not since:
             db.set_status(c, **{key: now})
             continue
-        if limit > 0 and now - since >= limit and st.get(f"offline_told_{did}") != "1":
+        # a tracker reporting only every T2 may drop its link in between: wait at least T2 + 15 min
+        try:
+            t2 = int((json.loads(row["config"] or "{}") if "config" in row.keys() else {}).get("t2") or 0)
+        except (ValueError, TypeError):
+            t2 = 0
+        need = max(limit, t2 + 900) if limit > 0 else 0
+        if need > 0 and now - since >= need and st.get(f"offline_told_{did}") != "1":
             db.set_status(c, **{f"offline_told_{did}": "1"})
             try:
                 parked = (json.loads(row["state"]) if row["state"] else {}).get("acc") is False
@@ -815,6 +821,10 @@ def save_status(c, device_id, ts, text, tc=None, traccar_id=None):
     if st.get("acc") is False and st.get("gps") in ("fixed", "on") and (not prev or prev.get("gps") == "off"):
         mark_moved(c, device_id, ts)
         print(f"[guard] {device_id}: GPS woke with the engine off - checking fast")
+    try:
+        auto_saver(c, device_id, st)
+    except Exception as e:
+        print(f"[saver] {e}")
     import events
     events.state_events(c, device_id, row["name"] if row else device_id, prev, st)
     if tc is not None and traccar_id is not None and row:
@@ -1003,6 +1013,54 @@ def guard_poll(c, tc):
     return asked
 
 
+# ---------------------------------------------------------------- auto battery saver
+# Parked, the tracker lives on its own 300 mAh cell. Security costs almost nothing while it
+# is still: the armed shock alarm wakes it the instant the bike is touched and pushes an
+# alarm at once, whatever the report interval. What drains the cell is waking it up - the
+# timed report (T2), our STATUS#/WHERE# questions, and the GPS staying on after a knock
+# (SENDS). So as the cell empties, wake it less; never touch the alarm itself.
+SAVER_STATUS_MIN = 30
+SAVER_LEVELS = (          # (name, from %, T2 seconds, SENDS minutes)
+    ("full",   60, 900,  3),
+    ("saving", 30, 1800, 2),
+    ("low",     0, 1800, 1),
+)
+
+
+def saver_level(pct, current=None):
+    """The saver level for this battery %, with a 5% band so it does not flip back and forth."""
+    for name, frm, t2, sends in SAVER_LEVELS:
+        band = 5 if current and current != name else 0
+        if pct >= frm + band:
+            return name
+    return SAVER_LEVELS[-1][0]
+
+
+def auto_saver(c, device_id, st):
+    """Send the tracker the report interval / GPS-after-knock time for its battery level, once
+    per level change (at most every 30 min). Only while parked on its own cell."""
+    s = db.get_settings(c)
+    if s.get("auto_saver", "1") != "1" or st.get("acc") is not False or st.get("source") != "battery" \
+            or st.get("volts") is None:
+        return None
+    pct = max(0, min(100, round((st["volts"] - 3.5) / 0.7 * 100)))
+    status = db.get_status(c)
+    cur = status.get(f"saver_{device_id}") or None
+    lvl = saver_level(pct, cur)
+    if lvl == cur or time.time() - float(status.get(f"saver_at_{device_id}", "0") or 0) < 1800:
+        return None
+    _, _, t2, sends = next(x for x in SAVER_LEVELS if x[0] == lvl)
+    try:
+        send_text(c, device_id, f"TIMER,30,{t2}#")
+        send_text(c, device_id, f"SENDS,{sends}#")
+    except Exception as e:
+        print(f"[saver] {device_id}: {e}")
+        return None
+    db.set_status(c, **{f"saver_{device_id}": lvl, f"saver_at_{device_id}": int(time.time())})
+    print(f"[saver] {device_id}: battery {pct}% -> {lvl}: report every {t2 // 60} min, GPS {sends} min after a knock")
+    return lvl
+
+
 def ask_status(c):
     """Send STATUS# over the data link to every connected tracker whose last reply is older
     than the set interval. Free and silent: no SMS. Returns how many were asked."""
@@ -1024,10 +1082,14 @@ def ask_status(c):
         row = c.execute("SELECT state FROM devices WHERE id=?", (did,)).fetchone()
         last_ask = float(db.get_status(c).get(f"status_ask_{did}", "0") or 0)
         try:
-            last_reply = json.loads(row["state"]).get("ts", 0) if row and row["state"] else 0
+            stt = json.loads(row["state"]) if row and row["state"] else {}
         except ValueError:
-            last_reply = 0
-        if now - max(last_ask, last_reply) < every:
+            stt = {}
+        last_reply = stt.get("ts", 0)
+        need = every
+        if s.get("auto_saver", "1") == "1" and stt.get("acc") is False and stt.get("source") == "battery":
+            need = max(every, SAVER_STATUS_MIN * 60)     # parked on its own cell: ask less often
+        if now - max(last_ask, last_reply) < need:
             continue
         try:
             tc.send_command(d.get("id"), "custom", {"data": "STATUS#"})
