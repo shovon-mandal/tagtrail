@@ -47,11 +47,20 @@ public class AlertService extends Service {
     static final String K_TOKEN = "alerts_token";
     static final String K_SINCE = "alerts_since";
     static final String K_STATE = "alerts_state";     // what the Settings page shows
+    static final String K_MODE = "alerts_mode";       // "normal" | "vibrate" | "silent"
 
     static final String CH_RUN = "tt_running";
-    static final String CH_THEFT = "tt_theft";
-    static final String CH_ALERT = "tt_alerts";
-    static final String CH_INFO = "tt_info";
+    // the alert channels carry the mode in their id, so changing the mode makes fresh channels
+    // (Android remembers a channel's sound/vibration by id and will not let the app change them)
+
+    static String mode(Context ctx) {
+        String m = ctx.getSharedPreferences(PREFS, MODE_PRIVATE).getString(K_MODE, "normal");
+        return (m.equals("vibrate") || m.equals("silent")) ? m : "normal";
+    }
+
+    static String chTheft(Context ctx) { return "tt_theft_" + mode(ctx); }
+    static String chAlert(Context ctx) { return "tt_alerts_" + mode(ctx); }
+    static String chInfo(Context ctx) { return "tt_info_" + mode(ctx); }
 
     private static final int RUN_ID = 1;
 
@@ -60,6 +69,7 @@ public class AlertService extends Service {
     private Thread worker;
     private ConnectivityManager.NetworkCallback netCallback;
     private int nextId = 100;
+    private volatile long lastLine = 0;
 
     // ------------------------------------------------------------------ start / stop
     static boolean enabled(Context ctx) {
@@ -84,6 +94,11 @@ public class AlertService extends Service {
 
     static void setState(Context ctx, String s) {
         ctx.getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString(K_STATE, s).apply();
+    }
+
+    static void setMode(Context ctx, String m) {
+        ctx.getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString(K_MODE, m).apply();
+        createChannels(ctx);     // make (or reuse) the channels for the new mode
     }
 
     @Override
@@ -147,8 +162,12 @@ public class AlertService extends Service {
             netCallback = new ConnectivityManager.NetworkCallback() {
                 @Override
                 public void onAvailable(Network network) {
-                    HttpURLConnection c = conn;
-                    if (c != null) c.disconnect();
+                    // only drop the socket to reconnect if it has gone quiet (saves churn, and
+                    // therefore battery, on flaky networks that flip WiFi/mobile often)
+                    if (System.currentTimeMillis() - lastLine > 60000) {
+                        HttpURLConnection c = conn;
+                        if (c != null) c.disconnect();
+                    }
                 }
             };
             cm.registerDefaultNetworkCallback(netCallback);
@@ -171,6 +190,7 @@ public class AlertService extends Service {
                 c.setConnectTimeout(15000);
                 c.setReadTimeout(100000);           // ntfy sends a keepalive every 45 s
                 if (!token.isEmpty()) c.setRequestProperty("Authorization", "Bearer " + token);
+                c.setRequestProperty("Connection", "keep-alive");
                 int code = c.getResponseCode();
                 if (code == 401 || code == 403) {
                     setState(this, "Login refused (HTTP " + code + ") - switch it off and on again in Settings");
@@ -183,6 +203,7 @@ public class AlertService extends Service {
                 BufferedReader in = new BufferedReader(new InputStreamReader(c.getInputStream(), StandardCharsets.UTF_8));
                 String line;
                 while (running && (line = in.readLine()) != null) {
+                    lastLine = System.currentTimeMillis();
                     if (line.trim().isEmpty()) continue;
                     JSONObject m = new JSONObject(line);
                     if (!"message".equals(m.optString("event"))) continue;
@@ -216,22 +237,33 @@ public class AlertService extends Service {
         run.setShowBadge(false);
         nm.createNotificationChannel(run);
 
-        NotificationChannel theft = new NotificationChannel(CH_THEFT, "Theft and urgent alerts", NotificationManager.IMPORTANCE_HIGH);
+        String m = mode(ctx);
+        boolean silent = m.equals("silent"), vibrate = m.equals("vibrate");
+        // the normal phone notification tone - not the alarm ringtone
+        android.net.Uri sound = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION);
+        AudioAttributes aa = new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build();
+
+        // theft/urgent: pops up (heads-up), but with the normal tone; silent/vibrate drop the sound
+        NotificationChannel theft = new NotificationChannel(chTheft(ctx), "Theft and urgent alerts",
+                silent ? NotificationManager.IMPORTANCE_DEFAULT : NotificationManager.IMPORTANCE_HIGH);
         theft.setDescription("Moving while parked, tracker alarms, tracker gone silent, panic");
-        theft.enableVibration(true);
-        theft.setVibrationPattern(new long[]{0, 600, 250, 600, 250, 900});
-        theft.setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM),
-                new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM)
-                        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build());
+        theft.enableVibration(!silent);
+        if (!silent) theft.setVibrationPattern(new long[]{0, 400, 200, 400});
+        if (silent || vibrate) theft.setSound(null, null); else theft.setSound(sound, aa);
         theft.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
         nm.createNotificationChannel(theft);
 
-        NotificationChannel alert = new NotificationChannel(CH_ALERT, "Alerts", NotificationManager.IMPORTANCE_DEFAULT);
+        NotificationChannel alert = new NotificationChannel(chAlert(ctx), "Alerts",
+                silent ? NotificationManager.IMPORTANCE_LOW : NotificationManager.IMPORTANCE_DEFAULT);
         alert.setDescription("Engine, places, battery and other alerts");
+        alert.enableVibration(!silent);
+        if (silent || vibrate) alert.setSound(null, null); else alert.setSound(sound, aa);
         nm.createNotificationChannel(alert);
 
-        NotificationChannel info = new NotificationChannel(CH_INFO, "Reports and info", NotificationManager.IMPORTANCE_LOW);
+        NotificationChannel info = new NotificationChannel(chInfo(ctx), "Reports and info", NotificationManager.IMPORTANCE_LOW);
         info.setDescription("Daily summary, weekly report, back online");
+        info.setSound(null, null);
         nm.createNotificationChannel(info);
     }
 
@@ -260,7 +292,7 @@ public class AlertService extends Service {
         String title = m.optString("title", "TagTrail");
         String msg = m.optString("message", "");
         int prio = m.optInt("priority", 3);
-        String ch = prio >= 4 ? CH_THEFT : prio <= 2 ? CH_INFO : CH_ALERT;
+        String ch = prio >= 4 ? chTheft(this) : prio <= 2 ? chInfo(this) : chAlert(this);
         int id = nextId++;
         Notification.Builder b = builder(ch)
                 .setSmallIcon(prio >= 4 ? android.R.drawable.ic_dialog_alert : android.R.drawable.ic_dialog_info)
@@ -271,10 +303,12 @@ public class AlertService extends Service {
                 .setShowWhen(true)
                 .setWhen(m.optLong("time", System.currentTimeMillis() / 1000) * 1000)
                 .setContentIntent(openAlerts(id));
-        if (prio >= 5) b.setCategory(Notification.CATEGORY_ALARM);
-        if (Build.VERSION.SDK_INT < 26) {
-            b.setPriority(prio >= 4 ? Notification.PRIORITY_MAX : prio <= 2 ? Notification.PRIORITY_LOW : Notification.PRIORITY_DEFAULT);
-            if (prio >= 4) b.setDefaults(Notification.DEFAULT_ALL);
+        if (Build.VERSION.SDK_INT < 26) {        // channels do this on newer Android
+            String m = mode(this);
+            b.setPriority(prio >= 4 ? Notification.PRIORITY_HIGH : prio <= 2 ? Notification.PRIORITY_LOW : Notification.PRIORITY_DEFAULT);
+            if (m.equals("silent")) b.setDefaults(0);
+            else if (m.equals("vibrate")) b.setDefaults(Notification.DEFAULT_VIBRATE);
+            else b.setDefaults(Notification.DEFAULT_SOUND | Notification.DEFAULT_VIBRATE);
         }
         // "Open map" button (sent by TagTrail as an ntfy view action)
         JSONArray actions = m.optJSONArray("actions");

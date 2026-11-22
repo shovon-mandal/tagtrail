@@ -1296,9 +1296,17 @@ function appAlertsField(){
   const A = window.TagTrailApp;
   if (!A) return "";
   if (!A.appAlerts) return `<div class="field"><div class="lbl"><b>Alerts in the TagTrail app</b><span>Update the TagTrail app (GitHub, release android-latest) to get alerts straight in it, without the ntfy app.</span></div></div>`;
-  const [on, state] = (A.appAlerts() || "off|").split("|");
-  return `<div class="field"><div class="lbl"><b>Alerts in the TagTrail app</b><span>The app keeps its own connection to the board and shows alerts itself - theft alerts ring like an alarm. Then you can mute the ntfy app (keep its ntfy.sh topic as the backup).${on === "on" && state ? ` Now: <b>${esc(state)}</b>.` : ""}</span></div>
+  const [on, state, mode] = (A.appAlerts() || "off||normal").split("|");
+  const m = mode || "normal";
+  let h = `<div class="field"><div class="lbl"><b>Alerts in the TagTrail app</b><span>The app shows alerts itself, with the normal notification tone. Then mute the ntfy app for this server (keep its ntfy.sh topic as the backup) so only one app listens - that also saves battery.${on === "on" && state ? ` Now: <b>${esc(state)}</b>.` : ""}</span></div>
     <input type="checkbox" class="tgl" id="s-appalerts" ${on === "on" ? "checked" : ""}></div>`;
+  if (on === "on" && A.setAlertMode) {
+    const seg = (k, lbl) => `<button data-amode="${k}" aria-pressed="${m === k}">${lbl}</button>`;
+    h += `<div class="field"><div class="lbl"><b>How alerts sound</b><span>Normal plays the usual notification tone; Vibrate only buzzes; Silent just shows them. Theft alerts still pop up on screen.</span></div>
+      <div class="seg small" id="s-amode" style="min-width:210px">${seg("normal","Normal")}${seg("vibrate","Vibrate")}${seg("silent","Silent")}</div></div>`;
+    if (A.openAlertSettings) h += `<div class="field"><div class="lbl"><b>Fine-tune per type</b><span>Set a different tone or turn off any one kind in Android's own settings.</span></div><button class="btn small" id="s-achan">Android settings</button></div>`;
+  }
+  return h;
 }
 window.onAppAlerts = r => {
   toast(r === "ok" ? (window.TagTrailApp.appAlerts().startsWith("on") ? "TagTrail app alerts on - allow notifications and 'no battery limits' if Android asks" : "TagTrail app alerts off") : "Could not turn it on: " + r.replace(/^error: /, ""), 7000);
@@ -2873,6 +2881,12 @@ function renderSettings(){
   const test = $("#s-test");
   const aa = $("#s-appalerts");
   if (aa) aa.onchange = () => window.TagTrailApp.setAppAlerts(aa.checked);
+  document.querySelectorAll("#s-amode button").forEach(btn => btn.onclick = () => {
+    window.TagTrailApp.setAlertMode(btn.dataset.amode);
+    document.querySelectorAll("#s-amode button").forEach(x => x.setAttribute("aria-pressed", x === btn));
+    toast(btn.dataset.amode === "normal" ? "Normal tone" : btn.dataset.amode === "vibrate" ? "Vibrate only" : "Silent (shown only)");
+  });
+  { const ac = $("#s-achan"); if (ac) ac.onclick = () => window.TagTrailApp.openAlertSettings(); }
   if (test) test.onclick = async () => {
     try {
       const r = await api("/api/alerts/test", {method:"POST"});
