@@ -477,6 +477,16 @@ input.tgl:checked{background:var(--river)} input.tgl:checked::after{left:21px}
 .playrange{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;margin:2px 0 6px}
 .playrange svg{width:14px;height:14px}
 .playrange-none{margin:2px 0 8px}
+#tab-play .pbgrid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-bottom:4px}
+#tab-play .pbgrid label,#tab-play .pbrow{display:flex;flex-direction:column;gap:3px;font-size:12.5px;color:var(--ink-2)}
+#tab-play .pbrow{margin-bottom:8px}
+#tab-play input,#tab-play select{padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink);font-size:14px}
+#tab-play .pbquick{flex-wrap:wrap}
+nav.tabs{overflow-x:auto}
+#tab-play .btn svg{width:14px;height:14px;flex:none}
+#tab-play .btn.primary{display:inline-flex;align-items:center;gap:7px}
+/* the Playback tab is its own screen - hide the shared bike card and action buttons */
+#panel[data-tab="play"] .facts,#panel[data-tab="play"] .actions,#panel[data-tab="play"] .hero,#panel[data-tab="play"] .brand{display:none}
 .replay{position:fixed;z-index:640;left:432px;right:16px;bottom:20px;display:flex;align-items:center;gap:12px;background:var(--surface);border-radius:999px;padding:6px 8px 6px 6px;box-shadow:var(--shadow);max-width:680px;margin:0 auto}
 .replay .play{width:42px;height:42px;border-radius:50%;border:0;background:var(--c,var(--river));color:#fff;display:grid;place-items:center;flex:none}
 .replay .play svg{width:16px;height:16px}
@@ -644,10 +654,6 @@ ul.trips .meta{color:var(--ink-2);font-size:12.5px}
 <aside id="panel" aria-label="TagTrail" data-tab="trail">
   <button class="handle" id="handle" aria-label="Resize panel"></button>
   <div class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M5 25 C11 25 9 9 17 9 S23 21 27 7" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-dasharray="1 5.5"/><circle cx="27" cy="7" r="4" fill="#d1495b"/><circle cx="5" cy="25" r="3" fill="currentColor"/></svg>TagTrail</div>
-  <div class="head hero" id="hero"></div>
-  <div class="facts" id="facts"></div>
-  <div class="actions" id="actions"></div>
-
   <div class="range" id="range" role="group" aria-label="Time range">
     <button data-h="day" aria-pressed="false" data-t="Day">Day</button>
     <button data-h="24" aria-pressed="false" data-t="24h">24h</button>
@@ -667,7 +673,12 @@ ul.trips .meta{color:var(--ink-2);font-size:12.5px}
     <button class="btn small" id="capply" data-t="Show">Show</button>
   </div>
 
+  <div class="head hero" id="hero"></div>
+  <div class="facts" id="facts"></div>
+  <div class="actions" id="actions"></div>
+
   <section class="tabpane" id="tab-trail" role="tabpanel"></section>
+  <section class="tabpane" id="tab-play" role="tabpanel" hidden></section>
   <section class="tabpane" id="tab-places" role="tabpanel" hidden></section>
   <section class="tabpane" id="tab-alerts" role="tabpanel" hidden></section>
   <section class="tabpane" id="tab-system" role="tabpanel" hidden></section>
@@ -675,6 +686,7 @@ ul.trips .meta{color:var(--ink-2);font-size:12.5px}
 
   <nav class="tabs" role="tablist">
     <button role="tab" data-tab="trail" aria-selected="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 19c4 0 3-12 8-12s4 8 8 5"/><circle cx="4" cy="19" r="1.6" fill="currentColor"/><circle cx="20" cy="12" r="2"/></svg><span data-t="Trail">Trail</span></button>
+    <button role="tab" data-tab="play" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M10 9l5 3-5 3z" fill="currentColor"/></svg><span data-t="Playback">Playback</span></button>
     <button role="tab" data-tab="places" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg><span data-t="Places">Places</span></button>
     <button role="tab" data-tab="alerts" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 21h4"/></svg><span data-t="Alerts">Alerts</span><span class="badge" id="badge" hidden>0</span></button>
     <button role="tab" data-tab="system" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l2-6 4 12 2-6h6"/></svg><span data-t="System">System</span><span class="badge" id="sysbadge" hidden>!</span></button>
@@ -2298,23 +2310,7 @@ function renderTrail(){
       setTimeout(() => { resetReplay(); $("#scrub").value = 0; scrubTo(0); $("#play").click(); }, 360);
   }; }
   pane.querySelectorAll("[data-view]").forEach(b => b.onclick = () => { S.view = b.dataset.view; renderTrail(); });
-  pane.querySelectorAll("[data-play]").forEach(b => b.onclick = () => {
-    const [a, z] = b.dataset.play.split(",").map(Number);
-    playClip(a, z); closeSheetOnMobile();
-  });
-  pane.querySelectorAll("[data-trip]").forEach(el => el.onclick = () => {
-    const [a, z] = el.dataset.trip.split(",").map(Number);
-    S.clip = {a, z}; fitClip(a, z); resetReplay(); closeSheetOnMobile();
-    toast("Just this trip. Press play, or 'Whole range' to go back.", 4000);
-  });
-  pane.querySelectorAll("[data-tsort]").forEach(b => b.onclick = () => { S.tripSort = b.dataset.tsort; renderTrail(); });
-  { const go = $("#ckgo"); if (go) go.onclick = () => {
-      const base = +go.dataset.base, f = $("#ckfrom").value, t = $("#ckto").value;
-      if (!f || !t) return;
-      const a = base + hhmm(f), z = base + hhmm(t);
-      if (z <= a) return toast("End time must be after the start.");
-      playClip(a, z); closeSheetOnMobile();
-  }; }
+  wireTrips(pane, renderTrail);
   if (view === "insights" && dev?.n_points) loadInsights(dev, color);
   pane.querySelectorAll("[data-rep]").forEach(li => li.onclick = () => {
     const p = S.tracks[S.selected].points[+li.dataset.rep];
@@ -2374,7 +2370,7 @@ function tripSpeeds(tr, a, z){
   for (const p of raw) if (p.speed != null && p.speed < 200) { top = Math.max(top, p.speed); sum += p.speed; n++; }
   return {top, avg: n ? sum / n : null};
 }
-function buildTrips(tr){
+function buildTrips(tr, noclock){
   const pts = trackPts(tr), stops = tr.stops;
   if (pts.length < 2) return `<div class="empty">No trips in this time range.</div>`;
   const label = (s, i) => s ? (s.place || `Stop ${i + 1}`) : null;
@@ -2400,7 +2396,7 @@ function buildTrips(tr){
   const sseg = (k, lbl) => `<button data-tsort="${k}" aria-pressed="${sort === k}">${lbl}</button>`;
   return `<p class="note" style="margin:0 0 6px">${trips.length} trip${trips.length > 1 ? "s" : ""}, ${km(total)} moving over ${dur(movMin)}. Play one to replay it, or tap to see just that trip on the map.</p>
     <div class="seg small" role="group" style="margin-bottom:8px">${sseg("recent", "Recent")}${sseg("far", "Farthest")}${sseg("fast", "Fastest")}${sseg("long", "Longest")}</div>
-    ${clockRangeRow(pts)}
+    ${noclock ? "" : clockRangeRow(pts)}
     <ul class="trips">` + sorted.map(x => `
     <li><button class="tplay" data-play="${x.start},${x.end}" aria-label="Replay this trip">${playSvg()}</button>
       <span class="tbody" data-trip="${x.start},${x.end}">
@@ -2417,6 +2413,79 @@ function clockRangeRow(pts){
     <input type="time" id="ckfrom" value="06:00"> <span>to</span> <input type="time" id="ckto" value="07:00">
     <button class="btn small" id="ckgo" data-base="${base}">Replay</button>
     ${cur ? `<span class="note">now: ${cur}</span>` : ""}</div>`;
+}
+function wireTrips(root, rerender){
+  root.querySelectorAll("[data-play]").forEach(b => b.onclick = () => {
+    const [a, z] = b.dataset.play.split(",").map(Number);
+    playClip(a, z); closeSheetOnMobile();
+  });
+  root.querySelectorAll("[data-trip]").forEach(el => el.onclick = () => {
+    const [a, z] = el.dataset.trip.split(",").map(Number);
+    S.clip = {a, z}; fitClip(a, z); resetReplay(); closeSheetOnMobile();
+    toast("Just this trip. Press play, or 'Whole range' to go back.", 4000);
+  });
+  root.querySelectorAll("[data-tsort]").forEach(b => b.onclick = () => { S.tripSort = b.dataset.tsort; rerender(); });
+  const go = root.querySelector("#ckgo");
+  if (go) go.onclick = () => {
+    const base = +go.dataset.base, f = root.querySelector("#ckfrom").value, t = root.querySelector("#ckto").value;
+    if (!f || !t) return;
+    const a = base + hhmm(f), z = base + hhmm(t);
+    if (z <= a) return toast("End time must be after the start.");
+    playClip(a, z); closeSheetOnMobile();
+  };
+}
+/* ---------- Playback tab: pick a date and a from-to time, then replay ---------- */
+function renderPlay(){
+  const pane = $("#tab-play");
+  const gps = S.devices.filter(d => !d.hidden);
+  if (!gps.length) { pane.innerHTML = `<div class="empty">No devices yet.</div>`; return; }
+  if (!S.selected || !gps.some(d => d.id === S.selected)) S.selected = gps[0].id;
+  const base = S.day ?? dayStart(Date.now() / 1000);
+  let h = `<h3 class="ih">Replay a time</h3>
+    <p class="note" style="margin:0 0 10px">Pick a date and a start-end time - for example 17 Nov, 6:30 to 7:00 - then Play. The bike moves along its path on the map; the 1x button speeds it up or slows it down.</p>`;
+  if (gps.length > 1) h += `<label class="pbrow"><span>Device</span><select id="pb-dev">${gps.map(d => `<option value="${esc(d.id)}" ${d.id === S.selected ? "selected" : ""}>${esc(d.name)}</option>`).join("")}</select></label>`;
+  h += `<div class="pbgrid">
+      <label><span>Date</span><input type="date" id="pb-date" value="${isoDay(base)}"></label>
+      <label><span>From</span><input type="time" id="pb-from" value="06:30"></label>
+      <label><span>To</span><input type="time" id="pb-to" value="07:00"></label></div>
+    <div class="row" style="margin:4px 0 8px"><button class="btn primary" id="pb-go">${playSvg()} Load &amp; play</button>
+      <button class="btn small" id="pb-whole">Whole day</button></div>
+    <div class="row pbquick" style="margin-bottom:6px"><button class="btn small" data-pbq="today">Today</button><button class="btn small" data-pbq="yest">Yesterday</button></div>
+    <div id="pb-trips"></div>`;
+  pane.innerHTML = h;
+  const dev = () => $("#pb-dev") ? $("#pb-dev").value : S.selected;
+  const pick = (id) => { if (id && id !== S.selected) { S.selected = id; S.visible.add(id); renderTags(); } };
+  async function loadRange(from, to, play){
+    pick(dev());
+    S.hours = "custom"; S.from = Math.round(from); S.to = Math.round(to); pressRange("none");
+    $("#daypick").classList.remove("on"); $("#custom").classList.remove("on");
+    await loadTracks(true);
+    const tr = S.tracks[S.selected];
+    const box = $("#pb-trips");
+    if (box) { box.innerHTML = `<h3 class="ih" style="margin-top:12px">Trips in this range</h3>` + (tr ? buildTrips(tr, true) : ""); wireTrips(box, () => loadRange(from, to, false)); }
+    if (play) {
+      if (tr && trackPts(tr).length >= 2) { sheet("mini"); setTimeout(() => { S.clip = null; resetReplay(); $("#scrub").value = 0; scrubTo(0); $("#play").click(); }, 360); }
+      else toast("No movement in that time. Try a wider time or another day.", 5000);
+    }
+  }
+  $("#pb-go").onclick = () => {
+    const d = $("#pb-date").value, f = $("#pb-from").value, t = $("#pb-to").value;
+    if (!d || !f || !t) return toast("Pick a date, a start and an end time.");
+    const b0 = new Date(d + "T00:00").getTime() / 1000;
+    const from = b0 + hhmm(f), to = b0 + hhmm(t);
+    if (to <= from) return toast("The end time must be after the start.");
+    loadRange(from, to, true);
+  };
+  $("#pb-whole").onclick = () => {
+    const d = $("#pb-date").value; if (!d) return;
+    const b0 = new Date(d + "T00:00").getTime() / 1000;
+    loadRange(b0, Math.min(Date.now() / 1000, b0 + 86400), true);
+  };
+  pane.querySelectorAll("[data-pbq]").forEach(b => b.onclick = () => {
+    const day = b.dataset.pbq === "yest" ? dayStart(Date.now() / 1000) - 86400 : dayStart(Date.now() / 1000);
+    $("#pb-date").value = isoDay(day);
+    loadRange(day, Math.min(Date.now() / 1000, day + 86400), true);
+  });
 }
 function buildReports(tr){
   const me = myPhone();
@@ -3182,6 +3251,7 @@ function switchTab(name){
   if (name === "settings") renderSettings();
   if (name === "system") { renderSystem(); loadHealth(); }
   if (name === "alerts") renderAlerts();
+  if (name === "play") renderPlay();
 }
 document.querySelectorAll("nav.tabs button").forEach(b => b.onclick = () => {
   const tab = b.dataset.tab;
