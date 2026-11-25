@@ -396,7 +396,7 @@ body.panel-off #paneltoggle svg{transform:rotate(180deg)}
 .toast.on{opacity:1;transform:translate(-50%,0)}
 .toast.act{pointer-events:auto}
 .toast .tact{border:0;background:none;color:#7fe0c6;font-weight:700;margin-left:10px;padding:2px 4px;font-size:14px}
-dialog.sheet{border:0;border-radius:var(--r-lg);padding:0;width:min(460px,94vw);max-height:90vh;background:var(--surface);color:var(--ink);box-shadow:var(--shadow)}
+dialog.sheet{border:0;border-radius:var(--r-lg);padding:0;width:min(460px,94vw);max-height:90vh;background:var(--surface);color:var(--ink);box-shadow:var(--shadow);overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
 dialog.sheet::backdrop{background:rgba(20,48,43,.38)}
 .dlg-h{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:18px 20px 4px}
 .dlg-h h2{font-family:var(--display);font-size:20px;margin:0;line-height:1.2}
@@ -582,11 +582,12 @@ ul.trips .meta{color:var(--ink-2);font-size:12.5px}
   body.sheet-mini .locate{bottom:calc(var(--mini,170px) + 74px)}
   .mapnote{top:calc(120px + env(safe-area-inset-top))}
   /* the whole sheet scrolls as one; the handle and the bottom navigation stay put */
-  #panel{display:block;overflow-y:auto;overscroll-behavior:contain}
+  #panel{display:block;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
   #panel.mini{overflow:hidden}
-  /* half open: nothing scrolls inside, so a swipe anywhere moves the whole sheet (up = full,
-     like a map app); only the full sheet scrolls its content */
-  #panel:not(.full){overflow-y:hidden;touch-action:pan-x}   /* vertical swipes are the sheet's */
+  /* half open: content scrolls inside the sheet; swiping the handle or header still moves
+     the sheet itself (mini ↔ half ↔ full). The old overflow:hidden + touch-action:pan-x
+     blocked all scrolling in half mode, making it feel broken on phones. */
+  #panel:not(.full){overflow-y:auto}
   #panel .tabpane{overflow:visible;min-height:45vh;border-top:1px solid var(--line)}
   .handle{position:sticky;top:0;background:var(--surface);z-index:3}
   nav.tabs{position:sticky;bottom:0;z-index:3}
@@ -3320,10 +3321,10 @@ function closeSheetOnMobile(){ if (mobile()) sheet("mini"); }
     if (!g.decided) {
       if (Math.abs(dy) < 6 && Math.abs(dx) < 6) return;
       g.decided = true;
-      // Half / mini: nothing scrolls inside, so any vertical swipe moves the sheet. Full: the
-      // content scrolls natively (smooth); the sheet moves from the handle / header, or when
-      // pulled down from the very top of the content.
-      g.drag = Math.abs(dy) > Math.abs(dx) && (g.grip || g.mode !== "full" || (g.top0 <= 0 && dy > 0));
+      // The handle and header always drag the sheet. Content area: the sheet drags only when
+      // scrolled to the very top and the finger moves downward; otherwise the content scrolls
+      // natively. This works the same in half and full mode, so half mode scrolls smoothly.
+      g.drag = Math.abs(dy) > Math.abs(dx) && (g.grip || g.mode === "mini" || (g.top0 <= 0 && dy > 0));
       if (!g.drag) { g = null; return; }
       // GPU drag: make the sheet as tall as it can get once, then only slide it (transform) -
       // no page layout per frame, which is what made the height-based drag stutter
