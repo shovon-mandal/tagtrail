@@ -190,6 +190,8 @@ def init():
         for k, v in DEFAULT_SETTINGS.items():
             c.execute("INSERT OR IGNORE INTO settings(key, value) VALUES (?, ?)", (k, v))
         c.execute("DELETE FROM settings WHERE key='poll_minutes'")   # replaced by poll_seconds
+        # migrate: old provider server address → new one
+        c.execute("UPDATE settings SET value='43.155.30.101,8305' WHERE key='sms_alt_server' AND value='39.109.70.77,8011'")
         cols = [r[1] for r in c.execute("PRAGMA table_info(devices)")]
         if "removed" not in cols:
             c.execute("ALTER TABLE devices ADD COLUMN removed INTEGER NOT NULL DEFAULT 0")
