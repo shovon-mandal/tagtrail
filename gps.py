@@ -594,13 +594,21 @@ def sms_catalogue(c):
     alt_name = (s.get("sms_alt_name") or "the maker's platform").strip()
     alt = (s.get("sms_alt_server") or "").strip()
     servers = []
-    if host:
-        servers.append({"group": "Server", "key": "srv_mine", "label": f"Send to my Traccar ({host})",
-                        "text": f"SERVER,1,{host},{port},0#",
-                        "note": "Points the tracker at the server TagTrail reads. It should answer SERVER_OK."})
+    a_host, a_port = "", ""
     if alt and "," in alt:
         a_host, a_port = [x.strip() for x in alt.split(",", 1)]
-        servers.append({"group": "Server", "key": "srv_alt", "label": f"Send back to {alt_name}",
+    # Best option: send to BOTH servers (provider + TagTrail's Traccar)
+    if host and a_host:
+        servers.append({"group": "Server", "key": "srv_both",
+                        "label": f"Send to BOTH ({alt_name} + Traccar)",
+                        "text": f"SERVER,0,{a_host},{a_port},0#SERVER,1,{host},{port},0#",
+                        "note": f"The tracker sends data to {alt_name} AND your Traccar server. Both apps work at the same time."})
+    if host:
+        servers.append({"group": "Server", "key": "srv_mine", "label": f"Send to my Traccar only ({host})",
+                        "text": f"SERVER,1,{host},{port},0#",
+                        "note": "Points the tracker at the server TagTrail reads. It should answer SERVER_OK."})
+    if a_host:
+        servers.append({"group": "Server", "key": "srv_alt", "label": f"Send to {alt_name} only",
                         "text": f"SERVER,0,{a_host},{a_port},0#",
                         "note": f"Returns the tracker to {alt_name}. TagTrail stops getting positions."})
     rest = [{"group": g, "key": k, "label": l, "text": t, "note": n} for g, k, l, t, n in SMS_COMMANDS]
@@ -1132,10 +1140,13 @@ def send_text(c, device_id, text):
     Traccar wraps a `custom` command in the tracker's own protocol (for GT06 an
     "online command" packet), so it reaches the device in a second or two, costs no
     SMS, and the reply comes back through Traccar. It only works while the tracker is
-    connected; when it is not, the app falls back to a normal SMS."""
+    connected; when it is not, the app falls back to a normal SMS.
+
+    If the text contains multiple commands joined by # (e.g. SERVER,0,...#SERVER,1,...#),
+    each one is sent separately with a small pause in between."""
     text = (text or "").strip()
-    if not text or len(text) > 160:
-        raise TraccarError("Empty or too long command.")
+    if not text:
+        raise TraccarError("Empty command.")
     if is_blocked(text):
         raise BlockedCommand("Restart and reset commands are not sent from TagTrail. Send it by SMS yourself if you really need it.")
     tc = client(c)
@@ -1147,7 +1158,14 @@ def send_text(c, device_id, text):
         raise TraccarError("Traccar does not know this tracker any more.")
     if match.get("status") != "online":
         raise TraccarError("The tracker is not connected to the internet right now - send it by SMS instead.")
-    tc.send_command(match.get("id"), "custom", {"data": text})
+    # Split multi-command strings: "SERVER,0,...#SERVER,1,...#" → two commands
+    parts = [p.strip() + "#" for p in text.split("#") if p.strip()]
+    for part in parts:
+        if len(part) > 160:
+            raise TraccarError("Command too long.")
+        tc.send_command(match.get("id"), "custom", {"data": part})
+        if len(parts) > 1:
+            time.sleep(2)      # give the tracker time to process each command
     m = re.match(r"\s*TIMER\s*,\s*(\d+)\s*,\s*(\d+)\s*#", text, re.I)
     if m:     # the tracker answers only TIMER_OK - remember what was asked, see save_config
         db.set_status(c, **{f"timer_sent_{device_id}": json.dumps({"t1": int(m.group(1)), "t2": int(m.group(2)),

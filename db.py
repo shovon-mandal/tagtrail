@@ -62,7 +62,7 @@ DEFAULT_SETTINGS = {
     "device_alarm_alert": "1",    # GPS trackers: pass on the tracker's own alarms (power cut, SOS, shock)
     "traccar_port": "5023",       # the protocol port on your Traccar server (GT06 = 5023)
     "sms_alt_name": "TrackerKing",            # the maker's own platform, for the "switch back" SMS
-    "sms_alt_server": "39.109.70.77,8011",    # its address and port
+    "sms_alt_server": "43.155.30.101,8305",   # its address and port
     "default_device": "",         # which tracker the app opens on
     "dash_tiles": "today_km,top_speed,rides,updated",   # Today card tiles, in order
     "show_address": "1",
