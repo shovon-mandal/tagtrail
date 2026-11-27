@@ -49,15 +49,11 @@ Free plan-এ একটা mapping rule পাওয়া যায়, externa
    ```bash
    scp shovon-12345.ovpn shovon@192.168.0.224:~
    ```
-5. Board-এ:
+5. Board-এ এক command-এ tunnel চালু:
    ```bash
-   sudo apt install -y openvpn
-   sudo cp ~/shovon-12345.ovpn /etc/openvpn/client/portmap.conf
-   # board-এর সব internet যেন tunnel দিয়ে না যায়:
-   echo 'pull-filter ignore redirect-gateway' | sudo tee -a /etc/openvpn/client/portmap.conf
-   sudo systemctl enable --now openvpn-client@portmap
-   sudo systemctl status openvpn-client@portmap   # "Initialization Sequence Completed"
+   cd ~/tagtrail && bash deploy/portmap-board.sh ~/shovon-12345.ovpn
    ```
+   "Tunnel UP" আসা উচিত। পরে অবস্থা দেখতে: `bash deploy/portmap-board.sh status`
 6. PC থেকে পরীক্ষা (PowerShell):
    ```
    Test-NetConnection shovon-12345.portmap.host -Port 38291
