@@ -73,7 +73,7 @@ systemctl --no-pager --lines=5 status gt06-tee || true
 
 cat <<EOF
 
-Done. Test from the board:   nc -vz 127.0.0.1 $LISTEN_PORT
+Done. Test from the board:   python3 -c "import socket;socket.create_connection(('127.0.0.1',$LISTEN_PORT)).close();print('OPEN')"
 Live log:                    journalctl -u gt06-tee -f
 If you change the Traccar server or the maker's address in Settings, run this script again.
 EOF

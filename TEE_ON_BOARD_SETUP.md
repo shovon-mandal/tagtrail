@@ -23,7 +23,11 @@ cd ~/tagtrail
 bash deploy/tee-board.sh
 ```
 Script নিজেই TagTrail Settings থেকে Traccar আর provider-এর address পড়ে নেয়।
-পরীক্ষা: `nc -vz 127.0.0.1 5023` → "succeeded" আসা উচিত।
+পরীক্ষা:
+```bash
+python3 -c "import socket;socket.create_connection(('127.0.0.1',5023)).close();print('OPEN')"
+journalctl -u gt06-tee -n 5 --no-pager   # tracker connected + mirror ok
+```
 
 ## Step 2: Tracker-এর জন্য public address
 বাসার internet-এ real IP নেই, তাই বাইরে থেকে board-এর 5023-এ আসার একটা পথ লাগবে।
