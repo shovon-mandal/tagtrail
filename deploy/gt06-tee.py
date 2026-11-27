@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""GT06 TCP tee: the tracker connects to :5023, every byte is copied to Traccar (:5024)
+"""GT06 TCP tee: the tracker connects to :5023, every byte is copied to Traccar
 AND to the provider server. Traccar's replies go back to the tracker; the provider's
 replies are read and dropped. Lets one GT06 tracker feed two platforms at once.
 See ORACLE_TRACCAR_SETUP.md."""
@@ -7,7 +7,11 @@ import os, socket, threading, time
 
 # Settings can be changed from the systemd service with Environment= lines.
 LISTEN = ("0.0.0.0", int(os.environ.get("GT06_LISTEN_PORT", "5023")))
-PRIMARY = ("127.0.0.1", int(os.environ.get("GT06_TRACCAR_PORT", "5024")))   # Traccar - answers the tracker
+# Traccar - answers the tracker. GT06_TRACCAR="host:port" (e.g. demo.traccar.org:5023 when the
+# tee runs on the board), otherwise a Traccar on this machine at GT06_TRACCAR_PORT.
+_t = os.environ.get("GT06_TRACCAR", "").strip()
+PRIMARY = ((_t.rsplit(":", 1)[0], int(_t.rsplit(":", 1)[1])) if _t
+           else ("127.0.0.1", int(os.environ.get("GT06_TRACCAR_PORT", "5024"))))
 # provider(s) - get a copy only. "host:port" or "host:port,host:port"
 MIRRORS = [(h.strip(), int(p)) for h, p in
            (x.rsplit(":", 1) for x in os.environ.get("GT06_PROVIDER", "43.155.30.101:8305").split(",") if x.strip())]

@@ -26,4 +26,7 @@ if echo "$CHANGED" | grep -qE 'requirements\.txt|launcher\.py'; then
 fi
 
 systemctl restart tagtrail-collector tagtrail-web
+if echo "$CHANGED" | grep -q 'deploy/gt06-tee\.py' && systemctl is-enabled -q gt06-tee 2>/dev/null; then
+  systemctl restart gt06-tee
+fi
 echo "TagTrail restarted with the new code."

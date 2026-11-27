@@ -1582,10 +1582,12 @@ function trackerSettings(d){
   const mine = (S.settings.traccar_url || "").replace(/^https?:\/\//, "").split(/[/:]/)[0];
   const port = S.settings.traccar_port || "5023";
   const toMine = c.server && mine && c.server.toLowerCase() === mine.toLowerCase();
+  const tee = (S.settings.tee_public_server || "").replace(":", ",").split(",")[0].trim().toLowerCase();
+  const toTee = c.server && tee && c.server.toLowerCase() === tee;
   const alt = (S.settings.sms_alt_server || "").split(",").map(x => x.trim());
   const pm = st.pwrmd ?? c.pwrmd;
   const rows = [
-    ["Sending to", c.server ? `<b style="color:${toMine ? "#2f9e44" : "var(--amber)"}">${esc(c.server)}:${c.port ?? "?"}</b> ${toMine ? "(TagTrail's Traccar)" : "(not TagTrail's server)"}` : "not reported yet", when("server")],
+    ["Sending to", c.server ? `<b style="color:${toMine || toTee ? "#2f9e44" : "var(--amber)"}">${esc(c.server)}:${c.port ?? "?"}</b> ${toTee ? "(TagTrail proxy - both apps)" : toMine ? "(TagTrail's Traccar)" : "(not TagTrail's server)"}` : "not reported yet", when("server")],
     ["TagTrail's server", mine ? `${esc(mine)}:${esc(port)}` : "not set (Settings)", ""],
     [`Main server (${esc(S.settings.sms_alt_name || "maker")})`, alt[0] ? `${esc(alt[0])}:${esc(alt[1] || "?")}` : "not set (Settings)", ""],
     ["Power saving", pm == null ? "-" : pm >= 2 ? `On (PWRMD ${pm})` : `Off (PWRMD ${pm})`, w.pwrmd || st.ts ? `<small style="opacity:.6">${hmOr(Math.max(w.pwrmd || 0, st.ts || 0))}</small>` : ""],
@@ -2913,6 +2915,8 @@ function renderSettings(){
     <div class="field wide"><div class="lbl"><b>The maker's own platform</b><span>Used by the "send back to" SMS in the Tracker panel, so you can always return the device to where it came from. Name, then address and port.</span></div>
       <div class="row" style="gap:6px"><input type="text" data-s="sms_alt_name" value="${esc(s.sms_alt_name || "")}" placeholder="TrackerKing" style="flex:1">
       <input type="text" data-s="sms_alt_server" value="${esc(s.sms_alt_server || "")}" placeholder="39.109.70.77,8011" style="flex:1.4"></div></div>
+    <div class="field wide"><div class="lbl"><b>Both-apps address (proxy)</b><span>The public address of the gt06-tee proxy on this board (a TCP tunnel or real IP), address and port. When set, the Tracker panel offers "Send to both apps": the tracker feeds your Traccar and the maker's platform at the same time. See TEE_ON_BOARD_SETUP.md.</span></div>
+      <input type="text" data-s="tee_public_server" value="${esc(s.tee_public_server || "")}" placeholder="xxxx.portmap.host,38291"></div>
     <div class="row" style="margin:10px 0 0;flex-wrap:wrap;gap:8px">
       <button class="btn small" id="s-gps-test">Test connection</button>
       <button class="btn small" id="s-gps-sync">Fetch now</button>

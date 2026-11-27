@@ -63,6 +63,7 @@ DEFAULT_SETTINGS = {
     "traccar_port": "5023",       # the protocol port on your Traccar server (GT06 = 5023)
     "sms_alt_name": "TrackerKing",            # the maker's own platform, for the "switch back" SMS
     "sms_alt_server": "43.155.30.101,8305",   # its address and port
+    "tee_public_server": "",      # public "host,port" of gt06-tee on the board (feeds Traccar + maker together)
     "default_device": "",         # which tracker the app opens on
     "dash_tiles": "today_km,top_speed,rides,updated",   # Today card tiles, in order
     "show_address": "1",

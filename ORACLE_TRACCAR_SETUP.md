@@ -1,5 +1,7 @@
 # Oracle Cloud Free Tier - নিজের Traccar + Provider একসাথে
 
+> Card নেই? VPS ছাড়া board-এই proxy চালানো যায়: `TEE_ON_BOARD_SETUP.md` দেখুন।
+
 ## কী হবে?
 ```
 EC33 tracker → Oracle VPS :5023 (gt06-tee) ─┬→ Traccar :5024  (ACK tracker-এ ফেরত যায়)

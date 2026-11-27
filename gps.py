@@ -601,6 +601,15 @@ def sms_catalogue(c):
     # Sending both just overwrites the first, so there is no "both" command. To feed
     # TagTrail and the maker's app together, run deploy/gt06-tee.py on the Traccar
     # server (see ORACLE_TRACCAR_SETUP.md) and point the tracker there.
+    tee = (s.get("tee_public_server") or "").replace(":", ",").strip()
+    if tee and "," in tee:
+        t_host, t_port = [x.strip() for x in tee.split(",", 1)]
+        servers.append({"group": "Server", "key": "srv_tee",
+                        "label": f"Send to both apps (proxy {t_host}:{t_port})",
+                        "text": f"SERVER,{'0' if _is_ip(t_host) else '1'},{t_host},{t_port},0#",
+                        "note": f"Points the tracker at the gt06-tee proxy on the board, which copies every report "
+                                f"to your Traccar AND {alt_name}. Both apps work. If the board or its internet is "
+                                f"down, neither gets reports - use \"Send to my server\" to go direct again."})
     if host:
         mode = "0" if _is_ip(host) else "1"
         servers.append({"group": "Server", "key": "srv_mine", "label": f"Send to my server ({host})",
