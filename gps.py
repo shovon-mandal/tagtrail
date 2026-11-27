@@ -597,22 +597,27 @@ def sms_catalogue(c):
     a_host, a_port = "", ""
     if alt and "," in alt:
         a_host, a_port = [x.strip() for x in alt.split(",", 1)]
-    # Best option: send to BOTH servers (provider + TagTrail's Traccar)
-    if host and a_host:
-        servers.append({"group": "Server", "key": "srv_both",
-                        "label": f"Send to BOTH ({alt_name} + Traccar)",
-                        "text": f"SERVER,0,{a_host},{a_port},0#SERVER,1,{host},{port},0#",
-                        "note": f"The tracker sends data to {alt_name} AND your Traccar server. Both apps work at the same time."})
+    # GT06 firmware keeps ONE server: SERVER,0 = by IP, SERVER,1 = by domain name.
+    # Sending both just overwrites the first, so there is no "both" command. To feed
+    # TagTrail and the maker's app together, run deploy/gt06-tee.py on the Traccar
+    # server (see ORACLE_TRACCAR_SETUP.md) and point the tracker there.
     if host:
-        servers.append({"group": "Server", "key": "srv_mine", "label": f"Send to my Traccar only ({host})",
-                        "text": f"SERVER,1,{host},{port},0#",
-                        "note": "Points the tracker at the server TagTrail reads. It should answer SERVER_OK."})
+        mode = "0" if _is_ip(host) else "1"
+        servers.append({"group": "Server", "key": "srv_mine", "label": f"Send to my server ({host})",
+                        "text": f"SERVER,{mode},{host},{port},0#",
+                        "note": f"Points the tracker at the server TagTrail reads. It should answer SERVER_OK. "
+                                f"If gt06-tee runs on that server, {alt_name} keeps getting positions too."})
     if a_host:
         servers.append({"group": "Server", "key": "srv_alt", "label": f"Send to {alt_name} only",
                         "text": f"SERVER,0,{a_host},{a_port},0#",
                         "note": f"Returns the tracker to {alt_name}. TagTrail stops getting positions."})
     rest = [{"group": g, "key": k, "label": l, "text": t, "note": n} for g, k, l, t, n in SMS_COMMANDS]
     return servers + rest
+
+
+def _is_ip(host):
+    parts = host.split(".")
+    return len(parts) == 4 and all(p.isdigit() and 0 <= int(p) <= 255 for p in parts)
 
 
 def _server_parts(url, port):
