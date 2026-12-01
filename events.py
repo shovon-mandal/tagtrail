@@ -18,15 +18,47 @@ PRIORITY = {"watch": "urgent", "silent": "high", "move": "high", "exit": "defaul
             "watchmove": "high", "summary": "low", "weekly": "low", "panic": "urgent", "system": "high", "guard": "low",
             "ignition": "high", "ignoff": "default", "lowvolt": "high", "voltok": "low",
             "alarm": "urgent", "alarminfo": "default", "speed": "high", "backup": "urgent",
-            "parkmove": "urgent", "parkmovelow": "low", "offline": "urgent", "offlinelow": "high", "online": "low"}
+            "parkmove": "urgent", "parkmovelow": "low", "offline": "urgent", "offlinelow": "high", "online": "low",
+            "tripstart": "high", "tripend": "default"}
 TAGS = {"watch": "rotating_light", "watchmove": "rotating_light", "silent": "zzz", "move": "warning",
         "enter": "house", "exit": "walking", "summary": "spiral_calendar", "weekly": "bar_chart", "panic": "sos",
         "system": "warning", "guard": "shield",
         "ignition": "key", "ignoff": "stop_button", "lowvolt": "low_battery", "voltok": "battery",
         "alarm": "rotating_light", "alarminfo": "warning", "speed": "racing_car", "backup": "mag",
         "parkmove": "rotating_light", "parkmovelow": "warning", "offline": "rotating_light", "offlinelow": "warning",
-        "online": "white_check_mark"}
+        "online": "white_check_mark", "tripstart": "motor_scooter", "tripend": "round_pushpin"}
 URGENT = {"watch", "watchmove", "system", "alarm", "ignition", "backup", "parkmove", "offline"}   # never silenced by quiet hours
+
+
+# Phone alerts can be muted per device and per kind (Me > Notifications). A muted alert is
+# still stored and listed in the Alerts tab - only the phone notification is skipped.
+GROUPS = {
+    "trip": ("tripstart", "tripend"),
+    "places": ("enter", "exit"),
+    "engine": ("ignition", "ignoff"),
+    "moved": ("parkmove", "parkmovelow", "watch", "watchmove", "move", "guard"),
+    "speed": ("speed",),
+    "battery": ("lowvolt", "voltok"),
+    "alarm": ("alarm", "alarminfo", "backup"),
+    "offline": ("offline", "offlinelow", "online", "silent"),
+    "reports": ("summary", "weekly"),
+}
+GROUP_OF = {ev: g for g, evs in GROUPS.items() for ev in evs}
+NEVER_MUTED = {"system", "panic"}
+
+
+def muted(settings, device_id, event):
+    """True when the owner switched off phone alerts of this kind for this device (or for all)."""
+    if event in NEVER_MUTED:
+        return False
+    g = GROUP_OF.get(event)
+    if not g:
+        return False
+    try:
+        m = json.loads(settings.get("notify_mute") or "{}")
+    except ValueError:
+        return False
+    return g in (m.get(device_id or "*") or []) or g in (m.get("*") or [])
 
 
 def in_hours(hour, start, end):
@@ -147,10 +179,72 @@ def handle_new_points(c, device_id, device_name, new_points, notify=True):
     found += alarm_events(c, device_id, device_name, new_points, settings)
     found += speed_events(c, device_id, device_name, new_points, settings)
     found += backup_events(c, device_id, device_name, geo, settings, places)
+    found += trip_events(c, device_id, device_name, new_points, settings, places)
 
     for place_id, event, ts, text, lat, lon in found:
         emit(c, device_id, place_id, event, ts, text, lat, lon, url if notify else "")
     return found
+
+
+def _where(c, lat, lon, places):
+    """A named place if the spot is inside one, else the street address, else coordinates."""
+    name = analysis.label_place(lat, lon, places)
+    if name:
+        return name
+    try:
+        import address
+        a = address.lookup_with(c, lat, lon)
+        if a:
+            return a
+    except Exception:
+        pass
+    return f"{lat:.5f}, {lon:.5f}"
+
+
+def trip_events(c, device_id, device_name, new_points, settings, places):
+    """Location change of a GPS tracker: one alert when the bike leaves the spot it stood
+    at (moved more than trip_alert_m), and one when it stands still somewhere new for
+    5 minutes. Only real GPS fixes count, so a jumpy tower guess never sets it off."""
+    if not device_id.startswith("gps:") or settings.get("trip_alert", "1") != "1":
+        return []
+    try:
+        far_m = max(50.0, float(settings.get("trip_alert_m") or 200))
+    except ValueError:
+        far_m = 200.0
+    pts = [p for p in _gps_points(new_points)
+           if p.get("lat") is not None and p["extra"].get("valid") is not False and p["extra"].get("src") != "where-old"]
+    if not pts:
+        return []
+    key = f"trip_{device_id}"
+    try:
+        st = json.loads(db.get_status(c).get(key) or "{}")
+    except ValueError:
+        st = {}
+    out = []
+    for p in pts:
+        if not st.get("rest"):                       # first fix ever: this is where it stands
+            st = {"rest": [p["lat"], p["lon"], p["ts"]], "moving": False}
+            continue
+        r = st["rest"]
+        if not st.get("moving"):
+            if analysis.haversine(r[0], r[1], p["lat"], p["lon"]) > far_m:
+                st.update(moving=True, cand=None, left=p["ts"])
+                out.append((None, "tripstart", p["ts"], f"{device_name} left {_where(c, r[0], r[1], places)} - on the move",
+                            p["lat"], p["lon"]))
+            continue
+        cand = st.get("cand")
+        if not cand or analysis.haversine(cand[0], cand[1], p["lat"], p["lon"]) > 60 or (p.get("speed") or 0) > 5:
+            st["cand"] = [p["lat"], p["lon"], p["ts"]]
+        elif p["ts"] - cand[2] >= 300:               # still for 5 minutes: it has arrived
+            gone = analysis.haversine(r[0], r[1], cand[0], cand[1])
+            mins = round((cand[2] - (st.get("left") or cand[2])) / 60)
+            out.append((None, "tripend", cand[2],
+                        f"{device_name} stopped at {_where(c, cand[0], cand[1], places)}"
+                        f" ({gone / 1000:.1f} km from where it was{f', {mins} min ride' if mins > 0 else ''})",
+                        cand[0], cand[1]))
+            st = {"rest": cand, "moving": False}
+    db.set_status(c, **{key: json.dumps(st)})
+    return out[-2:]                                  # a burst of backfilled history is not news
 
 
 WHERE_EVENTS = {"ignition", "ignoff", "alarm", "backup", "watch", "speed", "lowvolt", "parkmove", "parkmovelow", "offline"}
@@ -180,10 +274,10 @@ def emit(c, device_id, place_id, event, ts, text, lat=None, lon=None, url=None):
     settings = db.get_settings(c)
     if url is None:
         url = settings.get("notify_url", "")
-        # this device's phone alerts switched off: keep it in the Alerts tab only.
-        # (TagTrail problems - event "system" - always reach the phone.)
-        if url and event != "system" and not db.device_notifies(c, device_id):
-            url = ""
+    # this device's phone alerts switched off, or this kind muted for it: keep it in the
+    # Alerts tab only. (TagTrail problems and Panic always reach the phone.)
+    if url and event not in NEVER_MUTED and (not db.device_notifies(c, device_id) or muted(settings, device_id, event)):
+        url = ""
     if url:
         title = {"watch": "Moved while parked!", "watchmove": "Still moving", "silent": "Tag is silent",
                  "summary": "Yesterday", "weekly": "Your week", "panic": "PANIC - bike", "system": "TagTrail needs attention", "guard": "Night guard",

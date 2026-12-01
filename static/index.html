@@ -884,6 +884,49 @@ body.following .legend-map{display:none!important}
 .replay .rstats .rbig.fast{background:color-mix(in srgb,var(--signal) 14%,var(--surface))}
 .replay .rstats .rbig.fast b,.replay .rstats .fast b{color:var(--signal)}
 .replay .rstats b.on{color:var(--ok)}
+
+/* distance from me */
+.medist{display:inline-flex;align-items:center;gap:5px;margin-top:5px;font-size:12.5px;font-weight:600;color:var(--river);background:var(--river-soft);border-radius:999px;padding:2px 10px 2px 7px}
+.medist b{font-weight:800}
+.darrow{width:13px;height:13px;transition:transform .4s}
+.devlist [data-dist]:empty,.who [data-dist]:empty{display:none}
+.devlist [data-dist]{margin-top:4px}
+.medot{width:18px;height:18px;border-radius:50%;background:#1d64f2;border:3px solid #fff;box-shadow:0 0 0 2px rgba(29,100,242,.35),0 2px 6px rgba(0,0,0,.3)}
+/* notifications page */
+.ncard{border:1px solid var(--line);border-radius:16px;background:var(--surface);margin:0 0 12px;overflow:hidden}
+.ncard .nhead{display:flex;align-items:center;gap:11px;padding:12px 14px}
+.ncard .nhead .av{width:40px;height:40px;border-radius:12px}
+.ncard .nt{flex:1;min-width:0}
+.ncard .nt b{display:flex;align-items:center;gap:6px;font-size:15px}
+.ncard .nt span{font-size:12.5px;color:var(--ink-2)}
+.ncard.off .nlist{opacity:.45}
+.nlist{list-style:none;margin:0;padding:0;border-top:1px solid var(--line)}
+.nlist li{display:flex;align-items:center;gap:11px;padding:10px 14px}
+.nlist li+li{border-top:1px solid var(--line)}
+.nlist .mi{width:32px;height:32px;border-radius:10px;display:grid;place-items:center;background:var(--mist);color:var(--ink-2);flex:none}
+.nlist .mi svg{width:17px;height:17px}
+.nlist .mt{flex:1;min-width:0}
+.nlist .mt b{display:block;font-size:14px;font-weight:600}
+.nlist .mt span{display:block;font-size:12px;color:var(--ink-2);line-height:1.3}
+.nsel{border:1px solid var(--line);border-radius:8px;padding:5px 6px;background:var(--surface);flex:none}
+input.tgl:disabled{opacity:.5;cursor:default}
+
+.ncard .nt b .kindchip.gps{color:#fff}
+@media (max-width: 760px){
+  /* the replay bar leaves room for the map buttons on the right */
+  .replay{right:64px}
+  body.panel-off .replay,body.sheet-full .replay{right:10px}
+  .mapfab .round{width:44px;height:44px}
+  .mapfab{gap:7px}
+}
+
+@media (max-width: 760px){
+  .replay{gap:8px}
+  .replay .clock{min-width:0;flex:0 1 auto;max-width:42%}
+  .replay .clock span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .replay input[type=range]{min-width:70px}
+  .replay .speed{min-width:42px}
+}
 </style>
 </head>
 <body>
@@ -929,6 +972,8 @@ body.following .legend-map{display:none!important}
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11 21 3l-8 18-2-8z"/></svg><small>Follow</small></button>
   <button class="round locate" id="locate" data-t-title="Where is it now?" title="Where is it now?">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg><small>Center</small></button>
+  <button class="round" id="mebtn" title="Where am I - and how far is the device">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg><small>You</small></button>
   <div class="zoomgrp"><button id="zin" aria-label="Zoom in">+</button><button id="zout" aria-label="Zoom out">&minus;</button></div>
 </div>
 <div class="followchip" id="followchip" hidden></div>
@@ -977,6 +1022,7 @@ body.following .legend-map{display:none!important}
   <section class="tabpane page" id="tab-devices" role="tabpanel" hidden></section>
   <section class="tabpane page" id="tab-reports" role="tabpanel" hidden></section>
   <section class="tabpane page" id="tab-me" role="tabpanel" hidden></section>
+  <section class="tabpane page" id="tab-notify" role="tabpanel" hidden></section>
   <section class="tabpane" id="tab-play" role="tabpanel" hidden></section>
   <section class="tabpane" id="tab-places" role="tabpanel" hidden></section>
   <section class="tabpane" id="tab-alerts" role="tabpanel" hidden></section>
@@ -2173,7 +2219,7 @@ function renderHero(){
   h.innerHTML = `<div class="ringav" style="--c:${d.color}" title="${esc(d.last_ts ? dayname(d.last_ts) + " " + hm(d.last_ts) : "")}">
       <svg class="fresh" viewBox="0 0 64 64" aria-hidden="true"><circle class="bg" cx="32" cy="32" r="29"/><circle class="fg" cx="32" cy="32" r="29" stroke-dasharray="${C.toFixed(1)}" stroke-dashoffset="${(C * (1 - fresh)).toFixed(1)}"/></svg>
       ${avatar({...d, last_error: ""})}</div>
-    <div class="who"><h1>${esc(d.name)}</h1>${isGps(d.id) ? `<div id="bikestate">${bikeStateBadge(d)}</div>` : ""}<p>${line}</p>${d.watch_on ? `<span class="watchchip">${d.watch_alerted ? "Moved while watched" : d.watch_lat == null ? "Watch on, waiting for a fresh report" : (d.watch_auto ? "Night guard since " : "Watching since ") + hm(d.watch_since)}</span>` : ""}${d.last_error ? `<button class="flag" data-gosys>${t("Tag problem")}</button>` : ""}</div>
+    <div class="who"><h1>${esc(d.name)}</h1>${isGps(d.id) ? `<div id="bikestate">${bikeStateBadge(d)}</div>` : ""}<p>${line}</p><div data-dist="${esc(d.id)}">${distBadge(d)}</div>${d.watch_on ? `<span class="watchchip">${d.watch_alerted ? "Moved while watched" : d.watch_lat == null ? "Watch on, waiting for a fresh report" : (d.watch_auto ? "Night guard since " : "Watching since ") + hm(d.watch_since)}</span>` : ""}${d.last_error ? `<button class="flag" data-gosys>${t("Tag problem")}</button>` : ""}</div>
     <div class="herowide">${isGps(d.id) ? gpsStatus(d) : ""}<div class="today" id="today" hidden></div></div>`;
   h.querySelectorAll("[data-gosys]").forEach(b => b.onclick = () => switchTab("system"));
   // status chips, security and the Today card go under the quick buttons, so the buttons sit right under the name
@@ -3726,6 +3772,7 @@ function renderDevices(){
           <div class="st" style="--sc:${s.c}"><span class="lbl">${esc(s.label)}</span><span class="ago">${heard ? "· " + ago(heard) : ""}</span></div></div>
         <div class="kpis">${kpi}</div></div>
       ${p && p.lat != null ? `<div class="where">${PIN}<span data-addr="${p.lat},${p.lon}">${place ? `<b>${esc(place)}</b>` : `${p.lat.toFixed(5)}, ${p.lon.toFixed(5)}`}</span></div>` : ""}
+      <div data-dist="${esc(d.id)}">${distBadge(d)}</div>
       ${chips.length ? `<div class="chips">${chips.map(c => `<span>${esc(c)}</span>`).join("")}</div>` : ""}
       <div class="dacts">
         <button data-act="map" data-id="${esc(d.id)}">${ui("follow")}Map</button>
@@ -3981,8 +4028,14 @@ function renderMe(){
     </ul></div>
     <div class="megroup"><h4>Alerts & safety</h4><ul>
       ${row("me-speed", "speed", "#e5484d", "Speeding alert", "Alert when a GPS tracker goes faster", sp ? sp + " km/h" : "Off")}
-      ${row("me-alerts", "bell", "#ea580c", "Phone alerts & sounds", "ntfy / app notifications, quiet hours, alert types")}
+      ${row("me-notify", "bell", "#ea580c", "Notifications", "Silence each device and each kind of alert separately")}
+      ${row("me-alerts", "gear", "#64748b", "Phone alerts setup & sounds", "ntfy / app notifications, quiet hours")}
       ${row("me-alertlist", "warn", "#e08a00", "Alert history", `${S.alerts.length} alerts kept`)}
+    </ul></div>
+    <div class="megroup"><h4>My location</h4><ul>
+      ${row("me-loc", "near", "#1d64f2", "Distance from me", (() => { const me = mePoint();
+        return me ? (me.src === "gps" ? `This phone's GPS (±${Math.round(me.acc || 0)} m) - every device shows how far it is` : `From your phone's last Find Hub report, ${ago(me.ts)}`)
+                  : `Off${S.meErr ? " - location not allowed here" : ""}. Allow location, or mark your phone in Settings`; })(), mePoint() ? "On" : "Set up")}
     </ul></div>
     <div class="megroup"><h4>Map</h4><ul>
       <li><div style="padding:12px 14px 8px;font-weight:600;font-size:14px">Map type</div><div class="metheme" id="me-base">${[["roadmap", "Street"], ["satellite", "Satellite"], ["hybrid", "Hybrid"]].map(([k, l]) => `<button data-b="${k}" aria-pressed="${S.base === k}">${l}</button>`).join("")}</div></li>
@@ -4000,6 +4053,8 @@ function renderMe(){
   go("me-cmd", () => openTracker(gpsDev));
   go("me-speed", editSpeedAlert);
   go("me-alerts", () => switchTab("settings"));
+  go("me-notify", () => switchTab("notify"));
+  go("me-loc", () => { startMyLocation(); if (!mePoint()) switchTab("settings"); else toast("Distances are measured from " + (mePoint().src === "gps" ? "this phone's GPS" : "your phone's last Find Hub report")); });
   go("me-alertlist", () => switchTab("alerts"));
   go("me-system", () => switchTab("system"));
   go("me-settings", () => switchTab("settings"));
@@ -4026,12 +4081,142 @@ function editSpeedAlert(){
   };
 }
 
+/* ======================================================================
+   Notifications page: phone alerts per device and per kind. A muted alert is still
+   kept in the Alerts tab - only the notification on the phone is skipped.
+   ====================================================================== */
+const NGROUPS = {
+  trip:    ["Location change", "Left its spot / stopped somewhere new", "follow"],
+  places:  ["Places (geofence)", "Entered or left a place you named", "fence"],
+  engine:  ["Engine on / off", "The key (ACC wire) was turned", "ring"],
+  moved:   ["Moved while parked", "Knock, guard or Watch saw it move", "watch"],
+  speed:   ["Speeding", "Faster than the speeding alert", "speed"],
+  battery: ["Bike battery", "Battery low / back to normal", "batt"],
+  alarm:   ["Tracker alarms", "Power cut, SOS, backup tag found it", "warn"],
+  offline: ["Offline / silent", "Stopped reporting, back online", "moon"],
+};
+const GPS_GROUPS = ["trip", "places", "engine", "moved", "speed", "battery", "alarm", "offline"];
+const TAG_GROUPS = ["places", "moved", "offline"];
+function muteMap(){ try { return JSON.parse(S.settings.notify_mute || "{}") || {}; } catch(e) { return {}; } }
+function renderNotify(){
+  const pane = $("#tab-notify"), M = muteMap();
+  const devs = S.devices.filter(d => !d.hidden);
+  const sw = (attrs, on, dis = false) => `<input type="checkbox" class="tgl" ${attrs} ${on ? "checked" : ""} ${dis ? "disabled" : ""}>`;
+  let h = `<p class="note" style="margin:12px 0">Turn phone notifications on or off for each device, and for each kind of alert. Muted alerts still appear in the Alerts tab, so nothing is lost. Panic and TagTrail problems always ring.</p>`;
+  if (S.health && !S.health.notify) h += `<div class="callout">Phone notifications are not set up yet. <a href="#" id="nt-setup">Set them up</a> first.</div>`;
+  for (const d of devs) {
+    const gps = isGps(d.id), on = notifyOn(d), m = M[d.id] || [];
+    const groups = gps ? GPS_GROUPS : TAG_GROUPS;
+    h += `<div class="ncard ${on ? "" : "off"}">
+      <div class="nhead">${avatar(d)}<div class="nt"><b>${esc(d.name)} <span class="kindchip ${gps ? "gps" : "tag"}" style="--c:${d.color}">${gps ? "GPS" : "TAG"}</span></b>
+        <span>${on ? `${groups.filter(g => !m.includes(g)).length} of ${groups.length} kinds ring the phone` : "All alerts silent - kept in the Alerts tab"}</span></div>
+        ${sw(`data-dev="${esc(d.id)}" aria-label="Phone alerts for ${esc(d.name)}"`, on)}</div>
+      <ul class="nlist">${groups.map(g => `<li><span class="mi">${ui(NGROUPS[g][2])}</span><span class="mt"><b>${NGROUPS[g][0]}</b><span>${NGROUPS[g][1]}${g === "trip" ? ` (after ${S.settings.trip_alert_m || 200} m)` : ""}</span></span>
+        ${sw(`data-mute="${esc(d.id)}" data-g="${g}"`, !m.includes(g), !on)}</li>`).join("")}</ul>
+    </div>`;
+  }
+  const all = M["*"] || [];
+  h += `<div class="ncard"><div class="nhead"><span class="av" style="--c:#475569">${ui("cal")}</span><div class="nt"><b>Everyone</b><span>For all devices together</span></div></div>
+    <ul class="nlist">
+      <li><span class="mi">${ui("cal")}</span><span class="mt"><b>Daily & weekly report</b><span>Yesterday's / last week's summary</span></span>${sw(`data-mute="*" data-g="reports"`, !all.includes("reports"))}</li>
+      <li><span class="mi">${ui("follow")}</span><span class="mt"><b>Location change alerts</b><span>For GPS trackers: alert when the bike leaves its spot and when it stops somewhere new</span></span>${sw(`id="nt-trip"`, S.settings.trip_alert !== "0")}</li>
+      <li><span class="mi">${ui("route")}</span><span class="mt"><b>Counts as "left" after</b><span>How far it must move from where it stood</span></span>
+        <select id="nt-tripm" class="nsel">${[100, 200, 300, 500, 1000].map(v => `<option value="${v}" ${+(S.settings.trip_alert_m || 200) === v ? "selected" : ""}>${v} m</option>`).join("")}</select></li>
+    </ul></div>
+    <div class="row" style="margin:6px 0 20px;gap:8px"><button class="btn" id="nt-more">Quiet hours, sounds & ntfy</button><button class="btn" id="nt-test">Send a test alert</button></div>`;
+  pane.innerHTML = h;
+  const saveMute = async M2 => { try { await saveSettings({notify_mute: JSON.stringify(M2)}); } catch(e) { toast(e.message); } };
+  pane.querySelectorAll("[data-dev]").forEach(inp => inp.onchange = async () => {
+    try { S.devices = await api(`/api/devices/${encodeURIComponent(inp.dataset.dev)}`, {method:"PATCH", body:{notify: inp.checked}}); }
+    catch(e) { inp.checked = !inp.checked; return toast(e.message); }
+    toast(inp.checked ? "Phone alerts on for this device" : "Silent - its alerts stay in the Alerts tab");
+    renderNotify(); renderActions();
+  });
+  pane.querySelectorAll("[data-mute]").forEach(inp => inp.onchange = async () => {
+    const M2 = muteMap(), id = inp.dataset.mute, g = inp.dataset.g;
+    const set = new Set(M2[id] || []);
+    if (inp.checked) set.delete(g); else set.add(g);
+    if (set.size) M2[id] = [...set]; else delete M2[id];
+    await saveMute(M2);
+    toast(`${NGROUPS[g]?.[0] || "Reports"}: ${inp.checked ? "rings the phone" : "silent (still in Alerts)"}`);
+    renderNotify();
+  });
+  $("#nt-trip").onchange = async e => { await saveSettings({trip_alert: e.target.checked ? "1" : "0"}); toast(e.target.checked ? "Location change alerts on" : "Location change alerts off"); };
+  $("#nt-tripm").onchange = async e => { await saveSettings({trip_alert_m: e.target.value}); renderNotify(); };
+  $("#nt-more").onclick = () => switchTab("settings");
+  $("#nt-test").onclick = async () => { try { await api("/api/alerts/test", {method:"POST"}); toast("Test alert sent - check the phone"); } catch(e) { toast(e.message); } };
+  const su = $("#nt-setup"); if (su) su.onclick = e => { e.preventDefault(); switchTab("settings"); };
+}
+
+/* ======================================================================
+   Where am I: the phone's own GPS (when the browser / app allows it), else the
+   Find Hub report of the device marked "This is my phone" in Settings.
+   Every device then shows how far it is from you and in which direction.
+   ====================================================================== */
+S.me = null;
+function startMyLocation(){
+  if (!("geolocation" in navigator) || S.meWatch != null) return;
+  try {
+    S.meWatch = navigator.geolocation.watchPosition(pos => {
+      const first = !S.me || S.me.src !== "gps";
+      S.me = {lat: pos.coords.latitude, lon: pos.coords.longitude, acc: pos.coords.accuracy, ts: Date.now() / 1000, src: "gps"};
+      S.meErr = null; drawMe(); updateDistances(first);
+    }, err => { S.meErr = err.message || "not allowed"; S.meWatch = null; updateDistances(); },
+    {enableHighAccuracy: true, maximumAge: 30000, timeout: 30000});
+  } catch(e) { S.meErr = e.message; }
+}
+function mePoint(){
+  if (S.me && S.me.src === "gps" && Date.now() / 1000 - S.me.ts < 900) return S.me;
+  const id = S.settings.my_phone, d = id && S.devices.find(x => x.id === id && x.last?.lat != null);
+  if (d) return {lat: d.last.lat, lon: d.last.lon, acc: d.last.accuracy, ts: d.last.ts, src: "phone", id};
+  return null;
+}
+const DIRS = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
+function bearing(a, b){
+  const r = Math.PI / 180, y = Math.sin((b.lon - a.lon) * r) * Math.cos(b.lat * r);
+  const x = Math.cos(a.lat * r) * Math.sin(b.lat * r) - Math.sin(a.lat * r) * Math.cos(b.lat * r) * Math.cos((b.lon - a.lon) * r);
+  return (Math.atan2(y, x) / r + 360) % 360;
+}
+/* "2.4 km NE" from you to a device, or null */
+function distFromMe(d){
+  const me = mePoint(); if (!me || (me.src === "phone" && me.id === d.id)) return null;
+  const p = bestPoint(d); if (!p || p.lat == null) return null;
+  const m = hav(me, p), deg = bearing(me, p);
+  return {m, deg, txt: m < 30 ? "right here" : km(m), dir: m < 30 ? "" : DIRS[Math.round(deg / 45) % 8], src: me.src};
+}
+const ARROW = deg => `<svg class="darrow" viewBox="0 0 24 24" style="transform:rotate(${Math.round(deg)}deg)"><path d="M12 3 19 20 12 16 5 20z" fill="currentColor"/></svg>`;
+function distBadge(d){
+  const x = distFromMe(d); if (!x) return "";
+  return `<span class="medist" title="${x.src === "gps" ? "From this phone's GPS" : "From your phone's last Find Hub report"}">${x.dir ? ARROW(x.deg) : ""}<b>${x.txt}</b>${x.dir ? " " + x.dir : ""} from you</span>`;
+}
+function updateDistances(){
+  document.querySelectorAll("[data-dist]").forEach(el => {
+    const d = S.devices.find(x => x.id === el.dataset.dist); el.innerHTML = d ? distBadge(d) : "";
+  });
+}
+let meLayer = null;
+function drawMe(){
+  if (!S.me || S.me.src !== "gps") return;
+  const ll = [S.me.lat, S.me.lon];
+  if (!meLayer) {
+    meLayer = L.layerGroup().addTo(map);
+    meLayer.circle = L.circle(ll, {radius: S.me.acc || 20, color: "#1d64f2", weight: 1, fillOpacity: .08, interactive: false}).addTo(meLayer);
+    meLayer.dot = L.marker(ll, {icon: L.divIcon({className: "", html: '<div class="medot"></div>', iconSize: [18, 18]}), interactive: false, zIndexOffset: 900}).addTo(meLayer);
+  } else { meLayer.circle.setLatLng(ll).setRadius(S.me.acc || 20); meLayer.dot.setLatLng(ll); }
+}
+$("#mebtn").onclick = () => {
+  const me = mePoint();
+  if (!me) { startMyLocation(); return toast(S.meErr ? `Your location is not available (${S.meErr}). Mark your phone in Settings > Devices as "This is my phone" to measure from it instead.` : "Finding your location...", 6000); }
+  map.flyTo([me.lat, me.lon], Math.max(map.getZoom(), 16), {duration: .6});
+  const d = S.devices.find(x => x.id === S.selected), p = d && bestPoint(d);
+  if (p && p.lat != null) map.fitBounds(L.latLngBounds([[me.lat, me.lon], [p.lat, p.lon]]).pad(.3));
+};
 /* ---------- tabs ----------
    Five main pages in the bottom bar (Monitor, Devices, Reports, Alerts, Me). Monitor and
    Playback keep the map on screen with the card as a bottom sheet; the others are full
    pages on a phone. Playback, Places, Settings and System are sub-pages with a Back button. */
-const PAGES = new Set(["devices", "reports", "alerts", "me", "places", "settings", "system"]);
-const SUB = {play: ["trail", "Playback"], places: ["me", "Places & geofences"], settings: ["me", "Settings"], system: ["me", "System health"]};
+const PAGES = new Set(["devices", "reports", "alerts", "me", "places", "settings", "system", "notify"]);
+const SUB = {play: ["trail", "Playback"], places: ["me", "Places & geofences"], settings: ["me", "Settings"], system: ["me", "System health"], notify: ["me", "Notifications"]};
 const BACK_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m15 5-7 7 7 7"/></svg>';
 function switchTab(name){
   const P = $("#panel"), prev = P.dataset.tab;
@@ -4055,6 +4240,7 @@ function switchTab(name){
   if (name === "devices") renderDevices();
   if (name === "reports") renderReports();
   if (name === "me") renderMe();
+  if (name === "notify") renderNotify();
   if (prev !== name) setTimeout(() => map.invalidateSize(), 60);
 }
 document.querySelectorAll("#appnav button").forEach(b => b.onclick = () => {
@@ -4280,6 +4466,7 @@ setInterval(checkVersion, 60000);
   try { await loadAll(); } catch(e) { $("#tab-trail").innerHTML = `<div class="empty">${t("Could not load data: {0}. Is server.py running?", esc(e.message))}</div>`; }
   await tick(true);
   requestAnimationFrame(drawRing);
+  try { if (localStorage.getItem("tt_myloc") !== "0") startMyLocation(); } catch(e) { startMyLocation(); }
   checkVersion();
   // opened from a notification (tagtrail://alerts deep link) -> show the Alerts page
   if (location.hash === "#alerts") switchTab("alerts");
