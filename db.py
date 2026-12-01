@@ -319,8 +319,11 @@ def list_devices(c):
                          "FROM points WHERE device_id=? ORDER BY ts DESC LIMIT 1", (r["id"],)).fetchone()
         d["last"] = _point(last) if last else None
         # the newest position the GPS itself marked as a fix (not an old spot or a tower guess)
-        d["last_fix"] = c.execute("SELECT MAX(ts) FROM points WHERE device_id=? AND lat IS NOT NULL "
-                                  "AND (extra IS NULL OR extra NOT LIKE '%\"valid\":false%')", (r["id"],)).fetchone()[0]
+        # newest first and stop at the first good one (MAX() read every point the device ever sent)
+        fix = c.execute("SELECT ts FROM points WHERE device_id=? AND lat IS NOT NULL "
+                        "AND (extra IS NULL OR extra NOT LIKE '%\"valid\":false%') ORDER BY ts DESC LIMIT 1",
+                        (r["id"],)).fetchone()
+        d["last_fix"] = fix[0] if fix else None
         for k in ("state", "config"):
             try:
                 d[k] = json.loads(d[k]) if d.get(k) else None

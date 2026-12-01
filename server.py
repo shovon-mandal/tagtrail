@@ -30,6 +30,56 @@ PASSWORD = os.environ.get("TAGTRAIL_PASSWORD", "")
 MAX_HOURS = 24 * 90
 
 
+# ---------------------------------------------------------------- speed: gzip + caching
+# The page (~400 KB), Leaflet (~150 KB) and the track JSON went out uncompressed on every
+# open. Through the tunnel / mobile data that was most of the waiting. Text compresses 4-6x.
+import gzip as _gzip
+
+_GZ_TYPES = ("text/html", "text/css", "application/javascript", "text/javascript",
+             "application/json", "image/svg+xml", "text/plain", "text/csv")
+_GZ_MIN = 1024                 # smaller answers are not worth it
+_gz_static = {}                # (path, etag) -> compressed bytes, so a file is packed only once
+
+
+@app.after_request
+def _speed(r):
+    p = request.path
+    if p.startswith("/static/vendor/"):
+        r.headers["Cache-Control"] = "public, max-age=2592000"     # Leaflet never changes: keep 30 days
+    if (r.status_code != 200 or "Content-Encoding" in r.headers
+            or "gzip" not in request.headers.get("Accept-Encoding", "")
+            or (r.mimetype or "") not in _GZ_TYPES):
+        return r
+    r.headers.add("Vary", "Accept-Encoding")
+    if r.direct_passthrough:                      # a file from send_from_directory
+        key = (p, r.headers.get("ETag"))
+        packed = _gz_static.get(key)
+        if packed is None:
+            r.direct_passthrough = False
+            raw = r.get_data()
+            if len(raw) < _GZ_MIN:
+                return r
+            packed = _gzip.compress(raw, 6)
+            if key[1]:
+                _gz_static[key] = packed
+                for k in [k for k in _gz_static if k[0] == p and k != key]:
+                    _gz_static.pop(k, None)       # an updated file: forget the old copy
+        else:
+            r.direct_passthrough = False
+    elif r.is_streamed:
+        return r
+    else:
+        raw = r.get_data()
+        if len(raw) < _GZ_MIN:
+            return r
+        packed = _gzip.compress(raw, 4)   # light on the board CPU, almost as small
+    r.set_data(packed)
+    r.headers["Content-Encoding"] = "gzip"
+    r.headers["Content-Length"] = str(len(packed))
+    r.headers.pop("Accept-Ranges", None)          # byte ranges of the packed body make no sense
+    return r
+
+
 # ---------------------------------------------------------------- auth
 MAX_FAILS = 5                 # wrong passwords allowed per address ...
 FAIL_WINDOW_S = 15 * 60       # ... within this time; then that address is locked

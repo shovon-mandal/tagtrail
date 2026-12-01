@@ -12,8 +12,9 @@ try { const t = localStorage.getItem("tt-theme"); if (t === "light" || t === "da
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="/static/vendor/leaflet/leaflet.css">
-<script src="/static/vendor/leaflet/leaflet.js"></script>
-<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&family=Sora:wght@600;700&display=swap" rel="stylesheet">
+<link rel="preload" href="/static/vendor/leaflet/leaflet.js" as="script">
+<!-- fonts must never hold up the first screen: load them on the side, system font until then -->
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&family=Sora:wght@600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
 <style>
 /* TagTrail - river palette: Rupsha water greens, signal red for trouble */
 :root{
@@ -1269,6 +1270,8 @@ button,nav,.qa,.round,.tag,.fchips,.rrange,.pbtop,#range,.appnav{-webkit-user-se
   <button role="tab" data-tab="me" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg><span>Me</span><span class="badge" id="sysbadge" hidden>!</span></button>
 </nav>
 
+<!-- Leaflet loads here (preloaded in <head>), so the splash and the page frame paint at once -->
+<script src="/static/vendor/leaflet/leaflet.js"></script>
 <script>
 /* ======================================================================
    TagTrail UI
@@ -1947,10 +1950,10 @@ async function loadAll(){
                   : (shown.find(d => isGps(d.id)) || shown[0])?.id) || null;
   }
   if (!S.visible.size && S.selected) S.visible.add(S.selected);
-  renderTags(); drawPlaces(); renderPlaces(); renderSettings();
-  await setBase(S.base);
-  await loadTracks(true);
-  await loadAlerts();
+  renderTags(); drawPlaces(); renderPlaces();
+  // the map and the trail are what the owner waits for; the long Me / Settings page can follow
+  await Promise.all([setBase(S.base), loadTracks(true), loadAlerts()]);
+  setTimeout(() => { try { renderSettings(); } catch(e) { console.error(e); } }, 0);
 }
 
 /* ---------- toast ---------- */

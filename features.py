@@ -316,6 +316,29 @@ def _latest(pts, field, fallback=None):
     return fallback
 
 
+def _recent_history(c, device_id, now, days=(2, 7, 30)):
+    """The recent points the Today card needs for 'last engine on / off' and 'power lost /
+    back'. Reading all 30 days (tens of thousands of points, each with its JSON) on every
+    refresh made the card slow on the board, so start with 2 days and widen only while one of
+    those four times is still unknown. A change counts only when the reading before it is in
+    the window too (the window's first reading is not a real change), so the answer is the
+    same as reading the full 30 days."""
+    for n, d in enumerate(days):
+        pts = db.get_points(c, device_id, now - d * 86400)
+        if n == len(days) - 1:
+            return pts
+        ok = _latest(pts, "power") is not None
+        for field in ("ignition", "charge"):
+            ch = _changes(pts, field)
+            for want in (True, False):
+                i = next((k for k in range(len(ch) - 1, -1, -1) if ch[k][1] is want), None)
+                if i is None or i == 0:
+                    ok = False
+        if ok:
+            return pts
+    return []
+
+
 def _engine_now(pts, state):
     """Engine on/off from whichever reading is newer: the last position that carried the
     ignition flag, or the tracker's last STATUS# reply (ACC:ON/OFF)."""
@@ -399,7 +422,7 @@ def day_summary(c, device_id, day=None):
     volts = [p["extra"]["power"] for p in pts if isinstance((p.get("extra") or {}).get("power"), (int, float))]
 
     # the last engine / power change ever, not just today (a bike parked since yesterday)
-    hist = db.get_points(c, device_id, now - 30 * 86400)
+    hist = _recent_history(c, device_id, now)
     try:
         out["state"] = json.loads((db.get_device(c, device_id) or {}).get("state") or "null")
     except ValueError:
