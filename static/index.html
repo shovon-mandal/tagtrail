@@ -927,6 +927,27 @@ input.tgl:disabled{opacity:.5;cursor:default}
   .replay input[type=range]{min-width:70px}
   .replay .speed{min-width:42px}
 }
+
+.npresets{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:0 0 12px}
+.npresets .btn{display:flex;flex-direction:column;align-items:center;gap:4px;padding:9px 4px;font-size:12.5px;border-radius:12px}
+.npresets .btn svg{width:18px;height:18px}
+.nsec{padding:8px 14px 6px;font-size:11.5px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--signal);border-top:1px solid var(--line)}
+.nsec small,.nmore summary small{font-weight:600;letter-spacing:0;text-transform:none;color:var(--ink-2);margin-left:4px}
+.nlist .mi.sec{background:color-mix(in srgb,var(--signal) 12%,var(--surface));color:var(--signal)}
+.nmore{border-top:1px solid var(--line)}
+.nmore summary{padding:10px 14px;font-size:11.5px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-2);cursor:pointer;list-style-position:inside}
+.nmore .nlist{border-top:1px solid var(--line)}
+.actions .notifyrow small a{color:var(--river);font-weight:700}
+
+.trailhead{margin:2px 20px 6px}
+#panel[data-tab="trail"] .range{margin-bottom:8px}
+.range button{font-size:12.5px;font-weight:600}
+.pbtop{display:grid;grid-template-columns:repeat(6,1fr);gap:4px;background:var(--mist);border-radius:12px;padding:4px;margin:12px 0 8px}
+.pbtop button{border:0;background:none;border-radius:9px;padding:8px 0;font-size:12.5px;font-weight:700;color:var(--ink-2)}
+.pbtop button[aria-pressed="true"]{background:var(--river);color:#fff;box-shadow:0 1px 4px rgba(15,27,45,.15)}
+.pbexact{border:1px solid var(--line);border-radius:12px;padding:0 12px;margin:0 0 10px}
+.pbexact summary{padding:10px 0;font-weight:700;font-size:13.5px;cursor:pointer}
+@media (max-width: 760px){ .trailhead{margin:0 16px 6px} .range button{padding:7px 0} }
 </style>
 </head>
 <body>
@@ -994,17 +1015,14 @@ input.tgl:disabled{opacity:.5;cursor:default}
   <button class="handle" id="handle" aria-label="Resize panel"></button>
   <div class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M5 25 C11 25 9 9 17 9 S23 21 27 7" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-dasharray="1 5.5"/><circle cx="27" cy="7" r="4" fill="#d1495b"/><circle cx="5" cy="25" r="3" fill="currentColor"/></svg>TagTrail</div>
   <div class="subhead" id="subhead"></div>
-  <div class="head hero" id="hero"></div>
-  <div class="facts" id="facts"></div>
-  <div class="actions" id="actions"></div>
-  <div id="herodetail"></div>
-  <div class="trailhead" id="trailhead"><b>History</b><span>Pick a time to see where it went</span></div>
+  <div class="trailhead" id="trailhead"><b>Showing</b><span>the path for this time - tap to change</span></div>
   <div class="range" id="range" role="group" aria-label="Time range">
-    <button data-h="day" aria-pressed="false" data-t="Day">Day</button>
+    <button data-h="6" aria-pressed="false">6h</button>
+    <button data-h="12" aria-pressed="true">12h</button>
     <button data-h="24" aria-pressed="false" data-t="24h">24h</button>
-    <button data-h="72" aria-pressed="true" data-t="3 days">3 days</button>
+    <button data-h="72" aria-pressed="false" data-t="3 days">3 days</button>
     <button data-h="168" aria-pressed="false" data-t="7 days">7 days</button>
-    <button data-h="720" aria-pressed="false" data-t="30 days">30 days</button>
+    <button data-h="day" aria-pressed="false" data-t="Day">Day</button>
   </div>
   <div class="daypick" id="daypick">
     <button class="nav" id="dprev" aria-label="Previous day">&#8249;</button>
@@ -1018,6 +1036,10 @@ input.tgl:disabled{opacity:.5;cursor:default}
     <button class="btn small" id="capply" data-t="Show">Show</button>
   </div>
 
+  <div class="head hero" id="hero"></div>
+  <div class="facts" id="facts"></div>
+  <div class="actions" id="actions"></div>
+  <div id="herodetail"></div>
   <section class="tabpane" id="tab-trail" role="tabpanel"></section>
   <section class="tabpane page" id="tab-devices" role="tabpanel" hidden></section>
   <section class="tabpane page" id="tab-reports" role="tabpanel" hidden></section>
@@ -1060,7 +1082,7 @@ function applyStatic(){
 }
 
 const S = {
-  devices: [], selected: null, visible: new Set(), hours: 72, from: null, to: null, day: null, health: null,
+  devices: [], selected: null, visible: new Set(), hours: 12, from: null, to: null, day: null, health: null,
   tracks: {}, places: [], settings: {}, alerts: [], base: "roadmap",
   newest: null, unseen: 0, notify: false, picking: false, pendingPlace: null, raw: false,
 };
@@ -1689,7 +1711,7 @@ function renderActions(){
     <button id="act-share" class="qa" style="--qc:#ea580c"${none}><span class="qi">${ui("share")}</span>Share</button>
     <a class="qa" style="--qc:#2563eb" href="${p ? mapsDir(p) : "#"}" target="_blank" rel="noopener"${none}><span class="qi">${ui("nav")}</span>Navigate</a>
     ${gps ? `<button id="act-panic" class="panicbtn">${ui("watch")}<b>Panic</b> <small>bike missing? watch, locate fast, share</small></button>` : ""}
-    <label class="notifyrow"><span>${ui("bell")}<b>Phone alerts</b> <small>${notifyOn(d) ? "this device's alerts reach your phone" : "off - alerts stay in the Alerts tab"}</small></span>
+    <label class="notifyrow"><span>${ui("bell")}<b>Phone alerts</b> <small>${notifyOn(d) ? "security alerts ring the phone - <a href='#' id='act-nset'>choose which</a>" : "off - alerts stay in the Alerts tab"}</small></span>
       <input type="checkbox" id="act-notify" role="switch" ${notifyOn(d) ? "checked" : ""}></label>`;
   if (gps) $("#act-panic").onclick = () => panic(d);
   $("#act-notify").onchange = async e => {
@@ -1703,6 +1725,7 @@ function renderActions(){
   if (gps) { $("#act-locate").onclick = () => locateNow(d); $("#act-tracker").onclick = () => openTracker(d); }
   else $("#act-ring").onclick = () => ring(d);
   $("#act-follow").onclick = () => setFollow(following ? null : d.id);
+  const ns = $("#act-nset"); if (ns) ns.onclick = e => { e.preventDefault(); e.stopPropagation(); switchTab("notify"); };
   $("#act-play").onclick = () => switchTab("play");
   $("#act-report").onclick = () => { S.rep = Object.assign(S.rep || {}, {dev: d.id}); switchTab("reports"); };
   $("#act-watch").onclick = () => toggleWatch(d);
@@ -1776,7 +1799,7 @@ window.onAppAlerts = r => {
   if ($("#panel").dataset.tab === "settings") setTimeout(renderSettings, 1500);
 };
 /* phone alerts for one device: its own switch, else on for GPS trackers and off for tags */
-function notifyOn(d){ return d.notify === "1" || (d.notify !== "0" && isGps(d.id)); }
+function notifyOn(d){ return d.notify !== "0"; }
 /* Ask a GPS tracker for a position right now, then pull whatever Traccar has. */
 /* Locate now: a fresh GPS fix, never an old spot or a mobile-tower guess.
    1. wake the GPS if power saving has it asleep, and ask for the position (WHERE#)
@@ -2891,16 +2914,18 @@ function renderPlay(){
   if (!gps.length) { pane.innerHTML = `<div class="empty">No devices yet.</div>`; return; }
   if (!S.selected || !gps.some(d => d.id === S.selected)) S.selected = gps[0].id;
   const base = S.day ?? dayStart(Date.now() / 1000);
-  let h = `<h3 class="ih">Replay a time</h3>
-    <p class="note" style="margin:0 0 10px">Pick a date and a start-end time - for example 17 Nov, 6:30 to 7:00 - then Play. The bike moves along its path on the map; the 1x button speeds it up or slows it down.</p>`;
+  const nowS = Date.now() / 1000;
+  S.pbSel = S.pbSel || "12";
+  let h = `<div class="pbtop" role="group" aria-label="Quick time">${[["1", "1h"], ["6", "6h"], ["12", "12h"], ["24", "24h"], ["today", "Today"], ["yest", "Yesterday"]].map(([k, l]) => `<button data-pbh="${k}" aria-pressed="${S.pbSel === k}">${l}</button>`).join("")}</div>
+    <p class="note" style="margin:0 0 10px">The chosen time is ready to play - press ▶ on the map. Tap a button above for another time, or pick an exact date and time below.</p>`;
   if (gps.length > 1) h += `<label class="pbrow"><span>Device</span><select id="pb-dev">${gps.map(d => `<option value="${esc(d.id)}" ${d.id === S.selected ? "selected" : ""}>${esc(d.name)}</option>`).join("")}</select></label>`;
-  h += `<div class="pbgrid">
-      <label><span>Date</span><input type="date" id="pb-date" value="${isoDay(base)}"></label>
-      <label><span>From</span><input type="time" id="pb-from" value="06:30"></label>
-      <label><span>To</span><input type="time" id="pb-to" value="07:00"></label></div>
+  const f0 = new Date(Math.max(dayStart(nowS), nowS - 12 * 3600) * 1000), t0 = new Date(nowS * 1000);
+  h += `<details class="pbexact" ${S.pbSel === "custom" ? "open" : ""}><summary>Exact date and time</summary><div class="pbgrid">
+      <label><span>Date</span><input type="date" id="pb-date" value="${isoDay(nowS)}"></label>
+      <label><span>From</span><input type="time" id="pb-from" value="${pad(f0.getHours())}:${pad(f0.getMinutes())}"></label>
+      <label><span>To</span><input type="time" id="pb-to" value="${pad(t0.getHours())}:${pad(t0.getMinutes())}"></label></div>
     <div class="row" style="margin:4px 0 8px"><button class="btn primary" id="pb-go">${playSvg()} Load &amp; play</button>
-      <button class="btn small" id="pb-whole">Whole day</button></div>
-    <div class="row pbquick" style="margin-bottom:6px"><button class="btn small" data-pbq="today">Today</button><button class="btn small" data-pbq="yest">Yesterday</button></div>
+      <button class="btn small" id="pb-whole">Whole day</button></div></details>
     <label class="pbcheck"><input type="checkbox" id="pb-skip" ${S.skipPark ? "checked" : ""}><span><b>Skip parking</b> - replay only the moving parts, jump over the time it stood still</span></label>
     <div id="pb-trips"></div>`;
   pane.innerHTML = h;
@@ -2925,19 +2950,26 @@ function renderPlay(){
     const b0 = new Date(d + "T00:00").getTime() / 1000;
     const from = b0 + hhmm(f), to = b0 + hhmm(t);
     if (to <= from) return toast("The end time must be after the start.");
+    S.pbSel = "custom"; pane.querySelectorAll("[data-pbh]").forEach(x => x.setAttribute("aria-pressed", "false"));
     loadRange(from, to, true);
   };
   $("#pb-whole").onclick = () => {
     const d = $("#pb-date").value; if (!d) return;
+    S.pbSel = "custom"; pane.querySelectorAll("[data-pbh]").forEach(x => x.setAttribute("aria-pressed", "false"));
     const b0 = new Date(d + "T00:00").getTime() / 1000;
     loadRange(b0, Math.min(Date.now() / 1000, b0 + 86400), true);
   };
   { const sk = $("#pb-skip"); if (sk) sk.onchange = () => setSkipPark(sk.checked); }
-  pane.querySelectorAll("[data-pbq]").forEach(b => b.onclick = () => {
-    const day = b.dataset.pbq === "yest" ? dayStart(Date.now() / 1000) - 86400 : dayStart(Date.now() / 1000);
-    $("#pb-date").value = isoDay(day);
-    loadRange(day, Math.min(Date.now() / 1000, day + 86400), true);
-  });
+  const quick = (k, play) => {
+    S.pbSel = k;
+    pane.querySelectorAll("[data-pbh]").forEach(x => x.setAttribute("aria-pressed", x.dataset.pbh === k));
+    const now = Date.now() / 1000;
+    if (k === "today") return loadRange(dayStart(now), now, play);
+    if (k === "yest") return loadRange(dayStart(now) - 86400, dayStart(now), play);
+    loadRange(now - +k * 3600, now, play);
+  };
+  pane.querySelectorAll("[data-pbh]").forEach(b => b.onclick = () => quick(b.dataset.pbh, true));
+  if (S.pbSel !== "custom") quick(S.pbSel, false);          // opening Playback: the chosen time (12 h) is loaded, ready to play
 }
 function buildReports(tr){
   const me = myPhone();
@@ -4028,7 +4060,7 @@ function renderMe(){
     </ul></div>
     <div class="megroup"><h4>Alerts & safety</h4><ul>
       ${row("me-speed", "speed", "#e5484d", "Speeding alert", "Alert when a GPS tracker goes faster", sp ? sp + " km/h" : "Off")}
-      ${row("me-notify", "bell", "#ea580c", "Notifications", "Silence each device and each kind of alert separately")}
+      ${row("me-notify", "bell", "#ea580c", "Notifications", "Security alerts on, the rest off - choose per device and kind")}
       ${row("me-alerts", "gear", "#64748b", "Phone alerts setup & sounds", "ntfy / app notifications, quiet hours")}
       ${row("me-alertlist", "warn", "#e08a00", "Alert history", `${S.alerts.length} alerts kept`)}
     </ul></div>
@@ -4082,66 +4114,112 @@ function editSpeedAlert(){
 }
 
 /* ======================================================================
-   Notifications page: phone alerts per device and per kind. A muted alert is still
-   kept in the Alerts tab - only the notification on the phone is skipped.
+   Notifications page. Out of the box only the security alerts ring the phone; the rest
+   wait in the Alerts tab until switched on here. Presets make it one tap.
    ====================================================================== */
 const NGROUPS = {
-  trip:    ["Location change", "Left its spot / stopped somewhere new", "follow"],
-  places:  ["Places (geofence)", "Entered or left a place you named", "fence"],
-  engine:  ["Engine on / off", "The key (ACC wire) was turned", "ring"],
-  moved:   ["Moved while parked", "Knock, guard or Watch saw it move", "watch"],
-  speed:   ["Speeding", "Faster than the speeding alert", "speed"],
-  battery: ["Bike battery", "Battery low / back to normal", "batt"],
-  alarm:   ["Tracker alarms", "Power cut, SOS, backup tag found it", "warn"],
-  offline: ["Offline / silent", "Stopped reporting, back online", "moon"],
+  theft:     ["Moved while parked", "Knock or movement on a parked / watched device", "watch", true],
+  engine:    ["Engine started", "The key was turned on (ACC wire)", "ring", true],
+  alarm:     ["Tracker alarms", "Power wire cut, SOS, tracker removed, backup tag found it", "warn", true],
+  offline:   ["Went silent while parked", "Tracker stopped reporting - could be cut", "moon", true],
+  tripstart: ["Left its spot", "Moved away from where it stood", "follow", true],
+  tripend:   ["Stopped somewhere new", "Stood still 5 min at a new place", "parking", false],
+  engineoff: ["Engine off", "The key was turned off", "ring", false],
+  places:    ["Places (geofence)", "Entered or left a place you named", "fence", false],
+  speed:     ["Speeding", "Faster than your speeding limit", "speed", false],
+  battery:   ["Battery & tracker info", "Bike battery low / OK, tracker battery", "batt", false],
+  online:    ["Offline while riding / back online", "Signal lost on the move, came back", "pulse", false],
+  silent:    ["No reports", "A tag sent nothing for many hours", "moon", false],
+  guard:     ["Night guard on / off", "Night guard switched itself on or off", "watch", false],
+  reports:   ["Daily & weekly report", "Yesterday's and last week's summary", "cal", false],
 };
-const GPS_GROUPS = ["trip", "places", "engine", "moved", "speed", "battery", "alarm", "offline"];
-const TAG_GROUPS = ["places", "moved", "offline"];
-function muteMap(){ try { return JSON.parse(S.settings.notify_mute || "{}") || {}; } catch(e) { return {}; } }
+const GPS_GROUPS = ["theft", "engine", "alarm", "offline", "tripstart", "tripend", "engineoff", "places", "speed", "battery", "online"];
+const TAG_GROUPS = ["theft", "places", "silent"];
+const ALL_GROUPS = ["reports", "guard"];
+function nPrefs(){
+  let p = {};
+  try { p = JSON.parse(S.settings.notify_prefs || "{}") || {}; } catch(e) {}
+  try { for (const [d, gs] of Object.entries(JSON.parse(S.settings.notify_mute || "{}") || {})) for (const g of gs) { p[d] = p[d] || {}; if (p[d][g] == null) p[d][g] = false; } } catch(e) {}
+  return p;
+}
+function groupOn(P, dev, g){
+  for (const k of [dev, "*"]) { const v = P[k]?.[g]; if (v != null) return !!v; }
+  return !!NGROUPS[g]?.[3];
+}
+async function savePrefs(P){
+  try { await saveSettings({notify_prefs: JSON.stringify(P), notify_mute: "{}"}); } catch(e) { toast(e.message); }
+}
+/* switching some kinds on needs a number first (no limit = nothing to alert on) */
+async function needsSetup(g){
+  if (g === "speed" && !(+S.settings.speed_alert_kmh)) { editSpeedAlert(); return true; }
+  if (g === "battery" && !(+S.settings.low_volt_alert)) { await saveSettings({low_volt_alert: "11.8"}); toast("Battery alert below 11.8 V (change in Settings > GPS)", 5000); }
+  if (g === "tripstart" || g === "tripend") { if (S.settings.trip_alert === "0") await saveSettings({trip_alert: "1"}); }
+  return false;
+}
 function renderNotify(){
-  const pane = $("#tab-notify"), M = muteMap();
+  const pane = $("#tab-notify"), P = nPrefs();
   const devs = S.devices.filter(d => !d.hidden);
   const sw = (attrs, on, dis = false) => `<input type="checkbox" class="tgl" ${attrs} ${on ? "checked" : ""} ${dis ? "disabled" : ""}>`;
-  let h = `<p class="note" style="margin:12px 0">Turn phone notifications on or off for each device, and for each kind of alert. Muted alerts still appear in the Alerts tab, so nothing is lost. Panic and TagTrail problems always ring.</p>`;
+  const row = (dev, g, dis) => `<li><span class="mi ${NGROUPS[g][3] ? "sec" : ""}">${ui(NGROUPS[g][2])}</span><span class="mt"><b>${NGROUPS[g][0]}</b><span>${NGROUPS[g][1]}${g === "tripstart" ? ` (after ${S.settings.trip_alert_m || 200} m)` : ""}${g === "speed" && +S.settings.speed_alert_kmh ? ` (above ${S.settings.speed_alert_kmh} km/h)` : ""}</span></span>${sw(`data-dev="${esc(dev)}" data-g="${g}"`, groupOn(P, dev, g), dis)}</li>`;
+  let h = `<p class="note" style="margin:12px 0 10px">Out of the box only <b>security</b> alerts ring your phone. Everything else is still saved in the Alerts tab - switch on what you want to hear about.</p>`;
   if (S.health && !S.health.notify) h += `<div class="callout">Phone notifications are not set up yet. <a href="#" id="nt-setup">Set them up</a> first.</div>`;
+  h += `<div class="npresets"><button class="btn primary" data-preset="security">${ui("watch")} Security only</button><button class="btn" data-preset="all">${ui("bell")} Everything on</button><button class="btn" data-preset="none">${ui("moon")} All silent</button></div>`;
   for (const d of devs) {
-    const gps = isGps(d.id), on = notifyOn(d), m = M[d.id] || [];
-    const groups = gps ? GPS_GROUPS : TAG_GROUPS;
+    const gps = isGps(d.id), on = d.notify !== "0", groups = gps ? GPS_GROUPS : TAG_GROUPS;
+    const sec = groups.filter(g => NGROUPS[g][3]), other = groups.filter(g => !NGROUPS[g][3]);
+    const nOn = groups.filter(g => groupOn(P, d.id, g)).length;
     h += `<div class="ncard ${on ? "" : "off"}">
       <div class="nhead">${avatar(d)}<div class="nt"><b>${esc(d.name)} <span class="kindchip ${gps ? "gps" : "tag"}" style="--c:${d.color}">${gps ? "GPS" : "TAG"}</span></b>
-        <span>${on ? `${groups.filter(g => !m.includes(g)).length} of ${groups.length} kinds ring the phone` : "All alerts silent - kept in the Alerts tab"}</span></div>
-        ${sw(`data-dev="${esc(d.id)}" aria-label="Phone alerts for ${esc(d.name)}"`, on)}</div>
-      <ul class="nlist">${groups.map(g => `<li><span class="mi">${ui(NGROUPS[g][2])}</span><span class="mt"><b>${NGROUPS[g][0]}</b><span>${NGROUPS[g][1]}${g === "trip" ? ` (after ${S.settings.trip_alert_m || 200} m)` : ""}</span></span>
-        ${sw(`data-mute="${esc(d.id)}" data-g="${g}"`, !m.includes(g), !on)}</li>`).join("")}</ul>
+        <span>${on ? `${nOn} of ${groups.length} kinds ring the phone` : "Silent - everything stays in the Alerts tab"}</span></div>
+        ${sw(`data-master="${esc(d.id)}" aria-label="Phone alerts for ${esc(d.name)}"`, on)}</div>
+      <div class="nsec">Security <small>on by default</small></div><ul class="nlist">${sec.map(g => row(d.id, g, !on)).join("")}</ul>
+      <details class="nmore" ${other.some(g => groupOn(P, d.id, g)) ? "open" : ""}><summary>Other alerts <small>off by default · ${other.filter(g => groupOn(P, d.id, g)).length} on</small></summary>
+        <ul class="nlist">${other.map(g => row(d.id, g, !on)).join("")}</ul></details>
     </div>`;
   }
-  const all = M["*"] || [];
-  h += `<div class="ncard"><div class="nhead"><span class="av" style="--c:#475569">${ui("cal")}</span><div class="nt"><b>Everyone</b><span>For all devices together</span></div></div>
-    <ul class="nlist">
-      <li><span class="mi">${ui("cal")}</span><span class="mt"><b>Daily & weekly report</b><span>Yesterday's / last week's summary</span></span>${sw(`data-mute="*" data-g="reports"`, !all.includes("reports"))}</li>
-      <li><span class="mi">${ui("follow")}</span><span class="mt"><b>Location change alerts</b><span>For GPS trackers: alert when the bike leaves its spot and when it stops somewhere new</span></span>${sw(`id="nt-trip"`, S.settings.trip_alert !== "0")}</li>
-      <li><span class="mi">${ui("route")}</span><span class="mt"><b>Counts as "left" after</b><span>How far it must move from where it stood</span></span>
+  h += `<div class="ncard"><div class="nhead"><span class="av" style="--c:#475569">${ui("cal")}</span><div class="nt"><b>All devices</b><span>Summaries and settings for everything</span></div></div>
+    <ul class="nlist">${ALL_GROUPS.map(g => row("*", g, false)).join("")}
+      <li><span class="mi">${ui("route")}</span><span class="mt"><b>"Left its spot" after</b><span>How far the bike must move from where it stood</span></span>
         <select id="nt-tripm" class="nsel">${[100, 200, 300, 500, 1000].map(v => `<option value="${v}" ${+(S.settings.trip_alert_m || 200) === v ? "selected" : ""}>${v} m</option>`).join("")}</select></li>
     </ul></div>
-    <div class="row" style="margin:6px 0 20px;gap:8px"><button class="btn" id="nt-more">Quiet hours, sounds & ntfy</button><button class="btn" id="nt-test">Send a test alert</button></div>`;
+    <div class="row" style="margin:6px 0 20px;gap:8px;flex-wrap:wrap"><button class="btn" id="nt-more">Quiet hours, sounds & ntfy</button><button class="btn" id="nt-test">Send a test alert</button></div>`;
   pane.innerHTML = h;
-  const saveMute = async M2 => { try { await saveSettings({notify_mute: JSON.stringify(M2)}); } catch(e) { toast(e.message); } };
-  pane.querySelectorAll("[data-dev]").forEach(inp => inp.onchange = async () => {
-    try { S.devices = await api(`/api/devices/${encodeURIComponent(inp.dataset.dev)}`, {method:"PATCH", body:{notify: inp.checked}}); }
+
+  pane.querySelectorAll("[data-master]").forEach(inp => inp.onchange = async () => {
+    try { S.devices = await api(`/api/devices/${encodeURIComponent(inp.dataset.master)}`, {method:"PATCH", body:{notify: inp.checked}}); }
     catch(e) { inp.checked = !inp.checked; return toast(e.message); }
     toast(inp.checked ? "Phone alerts on for this device" : "Silent - its alerts stay in the Alerts tab");
     renderNotify(); renderActions();
   });
-  pane.querySelectorAll("[data-mute]").forEach(inp => inp.onchange = async () => {
-    const M2 = muteMap(), id = inp.dataset.mute, g = inp.dataset.g;
-    const set = new Set(M2[id] || []);
-    if (inp.checked) set.delete(g); else set.add(g);
-    if (set.size) M2[id] = [...set]; else delete M2[id];
-    await saveMute(M2);
-    toast(`${NGROUPS[g]?.[0] || "Reports"}: ${inp.checked ? "rings the phone" : "silent (still in Alerts)"}`);
+  pane.querySelectorAll("[data-g]").forEach(inp => inp.onchange = async () => {
+    const dev = inp.dataset.dev, g = inp.dataset.g, on = inp.checked;
+    if (on && await needsSetup(g)) { inp.checked = false; return; }
+    const P2 = nPrefs(); P2[dev] = P2[dev] || {};
+    if (on === !!NGROUPS[g][3]) delete P2[dev][g]; else P2[dev][g] = on;     // back to the default: forget it
+    if (!Object.keys(P2[dev]).length) delete P2[dev];
+    await savePrefs(P2);
+    toast(`${NGROUPS[g][0]}: ${on ? "rings the phone" : "silent (still in Alerts)"}`);
     renderNotify();
   });
-  $("#nt-trip").onchange = async e => { await saveSettings({trip_alert: e.target.checked ? "1" : "0"}); toast(e.target.checked ? "Location change alerts on" : "Location change alerts off"); };
+  pane.querySelectorAll("[data-preset]").forEach(b => b.onclick = async () => {
+    const k = b.dataset.preset;
+    if (k === "none") {
+      for (const d of devs) if (d.notify !== "0") S.devices = await api(`/api/devices/${encodeURIComponent(d.id)}`, {method:"PATCH", body:{notify: false}});
+      toast("All silent - alerts are still saved in the Alerts tab", 4500);
+    } else {
+      for (const d of devs) if (d.notify === "0") S.devices = await api(`/api/devices/${encodeURIComponent(d.id)}`, {method:"PATCH", body:{notify: true}});
+      if (k === "security") { await savePrefs({}); toast("Security only: moved while parked, engine started, alarms, went silent, left its spot", 5000); }
+      else {
+        const P2 = {};
+        for (const d of devs) { P2[d.id] = {}; for (const g of (isGps(d.id) ? GPS_GROUPS : TAG_GROUPS)) P2[d.id][g] = true; }
+        P2["*"] = {reports: true, guard: true};
+        await savePrefs(P2);
+        if (!(+S.settings.low_volt_alert)) await saveSettings({low_volt_alert: "11.8"});
+        toast(+S.settings.speed_alert_kmh ? "Everything on" : "Everything on - set a speeding limit in Me > Speeding alert to get speed alerts", 5500);
+      }
+    }
+    renderNotify(); renderActions();
+  });
   $("#nt-tripm").onchange = async e => { await saveSettings({trip_alert_m: e.target.value}); renderNotify(); };
   $("#nt-more").onclick = () => switchTab("settings");
   $("#nt-test").onclick = async () => { try { await api("/api/alerts/test", {method:"POST"}); toast("Test alert sent - check the phone"); } catch(e) { toast(e.message); } };
@@ -4231,6 +4309,9 @@ function switchTab(name){
     $("#subback").onclick = () => { switchTab(SUB[name][0]); if (SUB[name][0] === "trail") openSheetOnMobile(); };
   } else { delete P.dataset.sub; $("#subhead").innerHTML = ""; }
   document.body.classList.toggle("page-mode", PAGES.has(name));
+  if (PAGES.has(name)) {          // a full page: forget a pulled-down map sheet, or its content stays hidden
+    P.classList.remove("mini", "full"); document.body.classList.remove("sheet-mini", "sheet-full");
+  }
   if (PAGES.has(name)) P.scrollTop = 0;
   if (name === "settings") renderSettings();
   if (name === "system") { renderSystem(); loadHealth(); }

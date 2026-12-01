@@ -30,35 +30,62 @@ TAGS = {"watch": "rotating_light", "watchmove": "rotating_light", "silent": "zzz
 URGENT = {"watch", "watchmove", "system", "alarm", "ignition", "backup", "parkmove", "offline"}   # never silenced by quiet hours
 
 
-# Phone alerts can be muted per device and per kind (Me > Notifications). A muted alert is
-# still stored and listed in the Alerts tab - only the phone notification is skipped.
+# Phone alerts per device and per kind (Me > Notifications). Out of the box only the
+# security alerts ring the phone; everything else is kept quietly in the Alerts tab until
+# the owner switches it on. A switched-off alert is still stored and listed in Alerts.
 GROUPS = {
-    "trip": ("tripstart", "tripend"),
+    # security - on by default
+    "theft": ("parkmove", "parkmovelow", "watch", "watchmove", "move"),
+    "engine": ("ignition",),
+    "alarm": ("alarm", "backup"),
+    "offline": ("offline",),
+    "tripstart": ("tripstart",),
+    # everything else - off by default
+    "tripend": ("tripend",),
+    "engineoff": ("ignoff",),
     "places": ("enter", "exit"),
-    "engine": ("ignition", "ignoff"),
-    "moved": ("parkmove", "parkmovelow", "watch", "watchmove", "move", "guard"),
     "speed": ("speed",),
-    "battery": ("lowvolt", "voltok"),
-    "alarm": ("alarm", "alarminfo", "backup"),
-    "offline": ("offline", "offlinelow", "online", "silent"),
+    "battery": ("lowvolt", "voltok", "alarminfo"),
+    "online": ("offlinelow", "online"),
+    "silent": ("silent",),
+    "guard": ("guard",),
     "reports": ("summary", "weekly"),
 }
+DEFAULT_ON = {"theft", "engine", "alarm", "offline", "tripstart"}
 GROUP_OF = {ev: g for g, evs in GROUPS.items() for ev in evs}
 NEVER_MUTED = {"system", "panic"}
 
 
+def notify_prefs(settings):
+    """{device_id or "*": {group: True/False}} - only the switches the owner changed."""
+    try:
+        p = json.loads(settings.get("notify_prefs") or "{}") or {}
+    except ValueError:
+        p = {}
+    try:                                   # the first version stored only what was muted
+        for dev, groups in (json.loads(settings.get("notify_mute") or "{}") or {}).items():
+            for g in groups:
+                p.setdefault(dev, {}).setdefault(g, False)
+    except ValueError:
+        pass
+    return p
+
+
+def group_on(settings, device_id, group, prefs=None):
+    prefs = notify_prefs(settings) if prefs is None else prefs
+    for key in (device_id or "*", "*"):
+        v = (prefs.get(key) or {}).get(group)
+        if v is not None:
+            return bool(v)
+    return group in DEFAULT_ON
+
+
 def muted(settings, device_id, event):
-    """True when the owner switched off phone alerts of this kind for this device (or for all)."""
+    """True when this kind of alert should not ring the phone for this device."""
     if event in NEVER_MUTED:
         return False
     g = GROUP_OF.get(event)
-    if not g:
-        return False
-    try:
-        m = json.loads(settings.get("notify_mute") or "{}")
-    except ValueError:
-        return False
-    return g in (m.get(device_id or "*") or []) or g in (m.get("*") or [])
+    return bool(g) and not group_on(settings, device_id, g)
 
 
 def in_hours(hour, start, end):

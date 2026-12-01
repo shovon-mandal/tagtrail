@@ -60,7 +60,8 @@ DEFAULT_SETTINGS = {
     "low_volt_alert": "0",        # GPS trackers: alert below this vehicle voltage (0 = off)
     "speed_alert_kmh": "0",       # GPS trackers: alert above this speed (0 = off)
     "report_speed_kmh": "60",     # Reports: speed counted as overspeed when no speed alert is set
-    "notify_mute": "{}",          # JSON {device_id or "*": [alert groups muted on the phone]} - still listed in Alerts
+    "notify_mute": "{}",          # (old form of notify_prefs, still read)
+    "notify_prefs": "{}",         # JSON {device_id or "*": {alert group: on/off}} - only changed switches; see events.GROUPS
     "trip_alert": "1",            # GPS trackers: alert when the bike leaves its spot and when it stops somewhere new
     "trip_alert_m": "200",        # ... counted as "left" after moving this far from where it stood
     "device_alarm_alert": "1",    # GPS trackers: pass on the tracker's own alarms (power cut, SOS, shock)
@@ -405,17 +406,12 @@ ICONS = ("dot", "person", "bicycle", "motorbike", "car", "bag", "key", "pet")
 
 
 def device_notifies(c, device_id):
-    """Push this device's alerts to the phone? Its own switch if set; otherwise on for a GPS
-    tracker (theft alerts must never be missed) and off for tags and other devices - they
-    are switched on one by one from their card. Alerts always land in the Alerts tab."""
+    """The device's master switch for phone alerts: on unless the owner switched it off.
+    Which kinds ring is decided per kind (events.muted) - by default only the security ones."""
     if not device_id or device_id == "*":
         return True
-    r = c.execute("SELECT notify, source FROM devices WHERE id=?", (device_id,)).fetchone()
-    if not r:
-        return True
-    if r["notify"] in ("0", "1"):
-        return r["notify"] == "1"
-    return r["source"] == "gps"
+    r = c.execute("SELECT notify FROM devices WHERE id=?", (device_id,)).fetchone()
+    return not (r and r["notify"] == "0")
 
 
 def update_device(c, device_id, name=None, color=None, hidden=None, icon=None, night_guard=None, phone=None,
