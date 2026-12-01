@@ -19,15 +19,15 @@ PRIORITY = {"watch": "urgent", "silent": "high", "move": "high", "exit": "defaul
             "ignition": "high", "ignoff": "default", "lowvolt": "high", "voltok": "low",
             "alarm": "urgent", "alarminfo": "default", "speed": "high", "backup": "urgent",
             "parkmove": "urgent", "parkmovelow": "low", "offline": "urgent", "offlinelow": "high", "online": "low",
-            "tripstart": "high", "tripend": "default"}
+            "tripstart": "high", "tripend": "default", "away": "urgent"}
 TAGS = {"watch": "rotating_light", "watchmove": "rotating_light", "silent": "zzz", "move": "warning",
         "enter": "house", "exit": "walking", "summary": "spiral_calendar", "weekly": "bar_chart", "panic": "sos",
         "system": "warning", "guard": "shield",
         "ignition": "key", "ignoff": "stop_button", "lowvolt": "low_battery", "voltok": "battery",
         "alarm": "rotating_light", "alarminfo": "warning", "speed": "racing_car", "backup": "mag",
         "parkmove": "rotating_light", "parkmovelow": "warning", "offline": "rotating_light", "offlinelow": "warning",
-        "online": "white_check_mark", "tripstart": "motor_scooter", "tripend": "round_pushpin"}
-URGENT = {"watch", "watchmove", "system", "alarm", "ignition", "backup", "parkmove", "offline"}   # never silenced by quiet hours
+        "online": "white_check_mark", "tripstart": "motor_scooter", "tripend": "round_pushpin", "away": "rotating_light"}
+URGENT = {"watch", "watchmove", "system", "alarm", "ignition", "backup", "parkmove", "offline", "away"}   # never silenced by quiet hours
 
 
 # Phone alerts per device and per kind (Me > Notifications). Out of the box only the
@@ -35,7 +35,7 @@ URGENT = {"watch", "watchmove", "system", "alarm", "ignition", "backup", "parkmo
 # the owner switches it on. A switched-off alert is still stored and listed in Alerts.
 GROUPS = {
     # security - on by default
-    "theft": ("parkmove", "parkmovelow", "watch", "watchmove", "move"),
+    "theft": ("parkmove", "parkmovelow", "watch", "watchmove", "move", "away"),
     "engine": ("ignition",),
     "alarm": ("alarm", "backup"),
     "offline": ("offline",),
@@ -107,19 +107,29 @@ def deliver(settings, title, message, event=None, lat=None, lon=None, quiet=Fals
     main = url or settings.get("notify_url", "")
     token = settings.get("notify_token", "") if main == settings.get("notify_url", "") else ""
     global MAIN_FAIL
-    if main and send_notification(main, title, message, event, lat, lon, quiet, token=token):
+    loud = settings.get("loud_alarm", "0") == "1"
+    if main and send_notification(main, title, message, event, lat, lon, quiet, token=token, loud=loud):
         MAIN_FAIL = None
         return "main"
     MAIN_FAIL = LAST_FAIL                  # why the main one failed (the backup's success resets LAST_FAIL)
     backup = settings.get("notify_url2", "")
     if backup and backup != main and settings.get("notify_backup", "1") == "1":
         if send_notification(backup, title, message, event, lat, lon, quiet,
-                             token=settings.get("notify_token2", "")):
+                             token=settings.get("notify_token2", ""), loud=loud):
             return "backup"
     return ""
 
 
-def send_notification(url, title, message, event=None, lat=None, lon=None, quiet=False, token=""):
+def priority_for(event, quiet, loud):
+    """ntfy priority. 'urgent' is the loud, repeating alarm that rings through silent mode: only
+    when the owner switched on the loud alarm (Me > Notifications). Otherwise a normal notification."""
+    p = "min" if quiet and event not in URGENT else PRIORITY.get(event, "default")
+    if p == "urgent" and not loud:
+        p = "high"                         # normal sound, shown on top - not the alarm
+    return p
+
+
+def send_notification(url, title, message, event=None, lat=None, lon=None, quiet=False, token="", loud=False):
     """POST to ntfy.sh (or any webhook). ntfy reads the headers: priority, emoji tag,
     and a tap action that opens the location in Google Maps."""
     if not url:
@@ -128,7 +138,7 @@ def send_notification(url, title, message, event=None, lat=None, lon=None, quiet
         return str(s).encode("ascii", "ignore").decode()
     headers = {"Title": ascii_header(title) or "TagTrail",
                "Tags": TAGS.get(event, "round_pushpin"),
-               "Priority": "min" if quiet and event not in URGENT else PRIORITY.get(event, "default")}
+               "Priority": priority_for(event, quiet, loud)}
     # Tapping the notification opens TagTrail itself at its Alerts page (the phone app catches
     # the tagtrail:// deep link; on anything else it harmlessly does nothing). Google Maps is a
     # separate "Open map" button, so a tap never jumps straight to the map.
@@ -207,6 +217,7 @@ def handle_new_points(c, device_id, device_name, new_points, notify=True):
     found += speed_events(c, device_id, device_name, new_points, settings)
     found += backup_events(c, device_id, device_name, geo, settings, places)
     found += trip_events(c, device_id, device_name, new_points, settings, places)
+    found += away_events(c, device_id, device_name, new_points, settings, places)
 
     for place_id, event, ts, text, lat, lon in found:
         emit(c, device_id, place_id, event, ts, text, lat, lon, url if notify else "")
@@ -272,6 +283,76 @@ def trip_events(c, device_id, device_name, new_points, settings, places):
             st = {"rest": cand, "moving": False}
     db.set_status(c, **{key: json.dumps(st)})
     return out[-2:]                                  # a burst of backfilled history is not news
+
+
+def owner_position(c, settings):
+    """Where the owner's phone is: the TagTrail app's own GPS (sent while the app is open) or the
+    Find Hub report of the device marked 'This is my phone'. Newest wins. None if neither."""
+    best = None
+    try:
+        me = json.loads(db.get_status(c).get("me_loc") or "null")
+        if me and me.get("lat") is not None:
+            best = {"lat": me["lat"], "lon": me["lon"], "ts": me["ts"], "acc": me.get("acc") or 50, "src": "app"}
+    except ValueError:
+        pass
+    phone = settings.get("my_phone")
+    if phone:
+        r = c.execute("SELECT ts, lat, lon, accuracy FROM points WHERE device_id=? AND lat IS NOT NULL ORDER BY ts DESC LIMIT 1",
+                      (phone,)).fetchone()
+        if r and (not best or r["ts"] > best["ts"]):
+            best = {"lat": r["lat"], "lon": r["lon"], "ts": r["ts"], "acc": r["accuracy"] or 50, "src": "findhub"}
+    return best
+
+
+def away_events(c, device_id, device_name, new_points, settings, places):
+    """Possible theft: the bike is riding (real GPS fix, 8 km/h or more) and the owner's phone,
+    located AFTER the ride started, is further than away_m from it. Once per ride. No phone
+    position from this ride = no guess (a stale phone fix would cry wolf on every normal ride)."""
+    if not device_id.startswith("gps:") or settings.get("away_alert", "1") != "1":
+        return []
+    pts = [p for p in _gps_points(new_points) if p.get("lat") is not None and p["extra"].get("valid") is not False]
+    if not pts:
+        return []
+    try:
+        far_m = max(150.0, float(settings.get("away_m") or 500))
+    except ValueError:
+        far_m = 500.0
+    key = f"away_{device_id}"
+    try:
+        st = json.loads(db.get_status(c).get(key) or "{}")
+    except ValueError:
+        st = {}
+    out = []
+    for p in pts:
+        moving = (p.get("speed") or 0) >= 8
+        if not moving:
+            if st.get("ride") and p["ts"] - st.get("last_move", 0) > 300:
+                st = {}                                   # parked 5 min: the ride is over
+            continue
+        if not st.get("ride"):
+            st = {"ride": p["ts"], "last_move": p["ts"], "told": False}
+        st["last_move"] = p["ts"]
+        if st.get("told"):
+            continue
+        me = owner_position(c, settings)
+        if not me or me["ts"] < st["ride"] - 120 or abs(p["ts"] - me["ts"]) > 900:
+            continue                                      # no fresh phone position for this ride
+        # compare like with like: where the BIKE was at the moment the phone was located
+        # (riding at 40 km/h the bike moves 700 m a minute - a phone on it would look "away")
+        bk = c.execute("SELECT ts, lat, lon, speed FROM points WHERE device_id=? AND lat IS NOT NULL AND ts BETWEEN ? AND ? "
+                       "ORDER BY ABS(ts - ?) LIMIT 1", (device_id, me["ts"] - 90, me["ts"] + 90, me["ts"])).fetchone()
+        if not bk or (bk["speed"] or 0) < 8:
+            continue                                      # bike not riding at that moment: nothing to compare
+        lag_m = abs(bk["ts"] - me["ts"]) * (bk["speed"] or 0) / 3.6
+        gap = analysis.haversine(me["lat"], me["lon"], bk["lat"], bk["lon"]) - min(me["acc"], 300) - lag_m
+        if gap > far_m:
+            st["told"] = True
+            out.append((None, "away", p["ts"],
+                        f"Possible theft: {device_name} is moving at {round(p.get('speed') or 0)} km/h but your phone is "
+                        f"{analysis.haversine(me['lat'], me['lon'], bk['lat'], bk['lon']) / 1000:.1f} km away"
+                        f" (near {_where(c, p['lat'], p['lon'], places)})", p["lat"], p["lon"]))
+    db.set_status(c, **{key: json.dumps(st)})
+    return out
 
 
 WHERE_EVENTS = {"ignition", "ignoff", "alarm", "backup", "watch", "speed", "lowvolt", "parkmove", "parkmovelow", "offline"}

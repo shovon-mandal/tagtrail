@@ -790,6 +790,22 @@ def api_stats():
         return jsonify(features.stats(c, request.args.get("device", ""), days))
 
 
+@app.post("/api/me/location")
+@protected
+def api_me_location():
+    """The TagTrail app / browser sends this phone's own GPS position while it is open, so the
+    board can tell 'the bike is riding without you' (possible theft)."""
+    b = request.get_json(silent=True) or {}
+    try:
+        lat, lon = float(b["lat"]), float(b["lon"])
+    except (KeyError, TypeError, ValueError):
+        return jsonify({"error": "lat and lon needed"}), 400
+    acc = float(b.get("acc") or 50)
+    with db.session() as c:
+        db.set_status(c, me_loc=json.dumps({"lat": lat, "lon": lon, "acc": round(acc), "ts": int(time.time())}))
+    return jsonify({"ok": True})
+
+
 @app.get("/api/report")
 @protected
 def api_report():

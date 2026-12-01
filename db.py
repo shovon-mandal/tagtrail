@@ -62,6 +62,9 @@ DEFAULT_SETTINGS = {
     "report_speed_kmh": "60",     # Reports: speed counted as overspeed when no speed alert is set
     "notify_mute": "{}",          # (old form of notify_prefs, still read)
     "notify_prefs": "{}",         # JSON {device_id or "*": {alert group: on/off}} - only changed switches; see events.GROUPS
+    "loud_alarm": "0",            # theft alerts as a loud, repeating alarm (ntfy urgent). Off: every alert is a normal notification
+    "away_alert": "1",            # GPS: bike moving while the owner's phone is somewhere else -> possible theft
+    "away_m": "500",              # ... counted as "not with you" beyond this distance
     "trip_alert": "1",            # GPS trackers: alert when the bike leaves its spot and when it stops somewhere new
     "trip_alert_m": "200",        # ... counted as "left" after moving this far from where it stood
     "device_alarm_alert": "1",    # GPS trackers: pass on the tracker's own alarms (power cut, SOS, shock)
