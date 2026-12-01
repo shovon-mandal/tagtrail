@@ -291,7 +291,10 @@ def api_route():
         st = db.get_settings(c)
         profile, vmax = st.get("route_profile", "bike"), float(st.get("path_max_speed_kmh") or 120)
     with db.session() as c:          # separate session: routing may take a few seconds
-        return jsonify(routing.road_route(c, tr["clean"], profile, vmax))
+        # a Bluetooth tag: guess across longer steps (it is only seen now and then); ?strict=1 to turn off
+        import gps
+        lenient = not gps.is_gps(device_id) and request.args.get("strict") != "1"
+        return jsonify(routing.road_route(c, tr["clean"], profile, vmax, lenient))
 
 
 @app.get("/api/points")          # kept for the old UI / scripts

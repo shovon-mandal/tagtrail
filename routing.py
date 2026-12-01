@@ -31,12 +31,17 @@ DETOUR_M = 150
 MAX_STEP_M = 3000        # reports further apart than this: too many possible roads, no guess
 SNAP_M = 60              # a report must be within this (or its own accuracy) of the road it is snapped to
 CACHE_VER = "v2"         # stricter checks: do not reuse routes accepted by the old rules
+# Bluetooth tags are seen only when a phone passes, often kilometres apart. For them the
+# "probable path" is allowed to guess across longer steps, still marked as a prediction.
+LENIENT = {"max_step": 10000, "detour": 2.0, "detour_m": 300, "snap": 120}
+STRICT = {"max_step": MAX_STEP_M, "detour": DETOUR, "detour_m": DETOUR_M, "snap": SNAP_M}
+
 UA = "TagTrail/1.0 (personal tag tracker; https://github.com/shovon-mandal/tagtrail)"
 _last_call = [0.0]
 
 
-def _key(profile, a, b):
-    raw = f"{CACHE_VER}|{profile}|{a['lat']:.5f},{a['lon']:.5f}|{b['lat']:.5f},{b['lon']:.5f}"
+def _key(profile, a, b, lenient=False):
+    raw = f"{CACHE_VER}{'L' if lenient else ''}|{profile}|{a['lat']:.5f},{a['lon']:.5f}|{b['lat']:.5f},{b['lon']:.5f}"
     return hashlib.sha1(raw.encode()).hexdigest()
 
 
@@ -76,16 +81,17 @@ def _osrm(profile, pts):
     return legs
 
 
-def distrust(a, b, leg, max_speed_kmh):
+def distrust(a, b, leg, max_speed_kmh, rules=None):
     """Why this road route is NOT believable for the step from report a to report b (None = believable)."""
+    R = rules or STRICT
     straight = analysis.haversine(a["lat"], a["lon"], b["lat"], b["lon"])
     if len(leg["coords"]) < 2:
         return "no route"
-    if straight > MAX_STEP_M:
+    if straight > R["max_step"]:
         return "reports too far apart"
-    if leg["distance"] > DETOUR * straight + DETOUR_M:
+    if leg["distance"] > R["detour"] * straight + R["detour_m"]:
         return "detour"
-    if max(leg.get("snap_a", 0), leg.get("snap_b", 0)) > max(SNAP_M, min(a.get("accuracy") or 0, b.get("accuracy") or 0)):
+    if max(leg.get("snap_a", 0), leg.get("snap_b", 0)) > max(R["snap"], min(a.get("accuracy") or 0, b.get("accuracy") or 0)):
         return "not near a road"
     dt = b["ts"] - a.get("ts_end", a["ts"])
     if dt > 0 and leg["distance"] / dt * 3.6 > max_speed_kmh * 1.2:
@@ -93,10 +99,11 @@ def distrust(a, b, leg, max_speed_kmh):
     return None
 
 
-def road_route(c, clean, profile="bike", max_speed_kmh=120):
+def road_route(c, clean, profile="bike", max_speed_kmh=120, lenient=False):
     """Turn the cleaned path into legs: [{a, b (timestamps), coords, routed, gap}].
     Legs across a long gap (no reports) stay straight and are marked gap."""
     profile = profile if profile in SERVERS else "bike"
+    R = LENIENT if lenient else STRICT
     pts = []                      # waypoints: drop points closer than MIN_STEP_M to the last kept one
     for p in clean:
         if p.get("lat") is None:
@@ -110,12 +117,12 @@ def road_route(c, clean, profile="bike", max_speed_kmh=120):
         straight = [[a["lat"], a["lon"]], [b["lat"], b["lon"]]]
         leg = {"a": a.get("ts_end", a["ts"]), "b": b["ts"], "coords": straight, "routed": False, "gap": bool(b.get("gap_before"))}
         if not leg["gap"]:
-            hit = _cached(c, _key(profile, a, b))
+            hit = _cached(c, _key(profile, a, b, lenient))
             if hit:
                 leg["coords"], leg["routed"], leg["uncertain"] = hit, len(hit) > 2, len(hit) <= 2
             else:
                 todo.append((len(legs), a, b))
-        if not leg["gap"] and analysis.haversine(a["lat"], a["lon"], b["lat"], b["lon"]) > MAX_STEP_M:
+        if not leg["gap"] and analysis.haversine(a["lat"], a["lon"], b["lat"], b["lon"]) > R["max_step"]:
             todo = [x for x in todo if x[0] != len(legs)]            # too far apart to guess: never asked
             leg["uncertain"] = True
         legs.append(leg)
@@ -136,13 +143,13 @@ def road_route(c, clean, profile="bike", max_speed_kmh=120):
             continue
         for (idx, a, b), leg in zip(run, got):
             coords = leg["coords"]
-            if distrust(a, b, leg, max_speed_kmh):
+            if distrust(a, b, leg, max_speed_kmh, R):
                 coords = [[a["lat"], a["lon"]], [b["lat"], b["lon"]]]       # not believable: no guess, path unknown
             else:   # join the road route to the exact report positions
                 start, end = [round(a["lat"], 6), round(a["lon"], 6)], [round(b["lat"], 6), round(b["lon"], 6)]
                 coords = ([start] if coords[0] != start else []) + coords + ([end] if coords[-1] != end else [])
-            _store(c, _key(profile, a, b), coords)
+            _store(c, _key(profile, a, b, lenient), coords)
             legs[idx]["coords"], legs[idx]["routed"] = coords, len(coords) > 2
             legs[idx]["uncertain"] = len(coords) <= 2
-    return {"legs": legs, "profile": profile, "errors": errors,
+    return {"legs": legs, "profile": profile, "errors": errors, "lenient": lenient,
             "routed": sum(1 for l in legs if l["routed"]), "total": len(legs)}
