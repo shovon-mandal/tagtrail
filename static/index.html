@@ -868,6 +868,22 @@ body.following .legend-map{display:none!important}
 #tab-play .pbgrid input{width:100%;min-width:0}
 #panel.mini .trailhead{display:none}
 @media (max-width: 760px){ .legend-map{display:none!important} }
+
+.replay .rskip{order:1;display:inline-flex;align-items:center;gap:7px;border:1px solid var(--line);background:var(--surface);border-radius:999px;
+  padding:4px 12px 4px 6px;font-size:12.5px;font-weight:700;color:var(--ink-2);margin-top:2px}
+.replay .rskip .sw{width:30px;height:18px;border-radius:999px;background:var(--line);position:relative;transition:background .2s;flex:none}
+.replay .rskip .sw::after{content:"";position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:#fff;transition:left .2s;box-shadow:0 1px 2px rgba(0,0,0,.25)}
+.replay .rskip[aria-pressed="true"]{color:var(--river);border-color:color-mix(in srgb,var(--river) 40%,transparent);background:var(--river-soft)}
+.replay .rskip[aria-pressed="true"] .sw{background:var(--river)}
+.replay .rskip[aria-pressed="true"] .sw::after{left:14px}
+.replay .rclip{flex-basis:auto;margin-left:auto}
+.replay .rstats{align-items:center;row-gap:2px}
+.replay .rstats .rbig{display:inline-flex;align-items:baseline;gap:3px;padding:1px 10px;border-radius:999px;background:var(--mist)}
+.replay .rstats .rbig b{font-family:var(--display);font-size:19px;line-height:1.1}
+.replay .rstats .rbig small{font-size:11px;font-weight:700}
+.replay .rstats .rbig.fast{background:color-mix(in srgb,var(--signal) 14%,var(--surface))}
+.replay .rstats .rbig.fast b,.replay .rstats .fast b{color:var(--signal)}
+.replay .rstats b.on{color:var(--ok)}
 </style>
 </head>
 <body>
@@ -922,6 +938,7 @@ body.following .legend-map{display:none!important}
   <input type="range" id="scrub" min="0" max="1000" step="any" value="1000" aria-label="Trail time">
   <button class="speed" id="speed" aria-label="Playback speed" title="Playback speed">1x</button>
   <div class="rstats" id="rstats" hidden></div>
+  <button class="rskip" id="rskip" aria-pressed="false" title="Replay only the moving parts and jump over parked time"><span class="sw"></span>Skip parking</button>
   <button class="rclip" id="rclip" hidden data-t="Whole range">&#10005; Whole range</button>
 </div>
 
@@ -1293,6 +1310,20 @@ $("#speed").onclick = () => {
   speed = SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length];
   $("#speed").textContent = speed + "x";
 };
+/* Skip parking: remembered on this phone, on by default */
+try { S.skipPark = localStorage.getItem("tt_skip") !== "0"; } catch(e) { S.skipPark = true; }
+function setSkipPark(on){
+  S.skipPark = !!on;
+  try { localStorage.setItem("tt_skip", on ? "1" : "0"); } catch(e) {}
+  $("#rskip").setAttribute("aria-pressed", S.skipPark);
+  const pb = $("#pb-skip"); if (pb) pb.checked = S.skipPark;
+  if (S.tracks[S.selected] && !$("#replay").hidden) {
+    const wasPlaying = !!playing; resetReplay(); $("#scrub").value = 0; scrubTo(0); if (wasPlaying) $("#play").click();
+  }
+  toast(S.skipPark ? "Skipping parked time - only the rides are replayed" : "Playing the whole time, parking included");
+}
+$("#rskip").setAttribute("aria-pressed", S.skipPark);
+$("#rskip").onclick = () => setSkipPark(!S.skipPark);
 /* the span the replay bar covers: the whole window, or a clip (one trip / a clock range) */
 function replayPts(){
   const tr = S.tracks[S.selected];
@@ -1349,12 +1380,19 @@ function mapV(v, t0, t1){
   return iv[iv.length - 1][1];
 }
 /* distance travelled, speed now and top speed so far, at replay time t (segment i-1 -> i, fraction f) */
+const speedLimit = () => +S.settings.speed_alert_kmh || +S.settings.report_speed_kmh || 60;
 function replayStats(t, pts, i, f, stopped){
   const x = statsAt(t, pts, i, f, stopped); if (!x) return;
   const el = $("#rstats"); el.hidden = false;
-  el.innerHTML = `<span>Gone <b>${kmTxt(x.dist)}</b> / ${kmTxt(x.total)}</span>`
-    + `<span class="${x.v != null && x.v >= 60 ? "fast" : ""}">Speed <b>${x.v == null ? "-" : Math.round(x.v) + " km/h"}</b></span>`
-    + (x.top ? `<span>Top so far <b>${Math.round(x.top)} km/h</b></span>` : "");
+  const lim = speedLimit(), fast = x.v != null && x.v > lim;
+  el.innerHTML = `<span class="rbig ${fast ? "fast" : ""}"><b>${x.v == null ? "-" : Math.round(x.v)}</b><small>km/h</small></span>`
+    + `<span>Gone <b>${kmTxt(x.dist)}</b> / ${kmTxt(x.total)}</span>`
+    + (x.top ? `<span>Top <b>${Math.round(x.top)} km/h</b></span>` : "")
+    + (x.volt != null ? `<span class="${x.volt < 11.8 ? "fast" : ""}">Battery <b>${Number(x.volt).toFixed(2)} V</b></span>` : "")
+    + (x.ign != null ? `<span>Engine <b class="${x.ign ? "on" : ""}">${x.ign ? "ON" : "OFF"}</b></span>` : "")
+    + (x.sat != null ? `<span>Sats <b>${x.sat}</b></span>` : "")
+    + (x.batt != null ? `<span>Backup <b>${Math.round(x.batt)}%</b></span>` : "")
+    + (fast ? `<span class="fast"><b>Over ${lim} km/h</b></span>` : "");
 }
 const kmTxt = m => m >= 1000 ? (m / 1000).toFixed(m >= 10000 ? 1 : 2) + " km" : Math.round(m) + " m";
 function statsAt(t, pts, i, f, stopped){
@@ -1369,7 +1407,13 @@ function statsAt(t, pts, i, f, stopped){
   else if (j >= 0 && R.raw[j].speed != null && t - R.raw[j].ts <= 120) v = R.raw[j].speed;
   else if (b.ts > a.ts) v = hav(a, b) / (b.ts - a.ts) * 3.6;
   const top = j >= 0 ? R.top[j] : 0;
-  return {dist, v, top, total: R.total};
+  // the tracker's other readings: the newest one at or before t, if it is not older than 15 min
+  const near = key => {
+    for (let k = j; k >= 0 && t - R.raw[k].ts <= 900; k--) { const v = R.raw[k].extra?.[key]; if (v != null) return v; }
+    return null;
+  };
+  const ig = near("ignition");
+  return {dist, v, top, total: R.total, volt: near("power"), ign: ig == null ? null : !!ig, sat: near("sat"), batt: near("battery")};
 }
 /* Tap anywhere on the selected device's path: when it was there, how fast, how far it had gone. */
 function pathTap(e){
@@ -1434,7 +1478,9 @@ function scrubTo(v){
   else { progressLine.setLatLngs(done); progressLine.setStyle({color: pc, opacity: po}); }
   const tr = S.tracks[S.selected];
   const si = tr.stops.findIndex(s => t >= s.start && t <= s.end);
-  showClock(Math.round(t), false, si >= 0 ? (tr.stops[si].place || T("Stop {0}", si + 1)) : T("moving"));
+  const mv = S.rpMoving, ride = mv ? mv.findIndex(([a, b]) => t >= a && t <= b) : -1;
+  showClock(Math.round(t), false, si >= 0 ? (tr.stops[si].place || T("Stop {0}", si + 1))
+    : ride >= 0 && mv.length > 1 ? `ride ${ride + 1} of ${mv.length}` : T("moving"));
   replayStats(t, pts, i, f, si >= 0);
   if (playing && !map.getBounds().pad(-0.15).contains(pos)) map.panTo(pos);   // follow the marker
 }
@@ -2840,11 +2886,7 @@ function renderPlay(){
     const b0 = new Date(d + "T00:00").getTime() / 1000;
     loadRange(b0, Math.min(Date.now() / 1000, b0 + 86400), true);
   };
-  { const sk = $("#pb-skip"); if (sk) sk.onchange = () => {
-      S.skipPark = sk.checked;
-      if (S.tracks[S.selected] && !$("#replay").hidden) { const wasPlaying = !!playing; resetReplay(); $("#scrub").value = 0; scrubTo(0); if (wasPlaying) $("#play").click(); }
-      toast(sk.checked ? "Skipping parked time" : "Playing the whole time");
-  }; }
+  { const sk = $("#pb-skip"); if (sk) sk.onchange = () => setSkipPark(sk.checked); }
   pane.querySelectorAll("[data-pbq]").forEach(b => b.onclick = () => {
     const day = b.dataset.pbq === "yest" ? dayStart(Date.now() / 1000) - 86400 : dayStart(Date.now() / 1000);
     $("#pb-date").value = isoDay(day);
