@@ -1067,7 +1067,23 @@ button,nav,.qa,.round,.tag,.fchips,.rrange,.pbtop,#range,.appnav{-webkit-user-se
   .replay .rpath button{padding:4px 9px}
   .replay .rlong{padding:4px 9px}
 }
-</style>
+
+/* multi-select chips: tap the name = only this one, tap the circle = together */
+.tag{position:relative}
+.tag .pick{flex:none;width:28px;height:28px;border-radius:50%;border:2px solid var(--line);background:var(--surface);color:transparent;display:grid;place-items:center;padding:0;margin-left:2px;transition:background .2s,border-color .2s,color .2s}
+.tag .pick svg{width:15px;height:15px}
+.tag .pick.on{background:var(--c);border-color:var(--c);color:#fff}
+.tag.insel:not([aria-pressed="true"]){border:2px solid color-mix(in srgb,var(--c) 55%,transparent)}
+.tag .eye{display:none}
+.allchip{display:flex;align-items:center;gap:6px;padding:8px 14px 8px 8px!important;font-weight:700;font-size:13.5px;color:var(--ink-2)}
+.allchip svg{width:22px;height:22px;padding:3px;border-radius:50%;border:2px solid var(--line);color:transparent;box-sizing:border-box}
+.allchip[aria-pressed="true"] svg{background:var(--river);border-color:var(--river);color:#fff}
+/* several devices in one replay */
+.replayicon .gname{position:absolute;left:50%;top:100%;transform:translate(-50%,4px);white-space:nowrap;font:700 10.5px/1 "Figtree",sans-serif;
+  background:var(--c);color:#fff;border-radius:6px;padding:3px 6px;box-shadow:0 1px 3px rgba(0,0,0,.25)}
+.replayicon.ghost{opacity:.95}
+.replayicon.waiting{opacity:.45;filter:grayscale(.4)}
+.medist.pair{background:color-mix(in srgb,var(--amber) 14%,var(--surface));color:color-mix(in srgb,var(--amber) 80%,var(--ink));margin-left:4px}</style>
 </head>
 <body>
 <main id="mapwrap"><div id="map" aria-label="Map"></div></main>
@@ -1322,6 +1338,7 @@ const PRED = "#8b5cf6";      // colour of predicted (road) routes
 const zoomClass = () => { const z = map.getZoom(); $("#map").classList.toggle("z-far", z < 15); $("#map").classList.toggle("z-veryfar", z < 13); };
 map.on("zoomend", zoomClass); zoomClass();      // the full path; hidden while a replay draws the travelled part
 let replayMarker = null, progressLine = null;
+const ghosts = {};          // other selected devices during a replay: {id: {marker, line}}
 try { S.pathStyle = localStorage.getItem("tt-path") || "road"; } catch(e) { S.pathStyle = "road"; }
 S.routes = {};
 function setPathStyle(ps){
@@ -1413,7 +1430,7 @@ function drawTrail(id, main){
   if (!pts.length) return;
   const t0 = pts[0].ts, t1 = pts[pts.length-1].ts, span = Math.max(1, t1 - t0);
   // how to draw: road route (selected tag only), straight lines, or only points
-  const style = S.raw ? "line" : S.pathStyle === "road" && !main ? "line" : S.pathStyle;
+  const style = S.raw ? "line" : S.pathStyle;
   const route = style === "road" ? S.routes[routeKey(id, tr)] : null;
   if (style === "road" && !route) fetchRoute(id);
   const seg = (coords, b, gap, routed) => {
@@ -1423,6 +1440,7 @@ function drawTrail(id, main){
       dashArray: gap ? "1 9" : routed === false ? "6 6" : null, lineCap:"round", lineJoin:"round", interactive:false}).addTo(pathLayer);
   };
   if (main) { $("#legendmap").classList.toggle("on", style === "road"); $("#legendmap").style.setProperty("--c", color); }
+  if (!main && style === "points") return;
   if (style === "road" && route && route.legs.length) {
     // Only a route that passed every check is drawn as a road: in its own colour, half transparent,
     // because it is a prediction. Steps without a trusted route say "path unknown" (thin dotted line).
@@ -1432,11 +1450,12 @@ function drawTrail(id, main){
       else if (!S.hideLong || hav({lat: l.coords[0][0], lon: l.coords[0][1]}, {lat: l.coords.at(-1)[0], lon: l.coords.at(-1)[1]}) < LONG_M)
         L.polyline(l.coords, {color: "#8a9a95", weight: 2, opacity: .7, dashArray: "2 7", lineCap: "round", interactive: false}).addTo(pathLayer);
     }
-    if (main) for (const p of pts) {                 // where it was really seen
-      L.circleMarker([p.lat, p.lon], {radius: 4, color: "#fff", weight: 1.5, fillColor: color, fillOpacity: 1})
+    for (const p of pts) {                           // where it was really seen
+      if (!main && pts.length > 200) break;
+      L.circleMarker([p.lat, p.lon], {radius: main ? 4 : 3, color: "#fff", weight: 1.5, fillColor: color, fillOpacity: 1})
         .bindPopup(`<b>Seen here ${hm(p.ts)}</b>, ${dayname(p.ts)}<br>` + reportPopup(p)).addTo(pathLayer);
     }
-  } else if (!main && S.settings.other_trails !== "1") {
+  } else if (!main && !S.visible.has(id) && S.settings.other_trails !== "1") {
     // Another device on the map (the backup tag, say) only shows where it is now. A tag is seen
     // only when a phone passes it, so its trail is long straight lines across the city that
     // say nothing about the route and bury the selected device's real path.
@@ -1545,32 +1564,99 @@ function setSkipPark(on){
 }
 $("#rskip").setAttribute("aria-pressed", S.skipPark);
 $("#rskip").onclick = () => setSkipPark(!S.skipPark);
-/* the span the replay bar covers: the whole window, or a clip (one trip / a clock range) */
+/* the span the replay bar covers: the whole window, or a clip (one trip / a clock range).
+   With several devices selected it covers all of them, on one shared clock. */
+const replayIds = () => [S.selected, ...[...S.visible].filter(id => id !== S.selected)].filter(id => S.tracks[id]);
 function replayPts(){
   const tr = S.tracks[S.selected];
   if (!tr) return {pts: [], t0: 0, t1: 0};
   let pts = trackPts(tr);
   if (S.clip) {
     const c = pts.filter(p => p.ts >= S.clip.a && p.ts <= S.clip.z);
-    if (c.length >= 2) return {pts: c, t0: S.clip.a, t1: S.clip.z};
+    const anyOther = replayIds().slice(1).some(id => trackPts(S.tracks[id]).some(p => p.ts >= S.clip.a && p.ts <= S.clip.z));
+    if (c.length >= 2 || anyOther) return {pts: c.length >= 2 ? c : pts, t0: S.clip.a, t1: S.clip.z};
     S.clip = null;                       // nothing in the clip: fall back to the whole window
   }
-  return {pts, t0: pts.length ? pts[0].ts : 0, t1: pts.length ? pts[pts.length-1].ts : 0};
+  let t0 = pts.length ? pts[0].ts : Infinity, t1 = pts.length ? pts[pts.length-1].ts : 0;
+  for (const id of replayIds().slice(1)) {
+    const q = trackPts(S.tracks[id]);
+    if (q.length >= 2) { t0 = Math.min(t0, q[0].ts); t1 = Math.max(t1, q[q.length-1].ts); }
+  }
+  return {pts, t0: isFinite(t0) ? t0 : 0, t1};
+}
+/* one device's place and travelled line at time t (before its first report: there; after the last: there) */
+function devAt(id, t){
+  const tr = S.tracks[id]; let pts = trackPts(tr);
+  if (S.clip) pts = pts.filter(p => p.ts >= S.clip.a - 1 && p.ts <= S.clip.z + 1);
+  if (pts.length < 1) return null;
+  if (pts.length === 1 || t <= pts[0].ts) return {pos: [pts[0].lat, pts[0].lon], done: [[pts[0].lat, pts[0].lon]], a: pts[0], b: pts[0], i: 1, f: 0, pts, before: t < pts[0].ts};
+  let i = pts.findIndex(p => p.ts >= t);
+  if (i === -1) { const l = pts[pts.length-1]; return {pos: [l.lat, l.lon], done: pts.map(p => [p.lat, p.lon]), a: pts[pts.length-2], b: l, i: pts.length-1, f: 1, pts, after: true}; }
+  if (i === 0) i = 1;
+  const a = pts[i-1], b = pts[i], f = b.ts === a.ts ? 1 : Math.min(1, Math.max(0, (t - a.ts) / (b.ts - a.ts)));
+  let pos = [a.lat + (b.lat - a.lat) * f, a.lon + (b.lon - a.lon) * f];
+  let done = pts.slice(0, i).map(p => [p.lat, p.lon]).concat([pos]);
+  let route = !S.raw && S.pathStyle !== "line" ? S.routes[routeKey(id, tr)] : null;
+  if (route && S.clip) route = {...route, legs: route.legs.filter(l => l.b > S.clip.a && l.a < S.clip.z)};
+  if (route && route.legs.length) [done, pos] = alongRoute(route.legs, t, done, pos);
+  return {pos, done, a, b, i, f, pts, route};
+}
+function splitLong(done){
+  if (!S.hideLong || done.length < 2) return done;
+  const out = [[]];
+  for (let k = 0; k < done.length; k++) {
+    if (k && hav({lat: done[k-1][0], lon: done[k-1][1]}, {lat: done[k][0], lon: done[k][1]}) > LONG_M) out.push([]);
+    out[out.length - 1].push(done[k]);
+  }
+  return out;
+}
+/* the other selected devices follow the same clock: their own marker, line and name */
+function moveGhosts(t){
+  const ids = new Set(replayIds().slice(1));
+  for (const id of Object.keys(ghosts)) if (!ids.has(id)) { map.removeLayer(ghosts[id].marker); map.removeLayer(ghosts[id].line); delete ghosts[id]; }
+  for (const id of ids) {
+    const x = devAt(id, t); if (!x) continue;
+    const color = devColor(id), ic = devIcon(id), big = ic !== "dot";
+    let g = ghosts[id];
+    if (!g) {
+      g = ghosts[id] = {
+        line: L.polyline([], {color, weight: 5, opacity: .85, lineCap: "round", lineJoin: "round", smoothFactor: 1.5, interactive: false}).addTo(map),
+        marker: L.marker(x.pos, {icon: L.divIcon({className: "", html: `<div class="replayicon ghost${big ? " ic" : ""}" style="--c:${color}"><span class="hdg"></span>${iconSvg(ic, "#fff")}<span class="gname">${esc(devName(id))}</span></div>`, iconSize: big ? [30, 30] : [18, 18]}), zIndexOffset: 990, interactive: false}).addTo(map),
+      };
+    }
+    g.marker.setLatLng(x.pos);
+    g.line.setLatLngs(splitLong(x.done));
+    const el = g.marker.getElement();
+    if (el) {
+      el.classList.toggle("waiting", !!(x.before || x.after));
+      if (x.a && x.b && hav(x.a, x.b) > 3) { const h = el.querySelector(".hdg"); if (h) { h.style.transform = `rotate(${Math.round(bearing(x.a, x.b))}deg)`; h.style.opacity = 1; } }
+    }
+  }
+}
+function clearGhosts(){ for (const id of Object.keys(ghosts)) { map.removeLayer(ghosts[id].marker); map.removeLayer(ghosts[id].line); delete ghosts[id]; } }
+function movingOf(tr, t0, t1){
+  const stops = (tr.stops || []).filter(s => s.end > t0 && s.start < t1).sort((a, b) => a.start - b.start);
+  const out = []; let at = t0;
+  for (const s of stops) { if (s.start > at) out.push([at, s.start]); at = Math.max(at, s.end); }
+  if (t1 > at) out.push([at, t1]);
+  return out;
 }
 function resetReplay(){
   stopPlay();
   const {pts, t0, t1} = replayPts();
   const tr = S.tracks[S.selected];
   const bar = $("#replay");
-  bar.hidden = pts.length < 2;
+  bar.hidden = pts.length < 2 && !replayIds().slice(1).some(id => trackPts(S.tracks[id]).length >= 2);
   bar.style.setProperty("--c", devColor(S.selected));
   if (replayMarker) { map.removeLayer(replayMarker); replayMarker = null; }
   if (progressLine) { map.removeLayer(progressLine); progressLine = null; }
+  clearGhosts();
   if (!map.hasLayer(pathLayer)) pathLayer.addTo(map);
   $("#scrub").value = 1000;
-  showClock(pts.length ? pts[pts.length-1].ts : null, true);
+  showClock(t1 || null, true);
   setPlayIcon(false);
   $("#rclip").hidden = !S.clip;
+  $("#replay").classList.toggle("multi", replayIds().length > 1);
   // for the live numbers while replaying: distance along the span, speeds from the raw reports
   const cum = [0];
   for (let k = 1; k < pts.length; k++) cum.push(cum[k-1] + hav(pts[k-1], pts[k]));
@@ -1578,14 +1664,15 @@ function resetReplay(){
   const top = []; let mx = 0;
   for (const p of raw) { if (p.speed != null && p.speed > mx && p.speed < 200) mx = p.speed; top.push(mx); }
   S.rp = {cum, raw, top, total: cum[cum.length - 1] || 0};
-  // Skip parking: the stretches the bike was moving (between stops). The replay then plays
-  // only these and jumps over the parked time.
+  // Skip parking: the stretches any selected device was moving. The replay then plays
+  // only these and jumps over the time all of them were parked.
   let moving = null;
-  if (S.skipPark && tr && pts.length >= 2) {
-    const stops = (tr.stops || []).filter(s => s.end > t0 && s.start < t1).sort((a, b) => a.start - b.start);
-    moving = []; let at = t0;
-    for (const s of stops) { if (s.start > at) moving.push([at, s.start]); at = Math.max(at, s.end); }
-    if (t1 > at) moving.push([at, t1]);
+  if (S.skipPark && t1 > t0) {
+    let all = [];
+    for (const id of replayIds()) all.push(...movingOf(S.tracks[id], t0, t1));
+    all.sort((a, b) => a[0] - b[0]);
+    moving = [];
+    for (const iv of all) { const l = moving[moving.length - 1]; if (l && iv[0] <= l[1]) l[1] = Math.max(l[1], iv[1]); else moving.push([...iv]); }
     if (!moving.length) moving = null;      // all parked: nothing to skip to
   }
   S.rpMoving = moving;
@@ -1681,30 +1768,21 @@ function showClock(ts, idle, label){
 const T = t;   // scrubTo() uses "t" for time
 function scrubTo(v){
   const {pts, t0, t1} = replayPts();
-  if (pts.length < 2) return;
+  if (t1 <= t0) return;
   const t = mapV(v, t0, t1);
-  let i = pts.findIndex(p => p.ts >= t); if (i <= 0) i = 1;
-  const a = pts[i-1], b = pts[i], f = b.ts === a.ts ? 1 : Math.min(1, Math.max(0, (t - a.ts) / (b.ts - a.ts)));
-  let pos = [a.lat + (b.lat - a.lat) * f, a.lon + (b.lon - a.lon) * f];
-  let done = pts.slice(0, i).map(p => [p.lat, p.lon]).concat([pos]);
-  let route = !S.raw && S.pathStyle !== "line" ? S.routes[routeKey(S.selected, S.tracks[S.selected])] : null;
-  if (route && S.clip) route = {...route, legs: route.legs.filter(l => l.b > S.clip.a && l.a < S.clip.z)};
-  if (route && route.legs.length) [done, pos] = alongRoute(route.legs, t, done, pos);
   if (map.hasLayer(pathLayer)) map.removeLayer(pathLayer);      // while replaying, only the travelled path is drawn
+  moveGhosts(t);
+  const x = pts.length >= 2 ? devAt(S.selected, t) : null;
+  if (!x) { showClock(Math.round(t), false, T("moving")); if (document.body.classList.contains("clean")) updateCleanBar(); return; }
+  const {a, b, i, f, route} = x; let {pos, done} = x;
   const color = devColor(S.selected);
   const ic = devIcon(S.selected), big = ic !== "dot";
-  if (!replayMarker) replayMarker = L.marker(pos, {icon: L.divIcon({className:"", html:`<div class="replayicon${big ? " ic" : ""}" style="--c:${color}"><span class="hdg"></span>${iconSvg(ic, "#fff")}</div>`, iconSize: big ? [34,34] : [20,20]}), zIndexOffset:1000, interactive:false}).addTo(map);
+  if (!replayMarker) replayMarker = L.marker(pos, {icon: L.divIcon({className:"", html:`<div class="replayicon${big ? " ic" : ""}" style="--c:${color}"><span class="hdg"></span>${iconSvg(ic, "#fff")}${replayIds().length > 1 ? `<span class="gname">${esc(devName(S.selected))}</span>` : ""}</div>`, iconSize: big ? [34,34] : [20,20]}), zIndexOffset:1000, interactive:false}).addTo(map);
   replayMarker.setLatLng(pos);
+  replayMarker.getElement()?.classList.toggle("waiting", !!(x.before || x.after));
   if (hav(a, b) > 3) { const h = replayMarker.getElement()?.querySelector(".hdg"); if (h) { h.style.transform = `rotate(${Math.round(bearing(a, b))}deg)`; h.style.opacity = 1; } }
   const pc = route && route.legs.some(l => l.routed) ? PRED : color, po = pc === PRED ? .7 : .95;
-  let drawn = done;
-  if (S.hideLong && done.length > 1) {                // split at long jumps: a gap in the line, not a straight bar
-    drawn = [[]];
-    for (let k = 0; k < done.length; k++) {
-      if (k && hav({lat: done[k-1][0], lon: done[k-1][1]}, {lat: done[k][0], lon: done[k][1]}) > LONG_M) drawn.push([]);
-      drawn[drawn.length - 1].push(done[k]);
-    }
-  }
+  const drawn = splitLong(done);
   if (!progressLine) progressLine = L.polyline(drawn, {color: pc, weight:6, opacity: po, lineCap:"round", lineJoin:"round", smoothFactor: 1.5, interactive:false}).addTo(map);
   else { progressLine.setLatLngs(drawn); progressLine.setStyle({color: pc, opacity: po}); }
   const tr = S.tracks[S.selected];
@@ -1712,7 +1790,7 @@ function scrubTo(v){
   const mv = S.rpMoving, ride = mv ? mv.findIndex(([a, b]) => t >= a && t <= b) : -1;
   showClock(Math.round(t), false, si >= 0 ? (tr.stops[si].place || T("Stop {0}", si + 1))
     : ride >= 0 && mv.length > 1 ? `ride ${ride + 1} of ${mv.length}` : T("moving"));
-  replayStats(t, pts, i, f, si >= 0);
+  replayStats(t, x.pts, i, f, si >= 0);
   if (document.body.classList.contains("clean")) updateCleanBar();
   if (playing && !map.getBounds().pad(-0.15).contains(pos)) map.panTo(pos);   // follow the marker
 }
@@ -1746,7 +1824,7 @@ function setPlayIcon(on){
 function stopPlay(){ if (playing) cancelAnimationFrame(playing); playing = null; setPlayIcon(false); }
 $("#play").onclick = async () => {
   if (playing) return stopPlay();
-  if (!S.raw && S.pathStyle !== "line" && S.selected) await fetchRoute(S.selected);
+  if (!S.raw && S.pathStyle !== "line" && S.selected) await Promise.all(replayIds().map(id => fetchRoute(id)));
   const s = $("#scrub"); if (+s.value >= 1000) s.value = 0;
   setPlayIcon(true);
   let last = performance.now();
@@ -1905,7 +1983,7 @@ function setFollow(id){
   $("#followbtn").setAttribute("aria-pressed", !!S.follow);
   const chip = $("#followchip");
   if (S.follow && d) {
-    if (S.selected !== id) { S.selected = id; S.visible.add(id); renderTags(); loadTracks(false); }
+    if (S.selected !== id) { S.selected = id; if (!S.visible.has(id)) S.visible = new Set([id]); renderTags(); loadTracks(false); }
     chip.hidden = false;
     chip.innerHTML = `Live: ${esc(d.name)} <button id="followstop">Stop</button>`;
     $("#followstop").onclick = () => setFollow(null);
@@ -2262,24 +2340,55 @@ async function openShare(d){
 }
 
 /* ---------- tags ---------- */
+const CHECK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="m6 12.5 4 4 8-9"/></svg>';
+/* one device: the map, the card and the replay show only it */
+function selectOnly(id){
+  if (!id) return;
+  S.selected = id; S.visible = new Set([id]);
+  renderTags(); loadTracks(true);
+}
+/* several devices together: all their paths on the map, all replayed at the same time */
+function toggleSelect(id){
+  if (S.visible.has(id)) {
+    if (S.visible.size === 1) return toast("At least one device stays selected");
+    S.visible.delete(id);
+    if (S.selected === id) S.selected = [...S.visible][0];
+  } else {
+    S.visible.add(id);
+    toast(`${S.visible.size} devices together - their paths and replay run side by side`, 3500);
+  }
+  renderTags(); loadTracks(true);
+}
 const EYE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
 const avatar = d => `<span class="av${d.last_error ? " err" : ""}" style="--c:${d.color}">${iconSvg(d.icon, "#fff") || '<span class="blank"></span>'}</span>`;
 function renderTags(){
   const box = $("#tags");
   box.innerHTML = S.devices.filter(d => !d.hidden).map(d => `
-    <div class="tag" style="--c:${d.color}" aria-pressed="${d.id === S.selected}">
+    <div class="tag ${S.visible.has(d.id) ? "insel" : ""}" style="--c:${d.color}" aria-pressed="${d.id === S.selected}">
       <button class="sel" data-id="${esc(d.id)}">${avatar(d)}
         <span><span class="nm">${esc(d.name)} <span class="kindchip ${isGps(d.id) ? "gps" : "tag"}">${isGps(d.id) ? "GPS" : "TAG"}</span></span><span class="sub">${isGps(d.id) ? (() => { const s = bikeState(d); return `<span class="chipstate ${s.cls}">${s.label.replace("!", "")}</span>`; })() : (d.last_error ? t("Tag problem") : d.last_ts ? ago(d.last_ts) : "Waiting for first report")}</span></span></button>
-      ${d.id === S.selected ? "" : `<button class="eye ${S.visible.has(d.id) ? "" : "off"}" data-eye="${esc(d.id)}" title="${esc(t("Show on map"))}" aria-label="${esc(t("Show on map"))}: ${esc(d.name)}">${EYE}</button>`}
-    </div>`).join("") + (S.devices.some(d => d.hidden) ? `<button class="tag" id="hiddenchip" style="padding:8px 14px;color:var(--ink-2)">${S.devices.filter(d => d.hidden).length} hidden</button>` : "");
+      <button class="pick ${S.visible.has(d.id) ? "on" : ""}" data-eye="${esc(d.id)}" title="Also show this one (select several)" aria-label="Select together: ${esc(d.name)}" aria-pressed="${S.visible.has(d.id)}">${CHECK}</button>
+    </div>`).join("")
+    + (S.devices.filter(d => !d.hidden).length > 1 ? `<button class="tag allchip" id="allchip" aria-pressed="${S.devices.filter(d => !d.hidden).every(d => S.visible.has(d.id))}">${CHECK}<span>All</span></button>` : "")
+    + (S.devices.some(d => d.hidden) ? `<button class="tag" id="hiddenchip" style="padding:8px 14px;color:var(--ink-2)">${S.devices.filter(d => d.hidden).length} hidden</button>` : "");
   const hc = $("#hiddenchip"); if (hc) hc.onclick = () => switchTab("settings");
-  box.querySelectorAll(".sel").forEach(b => b.onclick = () => { S.selected = b.dataset.id; S.visible.add(b.dataset.id); renderTags(); loadTracks(true); });
-  box.querySelectorAll(".eye").forEach(b => b.onclick = () => {
-    const id = b.dataset.eye;
-    if (S.visible.has(id) && id !== S.selected) S.visible.delete(id); else S.visible.add(id);
-    renderTags(); loadTracks(false);
-  });
+  box.querySelectorAll(".sel").forEach(b => b.onclick = () => selectOnly(b.dataset.id));
+  box.querySelectorAll(".pick").forEach(b => b.onclick = e => { e.stopPropagation(); toggleSelect(b.dataset.eye); });
+  const all = $("#allchip"); if (all) all.onclick = () => {
+    const shown = S.devices.filter(d => !d.hidden);
+    if (shown.every(d => S.visible.has(d.id))) selectOnly(S.selected);
+    else { shown.forEach(d => S.visible.add(d.id)); renderTags(); loadTracks(true); toast(`Showing all ${shown.length} devices together`); }
+  };
   renderHero();
+}
+
+/* two devices selected (the bike and its key tag, say): how far apart they are right now */
+function pairDist(){
+  if (S.visible.size !== 2) return "";
+  const [a, b] = [...S.visible].map(id => S.devices.find(d => d.id === id)), pa = a && bestPoint(a), pb = b && bestPoint(b);
+  if (!pa || !pb || pa.lat == null || pb.lat == null) return "";
+  const m = hav(pa, pb);
+  return `<span class="medist pair">${m < 50 ? `${esc(a.name)} and ${esc(b.name)} are together` : `${esc(b.id === S.selected ? a.name : b.name)} is <b>${km(m)}</b> away`}</span>`;
 }
 /* the hero: the selected tag, with a ring that empties as its last sighting gets older */
 /* where a report came from */
@@ -2407,7 +2516,7 @@ function renderHero(){
   h.innerHTML = `<div class="ringav" style="--c:${d.color}" title="${esc(d.last_ts ? dayname(d.last_ts) + " " + hm(d.last_ts) : "")}">
       <svg class="fresh" viewBox="0 0 64 64" aria-hidden="true"><circle class="bg" cx="32" cy="32" r="29"/><circle class="fg" cx="32" cy="32" r="29" stroke-dasharray="${C.toFixed(1)}" stroke-dashoffset="${(C * (1 - fresh)).toFixed(1)}"/></svg>
       ${avatar({...d, last_error: ""})}</div>
-    <div class="who"><h1>${esc(d.name)}</h1>${isGps(d.id) ? `<div id="bikestate">${bikeStateBadge(d)}</div>` : ""}<p>${line}</p><div data-dist="${esc(d.id)}">${distBadge(d)}</div>${d.watch_on ? `<span class="watchchip">${d.watch_alerted ? "Moved while watched" : d.watch_lat == null ? "Watch on, waiting for a fresh report" : (d.watch_auto ? "Night guard since " : "Watching since ") + hm(d.watch_since)}</span>` : ""}${d.last_error ? `<button class="flag" data-gosys>${t("Tag problem")}</button>` : ""}</div>
+    <div class="who"><h1>${esc(d.name)}</h1>${isGps(d.id) ? `<div id="bikestate">${bikeStateBadge(d)}</div>` : ""}<p>${line}</p><div data-dist="${esc(d.id)}">${distBadge(d)}</div>${pairDist()}${d.watch_on ? `<span class="watchchip">${d.watch_alerted ? "Moved while watched" : d.watch_lat == null ? "Watch on, waiting for a fresh report" : (d.watch_auto ? "Night guard since " : "Watching since ") + hm(d.watch_since)}</span>` : ""}${d.last_error ? `<button class="flag" data-gosys>${t("Tag problem")}</button>` : ""}</div>
     <div class="herowide">${isGps(d.id) ? gpsStatus(d) : ""}<div class="today" id="today" hidden></div></div>`;
   h.querySelectorAll("[data-gosys]").forEach(b => b.onclick = () => switchTab("system"));
   // status chips, security and the Today card go under the quick buttons, so the buttons sit right under the name
@@ -3095,7 +3204,7 @@ function renderPlay(){
     <div id="pb-trips"></div>`;
   pane.innerHTML = h;
   const dev = () => $("#pb-dev") ? $("#pb-dev").value : S.selected;
-  const pick = (id) => { if (id && id !== S.selected) { S.selected = id; S.visible.add(id); renderTags(); } };
+  const pick = (id) => { if (id && id !== S.selected) { S.selected = id; if (!S.visible.has(id)) S.visible = new Set([id]); renderTags(); } };
   async function loadRange(from, to, play){
     pick(dev());
     S.hours = "custom"; S.from = Math.round(from); S.to = Math.round(to); pressRange("none");
@@ -3902,6 +4011,11 @@ function renderSystem(){
 }
 $("#status").onclick = () => switchTab("system");
 $("#locate").onclick = () => {
+  if (S.visible.size > 1) {
+    const ll = [...S.visible].map(id => S.devices.find(d => d.id === id)).filter(Boolean).map(bestPoint).filter(p => p && p.lat != null).map(p => [p.lat, p.lon]);
+    if (ll.length) { map.flyToBounds(L.latLngBounds(ll).pad(.25), {maxZoom: 17, duration: .7}); closeSheetOnMobile(); }
+    return;
+  }
   const dev = S.devices.find(d => d.id === S.selected);
   const last = dev ? bestPoint(dev) : null;
   if (last) { map.flyTo([last.lat, last.lon], 17, {duration:.6}); closeSheetOnMobile(); }
@@ -3983,7 +4097,7 @@ function renderDevices(){
   pane.innerHTML = h;
   const dq = $("#dq"); if (dq) dq.oninput = () => { S.devQuery = dq.value; const pos = dq.selectionStart; renderDevices(); const n = $("#dq"); n.focus(); n.setSelectionRange(pos, pos); };
   pane.querySelectorAll("[data-f]").forEach(b => b.onclick = () => { S.devFilter = b.dataset.f; renderDevices(); });
-  const select = id => { S.selected = id; S.visible.add(id); renderTags(); };
+  const select = id => { S.selected = id; S.visible = new Set([id]); renderTags(); };
   pane.querySelectorAll("[data-open]").forEach(el => el.onclick = async () => {
     select(el.dataset.open); switchTab("trail"); if (mobile()) sheet("half"); await loadTracks(false);
     const d = S.devices.find(x => x.id === el.dataset.open), p = d && bestPoint(d);
@@ -4179,7 +4293,7 @@ function lineChart(series, key, o){
 }
 /* play one stretch of time on the map */
 async function playRange(dev, a, z){
-  S.selected = dev; S.visible.add(dev); renderTags();
+  S.selected = dev; if (!S.visible.has(dev)) S.visible = new Set([dev]); renderTags();
   S.hours = "custom"; S.from = Math.round(a); S.to = Math.round(z); pressRange("none");
   $("#daypick").classList.remove("on"); $("#custom").classList.remove("on");
   switchTab("trail");
