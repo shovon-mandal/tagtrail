@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#fbfcf8">
+<meta name="theme-color" content="#ffffff">
 <title>TagTrail</title>
 <script>/* theme before first paint: auto (follow the phone) | light | dark */
 try { const t = localStorage.getItem("tt-theme"); if (t === "light" || t === "dark") document.documentElement.dataset.theme = t; } catch(e) {}
@@ -601,6 +601,273 @@ ul.trips .meta{color:var(--ink-2);font-size:12.5px}
   body.panel-off .replay{bottom:calc(84px + env(safe-area-inset-bottom))}
   body.panel-off .locate{bottom:calc(150px + env(safe-area-inset-bottom))}
 }
+
+/* ======================================================================
+   TagTrail 2 - professional fleet-tracker look (TrackerKing / cloud tracking style)
+   Map-first, fixed bottom tab bar, device quick actions, Devices / Reports / Me pages.
+   ====================================================================== */
+:root{
+  --ink:#0f1b2d; --ink-2:#5a6b82; --mist:#eef2f7; --line:#e1e7ef; --surface:#ffffff; --page:#f4f6fa;
+  --river:#1d64f2; --river-soft:#e7efff; --focus:#1d64f2; --own:#16a34a; --signal:#e5484d; --amber:#e08a00;
+  --ok:#16a34a; --park:#2f6fde; --off:#8a97ab;
+  --shadow:0 6px 24px rgba(15,27,45,.12), 0 1px 4px rgba(15,27,45,.08);
+  --r-sm:10px; --r-md:14px; --r-lg:22px; --navh:66px;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){ --ink:#e6edf7; --ink-2:#93a3bb; --mist:#1c2636; --line:#273246; --surface:#131b28; --page:#0b111a;
+    --river:#5b9bff; --river-soft:#17263f; --focus:#5b9bff; --park:#6aa1ff; --shadow:0 8px 28px rgba(0,0,0,.5); }
+}
+:root[data-theme="dark"]{ --ink:#e6edf7; --ink-2:#93a3bb; --mist:#1c2636; --line:#273246; --surface:#131b28; --page:#0b111a;
+  --river:#5b9bff; --river-soft:#17263f; --focus:#5b9bff; --park:#6aa1ff; --shadow:0 8px 28px rgba(0,0,0,.5); }
+body{background:var(--page)}
+.brand svg{color:var(--river)}
+.btn{border-radius:10px;font-weight:600}
+.btn.primary{box-shadow:0 2px 8px color-mix(in srgb,var(--river) 35%,transparent)}
+.card{background:var(--surface);border-color:var(--line);border-radius:var(--r-md)}
+
+/* ---------- bottom tab bar: always there, five big targets ---------- */
+#panel{bottom:calc(16px + var(--navh));border-radius:var(--r-lg) var(--r-lg) 0 0}
+nav.tabs.appnav{position:fixed;z-index:690;left:16px;width:400px;bottom:16px;height:var(--navh);display:flex;align-items:stretch;
+  background:var(--surface);border-top:1px solid var(--line);border-radius:0 0 var(--r-lg) var(--r-lg);box-shadow:var(--shadow);padding:5px 6px 6px;overflow:visible}
+nav.tabs.appnav button{flex:1;border:0;background:none;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;
+  font-size:11.5px;font-weight:600;color:var(--ink-2);position:relative;border-radius:12px;padding:0}
+nav.tabs.appnav button svg{width:23px;height:23px;transition:transform .15s}
+nav.tabs.appnav button[aria-selected="true"]{color:var(--river)}
+nav.tabs.appnav button[aria-selected="true"]::before{content:"";position:absolute;top:2px;left:50%;transform:translateX(-50%);width:44px;height:30px;border-radius:999px;background:var(--river-soft);z-index:-1}
+nav.tabs.appnav button[aria-selected="true"] svg{stroke-width:2.4}
+nav.tabs.appnav .badge{position:absolute;top:1px;left:calc(50% + 7px);min-width:18px;padding:0 5px;border-radius:9px;background:var(--signal);color:#fff;font-size:10.5px;line-height:18px;text-align:center;font-weight:700;border:2px solid var(--surface)}
+body.panel-off nav.tabs.appnav{border-radius:var(--r-lg)}
+
+/* only the Monitor page shows the device card; every other page has its own header */
+#panel:not([data-tab="trail"]) .hero,#panel:not([data-tab="trail"]) .facts,#panel:not([data-tab="trail"]) .actions,
+#panel:not([data-tab="trail"]) .trailhead,#panel:not([data-tab="trail"]) .brand{display:none!important}
+.tabpane.page{border-top:0;padding-top:2px}
+.subhead{display:none}
+#panel[data-sub] .subhead{display:flex;align-items:center;gap:6px;position:sticky;top:0;z-index:4;background:var(--surface);padding:10px 12px 8px;border-bottom:1px solid var(--line)}
+.subhead button{border:0;background:var(--mist);border-radius:999px;height:36px;padding:0 14px 0 8px;display:flex;align-items:center;gap:2px;font-weight:600;font-size:14px;color:var(--ink)}
+.subhead button svg{width:20px;height:20px}
+.subhead h2{margin:0 0 0 6px;font-family:var(--display);font-size:18px}
+#panel[data-sub] .tabpane{border-top:0}
+.pghead{display:flex;align-items:flex-end;justify-content:space-between;gap:10px;margin:16px 0 12px}
+.pghead h2{font-family:var(--display);font-size:25px;line-height:1.1;margin:0;font-weight:700;letter-spacing:-.01em}
+.pghead span{font-size:13px;color:var(--ink-2);white-space:nowrap}
+.trailhead{display:flex;align-items:baseline;gap:8px;margin:4px 20px 8px;font-size:12.5px;color:var(--ink-2)}
+.trailhead b{font-family:var(--display);font-size:15px;color:var(--ink)}
+
+/* ---------- map buttons on the right ---------- */
+.mapfab{position:fixed;z-index:640;right:16px;top:76px;display:flex;flex-direction:column;gap:9px;align-items:center}
+.mapfab .round{width:50px;height:50px;border-radius:15px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;position:static}
+.mapfab .round svg{width:19px;height:19px}
+.mapfab .round small{font-size:9.5px;font-weight:700;color:var(--ink-2);line-height:1;letter-spacing:.01em}
+.mapfab #followbtn[aria-pressed="true"]{background:var(--river);color:#fff}
+.mapfab #followbtn[aria-pressed="true"] small{color:#fff}
+.zoomgrp{display:flex;flex-direction:column;background:var(--surface);border-radius:15px;box-shadow:var(--shadow);overflow:hidden}
+.zoomgrp button{width:50px;height:42px;border:0;background:none;font-size:22px;line-height:1;color:var(--ink);padding:0}
+.zoomgrp button+button{border-top:1px solid var(--line)}
+.layers-pop{right:78px;top:76px;width:240px;border-radius:var(--r-md)}
+.followchip{position:fixed;z-index:760;top:76px;left:calc(50% + 208px);transform:translateX(-50%);background:var(--river);color:#fff;border-radius:999px;
+  padding:5px 6px 5px 14px;display:flex;gap:10px;align-items:center;box-shadow:var(--shadow);font-weight:600;font-size:13.5px;white-space:nowrap}
+.followchip[hidden]{display:none}
+.followchip::before{content:"";width:8px;height:8px;border-radius:50%;background:#fff;animation:bspulse 1.2s infinite}
+.followchip button{border:0;background:rgba(255,255,255,.22);color:#fff;border-radius:999px;padding:4px 11px;font-weight:700;font-size:12.5px}
+
+/* ---------- top bar ---------- */
+.pill,.round,.tag{box-shadow:var(--shadow)}
+.tag{border-radius:14px;padding:5px 9px 5px 5px}
+.av{border-radius:12px}
+.ringav .av{border-radius:16px}
+
+/* ---------- device card (Monitor) ---------- */
+.hero h1{font-size:22px}
+.actions{grid-template-columns:repeat(4,1fr);gap:10px 4px;margin:2px 14px 14px}
+.actions .qa{background:none!important;border:0;padding:2px 0!important;display:flex;flex-direction:column;align-items:center;gap:6px;
+  font-size:11.5px!important;font-weight:600;color:var(--ink)!important;text-decoration:none;line-height:1.15;text-align:center}
+.actions .qa .qi{width:48px;height:48px;border-radius:16px;display:grid;place-items:center;
+  background:color-mix(in srgb,var(--qc,var(--river)) 13%,var(--surface));color:var(--qc,var(--river));transition:background .15s,color .15s}
+.actions .qa .qi svg{width:22px;height:22px}
+.actions .qa.on .qi{background:var(--qc,var(--river));color:#fff}
+.actions .qa[aria-disabled="true"]{opacity:.4;pointer-events:none}
+.actions .panicbtn{border-radius:14px!important;margin-top:2px}
+.actions .notifyrow{border-radius:12px}
+#panel.mini .actions .qa:nth-child(n+5){display:none}
+
+/* ---------- Devices page ---------- */
+.dsearch{width:100%;border:1px solid var(--line);background:var(--mist);border-radius:12px;padding:10px 14px 10px 38px;font-size:14.5px;margin-bottom:10px;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238a97ab' stroke-width='2.2' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-3.5-3.5'/%3E%3C/svg%3E");
+  background-repeat:no-repeat;background-position:12px center;background-size:18px}
+.fchips{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;margin:0 -4px 12px;padding:0 4px}
+.fchips::-webkit-scrollbar{display:none}
+.fchips button{flex:none;border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:6px 12px;font-size:13px;font-weight:600;color:var(--ink-2);display:flex;gap:6px;align-items:center}
+.fchips button b{min-width:20px;border-radius:999px;padding:0 6px;font-size:11.5px;background:var(--mist);color:var(--ink)}
+.fchips button[aria-pressed="true"]{background:var(--ink);border-color:var(--ink);color:var(--surface)}
+.fchips button[aria-pressed="true"] b{background:color-mix(in srgb,var(--surface) 25%,transparent);color:var(--surface)}
+.fchips .dotc{width:8px;height:8px;border-radius:50%;background:var(--sc)}
+.devlist{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:10px}
+.devlist li{border:1px solid var(--line);border-radius:16px;background:var(--surface);padding:12px 12px 10px;box-shadow:0 1px 3px rgba(15,27,45,.05)}
+.devlist li.sel{border-color:var(--river);box-shadow:0 0 0 2px color-mix(in srgb,var(--river) 25%,transparent)}
+.devlist .top{display:flex;gap:11px;align-items:center;cursor:pointer}
+.devlist .av{width:44px;height:44px;border-radius:14px}
+.devlist .av svg{width:22px;height:22px}
+.devlist .nm{font-weight:700;font-size:15.5px;line-height:1.2;display:flex;align-items:center;gap:6px;min-width:0}
+.devlist .nm span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.devlist .who{flex:1;min-width:0}
+.devlist .st{display:flex;align-items:center;gap:6px;font-size:13px;margin-top:2px;flex-wrap:wrap}
+.devlist .st .lbl{display:inline-flex;align-items:center;gap:5px;font-weight:700;color:var(--sc)}
+.devlist .st .lbl::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--sc)}
+.devlist .st .ago{color:var(--ink-2)}
+.devlist .kpis{display:flex;flex-direction:column;align-items:flex-end;gap:1px;font-size:12px;color:var(--ink-2);flex:none;text-align:right}
+.devlist .kpis b{font-size:16px;color:var(--ink);font-variant-numeric:tabular-nums}
+.devlist .where{display:flex;gap:6px;align-items:flex-start;font-size:12.5px;color:var(--ink-2);margin:8px 0 0;line-height:1.35}
+.devlist .where svg{width:14px;height:14px;flex:none;margin-top:1px}
+.devlist .chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.devlist .chips span{font-size:11.5px;font-weight:600;background:var(--mist);border-radius:999px;padding:2px 9px;color:var(--ink-2)}
+.devlist .dacts{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:10px;padding-top:10px;border-top:1px solid var(--line)}
+.devlist .dacts button{border:0;background:var(--mist);border-radius:10px;padding:7px 2px;font-size:12px;font-weight:600;color:var(--ink);display:flex;flex-direction:column;align-items:center;gap:3px}
+.devlist .dacts button svg{width:18px;height:18px;color:var(--river)}
+.addrow{display:flex;gap:8px;margin:14px 0 4px}
+.addrow .btn{flex:1;text-align:center}
+
+/* ---------- Reports page ---------- */
+.rdev{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;margin:0 -4px 10px;padding:0 4px}
+.rdev::-webkit-scrollbar{display:none}
+.rdev button{flex:none;display:flex;align-items:center;gap:7px;border:1px solid var(--line);background:var(--surface);border-radius:12px;padding:5px 11px 5px 5px;font-weight:600;font-size:13.5px}
+.rdev button .av{width:28px;height:28px;border-radius:9px}
+.rdev button .av svg{width:15px;height:15px}
+.rdev button[aria-pressed="true"]{border-color:var(--river);background:var(--river-soft);color:var(--river)}
+.rrange{display:grid;grid-template-columns:repeat(5,1fr);gap:4px;background:var(--mist);border-radius:12px;padding:4px;margin-bottom:8px}
+.rrange button{border:0;background:none;border-radius:9px;padding:7px 0;font-size:12.5px;font-weight:600;color:var(--ink-2)}
+.rrange button[aria-pressed="true"]{background:var(--surface);color:var(--ink);box-shadow:0 1px 4px rgba(15,27,45,.12)}
+.rcustom{display:none;gap:6px;align-items:center;margin-bottom:8px;font-size:13px}
+.rcustom.on{display:flex}
+.rcustom input{flex:1;min-width:0;border:1px solid var(--line);background:var(--surface);border-radius:10px;padding:7px 8px}
+.rperiod{font-size:12.5px;color:var(--ink-2);margin:2px 0 10px}
+.kpigrid{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-bottom:12px}
+.kpi{border-radius:14px;padding:11px 12px;background:var(--surface);border:1px solid var(--line);position:relative;overflow:hidden}
+.kpi::after{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:var(--kc,var(--river))}
+.kpi small{display:block;font-size:12px;color:var(--ink-2);font-weight:600}
+.kpi b{display:block;font-family:var(--display);font-size:22px;line-height:1.15;margin-top:2px;font-variant-numeric:tabular-nums}
+.kpi b i{font-style:normal;font-size:13px;font-family:"Figtree",sans-serif;color:var(--ink-2);margin-left:3px;font-weight:600}
+.kpi span{font-size:11.5px;color:var(--ink-2)}
+.rcard{border:1px solid var(--line);border-radius:16px;background:var(--surface);padding:12px 14px;margin:0 0 12px}
+.rcard h3{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:0 0 8px;font-family:var(--display);font-size:15.5px}
+.rcard h3 small{font-family:"Figtree",sans-serif;font-weight:600;font-size:12px;color:var(--ink-2)}
+.rchart{width:100%;height:auto;display:block}
+.rchart text{font:600 9.5px "Figtree",sans-serif;fill:var(--ink-2)}
+.rchart .grid{stroke:var(--line);stroke-width:1}
+.rchart .bar{fill:var(--river)}
+.rchart .bar.z{fill:var(--line)}
+.rchart .lim{stroke:var(--signal);stroke-width:1.5;stroke-dasharray:5 4}
+.rlegend{display:flex;gap:12px;flex-wrap:wrap;font-size:12px;color:var(--ink-2);margin-top:6px}
+.rlegend i{display:inline-block;width:14px;height:3px;border-radius:2px;vertical-align:middle;margin-right:5px;background:var(--lc)}
+.rtable{list-style:none;margin:0;padding:0}
+.rtable li{display:flex;gap:10px;align-items:center;padding:9px 0;border-top:1px solid var(--line)}
+.rtable li:first-child{border-top:0}
+.rtable .ic{width:36px;height:36px;border-radius:11px;flex:none;display:grid;place-items:center;background:var(--river-soft);color:var(--river)}
+.rtable .ic svg{width:18px;height:18px}
+.rtable .ic.red{background:color-mix(in srgb,var(--signal) 13%,var(--surface));color:var(--signal)}
+.rtable .ic.blue{background:color-mix(in srgb,var(--park) 13%,var(--surface));color:var(--park)}
+.rtable .bd{flex:1;min-width:0}
+.rtable .bd b{display:block;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rtable .bd span{font-size:12.5px;color:var(--ink-2)}
+.rtable .go{flex:none;width:36px;height:36px;border-radius:50%;border:0;background:var(--river);color:#fff;display:grid;place-items:center;padding:0}
+.rtable .go svg{width:14px;height:14px}
+.rtable .go.map{background:var(--mist);color:var(--ink)}
+.rtable .more{width:100%;border:0;background:none;color:var(--river);font-weight:600;padding:8px 0 2px}
+.rlimit{display:flex;align-items:center;gap:6px;font-size:12.5px;color:var(--ink-2)}
+.rlimit input{width:62px;border:1px solid var(--line);border-radius:8px;padding:4px 6px;background:var(--surface);text-align:center}
+.rexport{display:flex;gap:8px;margin:4px 0 20px}
+.rexport .btn{flex:1;text-align:center}
+
+/* ---------- Me page ---------- */
+.mecard{display:flex;gap:14px;align-items:center;border-radius:18px;padding:16px;margin:16px 0 14px;color:#fff;
+  background:linear-gradient(135deg,var(--river),color-mix(in srgb,var(--river) 55%,#0b1f4d))}
+.mecard .logo{width:54px;height:54px;border-radius:16px;background:rgba(255,255,255,.18);display:grid;place-items:center;flex:none}
+.mecard .logo svg{width:32px;height:32px}
+.mecard h2{margin:0;font-family:var(--display);font-size:21px}
+.mecard p{margin:2px 0 0;font-size:13px;opacity:.9}
+.mestats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:0 0 14px}
+.mestats div{border:1px solid var(--line);border-radius:14px;padding:9px 10px;text-align:center;background:var(--surface)}
+.mestats b{display:block;font-family:var(--display);font-size:20px}
+.mestats span{font-size:11.5px;color:var(--ink-2)}
+.megroup{margin:0 0 14px}
+.megroup h4{margin:0 0 6px 4px;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-2)}
+.megroup ul{list-style:none;margin:0;padding:0;border:1px solid var(--line);border-radius:16px;background:var(--surface);overflow:hidden}
+.megroup li+li{border-top:1px solid var(--line)}
+.megroup button,.megroup a{width:100%;border:0;background:none;display:flex;align-items:center;gap:12px;padding:12px 14px;text-align:left;color:var(--ink);text-decoration:none;font:inherit}
+.megroup .mi{width:36px;height:36px;border-radius:11px;flex:none;display:grid;place-items:center;background:color-mix(in srgb,var(--mc,var(--river)) 13%,var(--surface));color:var(--mc,var(--river))}
+.megroup .mi svg{width:19px;height:19px}
+.megroup .mt{flex:1;min-width:0}
+.megroup .mt b{display:block;font-size:14.5px;font-weight:600}
+.megroup .mt span{display:block;font-size:12.5px;color:var(--ink-2);line-height:1.3}
+.megroup .chev{color:var(--ink-2);font-size:20px;line-height:1}
+.megroup .val{font-size:13px;font-weight:700;color:var(--ink-2)}
+.metheme{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;padding:0 14px 12px}
+.metheme button{border:1px solid var(--line);background:var(--surface);border-radius:10px;padding:7px 0;font-weight:600;font-size:13px;width:auto;justify-content:center}
+.metheme button[aria-pressed="true"]{border-color:var(--river);background:var(--river-soft);color:var(--river)}
+
+/* places = geofences */
+.gflist{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:10px}
+.gflist li{border:1px solid var(--line);border-radius:16px;padding:12px;background:var(--surface)}
+.gflist .gtop{display:flex;gap:10px;align-items:center}
+.gflist .gic{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;flex:none;background:var(--river-soft);color:var(--river)}
+.gflist .gic.on{background:var(--river);color:#fff}
+.gflist .gic svg{width:20px;height:20px}
+.gflist input[type=text]{flex:1;min-width:0;border:1px solid transparent;background:none;font-weight:700;font-size:15px;padding:4px 6px;border-radius:8px}
+.gflist input[type=text]:focus{border-color:var(--line);background:var(--mist)}
+.gflist .grow{display:flex;align-items:center;gap:10px;margin-top:10px;font-size:13px;color:var(--ink-2)}
+.gflist .grow input[type=range]{flex:1;accent-color:var(--river)}
+.gflist .grow b{min-width:58px;text-align:right;color:var(--ink);font-variant-numeric:tabular-nums}
+.gflist .gfoot{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:10px;padding-top:10px;border-top:1px solid var(--line);font-size:13.5px;font-weight:600}
+.gflist .gfoot label{display:flex;align-items:center;gap:9px;cursor:pointer}
+.placeform{background:var(--river-soft);border:1px solid color-mix(in srgb,var(--river) 30%,transparent)}
+
+/* ---------- phone ---------- */
+@media (max-width: 760px){
+  :root{--navh:calc(62px + env(safe-area-inset-bottom))}
+  nav.tabs.appnav{left:0;right:0;width:auto;bottom:0;border-radius:0;box-shadow:0 -2px 14px rgba(15,27,45,.08);padding:4px 4px calc(4px + env(safe-area-inset-bottom))}
+  body.panel-off nav.tabs.appnav{border-radius:0}
+  #panel{bottom:var(--navh)}
+  #panel.full{height:calc(100vh - var(--navh) - 40px)}
+  #paneltoggle{display:none}
+  .mapfab{top:calc(122px + env(safe-area-inset-top));right:10px;gap:8px}
+  .mapfab .round{width:46px;height:46px;border-radius:14px}
+  .zoomgrp button{width:46px;height:38px}
+  .layers-pop{right:66px;top:calc(122px + env(safe-area-inset-top))}
+  .followchip{top:calc(122px + env(safe-area-inset-top));left:50%}
+  .replay{bottom:calc(52vh + var(--navh) + 10px)}
+  body.sheet-mini .replay{bottom:calc(var(--mini,170px) + var(--navh) + 10px)}
+  body.panel-off .replay{bottom:calc(var(--navh) + 12px)}
+  body.sheet-mini .mapfab,body.panel-off .mapfab{top:calc(122px + env(safe-area-inset-top))}
+  body.page-mode #panel{top:0!important;height:auto!important;transform:none!important;border-radius:0;display:block!important;
+    padding-top:env(safe-area-inset-top);overflow-y:auto!important}
+  body.page-mode #topbar,body.page-mode .mapfab,body.page-mode .replay,body.page-mode .legend-map,body.page-mode .routenote,
+  body.page-mode .followchip,body.page-mode .layers-pop,body.page-mode .handle,body.page-mode .mapnote{display:none!important}
+  .tabpane.page{padding:0 14px 24px}
+  .actions{margin:0 10px 12px}
+  .trailhead{margin:4px 16px 8px}
+  .kpi b{font-size:20px}
+}
+@media (min-width: 761px){
+  body.page-mode.panel-off #panel{display:block}
+}
+
+#herodetail{margin:0 20px 8px}
+#herodetail .herowide{margin:0}
+#herodetail .herowide > :first-child{margin-top:0}
+#panel:not([data-tab="trail"]) #herodetail,#panel.mini #herodetail{display:none}
+.rtable li[hidden]{display:none}
+body.following .legend-map{display:none!important}
+@media (max-width: 760px){
+  #herodetail{margin:0 16px 8px}
+  body:not(.sheet-mini):not(.panel-off) .zoomgrp{display:none}
+  body:not(.sheet-mini) .legend-map{display:none!important}
+  .toast{top:calc(178px + env(safe-area-inset-top))}
+}
+
+#tab-play .pbgrid{grid-template-columns:1.25fr 1fr 1fr}
+#tab-play .pbgrid input{width:100%;min-width:0}
+#panel.mini .trailhead{display:none}
+@media (max-width: 760px){ .legend-map{display:none!important} }
 </style>
 </head>
 <body>
@@ -613,8 +880,6 @@ ul.trips .meta{color:var(--ink-2);font-size:12.5px}
     <button class="round refresh" id="refresh" data-t-title="Check now" title="Check now">
       <svg class="ring" viewBox="0 0 42 42"><circle class="track" cx="21" cy="21" r="17"/><circle class="bar" cx="21" cy="21" r="17"/></svg>
       <span class="num">10</span></button>
-    <button class="round" id="layersbtn" data-t-title="Map style" title="Map style">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3 2 8l10 5 10-5z"/><path d="m2 13 10 5 10-5"/></svg></button>
   </div>
   <div class="tags" id="tags" role="group" aria-label="Tags"></div>
 </div>
@@ -640,9 +905,17 @@ ul.trips .meta{color:var(--ink-2);font-size:12.5px}
 </div>
 <div class="routenote" id="routenote"></div>
 <div class="legend-map" id="legendmap"><div><i class="seen"></i>Seen here</div><div><i class="pred"></i>Possible route (predicted)</div><div><i class="unk"></i>Path unknown</div></div>
-<div class="mapnote" id="mapnote" data-t="Click on the map to set the place">Click on the map to set the place</div>
-<button class="round locate" id="locate" data-t-title="Where is it now?" title="Where is it now?">
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg></button>
+<div class="mapnote" id="mapnote" data-t="Tap the map where the geofence should be">Tap the map where the geofence should be</div>
+<div class="mapfab" id="mapfab">
+  <button class="round" id="layersbtn" data-t-title="Map type: street / satellite" title="Map type: street / satellite">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3 2 8l10 5 10-5z"/><path d="m2 13 10 5 10-5"/></svg><small>Layers</small></button>
+  <button class="round" id="followbtn" aria-pressed="false" title="Live track: follow the device as it moves">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11 21 3l-8 18-2-8z"/></svg><small>Follow</small></button>
+  <button class="round locate" id="locate" data-t-title="Where is it now?" title="Where is it now?">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg><small>Center</small></button>
+  <div class="zoomgrp"><button id="zin" aria-label="Zoom in">+</button><button id="zout" aria-label="Zoom out">&minus;</button></div>
+</div>
+<div class="followchip" id="followchip" hidden></div>
 <div class="replay" id="replay" hidden>
   <button class="play" id="play" aria-label="Replay the trail"></button>
   <div class="clock" id="clock"><b>--:--</b><span>&nbsp;</span></div>
@@ -658,6 +931,12 @@ ul.trips .meta{color:var(--ink-2);font-size:12.5px}
 <aside id="panel" aria-label="TagTrail" data-tab="trail">
   <button class="handle" id="handle" aria-label="Resize panel"></button>
   <div class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M5 25 C11 25 9 9 17 9 S23 21 27 7" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-dasharray="1 5.5"/><circle cx="27" cy="7" r="4" fill="#d1495b"/><circle cx="5" cy="25" r="3" fill="currentColor"/></svg>TagTrail</div>
+  <div class="subhead" id="subhead"></div>
+  <div class="head hero" id="hero"></div>
+  <div class="facts" id="facts"></div>
+  <div class="actions" id="actions"></div>
+  <div id="herodetail"></div>
+  <div class="trailhead" id="trailhead"><b>History</b><span>Pick a time to see where it went</span></div>
   <div class="range" id="range" role="group" aria-label="Time range">
     <button data-h="day" aria-pressed="false" data-t="Day">Day</button>
     <button data-h="24" aria-pressed="false" data-t="24h">24h</button>
@@ -677,26 +956,24 @@ ul.trips .meta{color:var(--ink-2);font-size:12.5px}
     <button class="btn small" id="capply" data-t="Show">Show</button>
   </div>
 
-  <div class="head hero" id="hero"></div>
-  <div class="facts" id="facts"></div>
-  <div class="actions" id="actions"></div>
-
   <section class="tabpane" id="tab-trail" role="tabpanel"></section>
+  <section class="tabpane page" id="tab-devices" role="tabpanel" hidden></section>
+  <section class="tabpane page" id="tab-reports" role="tabpanel" hidden></section>
+  <section class="tabpane page" id="tab-me" role="tabpanel" hidden></section>
   <section class="tabpane" id="tab-play" role="tabpanel" hidden></section>
   <section class="tabpane" id="tab-places" role="tabpanel" hidden></section>
   <section class="tabpane" id="tab-alerts" role="tabpanel" hidden></section>
   <section class="tabpane" id="tab-system" role="tabpanel" hidden></section>
   <section class="tabpane" id="tab-settings" role="tabpanel" hidden></section>
 
-  <nav class="tabs" role="tablist">
-    <button role="tab" data-tab="trail" aria-selected="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 19c4 0 3-12 8-12s4 8 8 5"/><circle cx="4" cy="19" r="1.6" fill="currentColor"/><circle cx="20" cy="12" r="2"/></svg><span data-t="Trail">Trail</span></button>
-    <button role="tab" data-tab="play" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M10 9l5 3-5 3z" fill="currentColor"/></svg><span data-t="Playback">Playback</span></button>
-    <button role="tab" data-tab="places" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg><span data-t="Places">Places</span></button>
-    <button role="tab" data-tab="alerts" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 21h4"/></svg><span data-t="Alerts">Alerts</span><span class="badge" id="badge" hidden>0</span></button>
-    <button role="tab" data-tab="system" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l2-6 4 12 2-6h6"/></svg><span data-t="System">System</span><span class="badge" id="sysbadge" hidden>!</span></button>
-    <button role="tab" data-tab="settings" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg><span data-t="Settings">Settings</span></button>
-  </nav>
 </aside>
+<nav class="tabs appnav" id="appnav" role="tablist">
+  <button role="tab" data-tab="trail" aria-selected="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg><span>Monitor</span></button>
+  <button role="tab" data-tab="devices" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="6" rx="2"/><rect x="3" y="14" width="18" height="6" rx="2"/><path d="M7 7h.01M7 17h.01"/></svg><span>Devices</span></button>
+  <button role="tab" data-tab="reports" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span>Reports</span></button>
+  <button role="tab" data-tab="alerts" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 21h4"/></svg><span>Alerts</span><span class="badge" id="badge" hidden>0</span></button>
+  <button role="tab" data-tab="me" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg><span>Me</span><span class="badge" id="sysbadge" hidden>!</span></button>
+</nav>
 
 <script>
 /* ======================================================================
@@ -796,7 +1073,7 @@ function applyTheme(){
   document.body.classList.toggle("darkmap", isDark() && (S.base === "roadmap" || S.base === "osm" || !S.base));
   document.querySelectorAll("#themeseg button").forEach(b => b.setAttribute("aria-pressed", b.dataset.theme === t));
   const m = document.querySelector('meta[name="theme-color"]');
-  if (m) m.content = isDark() ? "#18221f" : "#fbfcf8";
+  if (m) m.content = isDark() ? "#131b28" : "#ffffff";
 }
 document.querySelectorAll("#themeseg button").forEach(b => b.onclick = () => {
   try { localStorage.setItem("tt-theme", b.dataset.theme); } catch(e) {}
@@ -875,8 +1152,8 @@ const devName = id => (S.devices.find(d => d.id === id) || {}).name || "Tag";
 function drawPlaces(){
   placeLayer.clearLayers();
   for (const p of S.places) {
-    L.circle([p.lat, p.lon], {radius:p.radius_m, color:"#5b6b72", weight:1.5, dashArray:"4 5",
-      fillOpacity:.06, interactive:false}).addTo(placeLayer);
+    L.circle([p.lat, p.lon], {radius:p.radius_m, color: p.alert ? "#1d64f2" : "#5b6b72", weight: p.alert ? 2 : 1.5,
+      dashArray: p.alert ? null : "4 5", fillOpacity: p.alert ? .08 : .05, interactive:false}).addTo(placeLayer);
     L.marker([p.lat, p.lon], {opacity:0, interactive:false, keyboard:false})
       .bindTooltip(esc(p.name) + (p.alert ? " 🔔" : ""), {permanent:true, direction:"top", className:"placelabel", offset:[0,-2]})
       .addTo(placeLayer);
@@ -1285,21 +1562,40 @@ function bestPoint(d){
   const e = estFor(d.id);
   return e || (d.last && d.last.lat != null ? d.last : null);
 }
+UI.play = '<circle cx="12" cy="12" r="9"/><path d="M10 8.5 15.5 12 10 15.5z" fill="currentColor"/>';
+UI.chart = '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>';
+UI.follow = '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/><circle cx="12" cy="12" r="7.5"/>';
+UI.fence = '<circle cx="12" cy="12" r="8.5" stroke-dasharray="3 3"/><circle cx="12" cy="12" r="2.5"/>';
+UI.gear = '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 0 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 0 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 0 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 0 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>';
+UI.pulse = '<path d="M3 12h4l2-6 4 12 2-6h6"/>';
+UI.list = '<rect x="3" y="4" width="18" height="6" rx="2"/><rect x="3" y="14" width="18" height="6" rx="2"/>';
+UI.speed = '<path d="M12 14l4-4"/><path d="M3.3 17a9 9 0 1 1 17.4 0"/>';
+UI.batt = '<rect x="2" y="7" width="17" height="10" rx="2"/><path d="M22 11v2M6 10v4M10 10v4"/>';
+UI.parking = '<rect x="3" y="3" width="18" height="18" rx="4"/><path d="M9 17V7h4a3 3 0 0 1 0 6H9"/>';
+UI.clock = '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>';
+UI.download = '<path d="M12 3v12M7 10l5 5 5-5M4 21h16"/>';
+UI.layers = '<path d="M12 3 2 8l10 5 10-5z"/><path d="m2 13 10 5 10-5"/>';
+UI.info = '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>';
+UI.classic = '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/>';
+const QA = (id, icon, label, color, extra = "") => `<button id="${id}" class="qa ${extra}" style="--qc:${color}"><span class="qi">${ui(icon)}</span>${label}</button>`;
 function renderActions(){
   const box = $("#actions"), d = S.devices.find(x => x.id === S.selected);
   if (!d) { box.innerHTML = ""; return; }
   const p = bestPoint(d), none = p ? "" : ' aria-disabled="true"';
   /* A GPS tracker can be asked for a fresh fix over the mobile network; a tag can only be
      rung, and only when a phone of yours is within Bluetooth range. Different buttons. */
-  const gps = isGps(d.id);
+  const gps = isGps(d.id), following = S.follow === d.id;
   box.innerHTML = `
-    <a class="primary" href="${p ? mapsDir(p) : "#"}" target="_blank" rel="noopener"${none}>${ui("nav")}Navigate</a>
-    ${gps ? `<button id="act-locate">${ui("ring")}Locate now</button>`
-          : `<button id="act-ring" class="${S.ringing === d.id ? "on" : ""}">${ui("ring")}${S.ringing === d.id ? "Stop" : "Ring"}</button>`}
-    <button id="act-watch" class="${d.watch_on ? "on" : ""}"${none} aria-pressed="${!!d.watch_on}">${ui("watch")}${d.watch_on ? "Watching" : "Watch"}</button>
-    <button id="act-share"${none}>${ui("share")}Share</button>
-    ${gps ? `<button id="act-tracker">${ui("sim")}Tracker</button>`
-          : `<a href="https://www.google.com/android/find/" target="_blank" rel="noopener">${ui("near")}Nearby</a>`}
+    ${gps ? QA("act-locate", "ring", "Locate now", "#16a34a")
+          : QA("act-ring", "ring", S.ringing === d.id ? "Stop" : "Ring", "#16a34a", S.ringing === d.id ? "on" : "")}
+    ${QA("act-follow", "follow", following ? "Following" : "Live track", "#1d64f2", following ? "on" : "")}
+    ${QA("act-play", "play", "Playback", "#7c3aed")}
+    ${QA("act-report", "chart", "Reports", "#0891b2")}
+    ${gps ? QA("act-tracker", "sim", "Command", "#64748b")
+          : `<a class="qa" style="--qc:#475569" href="https://www.google.com/android/find/" target="_blank" rel="noopener"><span class="qi">${ui("near")}</span>Nearby</a>`}
+    <button id="act-watch" class="qa ${d.watch_on ? "on" : ""}" style="--qc:#e5484d"${none} aria-pressed="${!!d.watch_on}"><span class="qi">${ui("watch")}</span>${d.watch_on ? "Watching" : "Watch"}</button>
+    <button id="act-share" class="qa" style="--qc:#ea580c"${none}><span class="qi">${ui("share")}</span>Share</button>
+    <a class="qa" style="--qc:#2563eb" href="${p ? mapsDir(p) : "#"}" target="_blank" rel="noopener"${none}><span class="qi">${ui("nav")}</span>Navigate</a>
     ${gps ? `<button id="act-panic" class="panicbtn">${ui("watch")}<b>Panic</b> <small>bike missing? watch, locate fast, share</small></button>` : ""}
     <label class="notifyrow"><span>${ui("bell")}<b>Phone alerts</b> <small>${notifyOn(d) ? "this device's alerts reach your phone" : "off - alerts stay in the Alerts tab"}</small></span>
       <input type="checkbox" id="act-notify" role="switch" ${notifyOn(d) ? "checked" : ""}></label>`;
@@ -1314,9 +1610,43 @@ function renderActions(){
   };
   if (gps) { $("#act-locate").onclick = () => locateNow(d); $("#act-tracker").onclick = () => openTracker(d); }
   else $("#act-ring").onclick = () => ring(d);
+  $("#act-follow").onclick = () => setFollow(following ? null : d.id);
+  $("#act-play").onclick = () => switchTab("play");
+  $("#act-report").onclick = () => { S.rep = Object.assign(S.rep || {}, {dev: d.id}); switchTab("reports"); };
   $("#act-watch").onclick = () => toggleWatch(d);
   $("#act-share").onclick = () => openShare(d);
 }
+
+/* ---------- live track: keep the map on the device and pull fresh positions every check ---------- */
+function setFollow(id){
+  S.follow = id || null;
+  document.body.classList.toggle("following", !!S.follow);
+  const d = S.devices.find(x => x.id === id);
+  $("#followbtn").setAttribute("aria-pressed", !!S.follow);
+  const chip = $("#followchip");
+  if (S.follow && d) {
+    if (S.selected !== id) { S.selected = id; S.visible.add(id); renderTags(); loadTracks(false); }
+    chip.hidden = false;
+    chip.innerHTML = `Live: ${esc(d.name)} <button id="followstop">Stop</button>`;
+    $("#followstop").onclick = () => setFollow(null);
+    followNow(true);
+    goMap();
+    toast(isGps(id) ? "Live track on: the map follows the tracker and asks for new positions every 10 s." : "Live track on: the map follows the tag's newest report.", 4500);
+  } else chip.hidden = true;
+  renderActions();
+}
+function followNow(zoom){
+  if (!S.follow) return;
+  const d = S.devices.find(x => x.id === S.follow), p = d && (d.last?.lat != null ? d.last : bestPoint(d));
+  if (!p) return;
+  if (zoom) map.flyTo([p.lat, p.lon], Math.max(map.getZoom(), 17), {duration:.7});
+  else map.panTo([p.lat, p.lon], {animate:true, duration:.6});
+  const c = $("#followchip");
+  if (c && !c.hidden && d) c.firstChild.textContent = `Live: ${d.name}${p.speed != null ? ` · ${Math.round(p.speed)} km/h` : ""} · ${hm(p.ts)} `;
+}
+$("#followbtn").onclick = () => setFollow(S.follow ? null : S.selected);
+$("#zin").onclick = () => map.zoomIn();
+$("#zout").onclick = () => map.zoomOut();
 /* Panic: the bike is gone or something is wrong. Watch on, fresh position + status now,
    fast locating for 10 minutes, then the share sheet with the live location. */
 async function panic(d){
@@ -1662,7 +1992,7 @@ function renderTags(){
         <span><span class="nm">${esc(d.name)} <span class="kindchip ${isGps(d.id) ? "gps" : "tag"}">${isGps(d.id) ? "GPS" : "TAG"}</span></span><span class="sub">${isGps(d.id) ? (() => { const s = bikeState(d); return `<span class="chipstate ${s.cls}">${s.label.replace("!", "")}</span>`; })() : (d.last_error ? t("Tag problem") : d.last_ts ? ago(d.last_ts) : "Waiting for first report")}</span></span></button>
       ${d.id === S.selected ? "" : `<button class="eye ${S.visible.has(d.id) ? "" : "off"}" data-eye="${esc(d.id)}" title="${esc(t("Show on map"))}" aria-label="${esc(t("Show on map"))}: ${esc(d.name)}">${EYE}</button>`}
     </div>`).join("") + (S.devices.some(d => d.hidden) ? `<button class="tag" id="hiddenchip" style="padding:8px 14px;color:var(--ink-2)">${S.devices.filter(d => d.hidden).length} hidden</button>` : "");
-  const hc = $("#hiddenchip"); if (hc) hc.onclick = () => { switchTab("settings"); if (mobile()) sheet("full"); };
+  const hc = $("#hiddenchip"); if (hc) hc.onclick = () => switchTab("settings");
   box.querySelectorAll(".sel").forEach(b => b.onclick = () => { S.selected = b.dataset.id; S.visible.add(b.dataset.id); renderTags(); loadTracks(true); });
   box.querySelectorAll(".eye").forEach(b => b.onclick = () => {
     const id = b.dataset.eye;
@@ -1784,7 +2114,7 @@ function bikeStateBadge(d){
 function renderHero(){
   renderFacts(); renderActions();
   const h = $("#hero"), d = S.devices.find(x => x.id === S.selected);
-  if (!d) { h.innerHTML = `<div class="who"><h1>${t("No tags yet.")}</h1></div>`; return; }
+  if (!d) { h.innerHTML = `<div class="who"><h1>${t("No tags yet.")}</h1></div>`; $("#herodetail").innerHTML = ""; return; }
   const age = d.last_ts ? Date.now()/1000 - d.last_ts : Infinity;
   const fresh = age <= 900 ? 1 : Math.max(0, 1 - Math.log(age/900) / Math.log(172800/900));
   const C = 2 * Math.PI * 29, place = d.last ? (d.last.semantic || placeAt(d.last)) : null;
@@ -1799,8 +2129,10 @@ function renderHero(){
       ${avatar({...d, last_error: ""})}</div>
     <div class="who"><h1>${esc(d.name)}</h1>${isGps(d.id) ? `<div id="bikestate">${bikeStateBadge(d)}</div>` : ""}<p>${line}</p>${d.watch_on ? `<span class="watchchip">${d.watch_alerted ? "Moved while watched" : d.watch_lat == null ? "Watch on, waiting for a fresh report" : (d.watch_auto ? "Night guard since " : "Watching since ") + hm(d.watch_since)}</span>` : ""}${d.last_error ? `<button class="flag" data-gosys>${t("Tag problem")}</button>` : ""}</div>
     <div class="herowide">${isGps(d.id) ? gpsStatus(d) : ""}<div class="today" id="today" hidden></div></div>`;
-  h.querySelectorAll("[data-gosys]").forEach(b => b.onclick = () => { switchTab("system"); if (mobile()) sheet("half"); });
-  h.querySelectorAll("[data-pwr]").forEach(b => b.onclick = () => setPowerMode(d, b.dataset.pwr));
+  h.querySelectorAll("[data-gosys]").forEach(b => b.onclick = () => switchTab("system"));
+  // status chips, security and the Today card go under the quick buttons, so the buttons sit right under the name
+  const wide = h.querySelector(".herowide"); if (wide) $("#herodetail").replaceChildren(wide);
+  $("#herodetail").querySelectorAll("[data-pwr]").forEach(b => b.onclick = () => setPowerMode(d, b.dataset.pwr));
   loadToday(d);
 }
 
@@ -2587,29 +2919,43 @@ function buildTimeline(tr, color){
 /* ---------- places tab ---------- */
 function renderPlaces(){
   const pane = $("#tab-places");
-  let html = `<div class="row" style="margin:12px 0 14px"><button class="btn primary" id="addplace">${t("Add a place")}</button></div>
+  let html = `<p class="note" style="margin:12px 0 10px">A place is a circle on the map - a geofence. Stops inside it show its name, and with the alert on you get a phone alert when a device enters or leaves it.</p>
+    <div class="row" style="margin:0 0 14px;gap:8px"><button class="btn primary" id="addplace">+ ${t("Add a geofence")}</button><button class="btn" id="addhere">Here (device spot)</button></div>
     <div id="placeform"></div><div id="sugg"></div>`;
   if (!S.places.length) html += `<div class="empty">${t("Name the places you go often, like Home or Office. Stops inside a place show its name, and you can get an alert when a tag arrives or leaves.")}</div>`;
-  html += `<ul class="list">` + S.places.map(p => `
+  html += `<ul class="gflist">` + S.places.map(p => `
     <li data-id="${p.id}">
-      <div class="row"><input type="text" value="${esc(p.name)}" data-f="name" aria-label="${t("Place name")}">
-        <button class="btn small" data-go="${p.lat},${p.lon}">${t("Show")}</button></div>
-      <div class="row" style="margin-top:6px;flex-wrap:wrap">
-        <label class="meta row" style="gap:4px">${t("Radius")} <input type="number" min="20" max="5000" step="10" value="${Math.round(p.radius_m)}" data-f="radius_m" style="width:80px"> m</label>
-        <label class="meta row" style="gap:4px;margin-left:auto"><input type="checkbox" data-f="alert" ${p.alert ? "checked" : ""}> ${t("Alert on arrive / leave")}</label>
-      </div>
-      <div class="row" style="margin-top:6px;justify-content:flex-end"><button class="btn small danger" data-del="${p.id}">${t("Delete")}</button></div>
+      <div class="gtop"><span class="gic ${p.alert ? "on" : ""}">${ui("fence")}</span>
+        <input type="text" value="${esc(p.name)}" data-f="name" aria-label="${t("Place name")}">
+        <button class="btn small" data-go="${p.lat},${p.lon},${p.radius_m}">${t("Show")}</button></div>
+      <div class="grow">Radius <input type="range" min="30" max="2000" step="10" value="${Math.round(p.radius_m)}" data-f="radius_m" aria-label="Radius"><b>${Math.round(p.radius_m)} m</b></div>
+      <div class="gfoot"><label><input type="checkbox" class="tgl" data-f="alert" ${p.alert ? "checked" : ""}> Enter / exit alert</label>
+        <button class="btn small danger" data-del="${p.id}">${t("Delete")}</button></div>
     </li>`).join("") + `</ul>`;
   pane.innerHTML = html;
   $("#addplace").onclick = () => startPicking();
+  $("#addhere").onclick = () => {
+    const d = S.devices.find(x => x.id === S.selected), p = d && bestPoint(d);
+    if (!p) return toast("The selected device has no position yet.");
+    map.flyTo([p.lat, p.lon], 16); openPlaceForm({lat: p.lat, lon: p.lon});
+  };
   loadSuggestions();
+  pane.querySelectorAll('input[type=range][data-f="radius_m"]').forEach(inp => inp.oninput = () => {
+    inp.nextElementSibling.textContent = inp.value + " m";
+    const pl = S.places.find(x => x.id === +inp.closest("li").dataset.id);
+    if (pl) { pl.radius_m = +inp.value; drawPlaces(); }
+  });
   pane.querySelectorAll("[data-f]").forEach(inp => inp.onchange = async () => {
     const id = inp.closest("li").dataset.id, f = inp.dataset.f;
     const v = f === "alert" ? inp.checked : f === "radius_m" ? +inp.value : inp.value;
     S.places = await api(`/api/places/${id}`, {method:"PATCH", body:{[f]: v}});
+    if (f === "alert") { inp.closest("li").querySelector(".gic").classList.toggle("on", inp.checked); toast(inp.checked ? "You will get an alert when a device enters or leaves this place" : "Geofence alert off"); }
     drawPlaces(); loadTracks(false);
   });
-  pane.querySelectorAll("[data-go]").forEach(b => b.onclick = () => { const [a, o] = b.dataset.go.split(",").map(Number); map.flyTo([a, o], 16); closeSheetOnMobile(); });
+  pane.querySelectorAll("[data-go]").forEach(b => b.onclick = () => {
+    const [a, o, r] = b.dataset.go.split(",").map(Number);
+    goMap(); map.fitBounds(L.latLng(a, o).toBounds(r * 2.6));
+  });
   pane.querySelectorAll("[data-del]").forEach(b => b.onclick = async () => {
     if (!(await ask("Delete this place?"))) return;
     S.places = await api(`/api/places/${b.dataset.del}`, {method:"DELETE"});
@@ -2634,20 +2980,20 @@ function startPicking(){
 map.on("click", e => {
   if (!S.picking) return;
   S.picking = false; $("#mapnote").classList.remove("on"); map.getContainer().classList.remove("picking");
+  switchTab("places");
   openPlaceForm({lat: e.latlng.lat, lon: e.latlng.lng});
-  openSheetOnMobile();
 });
 let previewCircle = null;
 function openPlaceForm({lat, lon}){
   const box = $("#placeform");
   box.innerHTML = `<div class="placeform form">
     <label>${t("Name")}<input id="pf-name" placeholder="${t("Home, Office, KUET...")}" autofocus></label>
-    <label>${t("Radius (m)")}<input id="pf-r" type="number" value="150" min="20" max="5000" step="10"></label>
-    <label class="chk"><input id="pf-alert" type="checkbox"> ${t("Alert me when a tag arrives or leaves")}</label>
+    <label>${t("Radius")} <span id="pf-rv">150 m</span><input id="pf-r" type="range" value="150" min="30" max="2000" step="10" style="accent-color:var(--river);padding:0"></label>
+    <label class="chk"><input id="pf-alert" type="checkbox" class="tgl" checked> ${t("Alert when a device enters or leaves")}</label>
     <div class="row"><button class="btn primary" id="pf-save">${t("Save place")}</button><button class="btn" id="pf-cancel">${t("Cancel")}</button></div></div>`;
   if (previewCircle) map.removeLayer(previewCircle);
-  previewCircle = L.circle([lat, lon], {radius:150, color:"#d9383a", weight:2, fillOpacity:.1}).addTo(map);
-  $("#pf-r").oninput = e => previewCircle.setRadius(+e.target.value || 150);
+  previewCircle = L.circle([lat, lon], {radius:150, color:"#1d64f2", weight:2, fillOpacity:.12}).addTo(map);
+  $("#pf-r").oninput = e => { previewCircle.setRadius(+e.target.value || 150); $("#pf-rv").textContent = e.target.value + " m"; };
   const close = () => { box.innerHTML = ""; if (previewCircle) { map.removeLayer(previewCircle); previewCircle = null; } };
   $("#pf-cancel").onclick = close;
   $("#pf-save").onclick = async () => {
@@ -2697,7 +3043,7 @@ function renderAlerts(){
   const all = [...S.alerts, ...(S.older || []).filter(o => !S.alerts.some(a => a.id === o.id))];
   const kept = all.filter(a => a.pinned), rest = all.filter(a => !a.pinned);
   const readCount = rest.filter(a => a.seen && !S.freshAlerts?.has(a.id)).length;
-  let html = "";
+  let html = `<div class="pghead"><h2>Alerts</h2><span>${all.length} kept${S.unseen ? ` · ${S.unseen} new` : ""}</span></div>`;
   if (S.health && !S.health.notify) html += `<div class="sugg" style="margin-top:12px"><b>Get alerts on your phone</b><span class="meta">Takes a minute with the free ntfy app.</span><div class="row"><button class="btn small primary" data-gonotify>Set up phone alerts</button></div></div>`;
   html += `<div class="row" style="margin:12px 0 4px;flex-wrap:wrap">
     ${readCount ? `<button class="btn small" id="clearread">Delete ${readCount} read</button>` : ""}
@@ -3269,31 +3615,419 @@ function renderSystem(){
     $("#sys-refresh").disabled = false;
   };
 }
-$("#status").onclick = () => { switchTab("system"); if (mobile()) sheet("half"); };
+$("#status").onclick = () => switchTab("system");
 $("#locate").onclick = () => {
   const dev = S.devices.find(d => d.id === S.selected);
   const last = dev ? bestPoint(dev) : null;
   if (last) { map.flyTo([last.lat, last.lon], 17, {duration:.6}); closeSheetOnMobile(); }
 };
 
-/* ---------- tabs ---------- */
+/* ======================================================================
+   Devices page: every device with its state, filter chips and quick buttons
+   ====================================================================== */
+function devStatus(d){
+  const now = Date.now() / 1000;
+  if (isGps(d.id)) {
+    const heard = Math.max(d.last_ts || 0, d.state?.ts || 0, d.security?.last_reply || 0);
+    const b = bikeState(d);
+    if (b.cls === "alert") return {key: "alarm", label: "Moving while parked", c: "var(--signal)"};
+    if (!heard) return {key: "offline", label: "No data yet", c: "var(--off)"};
+    if (d.gps_status === "offline" && now - heard > 1800) return {key: "offline", label: "Offline", c: "var(--off)"};
+    if (b.key === "running") return {key: "moving", label: "Moving", c: "var(--ok)"};
+    if (b.key === "idle") return {key: "moving", label: "Engine on", c: "var(--ok)"};
+    return {key: "parked", label: b.key === "guard" ? "Parked · guarded" : "Parked", c: "var(--park)"};
+  }
+  if (d.watch_alerted) return {key: "alarm", label: "Moved while watched", c: "var(--signal)"};
+  if (d.last_error) return {key: "offline", label: "Tag problem", c: "var(--off)"};
+  const silent = (+S.settings.silent_hours || 12) * 3600;
+  if (!d.last_ts) return {key: "offline", label: "No report yet", c: "var(--off)"};
+  if (now - d.last_ts > silent) return {key: "offline", label: "Not seen lately", c: "var(--off)"};
+  const pts = (S.tracks[d.id]?.points || []).filter(p => p.lat != null && now - p.ts < 1800);
+  if (pts.length >= 2 && hav(pts[0], pts[pts.length - 1]) > 150) return {key: "moving", label: "On the move", c: "var(--ok)"};
+  return {key: "parked", label: "Still", c: "var(--park)"};
+}
+const PIN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>';
+function renderDevices(){
+  const pane = $("#tab-devices");
+  const all = S.devices.filter(d => !d.hidden);
+  const st = Object.fromEntries(all.map(d => [d.id, devStatus(d)]));
+  const F = [["all", "All", "var(--ink)"], ["moving", "Moving", "var(--ok)"], ["parked", "Parked", "var(--park)"],
+             ["offline", "Offline", "var(--off)"], ["alarm", "Alarm", "var(--signal)"]];
+  S.devFilter = S.devFilter || "all";
+  const q = (S.devQuery || "").toLowerCase();
+  const list = all.filter(d => (S.devFilter === "all" || st[d.id].key === S.devFilter) && (!q || d.name.toLowerCase().includes(q)));
+  const count = k => k === "all" ? all.length : all.filter(d => st[d.id].key === k).length;
+  let h = `<div class="pghead"><h2>Devices</h2><span>${all.length} device${all.length === 1 ? "" : "s"}</span></div>
+    ${all.length > 3 ? `<input class="dsearch" id="dq" placeholder="Search devices" value="${esc(S.devQuery || "")}">` : ""}
+    <div class="fchips" role="group" aria-label="Filter">${F.map(([k, l, c]) => `<button data-f="${k}" aria-pressed="${S.devFilter === k}" style="--sc:${c}">${k === "all" ? "" : '<span class="dotc"></span>'}${l} <b>${count(k)}</b></button>`).join("")}</div>
+    <ul class="devlist">`;
+  if (!list.length) h += `<li class="empty" style="border:0;box-shadow:none;background:none">${all.length ? "No device in this group." : "No devices yet. Add a tag or a GPS tracker in Settings."}</li>`;
+  for (const d of list) {
+    const s = st[d.id], p = d.last, gps = isGps(d.id), x = p?.extra || {};
+    const heard = gps ? Math.max(d.last_ts || 0, d.state?.ts || 0) : d.last_ts;
+    const place = p ? (p.semantic || placeAt(p)) : null;
+    const kpi = gps
+      ? `<b>${p?.speed != null ? Math.round(p.speed) : "-"}</b>km/h${x.power != null ? `<span>${Number(x.power).toFixed(1)} V</span>` : ""}`
+      : (estFor(d.id) ? `<b>${accTxt(estFor(d.id).radius).replace("±", "")}</b>accuracy` : "");
+    const chips = gps ? [
+        x.ignition === true || d.state?.acc === true ? "Engine on" : x.ignition === false || d.state?.acc === false ? "Engine off" : null,
+        d.state?.gps ? `GPS ${d.state.gps === "fixed" ? "locked" : d.state.gps === "on" ? "searching" : "asleep"}` : null,
+        x.sat != null ? `${x.sat} satellites` : null,
+        x.battery != null ? `Backup ${Math.round(x.battery)}%` : null,
+        x.total_km != null ? `${Math.round(x.total_km)} km total` : null,
+        d.watch_on ? "Watch on" : null,
+      ].filter(Boolean)
+      : [p ? SRC_SHORT[srcOf(p)] : null, d.watch_on ? "Watch on" : null, `${d.n_points} reports`].filter(Boolean);
+    h += `<li class="${d.id === S.selected ? "sel" : ""}" data-id="${esc(d.id)}">
+      <div class="top" data-open="${esc(d.id)}">${avatar(d)}
+        <div class="who"><div class="nm"><span>${esc(d.name)}</span><span class="kindchip ${gps ? "gps" : "tag"}" style="--c:${d.color}">${gps ? "GPS" : "TAG"}</span></div>
+          <div class="st" style="--sc:${s.c}"><span class="lbl">${esc(s.label)}</span><span class="ago">${heard ? "· " + ago(heard) : ""}</span></div></div>
+        <div class="kpis">${kpi}</div></div>
+      ${p && p.lat != null ? `<div class="where">${PIN}<span data-addr="${p.lat},${p.lon}">${place ? `<b>${esc(place)}</b>` : `${p.lat.toFixed(5)}, ${p.lon.toFixed(5)}`}</span></div>` : ""}
+      ${chips.length ? `<div class="chips">${chips.map(c => `<span>${esc(c)}</span>`).join("")}</div>` : ""}
+      <div class="dacts">
+        <button data-act="map" data-id="${esc(d.id)}">${ui("follow")}Map</button>
+        <button data-act="play" data-id="${esc(d.id)}">${ui("play")}Playback</button>
+        <button data-act="report" data-id="${esc(d.id)}">${ui("chart")}Reports</button>
+        ${gps ? `<button data-act="cmd" data-id="${esc(d.id)}">${ui("sim")}Command</button>` : `<button data-act="share" data-id="${esc(d.id)}">${ui("share")}Share</button>`}
+      </div></li>`;
+  }
+  h += `</ul><div class="addrow"><button class="btn" id="dv-manage">${t("Add / manage devices")}</button><button class="btn" id="dv-refresh">Refresh all</button></div>
+    ${S.devices.some(d => d.hidden) ? `<p class="note">${S.devices.filter(d => d.hidden).length} hidden device(s) - show them in Settings.</p>` : ""}`;
+  pane.innerHTML = h;
+  const dq = $("#dq"); if (dq) dq.oninput = () => { S.devQuery = dq.value; const pos = dq.selectionStart; renderDevices(); const n = $("#dq"); n.focus(); n.setSelectionRange(pos, pos); };
+  pane.querySelectorAll("[data-f]").forEach(b => b.onclick = () => { S.devFilter = b.dataset.f; renderDevices(); });
+  const select = id => { S.selected = id; S.visible.add(id); renderTags(); };
+  pane.querySelectorAll("[data-open]").forEach(el => el.onclick = async () => {
+    select(el.dataset.open); switchTab("trail"); if (mobile()) sheet("half"); await loadTracks(false);
+    const d = S.devices.find(x => x.id === el.dataset.open), p = d && bestPoint(d);
+    if (p) map.flyTo([p.lat, p.lon], Math.max(map.getZoom(), 16), {duration:.6});
+  });
+  pane.querySelectorAll("[data-act]").forEach(b => b.onclick = async () => {
+    const id = b.dataset.id, d = S.devices.find(x => x.id === id), act = b.dataset.act;
+    if (act === "map") { select(id); goMap(); await loadTracks(false); const p = bestPoint(d); if (p) map.flyTo([p.lat, p.lon], 17, {duration:.6}); }
+    if (act === "play") { select(id); switchTab("play"); }
+    if (act === "report") { S.rep = Object.assign(S.rep || {}, {dev: id}); switchTab("reports"); }
+    if (act === "cmd") openTracker(d);
+    if (act === "share") openShare(d);
+  });
+  $("#dv-manage").onclick = () => switchTab("settings");
+  $("#dv-refresh").onclick = () => $("#refresh").click();
+  if (S.settings.show_address !== "0")
+    pane.querySelectorAll("[data-addr]").forEach(async el => {
+      if (el.querySelector("b")) return;                      // a named place says enough
+      const [lat, lon] = el.dataset.addr.split(",").map(Number);
+      const a = await lookupAddr({lat, lon});
+      if (a && el.isConnected) el.textContent = a;
+    });
+}
+
+/* ======================================================================
+   Reports page: distance, trips, engine and moving time, speeds, overspeed,
+   parking and battery over a date range - with charts and a CSV export
+   ====================================================================== */
+const shortDate = iso => new Date(iso + "T12:00").toLocaleDateString("en-GB", {day: "numeric", month: "short"});
+const weekDate = ts => new Date(ts * 1000).toLocaleDateString("en-GB", {weekday: "short", day: "numeric", month: "short"});
+function repRange(){
+  const r = S.rep, today = isoDay(Date.now() / 1000), dayAgo = n => isoDay(Date.now() / 1000 - n * 86400);
+  if (r.range === "today") return [today, today];
+  if (r.range === "yest") return [dayAgo(1), dayAgo(1)];
+  if (r.range === "7") return [dayAgo(6), today];
+  if (r.range === "30") return [dayAgo(29), today];
+  return [r.from || dayAgo(6), r.to || today];
+}
+async function renderReports(){
+  const pane = $("#tab-reports");
+  const devs = S.devices.filter(d => !d.hidden);
+  S.rep = Object.assign({range: "7"}, S.rep || {});
+  if (!S.rep.dev || !devs.some(d => d.id === S.rep.dev)) S.rep.dev = (devs.find(d => d.id === S.selected) || devs.find(d => isGps(d.id)) || devs[0])?.id;
+  if (!S.rep.dev) { pane.innerHTML = `<div class="pghead"><h2>Reports</h2></div><div class="empty">No devices yet.</div>`; return; }
+  const [from, to] = repRange();
+  const R = [["today", "Today"], ["yest", "Yesterday"], ["7", "7 days"], ["30", "30 days"], ["custom", "Custom"]];
+  pane.innerHTML = `<div class="pghead"><h2>Reports</h2><span>${shortDate(from)}${from !== to ? " - " + shortDate(to) : ""}</span></div>
+    ${devs.length > 1 ? `<div class="rdev">${devs.map(d => `<button data-rd="${esc(d.id)}" aria-pressed="${d.id === S.rep.dev}">${avatar(d)}${esc(d.name)}</button>`).join("")}</div>` : ""}
+    <div class="rrange">${R.map(([k, l]) => `<button data-rr="${k}" aria-pressed="${S.rep.range === k}">${l}</button>`).join("")}</div>
+    <div class="rcustom ${S.rep.range === "custom" ? "on" : ""}"><input type="date" id="rf" value="${from}" max="${isoDay(Date.now()/1000)}"> to <input type="date" id="rt" value="${to}" max="${isoDay(Date.now()/1000)}"><button class="btn small primary" id="rgo">Show</button></div>
+    <div id="rbody"><div class="empty">Loading report...</div></div>`;
+  pane.querySelectorAll("[data-rd]").forEach(b => b.onclick = () => { S.rep.dev = b.dataset.rd; renderReports(); });
+  pane.querySelectorAll("[data-rr]").forEach(b => b.onclick = () => { S.rep.range = b.dataset.rr; renderReports(); });
+  $("#rgo").onclick = () => { S.rep.from = $("#rf").value; S.rep.to = $("#rt").value; renderReports(); };
+  const q = `device=${encodeURIComponent(S.rep.dev)}&from=${from}&to=${to}${S.rep.limit ? "&limit=" + S.rep.limit : ""}`;
+  let r;
+  try { r = await api(`/api/report?${q}`); }
+  catch(e) { $("#rbody").innerHTML = `<div class="problem">${esc(e.message)}</div>`; return; }
+  if ($("#panel").dataset.tab !== "reports" || S.rep.dev !== r.device) return;
+  drawReport(r, q);
+}
+function drawReport(r, q){
+  const box = $("#rbody"), T = r.totals, gps = r.gps, d = S.devices.find(x => x.id === r.device) || {};
+  const mins = m => m == null ? "-" : m < 60 ? `${m}<i>min</i>` : `${Math.floor(m / 60)}<i>h</i> ${m % 60}<i>m</i>`;
+  const kpi = (label, val, sub, color) => `<div class="kpi" style="--kc:${color}"><small>${label}</small><b>${val}</b>${sub ? `<span>${sub}</span>` : ""}</div>`;
+  const multi = r.days.length > 1;
+  let h = `<div class="kpigrid">
+    ${kpi("Distance", `${T.km}<i>km</i>`, multi ? `${T.active_days} active day${T.active_days === 1 ? "" : "s"} · avg ${T.active_days ? (T.km / T.active_days).toFixed(1) : 0} km` : "", "#1d64f2")}
+    ${gps ? kpi("Trips", T.rides, "engine on → off", "#7c3aed") : kpi("Stops", T.stops, "places it stayed", "#7c3aed")}
+    ${gps ? kpi("Engine time", mins(T.engine_min), "ignition (ACC) on", "#16a34a") : kpi("Parked", mins(T.parked_min), "time at stops", "#16a34a")}
+    ${gps ? kpi("Moving time", mins(T.moving_min), "speed above 3 km/h", "#0891b2") : kpi("Days seen", T.active_days, "with movement", "#0891b2")}
+    ${gps ? kpi("Top speed", T.max_speed != null ? `${Math.round(T.max_speed)}<i>km/h</i>` : "-", T.avg_speed != null ? `average ${Math.round(T.avg_speed)} km/h moving` : "", "#ea580c") : ""}
+    ${gps ? kpi("Overspeed", T.overspeed, `above ${Math.round(r.limit)} km/h`, T.overspeed ? "#e5484d" : "#8a97ab") : ""}
+    ${gps ? kpi("Parking", T.stops, `${Math.round(T.parked_min / 60)} h parked`, "#2f6fde") : ""}
+    ${gps ? kpi("Bike battery", T.volts_min != null ? `${T.volts_min.toFixed(1)}<i>-</i>${T.volts_max.toFixed(1)}<i>V</i>` : "-", "lowest - highest", "#e08a00") : ""}
+  </div>`;
+  if (multi) h += `<div class="rcard"><h3>Distance per day <small>${T.km} km</small></h3>${barChart(r.days)}</div>`;
+  if (gps && r.series.some(p => p.speed != null)) h += `<div class="rcard"><h3>Speed <small>top ${T.max_speed != null ? Math.round(T.max_speed) : "-"} km/h</small></h3>${lineChart(r.series, "speed", {color: "#1d64f2", limit: r.limit, unit: "km/h", min: 0, fill: true, multi})}
+    <div class="rlegend"><span><i style="--lc:#1d64f2"></i>Speed (fastest in each slot)</span><span><i style="--lc:var(--signal)"></i>Limit ${Math.round(r.limit)} km/h</span></div></div>`;
+  if (gps && r.series.some(p => p.power != null)) h += `<div class="rcard"><h3>Bike battery <small>volts</small></h3>${lineChart(r.series, "power", {color: "#e08a00", unit: "V", multi, ign: true})}
+    <div class="rlegend"><span><i style="--lc:#e08a00"></i>Voltage</span><span><i style="--lc:color-mix(in srgb,#16a34a 35%,transparent)"></i>Engine on</span></div></div>`;
+  if (gps && r.series.some(p => p.battery != null)) h += `<div class="rcard"><h3>Tracker backup battery <small>%</small></h3>${lineChart(r.series, "battery", {color: "#16a34a", unit: "%", min: 0, max: 100, multi})}</div>`;
+
+  // trips
+  const rides = r.days.flatMap(x => (x.rides || []).map(ri => ({...ri}))).sort((a, b) => b.on - a.on);
+  if (gps) {
+    h += `<div class="rcard"><h3>Trips <small>${rides.length}</small></h3><ul class="rtable" id="rtrips">`;
+    if (!rides.length) h += `<li><span class="bd"><span>No trips (engine on → off) in this time.</span></span></li>`;
+    rides.forEach((ri, i) => {
+      const a = ri.from?.place || "Unnamed place", b = ri.to?.place || "Unnamed place";
+      h += `<li ${i >= 6 ? 'hidden data-more' : ""}><span class="ic">${ui("route")}</span><span class="bd"><b>${esc(a)} → ${esc(b)}</b>
+        <span>${weekDate(ri.on)} · ${hm(ri.on)}${ri.off ? " - " + hm(ri.off) : " - now"} · ${durMin(ri.minutes)} · ${ri.km} km${ri.max_speed != null ? ` · max ${Math.round(ri.max_speed)} km/h` : ""}</span></span>
+        <button class="go" data-trip="${ri.on},${ri.off || ""}" aria-label="Play this trip">${playSvg()}</button></li>`;
+    });
+    h += `</ul>${rides.length > 6 ? `<button class="more" data-showmore="rtrips">Show all ${rides.length} trips</button>` : ""}</div>`;
+  }
+  // overspeed
+  if (gps) {
+    const os = r.days.flatMap(x => x.overspeed || []).sort((a, b) => b.start - a.start);
+    h += `<div class="rcard"><h3>Overspeed <span class="rlimit">limit <input type="number" id="rlim" min="10" max="200" step="5" value="${Math.round(r.limit)}"> km/h</span></h3>
+      <p class="note" style="margin:-2px 0 6px">${+S.settings.speed_alert_kmh ? `Phone alert above ${S.settings.speed_alert_kmh} km/h is on.` : `No phone alert for speeding. <a href="#" id="rsetalert">Alert me above ${Math.round(r.limit)} km/h</a>`}</p>
+      <ul class="rtable" id="ros">`;
+    if (!os.length) h += `<li><span class="bd"><span>Never above ${Math.round(r.limit)} km/h in this time.</span></span></li>`;
+    os.forEach((e, i) => {
+      h += `<li ${i >= 5 ? 'hidden data-more' : ""}><span class="ic red">${ui("speed")}</span><span class="bd"><b>${Math.round(e.max)} km/h</b>
+        <span>${weekDate(e.start)} · ${hm(e.start)} · ${e.seconds < 60 ? Math.max(e.seconds, 5) + " s" : Math.round(e.seconds / 60) + " min"} over the limit</span></span>
+        ${e.lat != null ? `<button class="go map" data-pin="${e.lat},${e.lon}" data-lbl="${Math.round(e.max)} km/h at ${hm(e.start)}" aria-label="Show on map">${PIN}</button>` : ""}</li>`;
+    });
+    h += `</ul>${os.length > 5 ? `<button class="more" data-showmore="ros">Show all ${os.length}</button>` : ""}</div>`;
+  }
+  // parking
+  const parks = r.days.flatMap(x => x.parks || []).sort((a, b) => b.start - a.start);
+  h += `<div class="rcard"><h3>Parking / stops <small>${parks.length}</small></h3><ul class="rtable" id="rpark">`;
+  if (!parks.length) h += `<li><span class="bd"><span>No stops in this time.</span></span></li>`;
+  parks.forEach((p, i) => {
+    h += `<li ${i >= 5 ? 'hidden data-more' : ""}><span class="ic blue">${ui("parking")}</span><span class="bd"><b>${esc(p.place || "Unnamed place")}</b>
+      <span>${weekDate(p.start)} · ${hm(p.start)} - ${hm(p.end)} · ${durMin(p.minutes)}</span></span>
+      <button class="go map" data-pin="${p.lat},${p.lon}" data-lbl="${esc(p.place || "Stop")}, ${hm(p.start)} - ${hm(p.end)}" aria-label="Show on map">${PIN}</button></li>`;
+  });
+  h += `</ul>${parks.length > 5 ? `<button class="more" data-showmore="rpark">Show all ${parks.length}</button>` : ""}</div>`;
+  if (multi) {
+    h += `<div class="rcard"><h3>Day by day</h3><ul class="rtable">${r.days.slice().reverse().filter(x => x.reports).map(x => `<li data-dayrow="${x.date}" style="cursor:pointer">
+      <span class="ic">${ui("cal")}</span><span class="bd"><b>${weekDate(x.start)} · ${x.km} km</b>
+      <span>${gps ? `${(x.rides || []).length} trips · engine ${durMin(x.engine_min)} · max ${x.max_speed != null ? Math.round(x.max_speed) : "-"} km/h${(x.overspeed || []).length ? ` · ${(x.overspeed || []).length} overspeed` : ""}` : `${x.stops} stops · ${x.reports} reports`}</span></span>
+      <button class="go" data-daytrip="${x.start}" aria-label="Play this day">${playSvg()}</button></li>`).join("") || `<li><span class="bd"><span>No data.</span></span></li>`}</ul></div>`;
+  }
+  h += `<div class="rexport"><a class="btn" href="/api/report?${q}&format=csv" download>${t("Download CSV")}</a>
+    <a class="btn" href="/api/export?device=${encodeURIComponent(r.device)}&from=${Math.round(new Date(r.from + "T00:00").getTime() / 1000)}&to=${Math.round(new Date(r.to + "T00:00").getTime() / 1000) + 86400}&format=gpx" download>GPX track</a></div>`;
+  box.innerHTML = h;
+
+  box.querySelectorAll("[data-showmore]").forEach(b => b.onclick = () => { $("#" + b.dataset.showmore).querySelectorAll("[data-more]").forEach(li => li.hidden = false); b.remove(); });
+  box.querySelectorAll("[data-trip]").forEach(b => b.onclick = () => { const [a, z] = b.dataset.trip.split(","); playRange(r.device, +a - 60, z ? +z + 60 : Date.now() / 1000); });
+  box.querySelectorAll("[data-daytrip]").forEach(b => b.onclick = e => { e.stopPropagation(); const a = +b.dataset.daytrip; playRange(r.device, a, Math.min(a + 86400, Date.now() / 1000)); });
+  box.querySelectorAll("[data-dayrow]").forEach(li => li.onclick = () => openDay?.(d, li.dataset.dayrow));
+  box.querySelectorAll("[data-pin]").forEach(b => b.onclick = () => { const [la, lo] = b.dataset.pin.split(",").map(Number); showOnMap(la, lo, b.dataset.lbl); });
+  const lim = $("#rlim"); if (lim) lim.onchange = () => { S.rep.limit = Math.max(10, +lim.value || 60); renderReports(); };
+  const sa = $("#rsetalert"); if (sa) sa.onclick = async e => { e.preventDefault(); await saveSettings({speed_alert_kmh: String(Math.round(r.limit))}); toast(`You will get an alert above ${Math.round(r.limit)} km/h`); renderReports(); };
+}
+/* daily distance bars */
+function barChart(days){
+  const W = 340, H = 140, L = 30, B = 18, top = 8, n = days.length, max = Math.max(1, ...days.map(x => x.km || 0));
+  const nice = max <= 5 ? Math.ceil(max) : max <= 20 ? Math.ceil(max / 5) * 5 : Math.ceil(max / 10) * 10;
+  const bw = (W - L) / n, every = Math.ceil(n / 7);
+  let s = `<svg class="rchart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Distance per day">`;
+  for (const f of [0, .5, 1]) { const y = top + (H - B - top) * (1 - f); s += `<line class="grid" x1="${L}" x2="${W}" y1="${y}" y2="${y}"/><text x="${L - 4}" y="${y + 3}" text-anchor="end">${+(nice * f).toFixed(1)}</text>`; }
+  days.forEach((x, i) => {
+    const v = x.km || 0, hgt = (H - B - top) * v / nice, xx = L + i * bw + bw * .18;
+    s += `<rect class="bar ${v ? "" : "z"}" x="${xx.toFixed(1)}" y="${(H - B - Math.max(hgt, v ? 2 : 1.5)).toFixed(1)}" width="${(bw * .64).toFixed(1)}" height="${Math.max(hgt, v ? 2 : 1.5).toFixed(1)}" rx="2"><title>${shortDate(x.date)}: ${v} km</title></rect>`;
+    if (i % every === 0 || i === n - 1) s += `<text x="${(L + i * bw + bw / 2).toFixed(1)}" y="${H - 4}" text-anchor="middle">${new Date(x.date + "T12:00").getDate()}/${new Date(x.date + "T12:00").getMonth() + 1}</text>`;
+  });
+  return s + `</svg>`;
+}
+/* one reading over time (speed, volts, battery); gaps stay gaps */
+function lineChart(series, key, o){
+  const W = 340, H = 150, L = 32, B = 18, top = 8;
+  const pts = series.filter(p => p[key] != null);
+  if (!pts.length) return "";
+  const t0 = series[0].ts, t1 = series[series.length - 1].ts || t0 + 1;
+  let lo = o.min ?? Math.min(...pts.map(p => p[key])), hi = o.max ?? Math.max(...pts.map(p => p[key]), o.limit || -Infinity);
+  if (o.max == null) hi = hi + (hi - lo) * .1 || hi + 1;
+  if (o.min == null) lo = lo - (hi - lo) * .1;
+  if (hi <= lo) hi = lo + 1;
+  const X = ts => L + (W - L) * (ts - t0) / Math.max(1, t1 - t0), Y = v => top + (H - B - top) * (1 - (v - lo) / (hi - lo));
+  const step = series.length > 1 ? (t1 - t0) / series.length : 60;
+  let s = `<svg class="rchart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${key} over time">`;
+  for (const f of [0, .5, 1]) { const v = lo + (hi - lo) * f, y = Y(v); s += `<line class="grid" x1="${L}" x2="${W}" y1="${y.toFixed(1)}" y2="${y.toFixed(1)}"/><text x="${L - 4}" y="${(y + 3).toFixed(1)}" text-anchor="end">${(hi - lo) < 5 ? v.toFixed(1) : Math.round(v)}</text>`; }
+  if (o.ign) {          // engine-on stretches as a soft band behind the line
+    let a = null;
+    for (const p of series) {
+      if (p.ign === 1 && a == null) a = p.ts;
+      if (p.ign === 0 && a != null) { s += `<rect x="${X(a).toFixed(1)}" y="${top}" width="${Math.max(1, X(p.ts) - X(a)).toFixed(1)}" height="${H - B - top}" fill="#16a34a" opacity=".13"/>`; a = null; }
+    }
+    if (a != null) s += `<rect x="${X(a).toFixed(1)}" y="${top}" width="${Math.max(1, W - X(a)).toFixed(1)}" height="${H - B - top}" fill="#16a34a" opacity=".13"/>`;
+  }
+  let d = "", prev = null, area = "";
+  for (const p of pts) {
+    const brk = !prev || p.ts - prev.ts > step * 4;
+    d += `${brk ? "M" : "L"}${X(p.ts).toFixed(1)},${Y(p[key]).toFixed(1)}`;
+    prev = p;
+  }
+  if (o.fill) {
+    let seg = [], segs = []; prev = null;
+    for (const p of pts) { if (prev && p.ts - prev.ts > step * 4) { segs.push(seg); seg = []; } seg.push(p); prev = p; }
+    segs.push(seg);
+    for (const g of segs) if (g.length > 1) area += `M${X(g[0].ts).toFixed(1)},${Y(lo).toFixed(1)}` + g.map(p => `L${X(p.ts).toFixed(1)},${Y(p[key]).toFixed(1)}`).join("") + `L${X(g[g.length - 1].ts).toFixed(1)},${Y(lo).toFixed(1)}Z`;
+    s += `<path d="${area}" fill="${o.color}" opacity=".12"/>`;
+  }
+  s += `<path d="${d}" fill="none" stroke="${o.color}" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"/>`;
+  if (o.limit) s += `<line class="lim" x1="${L}" x2="${W}" y1="${Y(o.limit).toFixed(1)}" y2="${Y(o.limit).toFixed(1)}"/>`;
+  const lbl = ts => o.multi ? `${new Date(ts * 1000).getDate()}/${new Date(ts * 1000).getMonth() + 1}` : hm(ts).replace(":00 ", " ");
+  for (const f of [0, .5, 1]) { const ts = t0 + (t1 - t0) * f; s += `<text x="${X(ts).toFixed(1)}" y="${H - 4}" text-anchor="${f === 0 ? "start" : f === 1 ? "end" : "middle"}">${lbl(ts)}</text>`; }
+  return s + `</svg>`;
+}
+/* play one stretch of time on the map */
+async function playRange(dev, a, z){
+  S.selected = dev; S.visible.add(dev); renderTags();
+  S.hours = "custom"; S.from = Math.round(a); S.to = Math.round(z); pressRange("none");
+  $("#daypick").classList.remove("on"); $("#custom").classList.remove("on");
+  switchTab("trail");
+  await loadTracks(true);
+  if (mobile()) sheet("mini");
+  const tr = S.tracks[dev];
+  if (tr && trackPts(tr).length >= 2) setTimeout(() => { S.clip = null; resetReplay(); $("#scrub").value = 0; scrubTo(0); $("#play").click(); }, 380);
+  else toast("No positions in that time.", 4000);
+}
+let pinMarker = null;
+function showOnMap(lat, lon, label){
+  goMap();
+  if (pinMarker) map.removeLayer(pinMarker);
+  pinMarker = L.marker([lat, lon]).addTo(map).bindPopup(esc(label || "")).openPopup();
+  map.flyTo([lat, lon], 17, {duration:.6});
+}
+async function saveSettings(values){
+  S.settings = await api("/api/settings", {method:"POST", body: values});
+  return S.settings;
+}
+
+/* ======================================================================
+   Me page: the app, its health and every setting, one tap away
+   ====================================================================== */
+function renderMe(){
+  const pane = $("#tab-me");
+  const devs = S.devices.filter(d => !d.hidden), st = devs.map(devStatus);
+  const online = st.filter(s => s.key !== "offline").length, gpsDev = devs.find(d => isGps(d.id));
+  const lvl = S.health ? healthChecks().level : null, bad = lvl === "bad" || lvl === "warn";
+  const alertsOn = S.places.filter(p => p.alert).length, sp = +S.settings.speed_alert_kmh || 0;
+  const row = (id, icon, color, title, sub, right = "›") => `<li><button id="${id}"><span class="mi" style="--mc:${color}">${ui(icon)}</span>
+    <span class="mt"><b>${title}</b>${sub ? `<span>${sub}</span>` : ""}</span>${right === "›" ? `<span class="chev">›</span>` : `<span class="val">${right}</span>`}</button></li>`;
+  const theme = themeChoice();
+  pane.innerHTML = `
+    <div class="mecard"><div class="logo"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M5 25 C11 25 9 9 17 9 S23 21 27 7" fill="none" stroke="#fff" stroke-width="3.5" stroke-linecap="round" stroke-dasharray="1 5.5"/><circle cx="27" cy="7" r="4" fill="#ffb4b4"/><circle cx="5" cy="25" r="3" fill="#fff"/></svg></div>
+      <div><h2>TagTrail</h2><p>Your own tracking server${S.version?.commit ? ` · version ${esc(S.version.commit)}` : ""}</p></div></div>
+    <div class="mestats"><div><b>${devs.length}</b><span>devices</span></div><div><b>${online}</b><span>online</span></div><div><b>${S.unseen || 0}</b><span>new alerts</span></div></div>
+    <div class="megroup"><h4>Tracking</h4><ul>
+      ${row("me-places", "fence", "#1d64f2", "Places & geofences", `${S.places.length} place${S.places.length === 1 ? "" : "s"}${alertsOn ? `, ${alertsOn} with enter / exit alert` : ""}`)}
+      ${row("me-play", "play", "#7c3aed", "Playback", "Replay any trip or time on the map")}
+      ${row("me-reports", "chart", "#0891b2", "Reports", "Distance, trips, speed, parking, battery")}
+      ${gpsDev ? row("me-cmd", "sim", "#475569", "Tracker commands", `${esc(gpsDev.name)} - SMS / internet commands, power mode, server`) : ""}
+    </ul></div>
+    <div class="megroup"><h4>Alerts & safety</h4><ul>
+      ${row("me-speed", "speed", "#e5484d", "Speeding alert", "Alert when a GPS tracker goes faster", sp ? sp + " km/h" : "Off")}
+      ${row("me-alerts", "bell", "#ea580c", "Phone alerts & sounds", "ntfy / app notifications, quiet hours, alert types")}
+      ${row("me-alertlist", "warn", "#e08a00", "Alert history", `${S.alerts.length} alerts kept`)}
+    </ul></div>
+    <div class="megroup"><h4>Map</h4><ul>
+      <li><div style="padding:12px 14px 8px;font-weight:600;font-size:14px">Map type</div><div class="metheme" id="me-base">${[["roadmap", "Street"], ["satellite", "Satellite"], ["hybrid", "Hybrid"]].map(([k, l]) => `<button data-b="${k}" aria-pressed="${S.base === k}">${l}</button>`).join("")}</div></li>
+      <li><div style="padding:12px 14px 8px;font-weight:600;font-size:14px">Theme</div><div class="metheme" id="me-theme">${[["auto", "Auto"], ["light", "Light"], ["dark", "Dark"]].map(([k, l]) => `<button data-th="${k}" aria-pressed="${theme === k}">${l}</button>`).join("")}</div></li>
+    </ul></div>
+    <div class="megroup"><h4>System</h4><ul>
+      ${row("me-system", "pulse", bad ? "#e5484d" : "#16a34a", "System health", lvl ? (lvl === "ok" ? "Everything is working" : "Something needs a look") : "Board, collector, trackers, storage")}
+      ${row("me-settings", "gear", "#475569", "Settings", "Devices, GPS server, tracking, backups")}
+      <li><a href="/classic"><span class="mi" style="--mc:#8a97ab">${ui("classic")}</span><span class="mt"><b>Classic interface</b><span>The previous TagTrail screen, if you need it</span></span><span class="chev">›</span></a></li>
+    </ul></div>`;
+  const go = (id, fn) => { const el = $("#" + id); if (el) el.onclick = fn; };
+  go("me-places", () => switchTab("places"));
+  go("me-play", () => switchTab("play"));
+  go("me-reports", () => switchTab("reports"));
+  go("me-cmd", () => openTracker(gpsDev));
+  go("me-speed", editSpeedAlert);
+  go("me-alerts", () => switchTab("settings"));
+  go("me-alertlist", () => switchTab("alerts"));
+  go("me-system", () => switchTab("system"));
+  go("me-settings", () => switchTab("settings"));
+  pane.querySelectorAll("#me-base button").forEach(b => b.onclick = async () => { await setBase(b.dataset.b); renderMe(); toast(b.textContent + " map"); });
+  pane.querySelectorAll("#me-theme button").forEach(b => b.onclick = () => { try { localStorage.setItem("tt-theme", b.dataset.th); } catch(e) {} applyTheme(); renderMe(); });
+}
+function editSpeedAlert(){
+  const dlg = $("#dlg"); dlg.classList.remove("daydlg");
+  const v = +S.settings.speed_alert_kmh || 0;
+  dlg.innerHTML = `<div class="dlg-h"><h2>Speeding alert</h2><button class="close" id="sp-x" aria-label="Close">&times;</button></div>
+    <div class="dlg-b"><p class="note" style="margin-top:0">Get a phone alert when a GPS tracker goes faster than this. Reports also count overspeed at this limit.</p>
+    <div class="choices">${[0, 40, 50, 60, 70, 80, 100].map(k => `<button data-k="${k}" aria-pressed="${k === v}">${k ? k + " km/h" : "Off"}</button>`).join("")}</div>
+    <div class="row"><input type="number" id="sp-v" value="${v}" min="0" max="250" step="5" style="width:110px;border:1px solid var(--line);border-radius:10px;padding:8px;background:var(--surface)"> km/h
+    <button class="btn primary" id="sp-save" style="margin-left:auto">Save</button></div></div>`;
+  dlg.showModal();
+  dlg.querySelectorAll("[data-k]").forEach(b => b.onclick = () => { $("#sp-v").value = b.dataset.k; dlg.querySelectorAll("[data-k]").forEach(x => x.setAttribute("aria-pressed", x === b)); });
+  $("#sp-x").onclick = () => dlg.close();
+  $("#sp-save").onclick = async () => {
+    const k = Math.max(0, Math.round(+$("#sp-v").value || 0));
+    try { await saveSettings({speed_alert_kmh: String(k)}); } catch(e) { return toast(e.message); }
+    dlg.close(); toast(k ? `Alert above ${k} km/h` : "Speeding alert off");
+    if (S.rep) S.rep.limit = null;
+    renderMe();
+  };
+}
+
+/* ---------- tabs ----------
+   Five main pages in the bottom bar (Monitor, Devices, Reports, Alerts, Me). Monitor and
+   Playback keep the map on screen with the card as a bottom sheet; the others are full
+   pages on a phone. Playback, Places, Settings and System are sub-pages with a Back button. */
+const PAGES = new Set(["devices", "reports", "alerts", "me", "places", "settings", "system"]);
+const SUB = {play: ["trail", "Playback"], places: ["me", "Places & geofences"], settings: ["me", "Settings"], system: ["me", "System health"]};
+const BACK_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m15 5-7 7 7 7"/></svg>';
 function switchTab(name){
-  if ($("#panel").dataset.tab === "alerts" && name !== "alerts") { S.freshAlerts = new Set(); renderAlerts(); }
-  $("#panel").dataset.tab = name;
-  document.querySelectorAll("nav.tabs button").forEach(b => b.setAttribute("aria-selected", b.dataset.tab === name));
+  const P = $("#panel"), prev = P.dataset.tab;
+  if (prev === "alerts" && name !== "alerts") { S.freshAlerts = new Set(); renderAlerts(); }
+  P.dataset.tab = name;
+  const navTab = SUB[name] ? SUB[name][0] : name;
+  document.querySelectorAll("#appnav button").forEach(b => b.setAttribute("aria-selected", b.dataset.tab === navTab));
   document.querySelectorAll(".tabpane").forEach(p => p.hidden = p.id !== "tab-" + name);
+  if (SUB[name]) {
+    P.dataset.sub = name;
+    $("#subhead").innerHTML = `<button id="subback">${BACK_ICON}${SUB[name][0] === "trail" ? "Monitor" : "Me"}</button><h2>${SUB[name][1]}</h2>`;
+    $("#subback").onclick = () => { switchTab(SUB[name][0]); if (SUB[name][0] === "trail") openSheetOnMobile(); };
+  } else { delete P.dataset.sub; $("#subhead").innerHTML = ""; }
+  document.body.classList.toggle("page-mode", PAGES.has(name));
+  if (PAGES.has(name)) P.scrollTop = 0;
   if (name === "settings") renderSettings();
   if (name === "system") { renderSystem(); loadHealth(); }
   if (name === "alerts") renderAlerts();
   if (name === "play") renderPlay();
+  if (name === "places") renderPlaces();
+  if (name === "devices") renderDevices();
+  if (name === "reports") renderReports();
+  if (name === "me") renderMe();
+  if (prev !== name) setTimeout(() => map.invalidateSize(), 60);
 }
-document.querySelectorAll("nav.tabs button").forEach(b => b.onclick = () => {
+document.querySelectorAll("#appnav button").forEach(b => b.onclick = () => {
   const tab = b.dataset.tab;
+  if (document.body.classList.contains("panel-off")) setPanel(true);
   switchTab(tab);
   if (!mobile()) return;
-  if (tab !== "trail") sheet("full"); else if ($("#panel").classList.contains("mini")) sheet("half");
-  setTimeout(() => { const pane = $("#tab-" + tab); $("#panel").scrollTo({top: tab === "trail" ? 0 : pane.offsetTop - 30, behavior: "smooth"}); }, 330);
+  if (tab === "trail" && $("#panel").classList.contains("mini")) sheet("half");
+  if (tab === "trail") $("#panel").scrollTo({top: 0, behavior: "smooth"});
 });
+/* jump from any page to the map (a phone shows the map with the card pulled down) */
+function goMap(){
+  if (PAGES.has($("#panel").dataset.tab) && mobile()) switchTab("trail");
+  if (mobile()) sheet("mini");
+}
 
 /* ---------- mobile sheet ---------- */
 const mobile = () => matchMedia("(max-width: 760px)").matches;
@@ -3303,7 +4037,7 @@ function sheet(mode){
   setTimeout(() => { map.invalidateSize(); document.body.style.setProperty("--mini", p.offsetHeight + "px"); }, 320);
 }
 $("#handle").onclick = () => { const p = $("#panel"); sheet(p.classList.contains("mini") ? "half" : p.classList.contains("full") ? "mini" : "full"); };
-function closeSheetOnMobile(){ if (mobile()) sheet("mini"); }
+function closeSheetOnMobile(){ if (mobile()) goMap(); }
 (() => {   // swipe the sheet up / down
   /* Drag from the handle or the header at any time; from anywhere else in the sheet when it is
      pulled down (mini), or when its content is scrolled to the top and the finger moves down -
@@ -3314,7 +4048,7 @@ function closeSheetOnMobile(){ if (mobile()) sheet("mini"); }
   const modeOf = p => p.classList.contains("full") ? "full" : p.classList.contains("mini") ? "mini" : "half";
   const skip = t => t.closest("input, textarea, select, .leaflet-container, [data-noswipe]");
   const start = e => {
-    if (!mobile() || gliding || e.touches.length !== 1 || skip(e.target)) return;
+    if (!mobile() || gliding || e.touches.length !== 1 || skip(e.target) || document.body.classList.contains("page-mode")) return;
     const p = P(), t = e.touches[0];
     g = {x0: t.clientX, y0: t.clientY, h0: p.offsetHeight, top0: p.scrollTop, mode: modeOf(p), drag: false, decided: false,
          grip: !!e.target.closest("#handle, .head"), y: t.clientY, t: e.timeStamp, v: 0};
@@ -3402,6 +4136,8 @@ try { if (localStorage.getItem("tt_panel") === "0") setPanel(false); } catch(e) 
 /* ---------- status + auto refresh ---------- */
 async function poll(first){
   let st;
+  // live track on a GPS tracker: pull Traccar every check instead of waiting for the collector
+  if (!first && S.follow && isGps(S.follow)) await api("/api/gps/sync", {method:"POST"}).catch(() => null);
   try { st = await api("/api/status"); } catch(e) {
     $("#status").className = "pill status bad"; $("#status").innerHTML = `<span class="dot"></span><span>${t("Server not reachable")}</span>`; return;
   }
@@ -3419,6 +4155,8 @@ async function poll(first){
     $("#refresh").classList.add("flash");
     setTimeout(() => $("#refresh").classList.remove("flash"), 900);
     S.devices = await api("/api/devices"); renderTags(); await loadTracks(false);
+    followNow(false);
+    refreshPage();
   }
   S.newest = st.newest_received;
   if (!first && st.unseen_alerts > S.unseen) {
@@ -3428,7 +4166,14 @@ async function poll(first){
       fresh.forEach(a => new Notification("TagTrail", {body: a.message}));
   }
   S.unseen = st.unseen_alerts;
-  if (first || !S.healthAt || Date.now() - S.healthAt > 60000) { S.healthAt = Date.now(); loadHealth(); if (!first) { S.devices = await api("/api/devices"); renderTags(); } }
+  if (first || !S.healthAt || Date.now() - S.healthAt > 60000) { S.healthAt = Date.now(); loadHealth(); if (!first) { S.devices = await api("/api/devices"); renderTags(); refreshPage(); } }
+}
+/* keep the open page current when new data arrives (never while typing in it) */
+function refreshPage(){
+  const tab = $("#panel").dataset.tab;
+  if (document.activeElement?.matches("input,textarea,select")) return;
+  if (tab === "devices") renderDevices();
+  if (tab === "me") renderMe();
 }
 
 /* ---------- refresh ring: shows the REAL time left until the next check ---------- */
@@ -3495,10 +4240,10 @@ setInterval(checkVersion, 60000);
   requestAnimationFrame(drawRing);
   checkVersion();
   // opened from a notification (tagtrail://alerts deep link) -> show the Alerts page
-  if (location.hash === "#alerts") { switchTab("alerts"); if (mobile()) sheet("full"); }
+  if (location.hash === "#alerts") switchTab("alerts");
 })();
 window.addEventListener("hashchange", () => {
-  if (location.hash === "#alerts") { switchTab("alerts"); if (mobile()) sheet("full"); }
+  if (location.hash === "#alerts") switchTab("alerts");
 });
 </script>
 </body>

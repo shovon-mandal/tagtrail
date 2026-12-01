@@ -59,6 +59,7 @@ DEFAULT_SETTINGS = {
     "ignition_alert": "1",        # GPS trackers: alert when the engine is started or switched off
     "low_volt_alert": "0",        # GPS trackers: alert below this vehicle voltage (0 = off)
     "speed_alert_kmh": "0",       # GPS trackers: alert above this speed (0 = off)
+    "report_speed_kmh": "60",     # Reports: speed counted as overspeed when no speed alert is set
     "device_alarm_alert": "1",    # GPS trackers: pass on the tracker's own alarms (power cut, SOS, shock)
     "traccar_port": "5023",       # the protocol port on your Traccar server (GT06 = 5023)
     "sms_alt_name": "TrackerKing",            # the maker's own platform, for the "switch back" SMS

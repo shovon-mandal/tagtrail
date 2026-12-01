@@ -138,6 +138,15 @@ def index():
     return r
 
 
+@app.get("/classic")
+@protected
+def classic():
+    """The previous interface, kept as a fallback while the new one settles in."""
+    r = send_from_directory(app.static_folder, "classic.html")
+    r.headers["Cache-Control"] = "no-cache, must-revalidate"
+    return r
+
+
 _VERSION = {}
 
 
@@ -494,6 +503,8 @@ def api_settings_save():
         if any(k.startswith(("stop_", "path_")) for k in values):   # distances are computed with these
             c.execute("CREATE TABLE IF NOT EXISTS day_cache (device_id TEXT, day TEXT, data TEXT, PRIMARY KEY(device_id, day))")
             c.execute("DELETE FROM day_cache")
+            c.execute("CREATE TABLE IF NOT EXISTS report_cache (device_id TEXT, day TEXT, data TEXT, PRIMARY KEY(device_id, day))")
+            c.execute("DELETE FROM report_cache")
         return jsonify(_safe_settings(db.get_settings(c)))
 
 
@@ -774,6 +785,37 @@ def api_stats():
     days = int(min(max(float(request.args.get("days", 30)), 7), 90))
     with db.session() as c:
         return jsonify(features.stats(c, request.args.get("device", ""), days))
+
+
+@app.get("/api/report")
+@protected
+def api_report():
+    """Reports tab. ?device=<id>&from=YYYY-MM-DD&to=YYYY-MM-DD[&limit=km/h][&format=csv]"""
+    import features
+    lim = request.args.get("limit")
+    with db.session() as c:
+        try:
+            r = features.report(c, request.args.get("device", ""), request.args.get("from") or None,
+                                request.args.get("to") or None, float(lim) if lim else None)
+        except ValueError:
+            return jsonify({"error": "Bad date, use YYYY-MM-DD."}), 400
+        name = (db.get_device(c, r["device"]) or {}).get("name") or r["device"]
+    if request.args.get("format") != "csv":
+        return jsonify(r)
+    buf = io.StringIO()
+    w = csv.writer(buf)
+    w.writerow(["date", "km", "rides", "engine_min", "moving_min", "parked_min", "stops",
+                "max_speed_kmh", "avg_speed_kmh", f"overspeed_over_{int(r['limit'])}", "volts_min", "volts_max"])
+    for d in r["days"]:
+        w.writerow([d["date"], d.get("km"), len(d.get("rides") or []), d.get("engine_min"), d.get("moving_min"),
+                    d.get("parked_min"), d.get("stops"), d.get("max_speed"), d.get("avg_speed"),
+                    len(d.get("overspeed") or []), d.get("volts_min"), d.get("volts_max")])
+    t = r["totals"]
+    w.writerow(["TOTAL", t["km"], t["rides"], t["engine_min"], t["moving_min"], t["parked_min"], t["stops"],
+                t["max_speed"], t["avg_speed"], t["overspeed"], t["volts_min"], t["volts_max"]])
+    fn = f"tagtrail-report-{name}-{r['from']}-to-{r['to']}.csv".replace(" ", "_")
+    return Response(buf.getvalue(), mimetype="text/csv",
+                    headers={"Content-Disposition": f"attachment; filename={fn}"})
 
 
 # ---------------------------------------------------------------- check now

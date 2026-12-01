@@ -643,3 +643,206 @@ def heat(c, device_id, days=30, cell_m=60):
         cl[1] += p["lat"]
         cl[2] += p["lon"]
     return sorted(([round(la / n, 6), round(lo / n, 6), n] for n, la, lo in cells.values()), key=lambda x: -x[2])[:800]
+
+
+# ---------------------------------------------------------------- reports (Reports tab)
+REPORT_CACHE_V = 2
+MAX_REPORT_DAYS = 62
+
+
+def _report_day(c, device_id, a, b, s, places, limit, is_gps):
+    """Numbers for one local day: distance, parking, moving / engine time, speeds,
+    overspeed events, rides and battery. Pure function of the stored points."""
+    pts = db.get_points(c, device_id, a, b - 1)
+    geo = analysis.geo_points(pts)
+    out = {"start": a, "km": 0.0, "reports": len(geo), "stops": 0, "parked_min": 0,
+           "moving_min": 0, "engine_min": None, "max_speed": None, "avg_speed": None,
+           "overspeed": [], "rides": [], "volts_min": None, "volts_max": None, "battery_min": None,
+           "first": geo[0]["ts"] if geo else None, "last": geo[-1]["ts"] if geo else None, "limit": limit}
+    if not geo:
+        return out
+    stops = analysis.detect_stops(pts, _num(s, "stop_radius_m", 60), _num(s, "stop_min_minutes", 10))
+    clean = analysis.clean_track(pts, stops, _num(s, "path_max_speed_kmh", 120),
+                                 _num(s, "path_max_accuracy_m", 200), 150, _num(s, "path_gap_minutes", 30))
+    out["km"] = round(analysis.path_distance(clean) / 1000, 2)
+    out["stops"] = len(stops)
+    out["parked_min"] = sum(st["minutes"] for st in stops)
+    out["parks"] = [{"start": st["start"], "end": st["end"], "minutes": st["minutes"],
+                     "lat": round(st["lat"], 6), "lon": round(st["lon"], 6),
+                     "place": analysis.label_place(st["lat"], st["lon"], places)} for st in stops]
+    if not is_gps:
+        return out
+
+    speeds = [p["speed"] for p in pts if isinstance(p.get("speed"), (int, float))]
+    moving = [v for v in speeds if v >= 3]
+    out["max_speed"] = round(max(speeds), 1) if speeds else None
+    out["avg_speed"] = round(sum(moving) / len(moving), 1) if moving else None
+    mv = 0
+    for p, q in zip(pts, pts[1:]):
+        dt = q["ts"] - p["ts"]
+        if 0 < dt <= 300 and (p.get("speed") or 0) >= 3 and (q.get("speed") or 0) >= 3:
+            mv += dt
+    out["moving_min"] = round(mv / 60)
+
+    # overspeed: one event per stretch above the limit
+    if limit and limit > 0:
+        ev = None
+        for p in pts:
+            v = p.get("speed")
+            if not isinstance(v, (int, float)):
+                continue
+            if v > limit:
+                if ev is None:
+                    ev = {"start": p["ts"], "end": p["ts"], "max": v, "lat": p.get("lat"), "lon": p.get("lon")}
+                else:
+                    ev["end"] = p["ts"]
+                    if v > ev["max"]:
+                        ev.update(max=v, lat=p.get("lat"), lon=p.get("lon"))
+            elif ev is not None:
+                ev["end"] = p["ts"]
+                out["overspeed"].append(ev)
+                ev = None
+        if ev is not None:
+            out["overspeed"].append(ev)
+        for e in out["overspeed"]:
+            e["max"] = round(e["max"], 1)
+            e["seconds"] = e["end"] - e["start"]
+
+    # engine time and rides from the ignition (ACC) wire
+    before = db.get_points(c, device_id, a - 86400, a - 1)
+    ign_prev = next((bool(p["extra"]["ignition"]) for p in reversed(before)
+                     if (p.get("extra") or {}).get("ignition") is not None), None)
+    on_since = a if ign_prev else None
+    engine_s, rides = 0, []
+    for ts, on in _changes(pts, "ignition"):
+        if on and on_since is None:
+            on_since = ts
+        elif not on and on_since is not None:
+            engine_s += ts - on_since
+            rides.append({"on": on_since, "off": ts})
+            on_since = None
+    if on_since is not None:
+        end = min(b, int(time.time()))
+        engine_s += max(0, end - on_since)
+        rides.append({"on": on_since, "off": None})
+    has_ign = any((p.get("extra") or {}).get("ignition") is not None for p in pts) or ign_prev is not None
+    out["engine_min"] = round(engine_s / 60) if has_ign else None
+    for r in rides:
+        seg = [p for p in pts if r["on"] <= p["ts"] <= (r["off"] or b)]
+        r["minutes"] = round(((r["off"] or min(b, int(time.time()))) - r["on"]) / 60)
+        r["km"] = round(_distance_km(c, seg, s)[0], 2)
+        sp = [p["speed"] for p in seg if isinstance(p.get("speed"), (int, float))]
+        r["max_speed"] = round(max(sp), 1) if sp else None
+        g = analysis.geo_points(seg)
+        if g:
+            r["from"] = {"lat": g[0]["lat"], "lon": g[0]["lon"], "place": analysis.label_place(g[0]["lat"], g[0]["lon"], places)}
+            r["to"] = {"lat": g[-1]["lat"], "lon": g[-1]["lon"], "place": analysis.label_place(g[-1]["lat"], g[-1]["lon"], places)}
+    out["rides"] = [r for r in rides if r["minutes"] >= 1 or r["km"] >= 0.1]
+
+    volts = [p["extra"]["power"] for p in pts if isinstance((p.get("extra") or {}).get("power"), (int, float))]
+    batt = [p["extra"]["battery"] for p in pts if isinstance((p.get("extra") or {}).get("battery"), (int, float))]
+    out["volts_min"] = round(min(volts), 2) if volts else None
+    out["volts_max"] = round(max(volts), 2) if volts else None
+    out["battery_min"] = round(min(batt), 1) if batt else None
+    return out
+
+
+def report(c, device_id, start=None, end=None, limit=None):
+    """Reports tab: per-day numbers for a date range (finished days cached), totals,
+    trips, parking, overspeed events and a downsampled speed / voltage / battery series.
+    start, end: 'YYYY-MM-DD' (inclusive), default the last 7 days."""
+    import gps
+    s = db.get_settings(c)
+    today = datetime.date.today()
+    d1 = datetime.date.fromisoformat(end) if end else today
+    d0 = datetime.date.fromisoformat(start) if start else d1 - datetime.timedelta(days=6)
+    if d0 > d1:
+        d0, d1 = d1, d0
+    d1 = min(d1, today)
+    if (d1 - d0).days >= MAX_REPORT_DAYS:
+        d0 = d1 - datetime.timedelta(days=MAX_REPORT_DAYS - 1)
+    if limit is None:
+        limit = _num(s, "speed_alert_kmh", 0) or _num(s, "report_speed_kmh", 60)
+    limit = float(limit)
+    is_gps = gps.is_gps(device_id)
+    places = db.list_places(c)
+    c.execute("CREATE TABLE IF NOT EXISTS report_cache (device_id TEXT, day TEXT, data TEXT, PRIMARY KEY(device_id, day))")
+
+    days, d = [], d0
+    while d <= d1:
+        iso = d.isoformat()
+        a = int(datetime.datetime.combine(d, datetime.time()).timestamp())
+        b = int(datetime.datetime.combine(d + datetime.timedelta(days=1), datetime.time()).timestamp())
+        item = None
+        if d < today:
+            row = c.execute("SELECT data FROM report_cache WHERE device_id=? AND day=?", (device_id, iso)).fetchone()
+            if row:
+                try:
+                    item = json.loads(row["data"])
+                    if item.get("v") != REPORT_CACHE_V or item.get("limit") != limit:
+                        item = None
+                except ValueError:
+                    item = None
+        if item is None:
+            item = _report_day(c, device_id, a, b, s, places, limit, is_gps)
+            item["v"] = REPORT_CACHE_V
+            if d < today:
+                c.execute("INSERT OR REPLACE INTO report_cache(device_id, day, data) VALUES (?,?,?)",
+                          (device_id, iso, json.dumps(item)))
+        item["date"] = iso
+        days.append(item)
+        d += datetime.timedelta(days=1)
+
+    def tot(k):
+        vals = [x.get(k) for x in days if isinstance(x.get(k), (int, float))]
+        return vals
+    speeds = tot("max_speed")
+    eng = tot("engine_min")
+    totals = {
+        "km": round(sum(tot("km")), 1),
+        "active_days": sum(1 for x in days if (x.get("km") or 0) > 0.2),
+        "moving_min": sum(tot("moving_min")),
+        "engine_min": sum(eng) if eng else None,
+        "parked_min": sum(tot("parked_min")),
+        "stops": sum(tot("stops")),
+        "rides": sum(len(x.get("rides") or []) for x in days),
+        "max_speed": max(speeds) if speeds else None,
+        "overspeed": sum(len(x.get("overspeed") or []) for x in days),
+        "volts_min": min(tot("volts_min")) if tot("volts_min") else None,
+        "volts_max": max(tot("volts_max")) if tot("volts_max") else None,
+    }
+    mv = [x["avg_speed"] for x in days if x.get("avg_speed")]
+    totals["avg_speed"] = round(sum(mv) / len(mv), 1) if mv else None
+
+    # chart series over the whole range: at most ~400 buckets
+    a0 = int(datetime.datetime.combine(d0, datetime.time()).timestamp())
+    b0 = int(datetime.datetime.combine(d1 + datetime.timedelta(days=1), datetime.time()).timestamp())
+    series = []
+    if is_gps:
+        rows = c.execute("SELECT ts, speed, extra FROM points WHERE device_id=? AND ts>=? AND ts<? ORDER BY ts",
+                         (device_id, a0, b0)).fetchall()
+        step = max(60, (b0 - a0) // 400)
+        cur = None
+        for r in rows:
+            k = r["ts"] - (r["ts"] - a0) % step
+            try:
+                x = json.loads(r["extra"]) if r["extra"] else {}
+            except ValueError:
+                x = {}
+            if cur is None or cur["ts"] != k:
+                if cur:
+                    series.append(cur)
+                cur = {"ts": k, "speed": None, "power": None, "battery": None, "ign": None}
+            v = r["speed"]
+            if isinstance(v, (int, float)) and (cur["speed"] is None or v > cur["speed"]):
+                cur["speed"] = round(v, 1)
+            for src, dst in (("power", "power"), ("battery", "battery")):
+                if isinstance(x.get(src), (int, float)):
+                    cur[dst] = x[src]
+            if x.get("ignition") is not None:
+                cur["ign"] = 1 if x["ignition"] else 0
+        if cur:
+            series.append(cur)
+
+    return {"device": device_id, "gps": is_gps, "from": d0.isoformat(), "to": d1.isoformat(),
+            "limit": limit, "days": days, "totals": totals, "series": series}
