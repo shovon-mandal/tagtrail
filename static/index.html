@@ -1083,7 +1083,62 @@ button,nav,.qa,.round,.tag,.fchips,.rrange,.pbtop,#range,.appnav{-webkit-user-se
   background:var(--c);color:#fff;border-radius:6px;padding:3px 6px;box-shadow:0 1px 3px rgba(0,0,0,.25)}
 .replayicon.ghost{opacity:.95}
 .replayicon.waiting{opacity:.45;filter:grayscale(.4)}
-.medist.pair{background:color-mix(in srgb,var(--amber) 14%,var(--surface));color:color-mix(in srgb,var(--amber) 80%,var(--ink));margin-left:4px}</style>
+.medist.pair{background:color-mix(in srgb,var(--amber) 14%,var(--surface));color:color-mix(in srgb,var(--amber) 80%,var(--ink));margin-left:4px}
+/* status panel */
+.addrline{display:flex;align-items:flex-start;gap:6px;margin:-4px 20px 10px;font-size:13px;color:var(--ink-2);line-height:1.35}
+.addrline:empty{display:none}
+.addrline svg{width:15px;height:15px;flex:none;margin-top:1px;color:var(--river)}
+.addrline span{flex:1;min-width:0}
+.addrline .addrcopy{border:0;background:var(--mist);border-radius:999px;padding:2px 9px;font-size:11.5px;font-weight:700;color:var(--ink-2);flex:none}
+.statusstrip{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:0 16px 14px}
+.statusstrip:empty{display:none}
+.st-tile{position:relative;border-radius:14px;background:var(--surface);border:1px solid var(--line);padding:9px 10px 8px;display:flex;flex-direction:column;gap:1px;overflow:hidden}
+.st-tile::before{content:"";position:absolute;inset:0;background:var(--tc);opacity:.06;pointer-events:none}
+.st-tile .st-ic{color:var(--tc);height:18px;display:flex;align-items:center}
+.st-tile .st-ic svg{width:17px;height:17px}
+.st-tile b{font-family:var(--display);font-size:18px;line-height:1.15;color:var(--tc);font-variant-numeric:tabular-nums;white-space:nowrap}
+.st-tile b i{font-style:normal;font-size:11px;font-family:"Figtree",sans-serif;margin-left:2px;color:var(--ink-2);font-weight:700}
+.st-tile small{font-size:11px;color:var(--ink-2);font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bars{display:inline-flex;align-items:flex-end;gap:2px;height:15px}
+.bars i{width:4px;border-radius:1px;background:var(--line)}
+.bars i.on{background:var(--tc)}
+#panel:not([data-tab="trail"]) .statusstrip,#panel:not([data-tab="trail"]) .addrline,#panel.mini .statusstrip,#panel.mini .addrline{display:none}
+@media (max-width: 760px){ .statusstrip{margin:0 12px 12px} .addrline{margin:-4px 16px 10px} }
+/* fleet donut */
+.fleet{display:flex;align-items:center;gap:16px;border:1px solid var(--line);border-radius:18px;background:var(--surface);padding:12px 16px;margin:0 0 12px}
+.fleet .donut{width:92px;height:92px;flex:none}
+.fleet .donut circle{transition:stroke-dasharray .6s var(--ease)}
+.fleet .dn{font:800 17px var(--display);fill:var(--ink)}
+.fleet .dl{font:600 10px "Figtree",sans-serif;fill:var(--ink-2)}
+.fleet ul{list-style:none;margin:0;padding:0;flex:1;display:grid;grid-template-columns:1fr 1fr;gap:6px 12px}
+.fleet li{display:flex;align-items:center;gap:7px;font-size:13px;cursor:pointer}
+.fleet li i{width:10px;height:10px;border-radius:3px;background:var(--sc)}
+.fleet li span{flex:1;color:var(--ink-2);font-weight:600}
+.fleet li b{font-family:var(--display);font-size:16px}
+/* alerts */
+.akinds{margin:12px -4px 4px}
+.ahead small{font-weight:600;color:var(--ink-2);margin-left:4px}
+/* status ring around the live marker: green moving, blue parked, grey offline, red alarm */
+.nowicon{box-shadow:0 0 0 3px var(--sc,transparent),0 2px 8px rgba(0,0,0,.3)!important}
+.nowicon.st-alarm{animation:alarmRing 1s infinite}
+@keyframes alarmRing{50%{box-shadow:0 0 0 8px color-mix(in srgb,var(--signal) 35%,transparent),0 2px 8px rgba(0,0,0,.3)}}
+/* map popups as cards */
+.leaflet-popup-content-wrapper{border-radius:14px!important;box-shadow:var(--shadow)!important;background:var(--surface)!important;color:var(--ink)!important}
+.leaflet-popup-content{margin:12px 14px!important;font:13.5px/1.45 "Figtree",sans-serif!important}
+.leaflet-popup-content b{font-size:14px}
+.leaflet-popup-tip{background:var(--surface)!important}
+/* the 12-hour time picker */
+.tpick{display:inline-flex;align-items:center;gap:2px;border:1px solid var(--line);border-radius:10px;background:var(--surface);padding:2px 4px}
+.tpick select{border:0;background:none;font:600 14px "Figtree",sans-serif;color:var(--ink);padding:5px 2px;appearance:none;-webkit-appearance:none;text-align:center}
+.tpick b{color:var(--ink-2)}
+.tpick select[data-tp="ap"]{color:var(--river);font-weight:800;padding-left:4px}
+#tab-play .pbgrid .tpick{width:100%;justify-content:center}
+.alist .meta .atime{color:var(--ink);font-weight:700}
+#tab-play .pbgrid{grid-template-columns:1fr 1fr!important}
+#tab-play .pbgrid label:first-child{grid-column:1 / -1}
+.tpick select{border:0!important;background:none!important;width:auto!important;min-width:0!important;box-shadow:none!important;padding:6px 3px!important;margin:0!important}
+.tpick{padding:2px 6px}
+</style>
 </head>
 <body>
 <main id="mapwrap"><div id="map" aria-label="Map"></div></main>
@@ -1179,6 +1234,8 @@ button,nav,.qa,.round,.tag,.fchips,.rrange,.pbtop,#range,.appnav{-webkit-user-se
   </div>
 
   <div class="head hero" id="hero"></div>
+  <div class="addrline" id="addrline"></div>
+  <div class="statusstrip" id="statusstrip"></div>
   <div class="facts" id="facts"></div>
   <div class="actions" id="actions"></div>
   <div id="herodetail"></div>
@@ -1515,7 +1572,8 @@ function drawTrail(id, main){
   const ic = devIcon(id), big = ic !== "dot";
   const kind = isGps(id) ? "GPS" : "TAG";
   const hdg = last.course != null && (last.speed || 0) > 3 ? `<span class="hdg" style="transform:rotate(${Math.round(last.course)}deg)"></span>` : "";
-  L.marker([last.lat,last.lon], {icon: L.divIcon({className:"", html:`<div class="nowicon${big ? " ic" : ""}" style="--c:${color}">${hdg}${iconSvg(ic, "#fff")}<span class="kind ${kind.toLowerCase()}">${kind}</span></div>`, iconSize: big ? [34,34] : [18,18]}), zIndexOffset: main ? 950 : 900})
+  const dvs = S.devices.find(x => x.id === id), stc = dvs ? devStatus(dvs) : null;
+  L.marker([last.lat,last.lon], {icon: L.divIcon({className:"", html:`<div class="nowicon${big ? " ic" : ""} st-${stc?.key || "none"}" style="--c:${color};--sc:${stc?.c || color}">${hdg}${iconSvg(ic, "#fff")}<span class="kind ${kind.toLowerCase()}">${kind}</span></div>`, iconSize: big ? [34,34] : [18,18]}), zIndexOffset: main ? 950 : 900})
     .bindPopup(`<b>${esc(devName(id))}</b><br>` + reportPopup(last))
     .addTo(trailLayer);
 }
@@ -1919,6 +1977,7 @@ function bestPoint(d){
   const e = estFor(d.id);
   return e || (d.last && d.last.lat != null ? d.last : null);
 }
+UI.sat = '<path d="M13 7 9 3 5 7l4 4"/><path d="m17 11 4 4-4 4-4-4"/><path d="m8 12 4 4 6-6-4-4Z"/><path d="m16 8 3-3"/><path d="M9 21a6 6 0 0 0-6-6"/>';
 UI.play = '<circle cx="12" cy="12" r="9"/><path d="M10 8.5 15.5 12 10 15.5z" fill="currentColor"/>';
 UI.chart = '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>';
 UI.follow = '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/><circle cx="12" cy="12" r="7.5"/>';
@@ -2361,6 +2420,46 @@ function toggleSelect(id){
 }
 const EYE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
 const avatar = d => `<span class="av${d.last_error ? " err" : ""}" style="--c:${d.color}">${iconSvg(d.icon, "#fff") || '<span class="blank"></span>'}</span>`;
+/* ---------- Monitor: the status panel of a GPS tracker (like the info panel of tracker apps) ---------- */
+function gsmBars(d){
+  const r = d.last?.extra?.rssi, sig = (d.state?.signal || "").toLowerCase();
+  if (typeof r === "number") return r <= 5 ? Math.max(0, Math.min(4, Math.round(r))) : r <= 31 ? Math.round(r / 31 * 4) : Math.round(Math.min(100, r) / 25);
+  if (sig) return /strong|excellent|good/.test(sig) ? 4 : /normal|medium|fair/.test(sig) ? 3 : /weak|low|poor/.test(sig) ? 1 : 2;
+  return null;
+}
+const BARS = n => `<span class="bars">${[1, 2, 3, 4].map(k => `<i class="${n != null && k <= n ? "on" : ""}" style="height:${k * 25}%"></i>`).join("")}</span>`;
+function renderStatusStrip(){
+  const box = $("#statusstrip"), d = S.devices.find(x => x.id === S.selected);
+  renderAddrLine(d);
+  if (!d || !isGps(d.id)) { box.innerHTML = ""; return; }
+  const p = d.last || {}, x = p.extra || {}, st = d.state || {}, b = bikeState(d);
+  const fresh = p.ts && Date.now() / 1000 - p.ts < 600;
+  const v = fresh && p.speed != null ? Math.round(p.speed) : 0;
+  const acc = x.ignition ?? st.acc;
+  const volts = x.power ?? st.volts, vc = volts == null ? "var(--off)" : volts < 11.8 ? "var(--signal)" : volts < 12.2 ? "var(--amber)" : "var(--ok)";
+  const g = st.gps, sats = x.sat, gl = g === "fixed" || x.valid ? "Locked" : g === "on" ? "Searching" : g === "off" ? "Asleep" : sats != null ? "Locked" : "-";
+  const bars = gsmBars(d), lim = speedLimit();
+  const guard = b.key === "guard" ? ["Armed", "var(--park)"] : b.cls === "alert" ? ["ALARM", "var(--signal)"] : d.watch_on ? ["Watching", "var(--signal)"] : b.cls === "run" ? ["Riding", "var(--ok)"] : ["Off", "var(--off)"];
+  const T = (icon, label, val, sub, color, extra = "") => `<div class="st-tile ${extra}" style="--tc:${color}"><span class="st-ic">${icon}</span><b>${val}</b><small>${label}${sub ? ` · ${sub}` : ""}</small></div>`;
+  box.innerHTML =
+    T(ui("speed"), "Speed", `${v}<i>km/h</i>`, v > lim ? "over limit" : fresh ? "now" : "parked", v > lim ? "var(--signal)" : v > 2 ? "var(--ok)" : "var(--ink-2)") +
+    T(ui("ring"), "Engine", acc === true ? "ON" : acc === false ? "OFF" : "-", "ACC", acc === true ? "var(--ok)" : "var(--ink-2)") +
+    T(ui("watch"), "Guard", guard[0], "", guard[1]) +
+    T(ui("sat"), "GPS", sats != null ? `${sats}<i>sats</i>` : gl, sats != null ? gl : "", gl === "Locked" ? "var(--ok)" : gl === "Searching" ? "var(--amber)" : "var(--off)") +
+    T(BARS(bars), "GSM signal", bars == null ? "-" : ["None", "Weak", "Fair", "Good", "Strong"][bars], "", bars == null ? "var(--off)" : bars >= 3 ? "var(--ok)" : bars >= 2 ? "var(--amber)" : "var(--signal)", "gsm") +
+    T(ui("batt"), "Battery", volts != null ? `${Number(volts).toFixed(1)}<i>V</i>` : "-", x.battery != null ? `${Math.round(x.battery)}%` : "", vc);
+}
+/* the street address under the name, for every device */
+function renderAddrLine(d){
+  const el = $("#addrline"), p = d && bestPoint(d);
+  if (!p || p.lat == null || S.settings.show_address === "0") { el.innerHTML = ""; return; }
+  const key = `${p.lat.toFixed(5)},${p.lon.toFixed(5)}`;
+  if (el.dataset.key === key && el.innerHTML) return;
+  el.dataset.key = key;
+  el.innerHTML = `${PIN}<span>${p.lat.toFixed(5)}, ${p.lon.toFixed(5)}</span><button class="addrcopy" title="Copy coordinates">Copy</button>`;
+  el.querySelector(".addrcopy").onclick = () => copyText(`${p.lat.toFixed(6)}, ${p.lon.toFixed(6)}`).then(ok => toast(ok ? "Coordinates copied" : "Could not copy"));
+  lookupAddr(p).then(a => { if (a && el.dataset.key === key) el.querySelector("span").textContent = a; });
+}
 function renderTags(){
   const box = $("#tags");
   box.innerHTML = S.devices.filter(d => !d.hidden).map(d => `
@@ -2503,7 +2602,7 @@ function bikeStateBadge(d){
 function renderHero(){
   renderFacts(); renderActions();
   const h = $("#hero"), d = S.devices.find(x => x.id === S.selected);
-  if (!d) { h.innerHTML = `<div class="who"><h1>${t("No tags yet.")}</h1></div>`; $("#herodetail").innerHTML = ""; return; }
+  if (!d) { h.innerHTML = `<div class="who"><h1>${t("No tags yet.")}</h1></div>`; $("#herodetail").innerHTML = ""; renderStatusStrip(); return; }
   const age = d.last_ts ? Date.now()/1000 - d.last_ts : Infinity;
   const fresh = age <= 900 ? 1 : Math.max(0, 1 - Math.log(age/900) / Math.log(172800/900));
   const C = 2 * Math.PI * 29, place = d.last ? (d.last.semantic || placeAt(d.last)) : null;
@@ -2519,6 +2618,7 @@ function renderHero(){
     <div class="who"><h1>${esc(d.name)}</h1>${isGps(d.id) ? `<div id="bikestate">${bikeStateBadge(d)}</div>` : ""}<p>${line}</p><div data-dist="${esc(d.id)}">${distBadge(d)}</div>${pairDist()}${d.watch_on ? `<span class="watchchip">${d.watch_alerted ? "Moved while watched" : d.watch_lat == null ? "Watch on, waiting for a fresh report" : (d.watch_auto ? "Night guard since " : "Watching since ") + hm(d.watch_since)}</span>` : ""}${d.last_error ? `<button class="flag" data-gosys>${t("Tag problem")}</button>` : ""}</div>
     <div class="herowide">${isGps(d.id) ? gpsStatus(d) : ""}<div class="today" id="today" hidden></div></div>`;
   h.querySelectorAll("[data-gosys]").forEach(b => b.onclick = () => switchTab("system"));
+  renderStatusStrip();
   // status chips, security and the Today card go under the quick buttons, so the buttons sit right under the name
   const wide = h.querySelector(".herowide"); if (wide) $("#herodetail").replaceChildren(wide);
   $("#herodetail").querySelectorAll("[data-pwr]").forEach(b => b.onclick = () => setPowerMode(d, b.dataset.pwr));
@@ -3157,7 +3257,7 @@ function clockRangeRow(pts){
   const base = dayStart(pts[0].ts);
   const cur = S.clip ? `${hm(S.clip.a)} - ${hm(S.clip.z)}` : "";
   return `<div class="clockrow"><span>Clock window</span>
-    <input type="time" id="ckfrom" value="06:00"> <span>to</span> <input type="time" id="ckto" value="07:00">
+    ${timePick("ckfrom", "06:00")} <span>to</span> ${timePick("ckto", "07:00")}
     <button class="btn small" id="ckgo" data-base="${base}">Replay</button>
     ${cur ? `<span class="note">now: ${cur}</span>` : ""}</div>`;
 }
@@ -3181,6 +3281,18 @@ function wireTrips(root, rerender){
     playClip(a, z); closeSheetOnMobile();
   };
 }
+/* a time picker that always shows 12-hour time with AM / PM (the phone's own picker may show 24 h).
+   Its value sits in a hidden input with the given id, as "HH:MM" (24 h) for the code that reads it. */
+function timePick(id, val){
+  const [H, M] = (val || "00:00").split(":").map(Number), h12v = H % 12 || 12, pm = H >= 12;
+  const mins = [...new Set(Array.from({length: 12}, (_, i) => i * 5).concat(M))].sort((a, b) => a - b);
+  return `<span class="tpick"><select data-tp="h" aria-label="Hour">${[12, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map(x => `<option ${x === h12v ? "selected" : ""}>${x}</option>`).join("")}</select><b>:</b><select data-tp="m" aria-label="Minute">${mins.map(x => `<option value="${x}" ${x === M ? "selected" : ""}>${pad(x)}</option>`).join("")}</select><select data-tp="ap" aria-label="AM or PM"><option ${pm ? "" : "selected"}>AM</option><option ${pm ? "selected" : ""}>PM</option></select><input type="hidden" id="${id}" value="${pad(H)}:${pad(M)}"></span>`;
+}
+document.addEventListener("change", e => {
+  const tp = e.target.closest?.(".tpick"); if (!tp) return;
+  let h = +tp.querySelector("[data-tp=h]").value % 12; if (tp.querySelector("[data-tp=ap]").value === "PM") h += 12;
+  tp.querySelector("input[type=hidden]").value = `${pad(h)}:${pad(+tp.querySelector("[data-tp=m]").value)}`;
+});
 /* ---------- Playback tab: pick a date and a from-to time, then replay ---------- */
 function renderPlay(){
   const pane = $("#tab-play");
@@ -3196,8 +3308,8 @@ function renderPlay(){
   const f0 = new Date(Math.max(dayStart(nowS), nowS - 12 * 3600) * 1000), t0 = new Date(nowS * 1000);
   h += `<details class="pbexact" ${S.pbSel === "custom" ? "open" : ""}><summary>Exact date and time</summary><div class="pbgrid">
       <label><span>Date</span><input type="date" id="pb-date" value="${isoDay(nowS)}"></label>
-      <label><span>From</span><input type="time" id="pb-from" value="${pad(f0.getHours())}:${pad(f0.getMinutes())}"></label>
-      <label><span>To</span><input type="time" id="pb-to" value="${pad(t0.getHours())}:${pad(t0.getMinutes())}"></label></div>
+      <label><span>From</span>${timePick("pb-from", `${pad(f0.getHours())}:${pad(f0.getMinutes())}`)}</label>
+      <label><span>To</span>${timePick("pb-to", `${pad(t0.getHours())}:${pad(t0.getMinutes())}`)}</label></div>
     <div class="row" style="margin:4px 0 8px"><button class="btn primary" id="pb-go">${playSvg()} Load &amp; play</button>
       <button class="btn small" id="pb-whole">Whole day</button></div></details>
     <label class="pbcheck"><input type="checkbox" id="pb-skip" ${S.skipPark ? "checked" : ""}><span><b>Skip parking</b> - replay only the moving parts, jump over the time it stood still</span></label>
@@ -3420,22 +3532,35 @@ function alertItem(a){
   return `<li class="${isNew ? "unseen" : ""} ${a.pinned ? "pinned" : ""}" data-id="${a.id}" ${a.lat != null ? `data-lat="${a.lat}" data-lon="${a.lon}"` : ""}>
     <span class="ai ${a.event}">${ui(ic)}</span>
     <span class="msg">${isNew ? '<span class="new">New</span>' : ""}${(() => {
-      const m = /^(GPS|TAG) \u00b7 /.exec(a.message || "");
+      // the time sits in the line below (and the day in the header), so drop "(01 Dec 14:41)" / "(1 Dec 2:41 PM)" from the text
+      const msg = (a.message || "").replace(/\s*\(\d{1,2} [A-Z][a-z]{2} \d{1,2}:\d{2}(?: [AP]M)?\)\s*$/, "");
+      const m = /^(GPS|TAG) \u00b7 /.exec(msg);
       const dv = S.devices.find(x => x.id === a.device_id);
-      return m ? `<span class="kindchip ${m[1].toLowerCase()}" style="--c:${dv?.color || "#0c8599"};margin:0 5px 0 0">${m[1]}</span>${esc(a.message.slice(m[0].length))}` : esc(a.message);
+      return m ? `<span class="kindchip ${m[1].toLowerCase()}" style="--c:${dv?.color || "#0c8599"};margin:0 5px 0 0">${m[1]}</span>${esc(msg.slice(m[0].length))}` : esc(msg);
     })()}</span>
-    <span class="meta">${lbl}, ${ago(a.ts)}${a.lat != null ? ", tap to see on the map" : ""}</span>
+    <span class="meta"><b class="atime">${hm(a.ts)}</b> · ${lbl}, ${ago(a.ts)}${a.lat != null ? " · tap for map" : ""}</span>
     <span class="aact">
       <button data-pin aria-pressed="${!!a.pinned}" title="${a.pinned ? "Kept. Tap to stop keeping it" : "Keep this alert"}" aria-label="${a.pinned ? "Stop keeping" : "Keep"}">${ui("pin")}</button>
       <button data-del title="Delete" aria-label="Delete">${ui("trash")}</button>
     </span></li>`;
+}
+function alertKind(a){
+  const e = a.event || "";
+  if (/^(parkmove|parkmovelow|watch|watchmove|move|alarm|backup|offline|tripstart|panic|guard)$/.test(e)) return "security";
+  if (/^(ignition|ignoff)$/.test(e)) return "engine";
+  if (/^(enter|exit|tripend|speed)$/.test(e)) return "places";
+  if (/^(lowvolt|voltok|alarminfo)$/.test(e)) return "battery";
+  return "other";
 }
 function renderAlerts(){
   const pane = $("#tab-alerts");
   const canNotify = "Notification" in window;
   // the newest 300 come with every refresh; older pages stay once loaded ("Show older")
   const all = [...S.alerts, ...(S.older || []).filter(o => !S.alerts.some(a => a.id === o.id))];
-  const kept = all.filter(a => a.pinned), rest = all.filter(a => !a.pinned);
+  const AK = alertKind, kinds = [["all", "All"], ["security", "Security"], ["engine", "Engine"], ["places", "Places & trips"], ["battery", "Battery"], ["other", "Other"]];
+  S.alertKind = S.alertKind || "all";
+  const vis = S.alertKind === "all" ? all : all.filter(a => AK(a) === S.alertKind);
+  const kept = vis.filter(a => a.pinned), rest = vis.filter(a => !a.pinned);
   const readCount = rest.filter(a => a.seen && !S.freshAlerts?.has(a.id)).length;
   let html = `<div class="pghead"><h2>Alerts</h2><span>${all.length} kept${S.unseen ? ` · ${S.unseen} new` : ""}</span></div>`;
   if (S.health && !S.health.notify) html += `<div class="sugg" style="margin-top:12px"><b>Get alerts on your phone</b><span class="meta">Takes a minute with the free ntfy app.</span><div class="row"><button class="btn small primary" data-gonotify>Set up phone alerts</button></div></div>`;
@@ -3444,8 +3569,14 @@ function renderAlerts(){
     ${canNotify && Notification.permission !== "granted" ? `<button class="btn small" id="bnotify">${t("Turn on browser alerts")}</button>` : ""}</div>
     <p class="note" style="margin:4px 0 0">Alerts are marked read once you see them. Tap the bookmark to keep one; kept alerts are never deleted automatically.</p>`;
   if (!S.alerts.length) html += `<div class="empty">No alerts. You get one when a watched tag moves, a tag arrives at or leaves a place with alerts on, a tag goes silent, and every morning with yesterday's summary.</div>`;
+  html += `<div class="fchips akinds">${kinds.map(([k, l]) => { const n = k === "all" ? all.length : all.filter(a => AK(a) === k).length; return n || k === "all" ? `<button data-ak="${k}" aria-pressed="${S.alertKind === k}">${l} <b>${n}</b></button>` : ""; }).join("")}</div>`;
   if (kept.length) html += `<div class="ahead">Kept</div><ul class="alist">${kept.map(alertItem).join("")}</ul>`;
-  if (rest.length) html += `${kept.length ? `<div class="ahead">Recent</div>` : ""}<ul class="alist">${rest.map(alertItem).join("")}</ul>`;
+  // grouped by day: Today, Yesterday, then the date
+  const today0 = dayStart(Date.now() / 1000), groups = [];
+  for (const a of rest) { const k = dayStart(a.ts); if (!groups.length || groups[groups.length - 1][0] !== k) groups.push([k, []]); groups[groups.length - 1][1].push(a); }
+  for (const [k, list] of groups)
+    html += `<div class="ahead">${k === today0 ? "Today" : k === today0 - 86400 ? "Yesterday" : new Date(k * 1000).toLocaleDateString("en-GB", {weekday: "long", day: "numeric", month: "short"})} <small>${list.length}</small></div><ul class="alist">${list.map(alertItem).join("")}</ul>`;
+  if (!vis.length && all.length) html += `<div class="empty">No ${kinds.find(x => x[0] === S.alertKind)[1].toLowerCase()} alerts.</div>`;
   const unkeptNew = S.alerts.filter(a => !a.pinned).length;
   if (rest.length && (S.olderMore ?? unkeptNew >= 300))
     html += `<div class="row" style="justify-content:center;margin:10px 0"><button class="btn small" id="olderbtn">Show older alerts</button></div>`;
@@ -3469,6 +3600,7 @@ function renderAlerts(){
     const r = await api("/api/alerts/clear-read", {method:"POST"}); S.alerts = r.alerts; renderAlerts(); toast(`Deleted ${r.deleted}`);
   };
   const bn = $("#bnotify"); if (bn) bn.onclick = async () => { await Notification.requestPermission(); renderAlerts(); };
+  pane.querySelectorAll("[data-ak]").forEach(b => b.onclick = () => { S.alertKind = b.dataset.ak; renderAlerts(); });
   const gn = pane.querySelector("[data-gonotify]"); if (gn) gn.onclick = () => switchTab("settings");
   pane.querySelectorAll(".alist li").forEach(li => {
     const id = +li.dataset.id;
@@ -3526,7 +3658,8 @@ function num(key, label, help, unit, attrs = ""){
   return `<div class="field"><div class="lbl"><b>${label}</b>${help ? `<span>${help}</span>` : ""}</div>
     <div class="row" style="gap:10px;flex:none"><input type="number" data-s="${key}" value="${esc(S.settings[key] ?? "")}" ${attrs}>${unit ? `<span class="unit">${unit}</span>` : ""}</div></div>`;
 }
-const hourOpts = v => Array.from({length: 24}, (_, h) => `<option value="${h}" ${+v === h ? "selected" : ""}>${pad(h)}:00</option>`).join("");
+const h12 = h => `${h % 12 || 12}:00 ${h < 12 ? "AM" : "PM"}`;
+const hourOpts = v => Array.from({length: 24}, (_, h) => `<option value="${h}" ${+v === h ? "selected" : ""}>${h12(h)}</option>`).join("");
 function renderSettings(){
   setTimeout(() => document.querySelectorAll("#s-theme button").forEach(btn => btn.onclick = () => {
     try { localStorage.setItem("tt-theme", btn.dataset.theme); } catch(e) {}
@@ -3534,7 +3667,7 @@ function renderSettings(){
   }), 0);
   const s = S.settings, pane = $("#tab-settings");
   const topic = (s.notify_url || "").match(/^https:\/\/ntfy\.sh\/([\w-]+)$/)?.[1];
-  const hours = Array.from({length: 24}, (_, h) => `<option value="${h}" ${+s.summary_hour === h ? "selected" : ""}>${pad(h)}:00</option>`).join("");
+  const hours = Array.from({length: 24}, (_, h) => `<option value="${h}" ${+s.summary_hour === h ? "selected" : ""}>${h12(h)}</option>`).join("");
   pane.innerHTML = `
   ${window.TagTrailApp && s.public_url && location.origin.replace(/\/$/, "") !== s.public_url.replace(/\/$/, "") ? `<section class="card" style="border-color:var(--river)"><h3>Use TagTrail without VPN</h3>
     <p class="note">This app connects to <code>${esc(location.host)}</code>, which needs your home Wi-Fi or Tailscale. Switch it to the internet address and it works anywhere, password protected:</p>
@@ -4046,6 +4179,18 @@ function devStatus(d){
   return {key: "parked", label: "Still", c: "var(--park)"};
 }
 const PIN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>';
+/* the whole fleet at a glance: a ring split by status, with the counts */
+function fleetDonut(all, st){
+  if (!all.length) return "";
+  const parts = [["moving", "Moving", "var(--ok)"], ["parked", "Parked", "var(--park)"], ["alarm", "Alarm", "var(--signal)"], ["offline", "Offline", "var(--off)"]]
+    .map(([k, l, c]) => [k, l, c, all.filter(d => st[d.id].key === k).length]);
+  const R = 34, C = 2 * Math.PI * R; let off = 0;
+  const rings = parts.filter(x => x[3]).map(([k, l, c, n]) => { const len = C * n / all.length, seg = `<circle r="${R}" cx="44" cy="44" fill="none" stroke="${c}" stroke-width="12" stroke-dasharray="${len.toFixed(1)} ${(C - len).toFixed(1)}" stroke-dashoffset="${(-off).toFixed(1)}" transform="rotate(-90 44 44)"/>`; off += len; return seg; }).join("");
+  const online = all.length - parts[3][3];
+  return `<div class="fleet"><svg viewBox="0 0 88 88" class="donut"><circle r="${R}" cx="44" cy="44" fill="none" stroke="var(--mist)" stroke-width="12"/>${rings}
+      <text x="44" y="42" text-anchor="middle" class="dn">${online}/${all.length}</text><text x="44" y="56" text-anchor="middle" class="dl">online</text></svg>
+    <ul>${parts.map(([k, l, c, n]) => `<li data-ff="${k}" style="--sc:${c}"><i></i><span>${l}</span><b>${n}</b></li>`).join("")}</ul></div>`;
+}
 function renderDevices(){
   const pane = $("#tab-devices");
   const all = S.devices.filter(d => !d.hidden);
@@ -4056,7 +4201,7 @@ function renderDevices(){
   const q = (S.devQuery || "").toLowerCase();
   const list = all.filter(d => (S.devFilter === "all" || st[d.id].key === S.devFilter) && (!q || d.name.toLowerCase().includes(q)));
   const count = k => k === "all" ? all.length : all.filter(d => st[d.id].key === k).length;
-  let h = `<div class="pghead"><h2>Devices</h2><span>${all.length} device${all.length === 1 ? "" : "s"}</span></div>
+  let h = `<div class="pghead"><h2>Devices</h2><span>${all.length} device${all.length === 1 ? "" : "s"}</span></div>${fleetDonut(all, st)}
     ${all.length > 3 ? `<input class="dsearch" id="dq" placeholder="Search devices" value="${esc(S.devQuery || "")}">` : ""}
     <div class="fchips" role="group" aria-label="Filter">${F.map(([k, l, c]) => `<button data-f="${k}" aria-pressed="${S.devFilter === k}" style="--sc:${c}">${k === "all" ? "" : '<span class="dotc"></span>'}${l} <b>${count(k)}</b></button>`).join("")}</div>
     <ul class="devlist">`;
@@ -4097,6 +4242,7 @@ function renderDevices(){
   pane.innerHTML = h;
   const dq = $("#dq"); if (dq) dq.oninput = () => { S.devQuery = dq.value; const pos = dq.selectionStart; renderDevices(); const n = $("#dq"); n.focus(); n.setSelectionRange(pos, pos); };
   pane.querySelectorAll("[data-f]").forEach(b => b.onclick = () => { S.devFilter = b.dataset.f; renderDevices(); });
+  pane.querySelectorAll("[data-ff]").forEach(li => li.onclick = () => { S.devFilter = S.devFilter === li.dataset.ff ? "all" : li.dataset.ff; renderDevices(); });
   const select = id => { S.selected = id; S.visible = new Set([id]); renderTags(); };
   pane.querySelectorAll("[data-open]").forEach(el => el.onclick = async () => {
     select(el.dataset.open); switchTab("trail"); if (mobile()) sheet("half"); await loadTracks(false);

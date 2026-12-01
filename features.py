@@ -75,7 +75,7 @@ def check_silent(c):
         if lp.get("lat") is not None:
             name = analysis.label_place(lp["lat"], lp["lon"], places)
             where = f", last near {name}" if name else ""
-        when = datetime.datetime.fromtimestamp(last).strftime("%d %b %H:%M")
+        when = analysis.ampm(last)
         events.emit(c, d["id"], None, "silent", now,
                     f"{d['name']} has not been seen for {_fmt_dur((now - last) / 60)} (last seen {when}{where})",
                     lp.get("lat"), lp.get("lon"))
@@ -587,7 +587,7 @@ def offline_check(c):
     last = int(db.get_status(c).get("alive", "0") or 0)
     gap = time.time() - last
     if last and gap > 10 * 60:
-        since = datetime.datetime.fromtimestamp(last).strftime("%d %b %H:%M")
+        since = analysis.ampm(last)
         events.emit(c, "*", None, "system", int(time.time()),
                     f"TagTrail was offline for {_fmt_dur(gap / 60)} (since {since}). Probably a power or internet cut. Tracking is back on.")
     db.set_status(c, alive=int(time.time()), started=int(time.time()))

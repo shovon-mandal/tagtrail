@@ -290,7 +290,7 @@ def emit(c, device_id, place_id, event, ts, text, lat=None, lon=None, url=None):
                 where = ""
         if where:
             text = f"{text} at {where}"
-    msg = text if event in ("summary", "weekly") else f"{text} ({datetime.datetime.fromtimestamp(ts).strftime('%d %b %H:%M')})"
+    msg = text if event in ("summary", "weekly") else f"{text} ({analysis.ampm(ts)})"
     # which kind of tracker saw it: a live GPS fix, or a Bluetooth tag a passing phone happened to see
     # ("*" = about TagTrail itself or every device: no label)
     kind = "GPS" if (device_id or "").startswith("gps:") else "TAG" if device_id and device_id != "*" else ""

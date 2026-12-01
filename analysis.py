@@ -224,3 +224,11 @@ def maps_link(lat, lon):
     # %2C for the comma between lat and lon: a raw comma breaks ntfy's Actions header, which
     # is itself comma-separated (it caused "400 Bad Request" on every alert that had a location)
     return f"https://www.google.com/maps/search/?api=1&query={lat:.6f}%2C{lon:.6f}"
+
+
+def ampm(ts, date=True):
+    """'1 Dec 2:32 PM' (or just '2:32 PM') - 12-hour time for texts and phone alerts."""
+    import datetime
+    d = datetime.datetime.fromtimestamp(ts)
+    t = f"{d.hour % 12 or 12}:{d.minute:02d} {'AM' if d.hour < 12 else 'PM'}"
+    return f"{d.day} {d.strftime('%b')} {t}" if date else t
