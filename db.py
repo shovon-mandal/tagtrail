@@ -61,6 +61,7 @@ DEFAULT_SETTINGS = {
     "speed_alert_kmh": "0",       # GPS trackers: alert above this speed (0 = off)
     "report_speed_kmh": "60",     # Reports: speed counted as overspeed when no speed alert is set
     "notify_mute": "{}",          # (old form of notify_prefs, still read)
+    "notify_sound": "{}",         # JSON {alert group: true = with sound / false = silent} - only changed ones; see events.DEFAULT_SILENT
     "notify_prefs": "{}",         # JSON {device_id or "*": {alert group: on/off}} - only changed switches; see events.GROUPS
     "loud_alarm": "0",            # theft alerts as a loud, repeating alarm (ntfy urgent). Off: every alert is a normal notification
     "away_alert": "1",            # GPS: bike moving while the owner's phone is somewhere else -> possible theft
@@ -206,6 +207,22 @@ def init():
         if not c.execute("SELECT 1 FROM settings WHERE key='notify_defaults_v2'").fetchone():
             c.execute("UPDATE settings SET value='{}' WHERE key IN ('notify_prefs', 'notify_mute')")
             c.execute("INSERT INTO settings(key, value) VALUES ('notify_defaults_v2', '1')")
+        # once more: riding without you, tracker alarms, went silent and TagTrail problems are now
+        # on by default (the last three without sound) - forget any older "off" for these four
+        if not c.execute("SELECT 1 FROM settings WHERE key='notify_defaults_v3'").fetchone():
+            row = c.execute("SELECT value FROM settings WHERE key='notify_prefs'").fetchone()
+            try:
+                prefs = json.loads(row[0]) if row and row[0] else {}
+            except ValueError:
+                prefs = {}
+            for dev in list(prefs):
+                for g in ("away", "alarm", "offline", "system"):
+                    (prefs[dev] or {}).pop(g, None)
+                if not prefs[dev]:
+                    del prefs[dev]
+            c.execute("UPDATE settings SET value=? WHERE key='notify_prefs'", (json.dumps(prefs),))
+            c.execute("UPDATE settings SET value='1' WHERE key='away_alert'")
+            c.execute("INSERT INTO settings(key, value) VALUES ('notify_defaults_v3', '1')")
         cols = [r[1] for r in c.execute("PRAGMA table_info(devices)")]
         if "removed" not in cols:
             c.execute("ALTER TABLE devices ADD COLUMN removed INTEGER NOT NULL DEFAULT 0")

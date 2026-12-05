@@ -34,13 +34,14 @@ URGENT = {"watch", "watchmove", "system", "alarm", "ignition", "backup", "parkmo
 # security alerts ring the phone; everything else is kept quietly in the Alerts tab until
 # the owner switches it on. A switched-off alert is still stored and listed in Alerts.
 GROUPS = {
-    # on by default - only these two ring the phone out of the box:
+    # on by default, with sound: the theft signals
     "theft": ("parkmove", "parkmovelow", "watch", "watchmove", "move"),   # moved while parked
     "engine": ("ignition",),                                             # engine started (it was parked)
-    # everything else - off by default, one switch each (Monitor > bell, or Me > Notifications)
+    "away": ("away",),                                                   # riding without the owner's phone
+    # on by default, WITHOUT sound (shown, no ring): needed for safety, not worth a ring
     "alarm": ("alarm", "backup"),
     "offline": ("offline",),
-    "away": ("away",),
+    # everything else - off by default, one switch each (Monitor > bell, or Me > Notifications)
     "tripstart": ("tripstart",),
     "tripend": ("tripend",),
     "engineoff": ("ignoff",),
@@ -51,9 +52,10 @@ GROUPS = {
     "silent": ("silent",),
     "guard": ("guard",),
     "reports": ("summary", "weekly"),
-    "system": ("system",),
+    "system": ("system",),                                               # on, silent
 }
-DEFAULT_ON = {"theft", "engine"}
+DEFAULT_ON = {"theft", "engine", "away", "alarm", "offline", "system"}
+DEFAULT_SILENT = {"alarm", "offline", "system"}       # shown on the phone without sound or vibration
 GROUP_OF = {ev: g for g, evs in GROUPS.items() for ev in evs}
 NEVER_MUTED = {"panic"}                    # you pressed it yourself
 
@@ -90,6 +92,19 @@ def muted(settings, device_id, event):
     return bool(g) and not group_on(settings, device_id, g)
 
 
+def group_silent(settings, event):
+    """True when this kind of alert should appear without sound (ntfy 'low'). The owner's
+    choice per kind is in notify_sound {group: true = sound / false = silent}."""
+    g = GROUP_OF.get(event)
+    if not g:
+        return False
+    try:
+        v = (json.loads(settings.get("notify_sound") or "{}") or {}).get(g)
+    except ValueError:
+        v = None
+    return (not v) if v is not None else g in DEFAULT_SILENT
+
+
 def in_hours(hour, start, end):
     """True if `hour` is inside [start, end), where the window may wrap past midnight."""
     start, end = int(start) % 24, int(end) % 24
@@ -110,28 +125,32 @@ def deliver(settings, title, message, event=None, lat=None, lon=None, quiet=Fals
     token = settings.get("notify_token", "") if main == settings.get("notify_url", "") else ""
     global MAIN_FAIL
     loud = settings.get("loud_alarm", "0") == "1"
-    if main and send_notification(main, title, message, event, lat, lon, quiet, token=token, loud=loud):
+    silent = group_silent(settings, event)
+    if main and send_notification(main, title, message, event, lat, lon, quiet, token=token, loud=loud, silent=silent):
         MAIN_FAIL = None
         return "main"
     MAIN_FAIL = LAST_FAIL                  # why the main one failed (the backup's success resets LAST_FAIL)
     backup = settings.get("notify_url2", "")
     if backup and backup != main and settings.get("notify_backup", "1") == "1":
         if send_notification(backup, title, message, event, lat, lon, quiet,
-                             token=settings.get("notify_token2", ""), loud=loud):
+                             token=settings.get("notify_token2", ""), loud=loud, silent=silent):
             return "backup"
     return ""
 
 
-def priority_for(event, quiet, loud):
+def priority_for(event, quiet, loud, silent=False):
     """ntfy priority. 'urgent' is the loud, repeating alarm that rings through silent mode: only
-    when the owner switched on the loud alarm (Me > Notifications). Otherwise a normal notification."""
+    when the owner switched on the loud alarm (Me > Notifications). Otherwise a normal notification.
+    A kind set to silent comes as 'low': in the notification list, no sound, no vibration."""
+    if silent:
+        return "min" if quiet else "low"
     p = "min" if quiet and event not in URGENT else PRIORITY.get(event, "default")
     if p == "urgent" and not loud:
         p = "high"                         # normal sound, shown on top - not the alarm
     return p
 
 
-def send_notification(url, title, message, event=None, lat=None, lon=None, quiet=False, token="", loud=False):
+def send_notification(url, title, message, event=None, lat=None, lon=None, quiet=False, token="", loud=False, silent=False):
     """POST to ntfy.sh (or any webhook). ntfy reads the headers: priority, emoji tag,
     and a tap action that opens the location in Google Maps."""
     if not url:
@@ -140,7 +159,7 @@ def send_notification(url, title, message, event=None, lat=None, lon=None, quiet
         return str(s).encode("ascii", "ignore").decode()
     headers = {"Title": ascii_header(title) or "TagTrail",
                "Tags": TAGS.get(event, "round_pushpin"),
-               "Priority": priority_for(event, quiet, loud)}
+               "Priority": priority_for(event, quiet, loud, silent)}
     # Tapping the notification opens TagTrail itself at its Alerts page (the phone app catches
     # the tagtrail:// deep link; on anything else it harmlessly does nothing). Google Maps is a
     # separate "Open map" button, so a tap never jumps straight to the map.
