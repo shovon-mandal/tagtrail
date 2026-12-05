@@ -34,13 +34,14 @@ URGENT = {"watch", "watchmove", "system", "alarm", "ignition", "backup", "parkmo
 # security alerts ring the phone; everything else is kept quietly in the Alerts tab until
 # the owner switches it on. A switched-off alert is still stored and listed in Alerts.
 GROUPS = {
-    # security - on by default
-    "theft": ("parkmove", "parkmovelow", "watch", "watchmove", "move", "away"),
-    "engine": ("ignition",),
+    # on by default - only these two ring the phone out of the box:
+    "theft": ("parkmove", "parkmovelow", "watch", "watchmove", "move"),   # moved while parked
+    "engine": ("ignition",),                                             # engine started (it was parked)
+    # everything else - off by default, one switch each (Monitor > bell, or Me > Notifications)
     "alarm": ("alarm", "backup"),
     "offline": ("offline",),
+    "away": ("away",),
     "tripstart": ("tripstart",),
-    # everything else - off by default
     "tripend": ("tripend",),
     "engineoff": ("ignoff",),
     "places": ("enter", "exit"),
@@ -50,10 +51,11 @@ GROUPS = {
     "silent": ("silent",),
     "guard": ("guard",),
     "reports": ("summary", "weekly"),
+    "system": ("system",),
 }
-DEFAULT_ON = {"theft", "engine", "alarm", "offline", "tripstart"}
+DEFAULT_ON = {"theft", "engine"}
 GROUP_OF = {ev: g for g, evs in GROUPS.items() for ev in evs}
-NEVER_MUTED = {"system", "panic"}
+NEVER_MUTED = {"panic"}                    # you pressed it yourself
 
 
 def notify_prefs(settings):
@@ -383,7 +385,7 @@ def emit(c, device_id, place_id, event, ts, text, lat=None, lon=None, url=None):
     if url is None:
         url = settings.get("notify_url", "")
     # this device's phone alerts switched off, or this kind muted for it: keep it in the
-    # Alerts tab only. (TagTrail problems and Panic always reach the phone.)
+    # Alerts tab only. (Panic always reaches the phone.)
     if url and event not in NEVER_MUTED and (not db.device_notifies(c, device_id) or muted(settings, device_id, event)):
         url = ""
     if url:

@@ -201,6 +201,11 @@ def init():
         c.execute("DELETE FROM settings WHERE key='poll_minutes'")   # replaced by poll_seconds
         # migrate: old provider server address → new one
         c.execute("UPDATE settings SET value='43.155.30.101,8305' WHERE key='sms_alt_server' AND value='39.109.70.77,8011'")
+        # once: phone alerts back to the new default - only "moved while parked" and "engine
+        # started" ring the phone; switches changed earlier would otherwise keep the old mix
+        if not c.execute("SELECT 1 FROM settings WHERE key='notify_defaults_v2'").fetchone():
+            c.execute("UPDATE settings SET value='{}' WHERE key IN ('notify_prefs', 'notify_mute')")
+            c.execute("INSERT INTO settings(key, value) VALUES ('notify_defaults_v2', '1')")
         cols = [r[1] for r in c.execute("PRAGMA table_info(devices)")]
         if "removed" not in cols:
             c.execute("ALTER TABLE devices ADD COLUMN removed INTEGER NOT NULL DEFAULT 0")
