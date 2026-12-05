@@ -141,7 +141,8 @@ def deliver(settings, title, message, event=None, lat=None, lon=None, quiet=Fals
 def priority_for(event, quiet, loud, silent=False):
     """ntfy priority. 'urgent' is the loud, repeating alarm that rings through silent mode: only
     when the owner switched on the loud alarm (Me > Notifications). Otherwise a normal notification.
-    A kind set to silent comes as 'low': in the notification list, no sound, no vibration."""
+    A kind set to silent comes as 'low' (no sound) and tagged tt_vibrate, so the TagTrail app
+    vibrates for it without a sound."""
     if silent:
         return "min" if quiet else "low"
     p = "min" if quiet and event not in URGENT else PRIORITY.get(event, "default")
@@ -158,7 +159,8 @@ def send_notification(url, title, message, event=None, lat=None, lon=None, quiet
     def ascii_header(s):   # ntfy headers must be ASCII; a stray non-ASCII char gives 400
         return str(s).encode("ascii", "ignore").decode()
     headers = {"Title": ascii_header(title) or "TagTrail",
-               "Tags": TAGS.get(event, "round_pushpin"),
+               # tt_vibrate: the TagTrail app shows it on its "vibrate, no sound" channel (other apps: just silent)
+               "Tags": TAGS.get(event, "round_pushpin") + (",tt_vibrate" if silent else ""),
                "Priority": priority_for(event, quiet, loud, silent)}
     # Tapping the notification opens TagTrail itself at its Alerts page (the phone app catches
     # the tagtrail:// deep link; on anything else it harmlessly does nothing). Google Maps is a

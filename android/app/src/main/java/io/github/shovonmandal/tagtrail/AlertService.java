@@ -66,6 +66,7 @@ public class AlertService extends Service {
     static String chTheft(Context ctx) { return "tt_theft_" + key(ctx); }
     static String chAlert(Context ctx) { return "tt_alerts_" + key(ctx); }
     static String chInfo(Context ctx) { return "tt_info_" + key(ctx); }
+    static String chQuiet(Context ctx) { return "tt_quiet_" + key(ctx); }
 
     private static final int RUN_ID = 1;
 
@@ -268,6 +269,17 @@ public class AlertService extends Service {
         alert.setSound(snd ? sound : null, snd ? aa : null);
         nm.createNotificationChannel(alert);
 
+        // safety alerts the owner wants without a sound (tracker alarms, went silent, problems):
+        // shown and vibrating, never a tone
+        NotificationChannel quiet = new NotificationChannel(chQuiet(ctx), "Safety alerts (vibrate, no sound)",
+                NotificationManager.IMPORTANCE_DEFAULT);
+        quiet.setDescription("Tracker alarms, tracker gone silent, TagTrail problems - vibration only");
+        quiet.setSound(null, null);
+        quiet.enableVibration(vib);
+        if (vib) quiet.setVibrationPattern(new long[]{0, 300, 150, 300});
+        quiet.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
+        nm.createNotificationChannel(quiet);
+
         NotificationChannel info = new NotificationChannel(chInfo(ctx), "Reports and info", NotificationManager.IMPORTANCE_LOW);
         info.setDescription("Daily summary, weekly report, back online");
         info.setSound(null, null);
@@ -276,7 +288,7 @@ public class AlertService extends Service {
         // tidy away channels from other combinations
         for (NotificationChannel ch : nm.getNotificationChannels()) {
             String id = ch.getId();
-            if ((id.startsWith("tt_theft_") || id.startsWith("tt_alerts_") || id.startsWith("tt_info_"))
+            if ((id.startsWith("tt_theft_") || id.startsWith("tt_alerts_") || id.startsWith("tt_info_") || id.startsWith("tt_quiet_"))
                     && !id.endsWith(key(ctx))) nm.deleteNotificationChannel(id);
         }
     }
@@ -306,7 +318,10 @@ public class AlertService extends Service {
         String title = m.optString("title", "TagTrail");
         String msg = m.optString("message", "");
         int prio = m.optInt("priority", 3);
-        String ch = prio >= 4 ? chTheft(this) : prio <= 2 ? chInfo(this) : chAlert(this);
+        boolean vibrateOnly = false;             // TagTrail marks "silent" safety alerts with this tag
+        JSONArray tags = m.optJSONArray("tags");
+        if (tags != null) for (int i = 0; i < tags.length(); i++) if ("tt_vibrate".equals(tags.optString(i))) vibrateOnly = true;
+        String ch = vibrateOnly ? chQuiet(this) : prio >= 4 ? chTheft(this) : prio <= 2 ? chInfo(this) : chAlert(this);
         int id = nextId++;
         Notification.Builder b = builder(ch)
                 .setSmallIcon(prio >= 4 ? android.R.drawable.ic_dialog_alert : android.R.drawable.ic_dialog_info)
@@ -320,9 +335,10 @@ public class AlertService extends Service {
         if (Build.VERSION.SDK_INT < 26) {        // channels do this on newer Android
             boolean popup = flag(this, K_POPUP);
             b.setPriority(prio >= 4 ? (popup ? Notification.PRIORITY_HIGH : Notification.PRIORITY_DEFAULT)
+                    : vibrateOnly ? Notification.PRIORITY_DEFAULT
                     : prio <= 2 ? Notification.PRIORITY_LOW : Notification.PRIORITY_DEFAULT);
             int d = 0;
-            if (flag(this, K_SOUND)) d |= Notification.DEFAULT_SOUND;
+            if (flag(this, K_SOUND) && !vibrateOnly) d |= Notification.DEFAULT_SOUND;
             if (flag(this, K_VIBE)) d |= Notification.DEFAULT_VIBRATE;
             b.setDefaults(d);
         }

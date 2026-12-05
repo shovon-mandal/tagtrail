@@ -2034,7 +2034,7 @@ function renderActions(){
     <button id="act-share" class="qa" style="--qc:#ea580c"${none}><span class="qi">${ui("share")}</span>Share</button>
     <a class="qa" style="--qc:#2563eb" href="${p ? mapsDir(p) : "#"}" target="_blank" rel="noopener"${none}><span class="qi">${ui("nav")}</span>Navigate</a>
     ${gps ? `<button id="act-panic" class="panicbtn">${ui("watch")}<b>Panic</b> <small>bike missing? watch, locate fast, share</small></button>` : ""}
-    <label class="notifyrow"><span>${ui("bell")}<b>Phone alerts</b> <small>${notifyOn(d) ? "theft alerts ring, safety alerts silent - <a href='#' id='act-nset'>choose which</a>" : "off - alerts stay in the Alerts tab"}</small></span>
+    <label class="notifyrow"><span>${ui("bell")}<b>Phone alerts</b> <small>${notifyOn(d) ? "theft alerts ring, safety alerts vibrate - <a href='#' id='act-nset'>choose which</a>" : "off - alerts stay in the Alerts tab"}</small></span>
       <input type="checkbox" id="act-notify" role="switch" ${notifyOn(d) ? "checked" : ""}></label>`;
   if (gps) $("#act-panic").onclick = () => panic(d);
   $("#act-notify").onchange = async e => {
@@ -4516,7 +4516,7 @@ function renderMe(){
     <div class="megroup"><h4>Alerts & safety</h4><ul>
       ${row("me-loud", "bell", "#e5484d", "Alarm sound for theft", "Loud repeating alarm instead of a normal notification", S.settings.loud_alarm === "1" ? "On" : "Off")}
       ${row("me-speed", "speed", "#e5484d", "Speeding alert", "Alert when a GPS tracker goes faster", sp ? sp + " km/h" : "Off")}
-      ${row("me-notify", "bell", "#ea580c", "Notifications", "Theft alerts ring, safety alerts silent, the rest off - choose per kind")}
+      ${row("me-notify", "bell", "#ea580c", "Notifications", "Theft alerts ring, safety alerts vibrate, the rest off - choose per kind")}
       ${row("me-alerts", "gear", "#64748b", "Phone alerts setup & sounds", "ntfy / app notifications, quiet hours")}
       ${row("me-alertlist", "warn", "#e08a00", "Alert history", `${S.alerts.length} alerts kept`)}
     </ul></div>
@@ -4594,7 +4594,7 @@ const NGROUPS = {
   reports:   ["Daily & weekly report", "Yesterday's and last week's summary", "cal", false],
   system:    ["TagTrail problems", "Can't get locations from Google / Traccar, service trouble", "warn", true],
 };
-const DEFAULT_SILENT = ["alarm", "offline", "system"];      // on, but shown without sound or vibration
+const DEFAULT_SILENT = ["alarm", "offline", "system"];      // on, vibrate only - no sound
 function soundOn(g){
   let m = {}; try { m = JSON.parse(S.settings.notify_sound || "{}") || {}; } catch(e) {}
   return m[g] != null ? !!m[g] : !DEFAULT_SILENT.includes(g);
@@ -4603,11 +4603,11 @@ async function setSound(g, on){
   let m = {}; try { m = JSON.parse(S.settings.notify_sound || "{}") || {}; } catch(e) {}
   if (on === !DEFAULT_SILENT.includes(g)) delete m[g]; else m[g] = on;   // back to the default: forget it
   try { await saveSettings({notify_sound: JSON.stringify(m)}); } catch(e) { return toast(e.message); }
-  toast(`${NGROUPS[g][0]}: ${on ? "with sound" : "silent - shown without sound or vibration"}`);
+  toast(`${NGROUPS[g][0]}: ${on ? "with sound" : "vibrate only, no sound"}`);
 }
 /* small speaker button beside a switch: sound / silent for that kind (all devices) */
-const sndBtn = (g, on) => `<button class="sndbtn ${soundOn(g) ? "" : "mute"}" data-snd="${g}" ${on ? "" : "hidden"} title="Sound or silent" aria-label="${NGROUPS[g][0]}: ${soundOn(g) ? "with sound" : "silent"}">
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H2v6h4l5 4z"/>${soundOn(g) ? '<path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/>' : '<path d="m22 9-6 6M16 9l6 6"/>'}</svg><small>${soundOn(g) ? "Sound" : "Silent"}</small></button>`;
+const sndBtn = (g, on) => `<button class="sndbtn ${soundOn(g) ? "" : "mute"}" data-snd="${g}" ${on ? "" : "hidden"} title="Sound, or vibrate only" aria-label="${NGROUPS[g][0]}: ${soundOn(g) ? "with sound" : "vibrate only"}">
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H2v6h4l5 4z"/>${soundOn(g) ? '<path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/>' : '<path d="m22 9-6 6M16 9l6 6"/>'}</svg><small>${soundOn(g) ? "Sound" : "Vibrate"}</small></button>`;
 const GPS_GROUPS = ["theft", "engine", "alarm", "offline", "away", "tripstart", "tripend", "engineoff", "places", "speed", "battery", "online"];
 const TAG_GROUPS = ["theft", "places", "silent"];
 const ALL_GROUPS = ["reports", "guard", "system"];
@@ -4709,7 +4709,7 @@ function openQuickAlerts(){
       try { await saveSettings({notify_sound: "{}", away_alert: "1"}); } catch(e) {}
       for (const d of S.devices.filter(x => !x.hidden && isGps(x.id) && x.notify === "0"))
         S.devices = await api(`/api/devices/${encodeURIComponent(d.id)}`, {method:"PATCH", body:{notify: true}});
-      toast("Default: theft alerts with sound; alarms, went silent and problems without sound", 5000);
+      toast("Default: theft alerts with sound; alarms, went silent and problems vibrate only", 5000);
       draw(); renderBell(); renderActions();
     };
   };
@@ -4721,7 +4721,7 @@ function renderNotify(){
   const devs = S.devices.filter(d => !d.hidden);
   const sw = (attrs, on, dis = false) => `<input type="checkbox" class="tgl" ${attrs} ${on ? "checked" : ""} ${dis ? "disabled" : ""}>`;
   const row = (dev, g, dis) => `<li><span class="mi ${NGROUPS[g][3] ? "sec" : ""}">${ui(NGROUPS[g][2])}</span><span class="mt"><b>${NGROUPS[g][0]}</b><span>${NGROUPS[g][1]}${g === "tripstart" ? ` (after ${S.settings.trip_alert_m || 200} m)` : ""}${g === "speed" && +S.settings.speed_alert_kmh ? ` (above ${S.settings.speed_alert_kmh} km/h)` : ""}</span></span>${sndBtn(g, !dis && groupOn(P, dev, g))}${sw(`data-dev="${esc(dev)}" data-g="${g}"`, groupOn(P, dev, g), dis)}</li>`;
-  let h = `<p class="note" style="margin:12px 0 10px">Out of the box <b>Moved while parked</b>, <b>Engine on while parked</b> and <b>Riding without you</b> ring your phone; <b>Tracker alarms</b>, <b>Went silent</b> and <b>TagTrail problems</b> show up without sound. Everything else is still saved in the Alerts tab - switch on what you want. The speaker button sets sound or silent.</p>`;
+  let h = `<p class="note" style="margin:12px 0 10px">Out of the box <b>Moved while parked</b>, <b>Engine on while parked</b> and <b>Riding without you</b> ring your phone; <b>Tracker alarms</b>, <b>Went silent</b> and <b>TagTrail problems</b> vibrate without a sound. Everything else is still saved in the Alerts tab - switch on what you want. The speaker button switches between sound and vibrate-only.</p>`;
   if (S.health && !S.health.notify) h += `<div class="callout">Phone notifications are not set up yet. <a href="#" id="nt-setup">Set them up</a> first.</div>`;
   const loud = S.settings.loud_alarm === "1", awayOn = S.settings.away_alert !== "0";
   h += `<div class="ncard soundcard"><ul class="nlist" style="border-top:0">
@@ -4777,7 +4777,7 @@ function renderNotify(){
       toast("All silent - alerts are still saved in the Alerts tab", 4500);
     } else {
       for (const d of devs) if (d.notify === "0") S.devices = await api(`/api/devices/${encodeURIComponent(d.id)}`, {method:"PATCH", body:{notify: true}});
-      if (k === "security") { await savePrefs({}); await saveSettings({notify_sound: "{}"}); toast("Default: theft alerts with sound; alarms, went silent and problems without sound", 5000); }
+      if (k === "security") { await savePrefs({}); await saveSettings({notify_sound: "{}"}); toast("Default: theft alerts with sound; alarms, went silent and problems vibrate only", 5000); }
       else {
         const P2 = {};
         for (const d of devs) { P2[d.id] = {}; for (const g of (isGps(d.id) ? GPS_GROUPS : TAG_GROUPS)) P2[d.id][g] = true; }
