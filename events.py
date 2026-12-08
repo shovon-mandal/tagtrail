@@ -8,6 +8,7 @@ Notification target (Settings > "Notification URL") can be:
 """
 import datetime
 import json
+import time
 import urllib.request
 
 import analysis
@@ -19,15 +20,17 @@ PRIORITY = {"watch": "urgent", "silent": "high", "move": "high", "exit": "defaul
             "ignition": "high", "ignoff": "default", "lowvolt": "high", "voltok": "low",
             "alarm": "urgent", "alarminfo": "default", "speed": "high", "backup": "urgent",
             "parkmove": "urgent", "parkmovelow": "low", "offline": "urgent", "offlinelow": "high", "online": "low",
-            "tripstart": "high", "tripend": "default", "away": "urgent"}
+            "tripstart": "high", "tripend": "default", "away": "urgent", "unusual": "urgent", "care": "default",
+            "theftmode": "urgent"}
 TAGS = {"watch": "rotating_light", "watchmove": "rotating_light", "silent": "zzz", "move": "warning",
         "enter": "house", "exit": "walking", "summary": "spiral_calendar", "weekly": "bar_chart", "panic": "sos",
         "system": "warning", "guard": "shield",
         "ignition": "key", "ignoff": "stop_button", "lowvolt": "low_battery", "voltok": "battery",
         "alarm": "rotating_light", "alarminfo": "warning", "speed": "racing_car", "backup": "mag",
         "parkmove": "rotating_light", "parkmovelow": "warning", "offline": "rotating_light", "offlinelow": "warning",
-        "online": "white_check_mark", "tripstart": "motor_scooter", "tripend": "round_pushpin", "away": "rotating_light"}
-URGENT = {"watch", "watchmove", "system", "alarm", "ignition", "backup", "parkmove", "offline", "away"}   # never silenced by quiet hours
+        "online": "white_check_mark", "tripstart": "motor_scooter", "tripend": "round_pushpin", "away": "rotating_light",
+        "unusual": "rotating_light", "care": "wrench", "theftmode": "rotating_light"}
+URGENT = {"watch", "watchmove", "system", "alarm", "ignition", "backup", "parkmove", "offline", "away", "unusual", "theftmode"}   # never silenced by quiet hours
 
 
 # Phone alerts per device and per kind (Me > Notifications). Out of the box only the
@@ -38,9 +41,11 @@ GROUPS = {
     "theft": ("parkmove", "parkmovelow", "watch", "watchmove", "move"),   # moved while parked
     "engine": ("ignition",),                                             # engine started (it was parked)
     "away": ("away",),                                                   # riding without the owner's phone
+    "unusual": ("unusual",),                                             # ridden at an hour it never is                                                   # riding without the owner's phone
     # on by default, WITHOUT sound (shown, no ring): needed for safety, not worth a ring
     "alarm": ("alarm", "backup"),
     "offline": ("offline",),
+    "care": ("care",),                                                   # service due, papers expiring (Garage)
     # everything else - off by default, one switch each (Monitor > bell, or Me > Notifications)
     "tripstart": ("tripstart",),
     "tripend": ("tripend",),
@@ -54,8 +59,8 @@ GROUPS = {
     "reports": ("summary", "weekly"),
     "system": ("system",),                                               # on, silent
 }
-DEFAULT_ON = {"theft", "engine", "away", "alarm", "offline", "system"}
-DEFAULT_SILENT = {"alarm", "offline", "system"}       # shown on the phone without sound or vibration
+DEFAULT_ON = {"theft", "engine", "away", "unusual", "alarm", "offline", "system", "care"}
+DEFAULT_SILENT = {"alarm", "offline", "system", "care"}       # shown on the phone without sound or vibration
 GROUP_OF = {ev: g for g, evs in GROUPS.items() for ev in evs}
 NEVER_MUTED = {"panic"}                    # you pressed it yourself
 
@@ -92,6 +97,20 @@ def muted(settings, device_id, event):
     return bool(g) and not group_on(settings, device_id, g)
 
 
+# Theft mode (one tap when the bike is stolen): every movement / engine / tracker alert rings
+# loudly, even kinds that are switched off or set to vibrate. It ends by itself after its time.
+THEFT_LOUD = {"watch", "watchmove", "parkmove", "parkmovelow", "move", "ignition", "ignoff", "away", "unusual",
+              "alarm", "backup", "offline", "offlinelow", "online", "tripstart", "tripend", "speed", "theftmode"}
+
+
+def theft_mode_on(settings):
+    try:
+        t = json.loads(settings.get("theft_mode") or "{}") or {}
+    except ValueError:
+        return False
+    return bool(t) and (t.get("until") or 0) > time.time()
+
+
 def group_silent(settings, event):
     """True when this kind of alert should appear without sound (ntfy 'low'). The owner's
     choice per kind is in notify_sound {group: true = sound / false = silent}."""
@@ -126,6 +145,8 @@ def deliver(settings, title, message, event=None, lat=None, lon=None, quiet=Fals
     global MAIN_FAIL
     loud = settings.get("loud_alarm", "0") == "1"
     silent = group_silent(settings, event)
+    if theft_mode_on(settings) and event in THEFT_LOUD:
+        loud, silent = True, False
     if main and send_notification(main, title, message, event, lat, lon, quiet, token=token, loud=loud, silent=silent):
         MAIN_FAIL = None
         return "main"
@@ -407,7 +428,8 @@ def emit(c, device_id, place_id, event, ts, text, lat=None, lon=None, url=None):
         url = settings.get("notify_url", "")
     # this device's phone alerts switched off, or this kind muted for it: keep it in the
     # Alerts tab only. (Panic always reaches the phone.)
-    if url and event not in NEVER_MUTED and (not db.device_notifies(c, device_id) or muted(settings, device_id, event)):
+    if url and event not in NEVER_MUTED and not (theft_mode_on(settings) and event in THEFT_LOUD) \
+            and (not db.device_notifies(c, device_id) or muted(settings, device_id, event)):
         url = ""
     if url:
         title = {"watch": "Moved while parked!", "watchmove": "Still moving", "silent": "Tag is silent",
@@ -417,7 +439,8 @@ def emit(c, device_id, place_id, event, ts, text, lat=None, lon=None, url=None):
                  "alarm": "Tracker alarm!", "alarminfo": "Tracker", "speed": "Speeding",
                  "backup": "GPS silent - tag found the bike",
                  "parkmove": "Moving while parked!", "parkmovelow": "Moved while parked",
-                 "offline": "Tracker went silent!", "offlinelow": "Tracker offline", "online": "Tracker back online"}.get(event, "TagTrail")
+                 "offline": "Tracker went silent!", "offlinelow": "Tracker offline", "online": "Tracker back online",
+                 "unusual": "Ridden at an unusual hour!", "care": "Bike care", "theftmode": "Theft mode"}.get(event, "TagTrail")
         if kind:
             title = f"{title} ({kind})"
         via = deliver(settings, title, msg, event, lat, lon, quiet=quiet_now(settings), url=url)
@@ -460,7 +483,51 @@ def ignition_events(c, device_id, device_name, new_points, settings, places):
         out.append((None, "ignition" if now_on else "ignoff", p["ts"], text, p.get("lat"), p.get("lon")))
     db.set_status(c, **{key: "1" if state else "0"})
     # One change at a time is the interesting one; a burst of backfilled history is not.
-    return out[-2:]
+    out = out[-2:]
+    for ev in list(out):
+        if ev[1] == "ignition" and time.time() - ev[2] < 1800:
+            why = unusual_hour(c, device_id, ev[2], settings)
+            if why:
+                out.append((None, "unusual", ev[2], f"{device_name}: engine started at {analysis.ampm(ev[2], date=False)} - {why}",
+                            ev[4], ev[5]))
+    return out
+
+
+def ride_starts(c, device_id, days=60):
+    """Unix times the engine was switched on during the last `days` days (from the ACC wire)."""
+    since = int(time.time() - days * 86400)
+    starts, prev = [], None
+    for r in c.execute("SELECT ts, extra FROM points WHERE device_id=? AND ts>=? AND extra LIKE '%ignition%' ORDER BY ts",
+                       (device_id, since)):
+        try:
+            on = bool(json.loads(r["extra"]).get("ignition"))
+        except (ValueError, TypeError):
+            continue
+        if on and prev is False:
+            starts.append(r["ts"])
+        prev = on
+    return starts
+
+
+def unusual_hour(c, device_id, ts, settings):
+    """Why an engine start at `ts` looks wrong, or "" when it does not: inside the owner's night
+    window (default 1-5 am), or at an hour the bike was almost never started in the last 60 days."""
+    if settings.get("unusual_alert", "1") != "1":
+        return ""
+    h = datetime.datetime.fromtimestamp(ts).hour
+    try:
+        a, b = int(settings.get("unusual_from") or 1), int(settings.get("unusual_to") or 5)
+    except ValueError:
+        a, b = 1, 5
+    if a != b and in_hours(h, a, b):
+        return f"between {a % 12 or 12} {'AM' if a < 12 else 'PM'} and {b % 12 or 12} {'AM' if b < 12 else 'PM'}, when the bike is normally parked"
+    starts = [t for t in ride_starts(c, device_id) if abs(t - ts) > 600]
+    if len(starts) >= 30:
+        near = sum(1 for t in starts if min((datetime.datetime.fromtimestamp(t).hour - h) % 24,
+                                            (h - datetime.datetime.fromtimestamp(t).hour) % 24) <= 1)
+        if near <= max(1, len(starts) // 50):
+            return f"in the last 60 days it was started around this hour only {near} time{'s' if near != 1 else ''} out of {len(starts)}"
+    return ""
 
 
 # What the tracker's own alarms mean, in words, and whether they are worth waking you for.

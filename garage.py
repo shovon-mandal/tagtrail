@@ -1,0 +1,918 @@
+"""
+TagTrail - Garage: everything about looking after the bike.
+
+  log        every cost: fuel, engine oil, servicing, parts, wash, papers ... (with odometer)
+  summary    the numbers the owner used to keep in a spreadsheet: last / previous fuel,
+             mileage (km per litre), engine oil and service status, totals, cost per km
+  reminders  service rules by km and / or days, measured with the GPS odometer
+  documents  papers with an expiry date (JoyRide card, tax token, fitness, insurance, licence)
+  files      receipts, photos and papers kept on the board (attached to a log entry or a document)
+  odometer   last odometer the owner wrote down + the distance the GPS tracker drove since
+
+Imports the Google Form sheet ("Form Responses 1": Date, Purpose, Cost, Odometer, Note,
+Uploads, Rate per litre, Next servicing date) and plain CSV.
+"""
+import csv
+import datetime
+import io
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import time
+import uuid
+
+import db
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+FILES_DIR = os.environ.get("TAGTRAIL_FILES", os.path.join(HERE, "files"))
+MAX_FILE_MB = 25
+
+# Kinds of entry. Imported "Purpose" text is matched to these (several per entry are fine,
+# e.g. "Engine Oil, Paid - Hero - Servicing Center"); words that are not a kind go to the note.
+CATEGORIES = [
+    "Fuel", "Engine Oil", "Servicing", "JoyRide Card-Service", "Hero - Servicing Center",
+    "Paid - Hero - Servicing Center", "Parts", "Mechanic", "Tyre", "Battery", "Wash", "Flemingo",
+    "Accessories", "Papers & tax", "Insurance", "Buy", "Bike Registration", "EMI", "Police Case",
+    "Odometer", "Other",
+]
+RUNNING = {"Fuel", "Engine Oil", "Servicing", "JoyRide Card-Service", "Hero - Servicing Center",
+           "Paid - Hero - Servicing Center", "Parts", "Mechanic", "Tyre", "Battery", "Wash", "Flemingo",
+           "Accessories"}          # what it costs to keep it running (cost per km); not the purchase, EMI, papers
+SERVICE = {"Servicing", "JoyRide Card-Service", "Hero - Servicing Center", "Paid - Hero - Servicing Center"}
+_ALIASES = [
+    (r"^emi\b", "EMI"), (r"\bfuel\b|octane|octen|petrol", "Fuel"), (r"engine oil|mobil", "Engine Oil"),
+    (r"^paid\s*-\s*hero", "Paid - Hero - Servicing Center"), (r"^hero\s*-\s*servic", "Hero - Servicing Center"),
+    (r"joy\s*ride", "JoyRide Card-Service"), (r"^servic", "Servicing"), (r"^parts?$", "Parts"),
+    (r"^mechanic$", "Mechanic"), (r"^wash$", "Wash"), (r"^flemingo$", "Flemingo"), (r"^buy$", "Buy"),
+    (r"registration|brta", "Bike Registration"), (r"police", "Police Case"), (r"^tyre|^tire", "Tyre"),
+    (r"helmet|visor|accessor|seat cover|binding rope", "Accessories"),
+    (r"light|bulb|shocker|brake|chain|clutch|gasket|plug|cable|piston|racer|filter|mudguard|lock|horn|mirror", "Parts"), (r"insurance", "Insurance"), (r"tax token|fitness", "Papers & tax"),
+]
+
+DOC_KINDS = ["JoyRide card", "Tax token", "Fitness", "Registration", "Insurance", "Driving licence", "Route permit", "Other"]
+
+# Service rules offered out of the box. Engine oil and servicing are on; the rest wait for the owner.
+DEFAULT_RULES = [
+    # name, log kind that resets it, every km, every days, on
+    ("Engine oil (Mobil) change", "Engine Oil", 2000, 0, 1),
+    ("Servicing", "SERVICE", 0, 90, 1),
+    ("Chain clean & lube", "Chain", 500, 0, 0),
+    ("Air filter", "Air filter", 6000, 0, 0),
+    ("Spark plug", "Spark plug", 10000, 0, 0),
+    ("Brake pads check", "Brake", 5000, 0, 0),
+    ("Tyre check / change", "Tyre", 15000, 0, 0),
+]
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS garage_log (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    date TEXT NOT NULL,                 -- YYYY-MM-DD
+    cats TEXT NOT NULL DEFAULT '',      -- kinds, comma separated
+    cost REAL,                          -- taka
+    odo REAL,                           -- odometer km when it happened
+    note TEXT NOT NULL DEFAULT '',
+    litres REAL,                        -- fuel
+    rate REAL,                          -- fuel price per litre
+    full INTEGER NOT NULL DEFAULT 0,    -- fuel: filled to full
+    next_date TEXT,                     -- next servicing date written on the card
+    link TEXT NOT NULL DEFAULT '',      -- receipt somewhere else (Google Drive link from the form)
+    created INTEGER,
+    src TEXT NOT NULL DEFAULT 'app'     -- app | import
+);
+CREATE INDEX IF NOT EXISTS idx_garage_log_date ON garage_log(date);
+CREATE TABLE IF NOT EXISTS garage_files (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL, stored TEXT NOT NULL, mime TEXT, size INTEGER, ts INTEGER,
+    log_id INTEGER, doc_id INTEGER, note TEXT NOT NULL DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS garage_docs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    kind TEXT NOT NULL, title TEXT NOT NULL DEFAULT '', number TEXT NOT NULL DEFAULT '',
+    issue TEXT, expiry TEXT, remind_days INTEGER NOT NULL DEFAULT 30, note TEXT NOT NULL DEFAULT '',
+    created INTEGER
+);
+CREATE TABLE IF NOT EXISTS garage_rules (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL, match TEXT NOT NULL DEFAULT '', every_km REAL NOT NULL DEFAULT 0,
+    every_days INTEGER NOT NULL DEFAULT 0, remind_km REAL NOT NULL DEFAULT 150,
+    remind_days INTEGER NOT NULL DEFAULT 7, active INTEGER NOT NULL DEFAULT 1,
+    last_date TEXT, last_odo REAL       -- set by hand when it was done outside the log
+);
+CREATE TABLE IF NOT EXISTS garage_km (day TEXT PRIMARY KEY, km REAL NOT NULL);   -- GPS km per day
+"""
+
+
+def init(c):
+    c.executescript(SCHEMA)
+    if not c.execute("SELECT 1 FROM garage_rules LIMIT 1").fetchone():
+        for name, match, km, days, on in DEFAULT_RULES:
+            c.execute("INSERT INTO garage_rules(name, match, every_km, every_days, active) VALUES (?,?,?,?,?)",
+                      (name, match, km, days, on))
+    os.makedirs(FILES_DIR, exist_ok=True)
+
+
+# ---------------------------------------------------------------- helpers
+def _today():
+    return datetime.date.today()
+
+
+def _d(s):
+    try:
+        return datetime.date.fromisoformat(str(s)[:10]) if s else None
+    except ValueError:
+        return None
+
+
+def _num(v):
+    if v is None or v == "":
+        return None
+    try:
+        return float(str(v).replace(",", "").strip())
+    except ValueError:
+        return None
+
+
+def _cats(c_):
+    return [x for x in (c_ or "").split(",") if x]
+
+
+def _row(r):
+    e = dict(r)
+    e["cats"] = _cats(e["cats"])
+    return e
+
+
+def parse_purpose(text):
+    """'Engine Oil, Paid - Hero - Servicing Center' -> (['Engine Oil', 'Paid - ...'], '').
+    Words that are no kind ('Head gasket, tank rubber') come back as extra note text."""
+    cats, extra = [], []
+    for part in [p.strip() for p in str(text or "").replace("\n", ",").split(",") if p.strip()]:
+        low = part.lower()
+        hit = next((k for k in CATEGORIES if k.lower() == low), None)
+        if not hit:
+            hit = next((cat for rx, cat in _ALIASES if re.search(rx, low)), None)
+        if hit and hit not in cats:
+            cats.append(hit)
+            if hit.lower() != low and hit not in ("EMI", "Fuel"):
+                extra.append(part)          # keep the owner's words, e.g. "Left shocker Change warranty"
+            elif hit == "EMI" and low != "emi":
+                extra.append(part)
+        elif not hit:
+            extra.append(part)
+    if not cats:
+        cats = ["Other"]
+    return cats, ", ".join(extra)
+
+
+_LITRE = re.compile(r"(\d+(?:\.\d+)?)\s*(?:l\b|ltr|liter|litre)", re.I)
+
+
+def fuel_litres(cost, rate, note):
+    """Litres of a fill: written in the note ('12.4 L') wins, else cost / price per litre."""
+    m = _LITRE.search(note or "")
+    if m:
+        return round(float(m.group(1)), 2)
+    if cost and rate:
+        return round(cost / rate, 2)
+    return None
+
+
+def _is_full(note):
+    return bool(re.search(r"\bfull\b", note or "", re.I))
+
+
+# ---------------------------------------------------------------- log
+def list_log(c, q="", cat="", year=""):
+    sql, args = "SELECT * FROM garage_log WHERE 1=1", []
+    if cat:
+        sql += " AND (',' || cats || ',') LIKE ?"
+        args.append(f"%,{cat},%")
+    if year:
+        sql += " AND date LIKE ?"
+        args.append(f"{year}-%")
+    if q:
+        sql += " AND (note LIKE ? OR cats LIKE ?)"
+        args += [f"%{q}%", f"%{q}%"]
+    rows = [_row(r) for r in c.execute(sql + " ORDER BY date DESC, id DESC", args)]
+    files = {}
+    for f in c.execute("SELECT id, name, mime, log_id FROM garage_files WHERE log_id IS NOT NULL"):
+        files.setdefault(f["log_id"], []).append({"id": f["id"], "name": f["name"], "mime": f["mime"]})
+    for r in rows:
+        r["files"] = files.get(r["id"], [])
+    return rows
+
+
+def _clean_entry(b, old=None):
+    e = dict(old or {})
+    if "date" in b:
+        d = _d(b.get("date"))
+        if not d:
+            raise ValueError("Date is needed (YYYY-MM-DD)")
+        e["date"] = d.isoformat()
+    if "cats" in b:
+        cats = b.get("cats")
+        if isinstance(cats, str):
+            cats = [x.strip() for x in cats.split(",")]
+        cats = [x for x in (cats or []) if x and "," not in x][:6]
+        e["cats"] = ",".join(cats) or "Other"
+    for k in ("cost", "odo", "litres", "rate"):
+        if k in b:
+            v = _num(b.get(k))
+            if v is not None and v < 0:
+                raise ValueError(f"{k} cannot be negative")
+            e[k] = v
+    for k in ("note", "link"):
+        if k in b:
+            e[k] = str(b.get(k) or "")[:2000]
+    if "full" in b:
+        e["full"] = 1 if b.get("full") else 0
+    if "next_date" in b:
+        e["next_date"] = _d(b.get("next_date")).isoformat() if _d(b.get("next_date")) else None
+    if "Fuel" in _cats(e.get("cats")) and not e.get("litres"):
+        e["litres"] = fuel_litres(e.get("cost"), e.get("rate"), e.get("note"))
+    return e
+
+
+def add_entry(c, b, src="app"):
+    e = _clean_entry(b)
+    e.setdefault("cats", "Other")
+    if "date" not in e:
+        e["date"] = _today().isoformat()
+    cols = ["date", "cats", "cost", "odo", "note", "litres", "rate", "full", "next_date", "link"]
+    vals = [e.get(k) if k not in ("note", "link") else (e.get(k) or "") for k in cols]
+    vals[cols.index("full")] = e.get("full") or 0
+    cur = c.execute(f"INSERT INTO garage_log({','.join(cols)}, created, src) VALUES ({','.join('?' * len(cols))}, ?, ?)",
+                    vals + [int(time.time()), src])
+    return cur.lastrowid
+
+
+def update_entry(c, eid, b):
+    old = c.execute("SELECT * FROM garage_log WHERE id=?", (eid,)).fetchone()
+    if not old:
+        raise KeyError("No such entry")
+    e = _clean_entry(b, dict(old))
+    keys = ["date", "cats", "cost", "odo", "note", "litres", "rate", "full", "next_date", "link"]
+    c.execute(f"UPDATE garage_log SET {', '.join(k + '=?' for k in keys)} WHERE id=?", [e.get(k) for k in keys] + [eid])
+
+
+def delete_entry(c, eid):
+    for f in c.execute("SELECT id FROM garage_files WHERE log_id=?", (eid,)).fetchall():
+        delete_file(c, f["id"])
+    c.execute("DELETE FROM garage_log WHERE id=?", (eid,))
+
+
+# ---------------------------------------------------------------- import / export
+def _ensure_openpyxl():
+    try:
+        import openpyxl  # noqa: F401
+        return True
+    except ImportError:
+        pass
+    try:            # pure Python, small: install it on the board the first time it is needed
+        subprocess.run([sys.executable, "-m", "pip", "install", "--disable-pip-version-check", "-q", "openpyxl"],
+                       check=True, timeout=300)
+        import openpyxl  # noqa: F401
+        return True
+    except Exception:
+        return False
+
+
+def _rows_from_upload(filename, data):
+    """Header + rows from .xlsx (the Form Responses sheet) or .csv."""
+    name = (filename or "").lower()
+    if name.endswith((".xlsx", ".xlsm")):
+        if not _ensure_openpyxl():
+            raise ValueError("Excel import needs the openpyxl package. On the board run: .venv/bin/pip install openpyxl - or save the sheet as CSV and import that.")
+        import openpyxl
+        wb = openpyxl.load_workbook(io.BytesIO(data), data_only=True, read_only=False)
+        ws = next((w for w in wb.worksheets if w.title.lower().startswith("form responses")), None)
+        if ws is None:          # any sheet whose first row has Date + Purpose
+            ws = next((w for w in wb.worksheets
+                       if {"date", "purpose"} <= {str(v or "").strip().lower() for v in next(w.iter_rows(max_row=1, values_only=True), ())}),
+                      wb.worksheets[0])
+        rows = [list(r) for r in ws.iter_rows(values_only=True)]
+        extra = _docs_from_summary(wb)
+        return rows, extra
+    text = data.decode("utf-8-sig", errors="replace")
+    return [r for r in csv.reader(io.StringIO(text))], []
+
+
+def _docs_from_summary(wb):
+    """The owner's Summary sheet lists 'Joy Ride 1 Issue' / 'Joy Ride 1 Expaire' dates (some as
+    =C13+117 formulas). Bring those cards in as documents."""
+    if "Summary" not in wb.sheetnames:
+        return []
+    ws = wb["Summary"]
+    cells = {}
+    for r in range(1, ws.max_row + 1):
+        lab, val = ws.cell(r, 1).value, ws.cell(r, 3).value
+        cells[r] = (str(lab or "").strip(), val)
+
+    def value(r, depth=0):
+        lab, v = cells.get(r, ("", None))
+        if isinstance(v, datetime.datetime):
+            return v.date()
+        if isinstance(v, datetime.date):
+            return v
+        m = re.fullmatch(r"=C(\d+)\+(\d+)", str(v or "").replace(" ", ""))
+        if m and depth < 10:
+            base = value(int(m.group(1)), depth + 1)
+            return base + datetime.timedelta(days=int(m.group(2))) if base else None
+        return None
+
+    cards = {}
+    for r, (lab, _) in cells.items():
+        m = re.match(r"joy\s*ride\s*(\d+)\s*(issue|expa?ire|expiry)", lab, re.I)
+        if m:
+            d = value(r)
+            if d:
+                cards.setdefault(m.group(1), {})["issue" if m.group(2).lower() == "issue" else "expiry"] = d.isoformat()
+    return [{"kind": "JoyRide card", "title": f"JoyRide card {n}", **v} for n, v in sorted(cards.items())]
+
+
+def import_rows(c, filename, data, replace=False):
+    rows, docs = _rows_from_upload(filename, data)
+    if not rows:
+        raise ValueError("The file is empty")
+    head = [str(h or "").strip().lower() for h in rows[0]]
+
+    def col(*names):
+        for n in names:
+            for i, h in enumerate(head):
+                if h == n or h.startswith(n):
+                    return i
+        return None
+    ix = {"date": col("date"), "purpose": col("purpose", "category", "cats"), "cost": col("cost", "amount"),
+          "odo": col("odometer", "odo"), "note": col("note"), "link": col("uploads", "link", "receipt"),
+          "rate": col("rate"), "next": col("next servicing", "next"), "litres": col("litres", "liters", "in liter"),
+          "ts": col("timestamp")}
+    if ix["date"] is None or ix["purpose"] is None:
+        raise ValueError("Could not find the Date and Purpose columns in the first row")
+    if replace:
+        c.execute("DELETE FROM garage_log WHERE src='import'")
+    seen = {(r["date"], r["cats"], r["cost"], r["odo"] or None) for r in c.execute("SELECT date, cats, cost, odo FROM garage_log")}
+    added = skipped = 0
+    for r in rows[1:]:
+        if not r or all(v in (None, "") for v in r):
+            continue
+        get = lambda k: r[ix[k]] if ix[k] is not None and ix[k] < len(r) else None
+        d = get("date")
+        if isinstance(d, datetime.datetime):
+            d = d.date()
+        if not isinstance(d, datetime.date):
+            d = _d(d) or (get("ts").date() if isinstance(get("ts"), datetime.datetime) else None)
+        if not d:
+            skipped += 1
+            continue
+        cats, extra = parse_purpose(get("purpose"))
+        note = str(get("note") or "").strip()
+        if extra:
+            note = (extra + (" - " + note if note else "")).strip()
+        nd = get("next")
+        nd = nd.date() if isinstance(nd, datetime.datetime) else _d(nd)
+        odo = _num(get("odo")) or None          # 0 in the form means "not written"
+        cost = _num(get("cost"))
+        if (d.isoformat(), ",".join(cats), cost, odo) in seen:
+            skipped += 1
+            continue
+        b = {"date": d.isoformat(), "cats": cats, "cost": cost, "odo": odo if odo else None, "note": note,
+             "rate": _num(get("rate")), "litres": _num(get("litres")), "link": str(get("link") or ""),
+             "next_date": nd.isoformat() if nd else None, "full": "Fuel" in cats and _is_full(note)}
+        add_entry(c, b, src="import")
+        seen.add((d.isoformat(), ",".join(cats), cost, odo))
+        added += 1
+    docs_added = 0
+    for dct in docs:
+        if not c.execute("SELECT 1 FROM garage_docs WHERE title=?", (dct["title"],)).fetchone():
+            save_doc(c, dct)
+            docs_added += 1
+    return {"added": added, "skipped": skipped, "documents": docs_added}
+
+
+def export_csv(c):
+    out = io.StringIO()
+    w = csv.writer(out)
+    w.writerow(["Date", "Purpose", "Cost", "Odometer-Total (KM)", "Note", "Litres", "Rate in Taka (Per Liter)",
+                "Full tank", "Next Servicing Date", "Uploads"])
+    for e in reversed(list_log(c)):
+        w.writerow([e["date"], ", ".join(e["cats"]), e["cost"] if e["cost"] is not None else "",
+                    e["odo"] if e["odo"] is not None else "", e["note"], e["litres"] or "", e["rate"] or "",
+                    "yes" if e["full"] else "", e["next_date"] or "", e["link"]])
+    return out.getvalue()
+
+
+def export_xlsx(c):
+    """The log as an Excel file with a Summary sheet (needs openpyxl)."""
+    if not _ensure_openpyxl():
+        return None
+    import openpyxl
+    from openpyxl.styles import Font
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = "Log"
+    ws.append(["Date", "Purpose", "Cost (Tk)", "Odometer (km)", "Note", "Litres", "Rate (Tk/L)", "Full tank",
+               "Next servicing", "Receipt link"])
+    for cell in ws[1]:
+        cell.font = Font(bold=True)
+    for e in reversed(list_log(c)):
+        ws.append([_d(e["date"]), ", ".join(e["cats"]), e["cost"], e["odo"], e["note"], e["litres"], e["rate"],
+                   "yes" if e["full"] else "", _d(e["next_date"]), e["link"]])
+    for col, wdt in zip("ABCDEFGHIJ", (12, 30, 10, 13, 45, 8, 10, 9, 13, 40)):
+        ws.column_dimensions[col].width = wdt
+    s = summary(c)
+    ws2 = wb.create_sheet("Summary")
+    for k, v in _summary_lines(s):
+        ws2.append([k, v])
+    ws2.column_dimensions["A"].width = 32
+    ws2.column_dimensions["B"].width = 30
+    buf = io.BytesIO()
+    wb.save(buf)
+    return buf.getvalue()
+
+
+def _summary_lines(s):
+    f, f2, oil, sv = s["fuel"]["last"] or {}, s["fuel"]["prev"] or {}, s["oil"], s["service"]
+    return [
+        ("Odometer now (km)", s["odo"]["now"]),
+        ("Last fuel (km)", f.get("odo")), ("Last fuel date", f.get("date")), ("Last fuel cost (Tk)", f.get("cost")),
+        ("Last fuel litres", f.get("litres")),
+        ("Previous fuel (km)", f2.get("odo")), ("Previous fuel date", f2.get("date")),
+        ("Mileage now (km/L)", s["fuel"]["mileage_now"]), ("Average mileage (km/L)", s["fuel"]["mileage_avg"]),
+        ("Engine oil changed at (km)", oil.get("odo")), ("Engine oil date", oil.get("date")),
+        ("Km on this oil", oil.get("km_since")),
+        ("Last servicing", sv.get("date")), ("JoyRide services done", sv.get("joyride_count")),
+        ("Next servicing", sv.get("next_date")),
+        ("Total spent (Tk)", s["totals"]["all"]), ("Fuel spent (Tk)", s["totals"]["fuel"]),
+        ("Running cost per km (Tk)", s["totals"]["per_km"]),
+    ]
+
+
+# ---------------------------------------------------------------- odometer (log + GPS)
+def gps_device(c):
+    r = c.execute("SELECT id FROM devices WHERE id LIKE 'gps:%' AND COALESCE(hidden,0)=0 ORDER BY created_at LIMIT 1").fetchone()
+    return r["id"] if r else None
+
+
+def update_gps_km(c, days_back=60):
+    """Store the GPS tracker's distance for every finished day not stored yet (positions are
+    pruned after a while; the daily km are kept for the odometer)."""
+    import features
+    dev = gps_device(c)
+    if not dev:
+        return 0
+    s = db.get_settings(c)
+    have = {r["day"] for r in c.execute("SELECT day FROM garage_km")}
+    first = c.execute("SELECT MIN(ts) FROM points WHERE device_id=?", (dev,)).fetchone()[0]
+    if not first:
+        return 0
+    start = max(datetime.date.fromtimestamp(first), _today() - datetime.timedelta(days=days_back))
+    n, d = 0, start
+    while d < _today():
+        iso = d.isoformat()
+        if iso not in have:
+            a = int(datetime.datetime.combine(d, datetime.time()).timestamp())
+            pts = db.get_points(c, dev, a, a + 86400 - 1)
+            km = features._distance_km(c, pts, s)[0] if pts else 0.0
+            c.execute("INSERT OR REPLACE INTO garage_km(day, km) VALUES (?,?)", (iso, round(km, 2)))
+            n += 1
+        d += datetime.timedelta(days=1)
+    return n
+
+
+def _today_km(c):
+    import features
+    dev = gps_device(c)
+    if not dev:
+        return 0.0
+    a = int(datetime.datetime.combine(_today(), datetime.time()).timestamp())
+    pts = db.get_points(c, dev, a)
+    return features._distance_km(c, pts, db.get_settings(c))[0] if pts else 0.0
+
+
+def odometer(c):
+    """Best idea of the odometer now: the newest reading written in the log, plus the km the GPS
+    tracker drove on the days after it (the reading's own day counts as already included)."""
+    r = c.execute("SELECT date, odo FROM garage_log WHERE odo IS NOT NULL AND odo > 0 ORDER BY odo DESC, date DESC LIMIT 1").fetchone()
+    if not r:
+        return {"now": None, "logged": None, "logged_date": None, "gps_km": 0.0}
+    base, day = r["odo"], r["date"]
+    gps_km = c.execute("SELECT COALESCE(SUM(km),0) FROM garage_km WHERE day > ?", (day,)).fetchone()[0] or 0.0
+    if day < _today().isoformat():
+        gps_km += _today_km(c)
+    has_gps = gps_device(c) is not None
+    return {"now": round(base + gps_km), "logged": base, "logged_date": day, "gps_km": round(gps_km, 1),
+            "has_gps": has_gps}
+
+
+# ---------------------------------------------------------------- summary
+def _has(e, kind):
+    if kind == "SERVICE":
+        return bool(SERVICE & set(e["cats"]))
+    if kind in CATEGORIES:
+        return kind in e["cats"]
+    return kind.lower() in (e["note"] or "").lower() or kind.lower() in ",".join(e["cats"]).lower()
+
+
+def summary(c):
+    log = list(reversed(list_log(c)))            # oldest first
+    odo = odometer(c)
+    fuels = [e for e in log if "Fuel" in e["cats"] and e["odo"]]
+    fuels.sort(key=lambda e: (e["odo"], e["date"]))
+    last, prev = (fuels[-1] if fuels else None), (fuels[-2] if len(fuels) > 1 else None)
+    pick = lambda e: {k: e[k] for k in ("id", "date", "odo", "cost", "litres", "rate", "full", "note")} if e else None
+
+    # mileage now: km since the previous fill / litres put in then (the spreadsheet's method)
+    mileage_now = None
+    if last and prev and prev.get("litres") and last["odo"] > prev["odo"]:
+        mileage_now = round((last["odo"] - prev["odo"]) / prev["litres"], 1)
+    # full tank to full tank: the most exact way when fills are marked full
+    full_mileage = None
+    fulls = [i for i, e in enumerate(fuels) if e["full"]]
+    if len(fulls) >= 2:
+        i, j = fulls[-2], fulls[-1]
+        litres = sum((fuels[k]["litres"] or 0) for k in range(i + 1, j + 1))
+        if litres > 0 and fuels[j]["odo"] > fuels[i]["odo"]:
+            full_mileage = round((fuels[j]["odo"] - fuels[i]["odo"]) / litres, 1)
+    # average over everything: distance / fuel burnt (the last fill is still in the tank)
+    mileage_avg = None
+    known = [e for e in fuels if e.get("litres")]
+    if len(known) >= 2:
+        burnt = sum(e["litres"] for e in known[:-1])
+        if burnt > 0 and known[-1]["odo"] > known[0]["odo"]:
+            mileage_avg = round((known[-1]["odo"] - known[0]["odo"]) / burnt, 1)
+    # mileage history: one point per fill (for the chart)
+    hist = []
+    for a, b in zip(known, known[1:]):
+        if a["litres"] and b["odo"] - a["odo"] >= 50:
+            v = (b["odo"] - a["odo"]) / a["litres"]
+            if 10 <= v <= 120:             # skip half-written entries
+                hist.append({"date": b["date"], "kmpl": round(v, 1)})
+    # a top-up a few km after the last fill would give nonsense (3 km/L): use the newest
+    # believable fill-to-fill value instead
+    if mileage_now is None or not (10 <= mileage_now <= 120) or (last and prev and last["odo"] - prev["odo"] < 50):
+        mileage_now = hist[-1]["kmpl"] if hist else None
+    rate = next((e["rate"] for e in reversed(fuels) if e.get("rate")), None)
+
+    oil = next((e for e in reversed(log) if "Engine Oil" in e["cats"]), None)
+    oil_out = {"date": oil["date"], "odo": oil["odo"], "note": oil["note"]} if oil else {}
+    if oil and oil.get("odo") and odo["now"]:
+        oil_out["km_since"] = round(odo["now"] - oil["odo"])
+    oils = [e for e in log if "Engine Oil" in e["cats"] and e["odo"]]
+    oil_gaps = [b["odo"] - a["odo"] for a, b in zip(oils, oils[1:]) if b["odo"] > a["odo"]]
+    oil_out["usual_km"] = round(sorted(oil_gaps)[len(oil_gaps) // 2]) if oil_gaps else None
+
+    svc = [e for e in log if SERVICE & set(e["cats"])]
+    last_svc = svc[-1] if svc else None
+    jr = [e for e in log if "JoyRide Card-Service" in e["cats"]]
+    nd = next((e["next_date"] for e in reversed(log) if e.get("next_date")), None)
+    # the date written on the service card wins; otherwise 90 days after the last service
+    next_date = None
+    if last_svc:
+        next_date = (_d(last_svc["date"]) + datetime.timedelta(days=90)).isoformat()
+    if nd and (not last_svc or nd > last_svc["date"]):
+        next_date = nd
+    service = {"date": last_svc["date"] if last_svc else None, "odo": last_svc["odo"] if last_svc else None,
+               "what": ", ".join(last_svc["cats"]) if last_svc else None, "note": last_svc["note"] if last_svc else "",
+               "joyride_count": len(jr), "joyride_last": jr[-1]["date"] if jr else None, "next_date": next_date}
+
+    total = sum(e["cost"] or 0 for e in log)
+    fuel_total = sum(e["cost"] or 0 for e in log if "Fuel" in e["cats"])
+    running = sum(e["cost"] or 0 for e in log if RUNNING & set(e["cats"]))
+    odos = [e["odo"] for e in log if e["odo"]]
+    span = (max(odos) - min(odos)) if len(odos) > 1 else 0
+    if odo["now"] and odos:
+        span = odo["now"] - min(odos)
+    by_cat = {}
+    for e in log:
+        k = e["cats"][0] if e["cats"] else "Other"
+        if k in ("Hero - Servicing Center", "Paid - Hero - Servicing Center", "JoyRide Card-Service"):
+            k = "Servicing"
+        by_cat[k] = by_cat.get(k, 0) + (e["cost"] or 0)
+    months = {}
+    for e in log:
+        if RUNNING & set(e["cats"]):
+            months[e["date"][:7]] = months.get(e["date"][:7], 0) + (e["cost"] or 0)
+    m_keys = []
+    d = _today().replace(day=1)
+    for _ in range(12):
+        m_keys.append(d.strftime("%Y-%m"))
+        d = (d - datetime.timedelta(days=1)).replace(day=1)
+    this_year = str(_today().year)
+    return {
+        "odo": odo,
+        "fuel": {"last": pick(last), "prev": pick(prev), "mileage_now": mileage_now, "mileage_full": full_mileage,
+                 "mileage_avg": mileage_avg, "history": hist[-30:], "rate": rate, "fills": len(fuels),
+                 "litres_total": round(sum(e["litres"] or 0 for e in fuels), 1),
+                 "km_since_fill": round(odo["now"] - last["odo"]) if last and odo["now"] else None},
+        "oil": oil_out, "service": service,
+        "totals": {"all": round(total), "fuel": round(fuel_total), "running": round(running),
+                   "per_km": round(running / span, 2) if span > 0 else None, "km": round(span),
+                   "year": round(sum(e["cost"] or 0 for e in log if e["date"].startswith(this_year) and RUNNING & set(e["cats"]))),
+                   "entries": len(log), "since": log[0]["date"] if log else None},
+        "by_cat": sorted(({"cat": k, "tk": round(v)} for k, v in by_cat.items() if v), key=lambda x: -x["tk"]),
+        "months": [{"month": k, "tk": round(months.get(k, 0))} for k in reversed(m_keys)],
+        "due": due_items(c, odo=odo, log=log),
+        "categories": CATEGORIES,
+    }
+
+
+# ---------------------------------------------------------------- reminders
+def list_rules(c):
+    return [dict(r) for r in c.execute("SELECT * FROM garage_rules ORDER BY active DESC, id")]
+
+
+def save_rule(c, b, rid=None):
+    keys = {"name": str, "match": str, "every_km": float, "every_days": int, "remind_km": float,
+            "remind_days": int, "active": int, "last_date": str, "last_odo": float}
+    vals = {}
+    for k, t in keys.items():
+        if k in b:
+            v = b[k]
+            if v in ("", None):
+                vals[k] = None if k in ("last_date", "last_odo") else (0 if t is not str else "")
+            else:
+                vals[k] = t(v) if t is not str else str(v)[:200]
+    # a rule that starts (new, or switched on) counts from today unless a date is given:
+    # an old log line years ago would otherwise make it "30000 km overdue" at once
+    starting = rid is None or (vals.get("active") == 1 and not
+                               c.execute("SELECT active FROM garage_rules WHERE id=?", (rid,)).fetchone()["active"])
+    if starting and "last_date" not in vals and vals.get("active", 1):
+        o = odometer(c)
+        vals["last_date"], vals["last_odo"] = _today().isoformat(), o["now"]
+    if rid is None:
+        if not vals.get("name"):
+            raise ValueError("Give the reminder a name")
+        vals.setdefault("match", vals["name"])
+        cur = c.execute(f"INSERT INTO garage_rules({','.join(vals)}) VALUES ({','.join('?' * len(vals))})", list(vals.values()))
+        return cur.lastrowid
+    if vals:
+        c.execute(f"UPDATE garage_rules SET {', '.join(k + '=?' for k in vals)} WHERE id=?", list(vals.values()) + [rid])
+    return rid
+
+
+def delete_rule(c, rid):
+    c.execute("DELETE FROM garage_rules WHERE id=?", (rid,))
+
+
+def due_items(c, odo=None, log=None):
+    """Every active service rule and every document with how much is left. status: ok / soon / due."""
+    odo = odo or odometer(c)
+    log = log if log is not None else list(reversed(list_log(c)))
+    now_km, today = odo["now"], _today()
+    out = []
+    for r in list_rules(c):
+        if not r["active"] or not (r["every_km"] or r["every_days"]):
+            continue
+        done = next((e for e in reversed(log) if _has(e, r["match"] or r["name"])), None)
+        last_date, last_odo = (done["date"], done["odo"]) if done else (None, None)
+        if r["last_date"] and (not last_date or r["last_date"] > last_date):
+            last_date, last_odo = r["last_date"], r["last_odo"]
+        item = {"type": "service", "id": r["id"], "name": r["name"], "last_date": last_date, "last_odo": last_odo,
+                "status": "ok", "km_left": None, "days_left": None}
+        if r["every_km"] and now_km is not None:
+            base = last_odo if last_odo is not None else None
+            if base is not None:
+                item["km_left"] = round(base + r["every_km"] - now_km)
+                item["due_km"] = round(base + r["every_km"])
+        if r["every_days"] and last_date:
+            due = _d(last_date) + datetime.timedelta(days=r["every_days"])
+            item["days_left"] = (due - today).days
+            item["due_date"] = due.isoformat()
+        if item["km_left"] is None and item["days_left"] is None:
+            item["status"] = "unknown"
+        else:
+            if (item["km_left"] is not None and item["km_left"] <= 0) or (item["days_left"] is not None and item["days_left"] <= 0):
+                item["status"] = "due"
+            elif (item["km_left"] is not None and item["km_left"] <= r["remind_km"]) or \
+                 (item["days_left"] is not None and item["days_left"] <= r["remind_days"]):
+                item["status"] = "soon"
+        out.append(item)
+    for dct in list_docs(c):
+        if not dct["expiry"]:
+            continue
+        left = (_d(dct["expiry"]) - today).days
+        if left < -60:                  # long gone (an old card replaced by a new one)
+            continue
+        st = "due" if left <= 0 else "soon" if left <= dct["remind_days"] else "ok"
+        out.append({"type": "doc", "id": dct["id"], "name": dct["title"] or dct["kind"], "days_left": left,
+                    "due_date": dct["expiry"], "status": st, "km_left": None})
+    order = {"due": 0, "soon": 1, "unknown": 2, "ok": 3}
+    out.sort(key=lambda x: (order[x["status"]], x["days_left"] if x["days_left"] is not None else 9999,
+                            x["km_left"] if x["km_left"] is not None else 99999))
+    return out
+
+
+def reminder_check(c, force=False):
+    """Once a day (after 9 am): one alert per service or paper that is due or nearly due.
+    A paper is announced 30 / 7 / 1 days before and on the day; a service when it becomes 'soon'
+    and again when it is 'due' (then once a week while still due)."""
+    import events
+    today = _today().isoformat()
+    st = db.get_status(c)
+    if not force and (st.get("garage_check") == today or datetime.datetime.now().hour < 9):
+        return 0
+    try:
+        update_gps_km(c)
+    except Exception as e:
+        print(f"[garage] gps km: {e}")
+    sent = json.loads(st.get("garage_sent") or "{}")
+    n = 0
+    dev = gps_device(c) or "*"
+    for it in due_items(c):
+        key = f"{it['type']}:{it['id']}"
+        if it["type"] == "doc":
+            left = it["days_left"]
+            if left not in (30, 7, 1, 0) and not (left < 0 and (-left) % 7 == 0):
+                continue
+            mark = f"{it['due_date']}:{left}"
+            if sent.get(key) == mark:
+                continue
+            when = "today" if left == 0 else f"in {left} day{'s' if left != 1 else ''}" if left > 0 else f"{-left} days ago"
+            text = f"{it['name']} expires {when} ({_nice(it['due_date'])}). Renew it."
+        else:
+            if it["status"] not in ("soon", "due"):
+                sent.pop(key, None)
+                continue
+            mark = f"{it['status']}:{it.get('last_date')}"
+            last = sent.get(key + ":at", "")
+            if sent.get(key) == mark and not (it["status"] == "due" and last and
+                                               (_today() - _d(last)).days >= 7):
+                continue
+            bits = []
+            if it["km_left"] is not None:
+                bits.append(f"{abs(it['km_left'])} km {'overdue' if it['km_left'] < 0 else 'left'}")
+            if it["days_left"] is not None:
+                bits.append(f"{abs(it['days_left'])} days {'overdue' if it['days_left'] < 0 else 'left'}")
+            text = f"{it['name']} {'is due' if it['status'] == 'due' else 'soon'}: {', '.join(bits)}."
+        events.emit(c, dev, None, "care", int(time.time()), text)
+        sent[key] = mark
+        sent[key + ":at"] = today
+        n += 1
+    db.set_status(c, garage_check=today, garage_sent=json.dumps(sent))
+    return n
+
+
+def _nice(iso):
+    d = _d(iso)
+    return d.strftime("%d %b %Y") if d else iso
+
+
+# ---------------------------------------------------------------- documents
+def list_docs(c):
+    docs = [dict(r) for r in c.execute("SELECT * FROM garage_docs ORDER BY COALESCE(expiry, '9999') DESC")]
+    files = {}
+    for f in c.execute("SELECT id, name, mime, doc_id FROM garage_files WHERE doc_id IS NOT NULL"):
+        files.setdefault(f["doc_id"], []).append({"id": f["id"], "name": f["name"], "mime": f["mime"]})
+    today = _today()
+    for d in docs:
+        d["files"] = files.get(d["id"], [])
+        d["days_left"] = (_d(d["expiry"]) - today).days if _d(d["expiry"]) else None
+    return docs
+
+
+def save_doc(c, b, did=None):
+    vals = {}
+    for k in ("kind", "title", "number", "note"):
+        if k in b:
+            vals[k] = str(b.get(k) or "")[:300]
+    for k in ("issue", "expiry"):
+        if k in b:
+            vals[k] = _d(b.get(k)).isoformat() if _d(b.get(k)) else None
+    if "remind_days" in b:
+        vals["remind_days"] = max(0, min(365, int(b.get("remind_days") or 30)))
+    if did is None:
+        vals.setdefault("kind", "Other")
+        vals.setdefault("title", vals["kind"])
+        vals["created"] = int(time.time())
+        cur = c.execute(f"INSERT INTO garage_docs({','.join(vals)}) VALUES ({','.join('?' * len(vals))})", list(vals.values()))
+        return cur.lastrowid
+    if vals:
+        c.execute(f"UPDATE garage_docs SET {', '.join(k + '=?' for k in vals)} WHERE id=?", list(vals.values()) + [did])
+    return did
+
+
+def delete_doc(c, did):
+    for f in c.execute("SELECT id FROM garage_files WHERE doc_id=?", (did,)).fetchall():
+        delete_file(c, f["id"])
+    c.execute("DELETE FROM garage_docs WHERE id=?", (did,))
+
+
+# ---------------------------------------------------------------- files
+_SAFE_EXT = re.compile(r"^\.[a-z0-9]{1,6}$")
+
+
+def save_file(c, name, stream, mime="", log_id=None, doc_id=None, note=""):
+    os.makedirs(FILES_DIR, exist_ok=True)
+    ext = os.path.splitext(name or "")[1].lower()
+    ext = ext if _SAFE_EXT.match(ext) else ""
+    stored = uuid.uuid4().hex + ext
+    path = os.path.join(FILES_DIR, stored)
+    limit = MAX_FILE_MB * 2**20
+    size = 0
+    with open(path, "wb") as f:
+        while True:
+            chunk = stream.read(65536)
+            if not chunk:
+                break
+            size += len(chunk)
+            if size > limit:
+                f.close()
+                os.remove(path)
+                raise ValueError(f"File is larger than {MAX_FILE_MB} MB")
+            f.write(chunk)
+    cur = c.execute("INSERT INTO garage_files(name, stored, mime, size, ts, log_id, doc_id, note) VALUES (?,?,?,?,?,?,?,?)",
+                    (os.path.basename(name or "file")[:200], stored, mime or "", size, int(time.time()),
+                     log_id, doc_id, (note or "")[:500]))
+    return cur.lastrowid
+
+
+def list_files(c):
+    rows = [dict(r) for r in c.execute(
+        "SELECT f.*, l.date AS log_date, l.cats AS log_cats, d.title AS doc_title FROM garage_files f "
+        "LEFT JOIN garage_log l ON l.id=f.log_id LEFT JOIN garage_docs d ON d.id=f.doc_id ORDER BY f.ts DESC")]
+    for r in rows:
+        r.pop("stored", None)
+    return rows
+
+
+def get_file(c, fid):
+    r = c.execute("SELECT * FROM garage_files WHERE id=?", (fid,)).fetchone()
+    return dict(r) if r else None
+
+
+def update_file(c, fid, b):
+    vals = {}
+    for k in ("name", "note"):
+        if k in b:
+            vals[k] = str(b[k] or "")[:300]
+    for k in ("log_id", "doc_id"):
+        if k in b:
+            vals[k] = int(b[k]) if b[k] not in (None, "", 0) else None
+    if vals:
+        c.execute(f"UPDATE garage_files SET {', '.join(k + '=?' for k in vals)} WHERE id=?", list(vals.values()) + [fid])
+
+
+def delete_file(c, fid):
+    r = get_file(c, fid)
+    if r:
+        try:
+            os.remove(os.path.join(FILES_DIR, r["stored"]))
+        except OSError:
+            pass
+        c.execute("DELETE FROM garage_files WHERE id=?", (fid,))
+
+
+def files_size_mb():
+    total = 0
+    for root, _, names in os.walk(FILES_DIR):
+        for n in names:
+            try:
+                total += os.path.getsize(os.path.join(root, n))
+            except OSError:
+                pass
+    return round(total / 2**20, 1)
+
+
+# ---------------------------------------------------------------- Google Drive backup (rclone)
+def drive_backup(c, backup_path=None, force=False):
+    """Copy the newest database backup and the Garage files to Google Drive with rclone.
+    Setup once on the board:  sudo apt install rclone  ->  rclone config  (new remote, type 'drive',
+    name it e.g. gdrive)  ->  in TagTrail: Garage > Backup > Drive folder 'gdrive:TagTrail'."""
+    s = db.get_settings(c)
+    remote = (s.get("gdrive_remote") or "").strip()
+    if not remote:
+        return {"ok": False, "why": "not set up"}
+    if not shutil.which("rclone"):
+        if db.get_status(c).get("gdrive_error", "").startswith("rclone is not") is False:
+            db.set_status(c, gdrive_error="rclone is not installed on the board (sudo apt install rclone)")
+        return {"ok": False, "why": "rclone missing"}
+    today = _today().isoformat()
+    st = db.get_status(c)
+    if not force and st.get("gdrive_date") == today:
+        return {"ok": True, "why": "already today"}
+    if not force and time.time() - float(st.get("gdrive_try") or 0) < 3600:
+        return {"ok": False, "why": "tried less than an hour ago"}
+    db.set_status(c, gdrive_try=int(time.time()))
+    import features
+    if not backup_path:
+        b = features.list_backups()
+        backup_path = os.path.join(features.BACKUP_DIR, b[0]["name"]) if b else None
+    try:
+        if backup_path:
+            subprocess.run(["rclone", "copy", backup_path, remote.rstrip("/") + "/database", "--max-age", "48h"],
+                           check=True, timeout=1800, capture_output=True)
+        if os.path.isdir(FILES_DIR):
+            subprocess.run(["rclone", "copy", FILES_DIR, remote.rstrip("/") + "/files"],
+                           check=True, timeout=3600, capture_output=True)
+        db.set_status(c, gdrive_date=today, gdrive_at=int(time.time()), gdrive_error="")
+        return {"ok": True}
+    except subprocess.CalledProcessError as e:
+        msg = (e.stderr or b"").decode(errors="replace").strip().splitlines()[-1:] or [str(e)]
+        db.set_status(c, gdrive_error=msg[0][:300])
+        return {"ok": False, "why": msg[0][:300]}
+    except Exception as e:
+        db.set_status(c, gdrive_error=str(e)[:300])
+        return {"ok": False, "why": str(e)[:300]}

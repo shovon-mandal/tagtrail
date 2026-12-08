@@ -74,6 +74,10 @@ def download_gfmt():
 def setup(update=False):
     banner("TagTrail setup", ["Installing what TagTrail needs. This can take a few minutes."])
     pip_install("--upgrade", "flask>=3.0")
+    try:
+        pip_install("openpyxl")             # Garage: import / export the bike log as Excel
+    except Exception:
+        say("openpyxl could not be installed - Garage Excel import will ask for CSV instead.")
     if update or not os.path.exists(os.path.join(GFMT, "main.py")):
         download_gfmt()
     # frida is listed by GoogleFindMyTools but never imported, and it has no wheels for

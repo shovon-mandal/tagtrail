@@ -1176,6 +1176,246 @@ def api_collector_restart():
 _tile_sessions = {}  # map type -> (session, expiry)
 
 
+# ---------------------------------------------------------------- Garage (bike care)
+def _gerr(e, code=400):
+    return jsonify({"error": str(e).strip("'\"")}), code
+
+
+@app.get("/api/garage")
+@protected
+def api_garage():
+    """Everything the Garage page shows first: summary, what is due, rules, papers, files."""
+    import garage
+    with db.session() as c:
+        st = db.get_status(c)
+        return jsonify({"summary": garage.summary(c), "rules": garage.list_rules(c), "docs": garage.list_docs(c),
+                        "doc_kinds": garage.DOC_KINDS, "files_mb": garage.files_size_mb(),
+                        "drive": {"remote": db.get_settings(c).get("gdrive_remote", ""), "at": int(st.get("gdrive_at") or 0),
+                                  "error": st.get("gdrive_error", ""), "rclone": bool(__import__("shutil").which("rclone"))}})
+
+
+@app.get("/api/garage/log")
+@protected
+def api_garage_log():
+    import garage
+    with db.session() as c:
+        return jsonify(garage.list_log(c, request.args.get("q", ""), request.args.get("cat", ""), request.args.get("year", "")))
+
+
+@app.post("/api/garage/log")
+@protected
+def api_garage_log_add():
+    import garage
+    try:
+        with db.session() as c:
+            eid = garage.add_entry(c, body())
+            return jsonify({"ok": True, "id": eid})
+    except ValueError as e:
+        return _gerr(e)
+
+
+@app.patch("/api/garage/log/<int:eid>")
+@protected
+def api_garage_log_edit(eid):
+    import garage
+    try:
+        with db.session() as c:
+            garage.update_entry(c, eid, body())
+            return jsonify({"ok": True})
+    except (ValueError, KeyError) as e:
+        return _gerr(e)
+
+
+@app.delete("/api/garage/log/<int:eid>")
+@protected
+def api_garage_log_delete(eid):
+    import garage
+    with db.session() as c:
+        garage.delete_entry(c, eid)
+        return jsonify({"ok": True})
+
+
+@app.post("/api/garage/import")
+@protected
+def api_garage_import():
+    """Upload the Google Form sheet (.xlsx) or a CSV. Entries already there are skipped."""
+    import garage
+    f = request.files.get("file")
+    if not f:
+        return _gerr("Choose a file")
+    try:
+        with db.session() as c:
+            return jsonify({"ok": True, **garage.import_rows(c, f.filename, f.read(), request.form.get("replace") == "1")})
+    except ValueError as e:
+        return _gerr(e)
+    except Exception as e:
+        return _gerr(f"Could not read that file: {e}")
+
+
+@app.get("/api/garage/export")
+@protected
+def api_garage_export():
+    import garage
+    day = time.strftime("%Y-%m-%d")
+    with db.session() as c:
+        if request.args.get("format") == "xlsx":
+            data = garage.export_xlsx(c)
+            if data:
+                return Response(data, mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                                headers={"Content-Disposition": f'attachment; filename="bike-log-{day}.xlsx"'})
+        return Response(garage.export_csv(c), mimetype="text/csv",
+                        headers={"Content-Disposition": f'attachment; filename="bike-log-{day}.csv"'})
+
+
+@app.post("/api/garage/rules")
+@app.patch("/api/garage/rules/<int:rid>")
+@protected
+def api_garage_rule(rid=None):
+    import garage
+    try:
+        with db.session() as c:
+            garage.save_rule(c, body(), rid)
+            return jsonify(garage.list_rules(c))
+    except (ValueError, TypeError) as e:
+        return _gerr(e)
+
+
+@app.delete("/api/garage/rules/<int:rid>")
+@protected
+def api_garage_rule_delete(rid):
+    import garage
+    with db.session() as c:
+        garage.delete_rule(c, rid)
+        return jsonify(garage.list_rules(c))
+
+
+@app.post("/api/garage/docs")
+@app.patch("/api/garage/docs/<int:did>")
+@protected
+def api_garage_doc(did=None):
+    import garage
+    try:
+        with db.session() as c:
+            new = garage.save_doc(c, body(), did)
+            return jsonify({"id": new, "docs": garage.list_docs(c)})
+    except (ValueError, TypeError) as e:
+        return _gerr(e)
+
+
+@app.delete("/api/garage/docs/<int:did>")
+@protected
+def api_garage_doc_delete(did):
+    import garage
+    with db.session() as c:
+        garage.delete_doc(c, did)
+        return jsonify(garage.list_docs(c))
+
+
+@app.get("/api/garage/files")
+@protected
+def api_garage_files():
+    import garage
+    with db.session() as c:
+        return jsonify(garage.list_files(c))
+
+
+@app.post("/api/garage/files")
+@protected
+def api_garage_file_upload():
+    """One or more files (field 'file'), optionally for a log entry (log_id) or a paper (doc_id)."""
+    import garage
+    files = request.files.getlist("file")
+    if not files:
+        return _gerr("Choose a file")
+    num = lambda k: int(request.form[k]) if (request.form.get(k) or "").isdigit() else None
+    try:
+        with db.session() as c:
+            ids = [garage.save_file(c, f.filename, f.stream, f.mimetype, num("log_id"), num("doc_id"), request.form.get("note", ""))
+                   for f in files]
+            return jsonify({"ok": True, "ids": ids, "files": garage.list_files(c)})
+    except ValueError as e:
+        return _gerr(e)
+
+
+@app.get("/api/garage/files/<int:fid>")
+@protected
+def api_garage_file(fid):
+    import garage
+    with db.session() as c:
+        f = garage.get_file(c, fid)
+    if not f:
+        return _gerr("No such file", 404)
+    inline = request.args.get("download") != "1"
+    return send_from_directory(garage.FILES_DIR, f["stored"], as_attachment=not inline, download_name=f["name"],
+                               mimetype=f["mime"] or None, max_age=86400)
+
+
+@app.patch("/api/garage/files/<int:fid>")
+@protected
+def api_garage_file_edit(fid):
+    import garage
+    with db.session() as c:
+        garage.update_file(c, fid, body())
+        return jsonify(garage.list_files(c))
+
+
+@app.delete("/api/garage/files/<int:fid>")
+@protected
+def api_garage_file_delete(fid):
+    import garage
+    with db.session() as c:
+        garage.delete_file(c, fid)
+        return jsonify(garage.list_files(c))
+
+
+@app.post("/api/garage/check")
+@protected
+def api_garage_check():
+    """Run the reminder check now (normally once a day after 9 am)."""
+    import garage
+    with db.session() as c:
+        garage.update_gps_km(c)
+        return jsonify({"sent": garage.reminder_check(c, force=True), "due": garage.due_items(c)})
+
+
+@app.post("/api/garage/drive")
+@protected
+def api_garage_drive():
+    """Back up to Google Drive now (database + Garage files), with rclone."""
+    import garage, features
+    with db.session() as c:
+        path = features.daily_backup(c, force=True)
+        r = garage.drive_backup(c, path, force=True)
+        st = db.get_status(c)
+        return jsonify({**r, "at": int(st.get("gdrive_at") or 0), "error": st.get("gdrive_error", "")})
+
+
+# ---------------------------------------------------------------- theft mode
+@app.get("/api/theft")
+@protected
+def api_theft():
+    import features
+    with db.session() as c:
+        return jsonify({"mode": features.theft_mode(c)})
+
+
+@app.post("/api/theft")
+@protected
+def api_theft_set():
+    """{"device": id, "hours": 12} starts theft mode, {"on": false} stops it."""
+    import features
+    b = body()
+    with db.session() as c:
+        if b.get("on") is False:
+            features.stop_theft_mode(c, keep_link=bool(b.get("keep_link")))
+            return jsonify({"mode": None, "devices": db.list_devices(c)})
+        try:
+            m = features.start_theft_mode(c, b.get("device") or "", b.get("hours") or 12)
+        except KeyError:
+            return _gerr("Pick the bike first", 404)
+        return jsonify({"mode": m, "devices": db.list_devices(c), "shares": db.list_shares(c)})
+
+
 @app.get("/api/tiles/<kind>")
 @protected
 def api_tiles(kind):

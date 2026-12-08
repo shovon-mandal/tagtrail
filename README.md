@@ -49,6 +49,21 @@ GPS trackers are read through a [Traccar](https://www.traccar.org/) server - the
 - **Archive** a tag you are not using: it leaves the map, lists and Settings with all its alerts and warnings, and is no longer checked; history is kept and Restore brings everything back.
 - CSV / GPX export.
 
+**Look after it (Garage tab)**
+- **Log book** of every cost: fuel, engine oil, servicing (JoyRide card, Hero service centre), parts, mechanic, wash, papers, EMI. Add, edit, delete, search, filter by kind and year.
+- **Import your Google Form / Excel sheet** ("Form Responses 1": Date, Purpose, Cost, Odometer, Note, Uploads, Rate per litre, Next servicing date) in one tap; entries already there are skipped, JoyRide cards from the Summary sheet become papers. Export back to **Excel** (with a Summary sheet) or CSV.
+- **The spreadsheet's numbers, live**: last and previous fuel, mileage now / full-to-full / average (km per litre), km on the engine oil and how far you usually go, last and next servicing, JoyRide services, cost per km, spend per month and per kind.
+- **GPS odometer**: the last odometer you wrote + the km the GPS tracker drove since.
+- **Service reminders** by km and / or days (engine oil, servicing, chain, air filter, spark plug, brake pads, tyres, or your own), with progress bars and a phone reminder once a day.
+- **Papers**: tax token, fitness, registration, insurance, licence, JoyRide card - reminder 30, 7 and 1 days before expiry and on the day.
+- **Files**: receipts, warranty cards and photos of papers kept on the board, attached to an entry or a paper.
+- **Riding score** 0-100 per trip and per day (hard braking, fast starts, speeding, night riding), in Reports and the Garage.
+- **Google Drive backup** of the database and files every day (rclone).
+
+**When it is stolen**
+- **Theft mode**: one tap - Watch on, the tracker checked fast, a live link to share with family or the police, and every movement / engine / tracker alert rings loudly for the hours you choose.
+- **Unusual hour alert**: the engine started between 1 and 5 AM, or at an hour the bike was almost never started in the last 60 days.
+
 **Runs by itself**
 - **Adaptive polling**: moving or watched tags are checked often, parked ones every few minutes, which keeps the Google login safe. **Check now** on demand.
 - **Tells you when TagTrail itself has a problem**: Google stops answering for every tag (expired login, no internet), or the board was off ("offline for 2 h, probably a power cut").

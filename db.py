@@ -62,6 +62,11 @@ DEFAULT_SETTINGS = {
     "report_speed_kmh": "60",     # Reports: speed counted as overspeed when no speed alert is set
     "notify_mute": "{}",          # (old form of notify_prefs, still read)
     "notify_sound": "{}",         # JSON {alert group: true = with sound / false = silent} - only changed ones; see events.DEFAULT_SILENT
+    "gdrive_remote": "",          # rclone remote + folder for the Google Drive backup, e.g. gdrive:TagTrail
+    "unusual_from": "1",          # rides starting between these hours count as unusual (theft alert)
+    "unusual_to": "5",
+    "unusual_alert": "1",         # alert when the bike moves at an hour it is almost never ridden
+    "theft_mode": "",             # JSON {device, until, share} while theft mode is on
     "notify_prefs": "{}",         # JSON {device_id or "*": {alert group: on/off}} - only changed switches; see events.GROUPS
     "loud_alarm": "0",            # theft alerts as a loud, repeating alarm (ntfy urgent). Off: every alert is a normal notification
     "away_alert": "1",            # GPS: bike moving while the owner's phone is somewhere else -> possible theft
@@ -271,6 +276,10 @@ def init():
                          ("extra", "TEXT")):     # JSON: power, battery, sat, ignition ...
             if col not in pcols:
                 c.execute(f"ALTER TABLE points ADD COLUMN {col} {ddl}")
+
+    with session() as c:                   # Garage: bike costs, reminders, papers, files
+        import garage
+        garage.init(c)
 
     try:                                   # fill in tracker settings from replies kept before the parser existed
         with session() as c:

@@ -669,8 +669,46 @@ def heat(c, device_id, days=30, cell_m=60):
 
 
 # ---------------------------------------------------------------- reports (Reports tab)
-REPORT_CACHE_V = 2
+REPORT_CACHE_V = 3          # 3: riding score per ride
 MAX_REPORT_DAYS = 62
+
+
+HARSH_BRAKE = -2.2      # m/s2 averaged between two reports (~10 s apart): a hard stop
+HARSH_ACCEL = 2.0       # m/s2: a fast pull-away
+NIGHT = (23, 5)         # riding in these hours counts a little against the score
+
+
+def ride_score(seg, limit):
+    """Safety score 0-100 for one ride from the tracker's speed reports: hard braking, fast
+    pull-aways, time above the speed limit and night riding. Reports must be close together
+    (<= 20 s) to judge braking; sparse reports give no score."""
+    sp = [p for p in seg if isinstance(p.get("speed"), (int, float))]
+    out = {"score": None, "brakes": 0, "accels": 0, "over_s": 0}
+    gaps = [(p, q, q["ts"] - p["ts"]) for p, q in zip(sp, sp[1:])]
+    pairs = [(p, q, dt) for p, q, dt in gaps if 0 < dt <= 20]
+    moving_s = sum(dt for p, q, dt in gaps if 0 < dt <= 120 and (p["speed"] >= 3 or q["speed"] >= 3))
+    if len(pairs) < 5 or moving_s < 120:
+        return out
+    last_ev = -999
+    for p, q, dt in pairs:
+        if q["ts"] - last_ev < 20:          # one manoeuvre, not several
+            continue
+        acc = (q["speed"] - p["speed"]) / 3.6 / dt
+        if acc <= HARSH_BRAKE:
+            out["brakes"] += 1
+            last_ev = q["ts"]
+        elif acc >= HARSH_ACCEL:
+            out["accels"] += 1
+            last_ev = q["ts"]
+    if limit and limit > 0:
+        out["over_s"] = sum(dt for p, q, dt in gaps if 0 < dt <= 120 and p["speed"] > limit and q["speed"] > limit)
+    hour = lambda t: datetime.datetime.fromtimestamp(t).hour
+    night_s = sum(dt for p, q, dt in gaps if 0 < dt <= 120 and (hour(p["ts"]) >= NIGHT[0] or hour(p["ts"]) < NIGHT[1]))
+    per_h = lambda n: n / max(moving_s / 3600, 0.25)     # per hour of riding; short rides not punished extra
+    score = 100 - 6 * per_h(out["brakes"]) - 4 * per_h(out["accels"]) \
+        - min(35, 70 * out["over_s"] / moving_s) - min(8, 8 * night_s / moving_s)
+    out["score"] = max(0, min(100, round(score)))
+    return out
 
 
 def _report_day(c, device_id, a, b, s, places, limit, is_gps):
@@ -756,11 +794,15 @@ def _report_day(c, device_id, a, b, s, places, limit, is_gps):
         r["km"] = round(_distance_km(c, seg, s)[0], 2)
         sp = [p["speed"] for p in seg if isinstance(p.get("speed"), (int, float))]
         r["max_speed"] = round(max(sp), 1) if sp else None
+        r.update(ride_score(seg, limit))
         g = analysis.geo_points(seg)
         if g:
             r["from"] = {"lat": g[0]["lat"], "lon": g[0]["lon"], "place": analysis.label_place(g[0]["lat"], g[0]["lon"], places)}
             r["to"] = {"lat": g[-1]["lat"], "lon": g[-1]["lon"], "place": analysis.label_place(g[-1]["lat"], g[-1]["lon"], places)}
     out["rides"] = [r for r in rides if r["minutes"] >= 1 or r["km"] >= 0.1]
+    scored = [r for r in out["rides"] if r.get("score") is not None and r["km"] >= 0.5]
+    km = sum(r["km"] for r in scored)
+    out["score"] = round(sum(r["score"] * r["km"] for r in scored) / km) if km > 0 else None
 
     volts = [p["extra"]["power"] for p in pts if isinstance((p.get("extra") or {}).get("power"), (int, float))]
     batt = [p["extra"]["battery"] for p in pts if isinstance((p.get("extra") or {}).get("battery"), (int, float))]
@@ -836,6 +878,11 @@ def report(c, device_id, start=None, end=None, limit=None):
     }
     mv = [x["avg_speed"] for x in days if x.get("avg_speed")]
     totals["avg_speed"] = round(sum(mv) / len(mv), 1) if mv else None
+    sc = [(x["score"], x.get("km") or 0) for x in days if x.get("score") is not None]
+    w = sum(k for _, k in sc)
+    totals["score"] = round(sum(v * k for v, k in sc) / w) if w > 0 else None
+    totals["brakes"] = sum(r.get("brakes") or 0 for x in days for r in (x.get("rides") or []))
+    totals["accels"] = sum(r.get("accels") or 0 for x in days for r in (x.get("rides") or []))
 
     # chart series over the whole range: at most ~400 buckets
     a0 = int(datetime.datetime.combine(d0, datetime.time()).timestamp())
@@ -869,3 +916,76 @@ def report(c, device_id, start=None, end=None, limit=None):
 
     return {"device": device_id, "gps": is_gps, "from": d0.isoformat(), "to": d1.isoformat(),
             "limit": limit, "days": days, "totals": totals, "series": series}
+
+
+# ---------------------------------------------------------------- theft mode
+def theft_mode(c):
+    """The running theft mode {device, since, until, share} or None."""
+    try:
+        t = json.loads(db.get_settings(c).get("theft_mode") or "{}") or {}
+    except ValueError:
+        return None
+    return t if t and (t.get("until") or 0) > time.time() else None
+
+
+def start_theft_mode(c, device_id, hours=12):
+    """One tap when the bike is stolen: Watch on, the tracker asked for its position and status
+    and then checked fast, a live link to share with family or the police, and every movement,
+    engine and tracker alert rings loudly (even kinds that are off or vibrate-only).
+    Ends by itself after `hours`, or with Stop."""
+    import events, gps, secrets
+    dev = db.get_device(c, device_id)
+    if not dev:
+        raise KeyError("no such device")
+    now = int(time.time())
+    hours = max(1, min(72, float(hours or 12)))
+    until = now + int(hours * 3600)
+    old = theft_mode(c) or {}
+    if not dev.get("watch_on"):
+        arm_watch(c, device_id, None)
+    token = old.get("share") if old.get("device") == device_id else None
+    if not token or not db.get_share(c, token):
+        token = secrets.token_urlsafe(16)
+        db.add_share(c, token, device_id, hours)
+    db.set_settings(c, {"theft_mode": json.dumps({"device": device_id, "since": old.get("since") or now,
+                                                  "until": until, "share": token})})
+    db.set_status(c, **{f"panic_until_{device_id}": until, "locate_now": "1"})
+    if gps.is_gps(device_id):
+        gps.mark_moved(c, device_id, now)
+        for cmd in ("WHERE#", "STATUS#"):
+            try:
+                gps.send_text(c, device_id, cmd)
+            except Exception as e:
+                print(f"[theft] {cmd}: {e}")
+    last = c.execute("SELECT lat, lon FROM points WHERE device_id=? AND lat IS NOT NULL ORDER BY ts DESC LIMIT 1",
+                     (device_id,)).fetchone()
+    events.emit(c, device_id, None, "theftmode", now,
+                f"Theft mode ON for {dev['name']} for {hours:g} h - locating fast, every alert rings",
+                last["lat"] if last else None, last["lon"] if last else None)
+    return theft_mode(c)
+
+
+def stop_theft_mode(c, keep_link=False):
+    import events
+    t = theft_mode(c)
+    raw = db.get_settings(c).get("theft_mode") or ""
+    if not raw or raw == "{}":
+        return None
+    try:
+        t = t or json.loads(raw)
+    except ValueError:
+        t = {}
+    db.set_settings(c, {"theft_mode": ""})
+    if t.get("device"):
+        db.set_status(c, **{f"panic_until_{t['device']}": 0})
+        if t.get("share") and not keep_link:
+            db.delete_share(c, t["share"])
+        events.emit(c, t["device"], None, "theftmode", int(time.time()), "Theft mode off")
+    return t
+
+
+def end_theft_mode(c):
+    """Called by the collector: switch theft mode off when its time is over."""
+    raw = db.get_settings(c).get("theft_mode") or ""
+    if raw and raw != "{}" and theft_mode(c) is None:
+        stop_theft_mode(c)

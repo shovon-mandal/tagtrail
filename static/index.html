@@ -426,6 +426,66 @@ dialog.sheet::backdrop{background:rgba(20,48,43,.38)}
 input.tgl{appearance:none;-webkit-appearance:none;width:44px;height:26px;border-radius:999px;background:var(--line);position:relative;cursor:pointer;flex:none;transition:background .2s;margin:0}
 input.tgl::after{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#fff;transition:left .2s;box-shadow:0 1px 3px rgba(0,0,0,.25)}
 input.tgl:checked{background:var(--river)} input.tgl:checked::after{left:21px}
+
+/* ---------- Garage ---------- */
+.gseg{margin:0 0 12px} .gseg button{font-size:12.5px;position:relative}
+.gdot{font-style:normal;background:var(--signal);color:#fff;border-radius:999px;padding:0 5px;font-size:10.5px;margin-left:2px}
+.gh{display:flex;align-items:center;gap:7px;font-size:15px;margin:0 0 8px;font-family:var(--display)} .gh svg{width:18px;height:18px;color:var(--river)}
+.gsmall{font-size:12.5px;color:var(--ink-2);font-weight:400}
+.gk{display:block;font-size:11.5px;color:var(--ink-2);margin-top:3px;line-height:1.3} .kpi b i{font-style:normal;font-size:13px;font-weight:600;color:var(--ink-2)}
+.gbar{height:6px;border-radius:99px;background:var(--mist);overflow:hidden;margin-top:6px} .gbar i{display:block;height:100%;border-radius:99px}
+.gquick{flex-wrap:wrap;margin:0 0 12px} .gquick .btn{display:inline-flex;align-items:center;gap:6px} .gquick .btn svg,.gfab svg,.rcard .btn svg{width:16px;height:16px}
+.gl li{cursor:pointer} .gst{font-size:11.5px;font-weight:700;border-radius:99px;padding:3px 9px;flex:none;background:var(--mist);color:var(--ink-2)}
+.gst.due{background:var(--signal);color:#fff} .gst.soon{background:#fde7c2;color:#9a5b00} .gst.ok{background:var(--river-soft);color:var(--river)}
+.gok{display:flex;gap:8px;align-items:center;color:#16a34a;font-weight:600;font-size:14px} .gok svg{width:18px;height:18px}
+.gspend{display:grid;grid-template-columns:110px 1fr 86px;gap:8px;align-items:center;margin:6px 0;font-size:13px} .gspend .gbar{margin:0} .gspend b{text-align:right;font-variant-numeric:tabular-nums}
+.gcat{display:inline-block;font-size:11.5px;font-weight:600;border-radius:99px;padding:2px 8px;margin:0 4px 2px 0;color:var(--cc);background:color-mix(in srgb,var(--cc) 13%,transparent);white-space:nowrap}
+.gfilter{display:flex;gap:8px;margin-bottom:8px} .gfilter input,.gfilter select{border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:10px;padding:8px 10px;font:inherit;font-size:14px}
+.gfilter input{flex:1;min-width:0}
+.gchips{display:flex;gap:6px;overflow-x:auto;padding-bottom:6px;margin-bottom:6px;scrollbar-width:none} .gchips::-webkit-scrollbar{display:none}
+.gchips button{flex:none;border:1px solid var(--line);background:var(--surface);border-radius:99px;padding:5px 12px;font-size:13px;color:var(--ink)}
+.gchips button[aria-pressed="true"]{background:var(--river);border-color:var(--river);color:#fff}
+.gsum{font-size:12.5px;color:var(--ink-2);margin:4px 2px 6px} .gmonth{font-size:12px;font-weight:700;color:var(--ink-2);text-transform:uppercase;letter-spacing:.04em;margin:14px 2px 6px}
+.gentry{display:grid;grid-template-columns:42px 1fr auto;gap:10px;align-items:center;width:100%;text-align:left;border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:14px;padding:9px 12px;margin-bottom:6px;font:inherit}
+.gentry .gd{display:flex;flex-direction:column;align-items:center;font-size:10.5px;color:var(--ink-2);line-height:1.15} .gentry .gd b{font-size:18px;color:var(--ink);font-family:var(--display)}
+.gentry .gm{min-width:0} .gentry .gm small{display:block;font-size:12px;color:var(--ink-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gentry .gc{font-weight:700;font-size:14px;white-space:nowrap;display:flex;align-items:center;gap:4px;font-variant-numeric:tabular-nums} .gentry .gc i svg{width:14px;height:14px;color:var(--ink-2)}
+.gfab{position:sticky;bottom:12px;margin:10px 0 0 auto;display:flex;align-items:center;gap:6px;border:0;background:var(--river);color:#fff;border-radius:99px;padding:11px 18px;font:600 14px/1 inherit;box-shadow:0 6px 18px color-mix(in srgb,var(--river) 40%,transparent);z-index:5}
+.gform textarea,.gform select{border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:var(--r-sm);padding:7px 10px;font:inherit;font-weight:400}
+.g2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px} .g2>label{min-width:0}
+.gform{overflow-x:hidden} .gform input:not([type=checkbox]):not([type=file]),.gform select,.gform textarea{width:100%;min-width:0;box-sizing:border-box}
+.rcard h3.gh{justify-content:flex-start;flex-wrap:wrap} .rcard h3.gh .gsmall{flex-basis:100%;margin-top:2px}
+.gadd{display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px} .gadd .btn{justify-content:center;padding:8px 4px;font-size:13px}
+.gpick{display:flex;flex-wrap:wrap;gap:6px} .gpick button{border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:99px;padding:5px 11px;font-size:12.5px}
+.gpick button[aria-pressed="true"]{background:var(--cc);border-color:var(--cc);color:#fff}
+.gfiles{display:flex;flex-wrap:wrap;gap:8px}
+.gft{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;width:84px;height:84px;border:1px solid var(--line);border-radius:12px;overflow:hidden;color:var(--ink-2);text-decoration:none;font-size:10.5px;background:var(--mist)}
+.gft img{width:100%;height:60px;object-fit:cover} .gft svg{width:26px;height:26px} .gft span{max-width:78px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 3px}
+.gft.new{border-style:dashed;color:var(--river)} .gfx{position:absolute;top:2px;right:2px;border:0;background:rgba(0,0,0,.55);color:#fff;border-radius:99px;width:20px;height:20px;line-height:18px;padding:0;font-size:14px}
+.gupload{display:flex!important;flex-direction:column;align-items:center;justify-content:center;gap:4px;width:84px;height:84px;border:1.5px dashed var(--line);border-radius:12px;color:var(--river);font-size:11px!important;text-align:center;cursor:pointer}
+.gupload svg{width:22px;height:22px} .gupload input{display:none}
+.glink{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--river)} .glink svg{width:15px;height:15px}
+.grule.off{opacity:.55} .grule .mt{min-width:0}
+.gdoc{display:flex;align-items:center;gap:10px;width:100%;text-align:left;border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:14px;padding:10px 12px;margin-bottom:8px;font:inherit}
+.gdoc .mt{flex:1;display:flex;flex-direction:column;gap:1px;min-width:0} .gdoc .mt span{font-size:12px;color:var(--ink-2)} .gdoc .mi svg{width:20px;height:20px}
+.gdoc.due{border-color:var(--signal)} .gdoc.soon{border-color:#e9b44c}
+.ggrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px;margin-top:8px}
+.gfcard{border:1px solid var(--line);border-radius:14px;padding:8px;display:flex;flex-direction:column;gap:4px;min-width:0;font-size:12px}
+.gfcard b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:12.5px} .gfcard span{color:var(--ink-2);font-size:11px}
+.gfcard .row{gap:4px;flex-wrap:wrap} .gfcard .btn{padding:3px 8px;font-size:11.5px;display:inline-flex;align-items:center} .gfcard .btn svg{width:13px;height:13px}
+.gthumb{display:flex;align-items:center;justify-content:center;height:96px;border-radius:10px;background:var(--mist);overflow:hidden;color:var(--ink-2)}
+.gthumb img{width:100%;height:100%;object-fit:cover} .gthumb svg{width:34px;height:34px}
+.gsteps{font-size:12.5px;color:var(--ink-2);padding-left:18px;margin:6px 0} .gsteps li{margin:3px 0} .gsteps code{background:var(--mist);padding:1px 5px;border-radius:5px;font-size:12px}
+.gempty{text-align:center;padding:26px 16px} .gempty>svg{width:44px;height:44px;color:var(--river)} .gempty h3{font-family:var(--display);margin:8px 0 4px} .gempty p{color:var(--ink-2);font-size:13.5px}
+.gempty .btn{display:inline-flex;align-items:center;gap:6px}
+.theftbar{grid-column:1/-1;display:flex;align-items:center;gap:10px;background:var(--signal);color:#fff;border-radius:14px;padding:10px 12px;animation:pulseRed 1.6s ease-in-out infinite}
+.theftbar>svg{width:22px;height:22px;flex:none} .theftbar span{flex:1;display:flex;flex-direction:column;line-height:1.2} .theftbar small{font-size:11.5px;opacity:.9}
+.theftbar button{border:1px solid rgba(255,255,255,.6);background:rgba(255,255,255,.15);color:#fff;border-radius:99px;padding:6px 11px;font:600 12.5px/1 inherit}
+@keyframes pulseRed{50%{box-shadow:0 0 0 6px color-mix(in srgb,var(--signal) 25%,transparent)}}
+.actions .theftbtn{grid-column:1/-1;display:flex;align-items:center;justify-content:center;gap:8px;border:1.5px solid var(--signal)!important;color:var(--signal)!important;background:var(--surface)!important;border-radius:14px!important;padding:9px!important;font-size:14px}
+.actions .theftbtn svg{width:18px;height:18px} .actions .theftbtn small{color:var(--ink-2);font-size:12px;font-weight:400}
+#panel.mini .actions .theftbtn,#panel.mini .actions .theftbar{display:none}
+nav.tabs.appnav button span{font-size:10.5px}
 .sndbtn{display:flex;flex-direction:column;align-items:center;gap:1px;border:0;background:none;color:var(--river);padding:2px 4px;cursor:pointer;flex:none;font:inherit}
 .sndbtn svg{width:18px;height:18px} .sndbtn small{font-size:10px;font-weight:600} .sndbtn.mute{color:var(--ink-2)}
 #alertsbtn .mute{display:none} #alertsbtn.off .mute{display:inline} #alertsbtn.off{color:var(--signal)}
@@ -1260,6 +1320,7 @@ button,nav,.qa,.round,.tag,.fchips,.rrange,.pbtop,#range,.appnav{-webkit-user-se
   <section class="tabpane" id="tab-trail" role="tabpanel"></section>
   <section class="tabpane page" id="tab-devices" role="tabpanel" hidden></section>
   <section class="tabpane page" id="tab-reports" role="tabpanel" hidden></section>
+  <section class="tabpane page" id="tab-garage" role="tabpanel" hidden></section>
   <section class="tabpane page" id="tab-me" role="tabpanel" hidden></section>
   <section class="tabpane page" id="tab-notify" role="tabpanel" hidden></section>
   <section class="tabpane" id="tab-play" role="tabpanel" hidden></section>
@@ -1273,6 +1334,7 @@ button,nav,.qa,.round,.tag,.fchips,.rrange,.pbtop,#range,.appnav{-webkit-user-se
   <button role="tab" data-tab="trail" aria-selected="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg><span>Monitor</span></button>
   <button role="tab" data-tab="devices" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="6" rx="2"/><rect x="3" y="14" width="18" height="6" rx="2"/><path d="M7 7h.01M7 17h.01"/></svg><span>Devices</span></button>
   <button role="tab" data-tab="reports" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span>Reports</span></button>
+  <button role="tab" data-tab="garage" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.4-.6-.6-2.4z"/></svg><span>Garage</span></button>
   <button role="tab" data-tab="alerts" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 21h4"/></svg><span>Alerts</span><span class="badge" id="badge" hidden>0</span></button>
   <button role="tab" data-tab="me" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg><span>Me</span><span class="badge" id="sysbadge" hidden>!</span></button>
 </nav>
@@ -2033,10 +2095,14 @@ function renderActions(){
     <button id="act-watch" class="qa ${d.watch_on ? "on" : ""}" style="--qc:#e5484d"${none} aria-pressed="${!!d.watch_on}"><span class="qi">${ui("watch")}</span>${d.watch_on ? "Watching" : "Watch"}</button>
     <button id="act-share" class="qa" style="--qc:#ea580c"${none}><span class="qi">${ui("share")}</span>Share</button>
     <a class="qa" style="--qc:#2563eb" href="${p ? mapsDir(p) : "#"}" target="_blank" rel="noopener"${none}><span class="qi">${ui("nav")}</span>Navigate</a>
+    ${gps ? theftBanner() : ""}
     ${gps ? `<button id="act-panic" class="panicbtn">${ui("watch")}<b>Panic</b> <small>bike missing? watch, locate fast, share</small></button>` : ""}
+    ${gps && !theftState() ? `<button id="act-theft" class="theftbtn">${ui("warn")}<b>Theft mode</b> <small>stolen? every alert rings, live link, hours</small></button>` : ""}
     <label class="notifyrow"><span>${ui("bell")}<b>Phone alerts</b> <small>${notifyOn(d) ? "theft alerts ring, safety alerts vibrate - <a href='#' id='act-nset'>choose which</a>" : "off - alerts stay in the Alerts tab"}</small></span>
       <input type="checkbox" id="act-notify" role="switch" ${notifyOn(d) ? "checked" : ""}></label>`;
   if (gps) $("#act-panic").onclick = () => panic(d);
+  if ($("#act-theft")) $("#act-theft").onclick = () => startTheft(d);
+  if ($("#th-stop")) { $("#th-stop").onclick = stopTheft; $("#th-share").onclick = shareTheftLink; }
   $("#act-notify").onchange = async e => {
     const on = e.target.checked;
     try {
@@ -3549,7 +3615,7 @@ async function loadAlerts(){
   if (bs && d && isGps(d.id)) bs.innerHTML = bikeStateBadge(d);
   if (d && isGps(d.id)) { renderStatusStrip(); renderTags(); }      // theft banner, chip and marker follow new alerts
 }
-const AL = {away:["warn","Riding without you"], tripstart:["follow","Left its spot"], tripend:["parking","Stopped"], enter:["house","Arrived"], exit:["walk","Left"], move:["arrow","Moved"], watch:["watch","Moved while parked"],
+const AL = {unusual:["warn","Unusual hour"], care:["gear","Bike care"], theftmode:["warn","Theft mode"], away:["warn","Riding without you"], tripstart:["follow","Left its spot"], tripend:["parking","Stopped"], enter:["house","Arrived"], exit:["walk","Left"], move:["arrow","Moved"], watch:["watch","Moved while parked"],
             watchmove:["watch","Still moving"], silent:["moon","No reports"], summary:["cal","Daily summary"],
             system:["warn","TagTrail"], guard:["watch","Night guard"],
             ignition:["warn","Engine started"], ignoff:["walk","Engine off"],
@@ -3576,7 +3642,7 @@ function alertItem(a){
 }
 function alertKind(a){
   const e = a.event || "";
-  if (/^(parkmove|parkmovelow|watch|watchmove|move|alarm|backup|offline|tripstart|panic|guard|away)$/.test(e)) return "security";
+  if (/^(parkmove|parkmovelow|watch|watchmove|move|alarm|backup|offline|tripstart|panic|guard|away|unusual|theftmode)$/.test(e)) return "security";
   if (/^(ignition|ignoff)$/.test(e)) return "engine";
   if (/^(enter|exit|tripend|speed)$/.test(e)) return "places";
   if (/^(lowvolt|voltok|alarminfo)$/.test(e)) return "battery";
@@ -4346,6 +4412,7 @@ function drawReport(r, q){
     ${gps ? kpi("Engine time", mins(T.engine_min), "ignition (ACC) on", "#16a34a") : kpi("Parked", mins(T.parked_min), "time at stops", "#16a34a")}
     ${gps ? kpi("Moving time", mins(T.moving_min), "speed above 3 km/h", "#0891b2") : kpi("Days seen", T.active_days, "with movement", "#0891b2")}
     ${gps ? kpi("Top speed", T.max_speed != null ? `${Math.round(T.max_speed)}<i>km/h</i>` : "-", T.avg_speed != null ? `average ${Math.round(T.avg_speed)} km/h moving` : "", "#ea580c") : ""}
+    ${gps ? kpi("Riding score", T.score != null ? `${T.score}<i>/100</i>` : "-", T.score != null ? `${T.brakes} hard brakes · ${T.accels} fast starts` : "needs reports every ~10 s", T.score == null ? "#8a97ab" : T.score >= 80 ? "#16a34a" : T.score >= 60 ? "#e08a00" : "#e5484d") : ""}
     ${gps ? kpi("Overspeed", T.overspeed, `above ${Math.round(r.limit)} km/h`, T.overspeed ? "#e5484d" : "#8a97ab") : ""}
     ${gps ? kpi("Parking", T.stops, `${Math.round(T.parked_min / 60)} h parked`, "#2f6fde") : ""}
     ${gps ? kpi("Bike battery", T.volts_min != null ? `${T.volts_min.toFixed(1)}<i>-</i>${T.volts_max.toFixed(1)}<i>V</i>` : "-", "lowest - highest", "#e08a00") : ""}
@@ -4365,7 +4432,7 @@ function drawReport(r, q){
     rides.forEach((ri, i) => {
       const a = ri.from?.place || "Unnamed place", b = ri.to?.place || "Unnamed place";
       h += `<li ${i >= 6 ? 'hidden data-more' : ""}><span class="ic">${ui("route")}</span><span class="bd"><b>${esc(a)} → ${esc(b)}</b>
-        <span>${weekDate(ri.on)} · ${hm(ri.on)}${ri.off ? " - " + hm(ri.off) : " - now"} · ${durMin(ri.minutes)} · ${ri.km} km${ri.max_speed != null ? ` · max ${Math.round(ri.max_speed)} km/h` : ""}</span></span>
+        <span>${weekDate(ri.on)} · ${hm(ri.on)}${ri.off ? " - " + hm(ri.off) : " - now"} · ${durMin(ri.minutes)} · ${ri.km} km${ri.max_speed != null ? ` · max ${Math.round(ri.max_speed)} km/h` : ""}${ri.score != null ? ` · <b class="rscore" style="color:${ri.score >= 80 ? "#16a34a" : ri.score >= 60 ? "#e08a00" : "var(--signal)"}" title="${ri.brakes} hard brakes, ${ri.accels} fast starts">score ${ri.score}</b>` : ""}</span></span>
         <button class="go" data-trip="${ri.on},${ri.off || ""}" aria-label="Play this trip">${playSvg()}</button></li>`;
     });
     h += `</ul>${rides.length > 6 ? `<button class="more" data-showmore="rtrips">Show all ${rides.length} trips</button>` : ""}</div>`;
@@ -4580,6 +4647,8 @@ const NGROUPS = {
   theft:     ["Moved while parked", "The parked bike was shaken, pushed or shifted (also Watch)", "watch", true],
   engine:    ["Engine on while parked", "The key was turned on (ACC wire)", "ring", true],
   away:      ["Riding without you", "Bike moving while your phone is somewhere else", "watch", true],
+  unusual:   ["Ridden at an unusual hour", "Engine started 1-5 AM, or at an hour the bike is never ridden", "moon", true],
+  care:      ["Bike care reminders", "Oil change, servicing due, papers expiring (Garage)", "gear", true],
   alarm:     ["Tracker alarms", "Power wire cut, SOS, tracker removed, backup tag found it", "warn", true],
   offline:   ["Went silent while parked", "Tracker stopped reporting - could be cut", "moon", true],
   tripstart: ["Left its spot", "Moved away from where it stood", "follow", false],
@@ -4594,7 +4663,7 @@ const NGROUPS = {
   reports:   ["Daily & weekly report", "Yesterday's and last week's summary", "cal", false],
   system:    ["TagTrail problems", "Can't get locations from Google / Traccar, service trouble", "warn", true],
 };
-const DEFAULT_SILENT = ["alarm", "offline", "system"];      // on, vibrate only - no sound
+const DEFAULT_SILENT = ["alarm", "offline", "system", "care"];      // on, vibrate only - no sound
 function soundOn(g){
   let m = {}; try { m = JSON.parse(S.settings.notify_sound || "{}") || {}; } catch(e) {}
   return m[g] != null ? !!m[g] : !DEFAULT_SILENT.includes(g);
@@ -4608,7 +4677,7 @@ async function setSound(g, on){
 /* small speaker button beside a switch: sound / silent for that kind (all devices) */
 const sndBtn = (g, on) => `<button class="sndbtn ${soundOn(g) ? "" : "mute"}" data-snd="${g}" ${on ? "" : "hidden"} title="Sound, or vibrate only" aria-label="${NGROUPS[g][0]}: ${soundOn(g) ? "with sound" : "vibrate only"}">
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H2v6h4l5 4z"/>${soundOn(g) ? '<path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/>' : '<path d="m22 9-6 6M16 9l6 6"/>'}</svg><small>${soundOn(g) ? "Sound" : "Vibrate"}</small></button>`;
-const GPS_GROUPS = ["theft", "engine", "alarm", "offline", "away", "tripstart", "tripend", "engineoff", "places", "speed", "battery", "online"];
+const GPS_GROUPS = ["theft", "engine", "unusual", "alarm", "offline", "away", "care", "tripstart", "tripend", "engineoff", "places", "speed", "battery", "online"];
 const TAG_GROUPS = ["theft", "places", "silent"];
 const ALL_GROUPS = ["reports", "guard", "system"];
 function nPrefs(){
@@ -4640,7 +4709,7 @@ async function needsSetup(g){
    Quick alerts (bell on the Monitor map): the common switches in one sheet, for every
    device at once. The full per-device page is one tap further (Me > Notifications).
    ====================================================================== */
-const QUICK_MAIN = ["theft", "engine", "away", "alarm", "offline", "system"];
+const QUICK_MAIN = ["theft", "engine", "away", "unusual", "alarm", "offline", "system", "care"];
 const QUICK_MORE = ["tripstart", "engineoff", "places", "speed", "battery", "reports"];
 function quickRef(){       // whose switches the sheet shows: the bike's GPS, else "everything"
   return (S.devices.find(d => isGps(d.id) && !d.hidden && !d.archived) || {}).id || "*";
@@ -4935,7 +5004,455 @@ document.addEventListener("click", e => {
    Five main pages in the bottom bar (Monitor, Devices, Reports, Alerts, Me). Monitor and
    Playback keep the map on screen with the card as a bottom sheet; the others are full
    pages on a phone. Playback, Places, Settings and System are sub-pages with a Back button. */
-const PAGES = new Set(["devices", "reports", "alerts", "me", "places", "settings", "system", "notify"]);
+/* ======================================================================
+   Garage: the bike's costs, fuel & mileage, service reminders, papers and files.
+   (the owner's Google Form / Excel log, imported and kept here)
+   ====================================================================== */
+const GIC = {
+  wrench: '<path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.4-.6-.6-2.4z"/>',
+  fuel: '<path d="M4 21V5a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v16M3 21h12M4 11h10M14 8l3 2v7a1.5 1.5 0 0 0 3 0V8l-3-3"/>',
+  doc: '<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/>',
+  file: '<path d="M21 12.5 12.6 21a5 5 0 0 1-7.1-7.1l8.5-8.5a3.3 3.3 0 0 1 4.7 4.7l-8.5 8.5a1.7 1.7 0 0 1-2.4-2.4L15.6 8.4"/>',
+  upload: '<path d="M12 16V4M7 9l5-5 5 5M4 20h16"/>',
+  download: '<path d="M12 4v12M7 11l5 5 5-5M4 20h16"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  gauge: '<path d="M4 18a9 9 0 1 1 16 0"/><path d="m12 13 4-5"/><circle cx="12" cy="13" r="1.2"/>',
+  tk: '<path d="M7 4c3 0 4 1.5 4 4v9a3 3 0 0 0 6 0M5 9h9"/>',
+  oil: '<path d="M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z"/>',
+  cloud: '<path d="M7 18a5 5 0 1 1 1-9.9A6 6 0 0 1 19.5 11 3.5 3.5 0 0 1 18 18z"/>',
+  star: '<path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/>',
+};
+const gi = k => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${GIC[k] || UI[k] || ""}</svg>`;
+const tk = v => v == null ? "-" : "Tk " + Math.round(v).toLocaleString("en-IN");
+const kmf = v => v == null ? "-" : Math.round(v).toLocaleString("en-IN") + " km";
+const gDate = iso => { if (!iso) return "-"; const d = new Date(iso + "T12:00");
+  return d.toLocaleDateString("en-GB", d.getFullYear() === new Date().getFullYear() ? {day: "numeric", month: "short"} : {day: "numeric", month: "short", year: "numeric"}); };
+const todayIso = () => isoDay(Date.now() / 1000);
+const CAT_COLOR = {"Fuel": "#ea580c", "Engine Oil": "#ca8a04", "Servicing": "#1d64f2", "JoyRide Card-Service": "#1d64f2",
+  "Hero - Servicing Center": "#1d64f2", "Paid - Hero - Servicing Center": "#2563eb", "Parts": "#7c3aed", "Mechanic": "#7c3aed",
+  "Tyre": "#475569", "Battery": "#0891b2", "Wash": "#0891b2", "Flemingo": "#0891b2", "Accessories": "#db2777",
+  "Papers & tax": "#64748b", "Insurance": "#64748b", "Buy": "#16a34a", "Bike Registration": "#64748b", "EMI": "#16a34a",
+  "Police Case": "#e5484d", "Odometer": "#64748b", "Other": "#64748b"};
+const SERVICE_CATS = ["Servicing", "JoyRide Card-Service", "Hero - Servicing Center", "Paid - Hero - Servicing Center"];
+const catChip = c => `<span class="gcat" style="--cc:${CAT_COLOR[c] || "#64748b"}">${esc(c === "Paid - Hero - Servicing Center" ? "Hero (paid)" : c === "Hero - Servicing Center" ? "Hero (free)" : c === "JoyRide Card-Service" ? "JoyRide" : c)}</span>`;
+
+async function loadGarage(force){
+  if (S.gar?.data && !force) return S.gar.data;
+  S.gar = S.gar || {};
+  S.gar.data = await api("/api/garage");
+  return S.gar.data;
+}
+async function renderGarage(force){
+  const pane = $("#tab-garage");
+  S.gar = Object.assign({view: "overview", q: "", cat: "", year: ""}, S.gar || {});
+  if (!S.gar.data) pane.innerHTML = `<div class="pghead"><h2>Garage</h2></div><div class="empty">Loading...</div>`;
+  let G;
+  try { G = await loadGarage(force); } catch(e) { pane.innerHTML = `<div class="pghead"><h2>Garage</h2></div><div class="problem">${esc(e.message)}</div>`; return; }
+  const sm = G.summary, V = [["overview", "Overview"], ["log", "Log"], ["service", "Service"], ["papers", "Papers"], ["files", "Files"]];
+  const dueN = sm.due.filter(x => x.status === "due" || x.status === "soon").length;
+  pane.innerHTML = `<div class="pghead"><h2>Garage</h2><span>${sm.odo.now != null ? "Odometer " + kmf(sm.odo.now) : ""}</span></div>
+    <div class="seg gseg">${V.map(([k, l]) => `<button data-gv="${k}" aria-pressed="${S.gar.view === k}">${l}${k === "service" && dueN ? ` <i class="gdot">${dueN}</i>` : ""}</button>`).join("")}</div>
+    <div id="gbody"></div>
+    <button class="gfab" id="g-add" aria-label="Add an entry">${gi("plus")}<span>Add</span></button>`;
+  pane.querySelectorAll("[data-gv]").forEach(b => b.onclick = () => { S.gar.view = b.dataset.gv; renderGarage(); });
+  $("#g-add").onclick = () => S.gar.view === "papers" ? openDoc() : S.gar.view === "service" ? openRule() : S.gar.view === "files" ? pickFiles({}) : openEntry();
+  ({overview: gOverview, log: gLog, service: gService, papers: gPapers, files: gFiles}[S.gar.view] || gOverview)(G);
+}
+
+/* ---------- overview ---------- */
+function gOverview(G){
+  const sm = G.summary, box = $("#gbody"), F = sm.fuel, last = F.last, T = sm.totals;
+  if (!sm.totals.entries) {
+    box.innerHTML = `<div class="rcard gempty">${gi("wrench")}<h3>Your bike's log book</h3>
+      <p>Every fuel fill, oil change, service, part and paper in one place, with mileage, cost per km and reminders before something is due.</p>
+      <div class="row" style="justify-content:center;flex-wrap:wrap"><button class="btn primary" id="g-imp">${gi("upload")} Import Excel / Google Form sheet</button>
+      <button class="btn" id="g-first">Add the first entry</button></div>
+      <p class="gsmall">Your sheet "Form Responses 1" (Date, Purpose, Cost, Odometer, Note, Uploads, Rate...) is read as it is. CSV works too.</p></div>`;
+    $("#g-imp").onclick = importGarage; $("#g-first").onclick = () => openEntry();
+    return;
+  }
+  const due = sm.due.filter(x => x.status !== "ok").slice(0, 6);
+  const dueRow = x => `<li class="gdue ${x.status}"><span class="mi">${gi(x.type === "doc" ? "doc" : "wrench")}</span>
+    <span class="mt"><b>${esc(x.name)}</b><span>${dueText(x)}</span></span><span class="gst ${x.status}">${x.status === "due" ? "Due" : x.status === "soon" ? "Soon" : "?"}</span></li>`;
+  const oil = sm.oil, sv = sm.service;
+  const oilRule = G.rules.find(r => r.match === "Engine Oil" && r.active);
+  const oilPct = oil.km_since != null && oilRule?.every_km ? Math.min(100, Math.round(100 * oil.km_since / oilRule.every_km)) : null;
+  box.innerHTML = `
+    ${due.length ? `<div class="rcard"><h3 class="gh">${gi("wrench")} Needs attention</h3><ul class="nlist gl">${due.map(dueRow).join("")}</ul></div>` : `<div class="rcard gok">${gi("star")} Nothing is due. Oil, service and papers are all fine.</div>`}
+    <div class="row gquick gadd"><button class="btn" data-qadd="Fuel">${gi("fuel")} Fuel</button><button class="btn" data-qadd="Engine Oil">${gi("oil")} Oil</button>
+      <button class="btn" data-qadd="Servicing">${gi("wrench")} Service</button><button class="btn" data-qadd="">${gi("plus")} Other</button></div>
+    <div class="kpigrid">
+      <div class="kpi"><small>Odometer now</small><b>${kmf(sm.odo.now)}</b><span class="gk">${sm.odo.gps_km ? `${kmf(sm.odo.logged)} written ${gDate(sm.odo.logged_date)} + ${sm.odo.gps_km} km by GPS` : sm.odo.logged_date ? `written ${gDate(sm.odo.logged_date)}` : "write it with your next entry"}</span></div>
+      <div class="kpi"><small>Mileage now</small><b>${F.mileage_now ?? "-"}<i> km/L</i></b><span class="gk">${F.mileage_full ? `full-to-full ${F.mileage_full} · ` : ""}average ${F.mileage_avg ?? "-"} km/L</span></div>
+      <div class="kpi"><small>Last fuel</small><b>${last ? gDate(last.date) : "-"}</b><span class="gk">${last ? `${tk(last.cost)}${last.litres ? ` · ${last.litres} L` : ""}${F.km_since_fill != null ? ` · ${kmf(F.km_since_fill)} since` : ""}` : ""}</span></div>
+      <div class="kpi"><small>Engine oil</small><b>${oil.km_since != null ? kmf(oil.km_since) : "-"}<i> on it</i></b>
+        ${oilPct != null ? `<div class="gbar"><i style="width:${oilPct}%;background:${oilPct >= 100 ? "var(--signal)" : oilPct >= 85 ? "#e08a00" : "var(--river)"}"></i></div>` : ""}
+        <span class="gk">${oil.date ? `changed ${gDate(oil.date)}` : "no change logged"}${oil.usual_km ? ` · you usually go ${kmf(oil.usual_km)}` : ""}</span></div>
+      <div class="kpi"><small>Next servicing</small><b>${sv.next_date ? gDate(sv.next_date) : "-"}</b><span class="gk">${sv.date ? `last ${gDate(sv.date)}` : ""}${sv.joyride_count ? ` · ${sv.joyride_count} JoyRide services` : ""}</span></div>
+      <div class="kpi"><small>Riding score <span id="g-scorehint"></span></small><b id="g-score">...</b><span class="gk" id="g-scoresub">last 30 days</span></div>
+      <div class="kpi"><small>Cost per km</small><b>${T.per_km != null ? "Tk " + T.per_km : "-"}</b><span class="gk">fuel, oil, service, parts over ${kmf(T.km)}</span></div>
+      <div class="kpi"><small>This year</small><b>${tk(T.year)}</b><span class="gk">running costs in ${new Date().getFullYear()}</span></div>
+    </div>
+    <div class="rcard"><h3 class="gh">${gi("tk")} Running cost per month</h3>${gBars(sm.months.map(m => ({label: new Date(m.month + "-15").toLocaleDateString("en-GB", {month: "short"}), v: m.tk, tip: `${m.month}: ${tk(m.tk)}`})), "Tk")}</div>
+    ${F.history.length > 2 ? `<div class="rcard"><h3 class="gh">${gi("fuel")} Mileage, fill by fill (km/L)</h3>${gBars(F.history.slice(-14).map(h => ({label: shortDate(h.date).split(" ")[0] + "/" + (new Date(h.date + "T12:00").getMonth() + 1), v: h.kmpl, tip: `${gDate(h.date)}: ${h.kmpl} km/L`})), "", "#ea580c")}</div>` : ""}
+    <div class="rcard"><h3 class="gh">Where the money went <span class="gsmall">since ${gDate(T.since)} · ${T.entries} entries · total ${tk(T.all)}</span></h3>
+      ${sm.by_cat.slice(0, 9).map(x => `<div class="gspend"><span>${catChip(x.cat)}</span><div class="gbar"><i style="width:${Math.max(2, 100 * x.tk / sm.by_cat[0].tk)}%;background:${CAT_COLOR[x.cat] || "#64748b"}"></i></div><b>${tk(x.tk)}</b></div>`).join("")}</div>
+    <div class="row gquick"><button class="btn small" id="g-imp">${gi("upload")} Import</button><button class="btn small" id="g-xlsx">${gi("download")} Excel</button><button class="btn small" id="g-csv">${gi("download")} CSV</button></div>`;
+  box.querySelectorAll("[data-qadd]").forEach(b => b.onclick = () => openEntry(null, b.dataset.qadd));
+  $("#g-imp").onclick = importGarage;
+  $("#g-xlsx").onclick = () => location.href = "/api/garage/export?format=xlsx";
+  $("#g-csv").onclick = () => location.href = "/api/garage/export";
+  box.querySelectorAll(".gdue").forEach((li, i) => li.onclick = () => { S.gar.view = due[i].type === "doc" ? "papers" : "service"; renderGarage(); });
+  gScore();
+}
+function dueText(x){
+  const bits = [];
+  if (x.km_left != null) bits.push(x.km_left < 0 ? `${kmf(-x.km_left)} overdue` : `${kmf(x.km_left)} left`);
+  if (x.days_left != null) bits.push(x.days_left < 0 ? `${-x.days_left} days overdue` : x.days_left === 0 ? "today" : `${x.days_left} days left`);
+  if (x.due_date) bits.push(gDate(x.due_date));
+  return bits.join(" · ") || "No last date yet - tap to set when it was done";
+}
+async function gScore(){
+  const gps = S.devices.find(d => isGps(d.id) && !d.hidden);
+  const el = $("#g-score"); if (!el) return;
+  if (!gps) { el.textContent = "-"; $("#g-scoresub").textContent = "needs a GPS tracker"; return; }
+  try {
+    const to = todayIso(), from = isoDay(Date.now() / 1000 - 29 * 86400);
+    const r = S.gar.score && S.gar.score.at > Date.now() - 600000 ? S.gar.score.r : await api(`/api/report?device=${encodeURIComponent(gps.id)}&from=${from}&to=${to}`);
+    S.gar.score = {at: Date.now(), r};
+    const T = r.totals, el2 = $("#g-score"); if (!el2) return;
+    el2.innerHTML = T.score != null ? `${T.score}<i> /100</i>` : "-";
+    el2.style.color = T.score == null ? "" : T.score >= 80 ? "#16a34a" : T.score >= 60 ? "#e08a00" : "var(--signal)";
+    $("#g-scoresub").textContent = T.score != null ? `${T.brakes} hard brakes · ${T.accels} fast starts · ${T.overspeed} speeding (30 days)` : "not enough GPS reports yet";
+  } catch(e) { el.textContent = "-"; }
+}
+function gBars(items, unit, color){
+  if (!items.length) return `<div class="empty">Nothing yet.</div>`;
+  const W = 340, H = 130, L = 34, B = 18, top = 8, n = items.length, max = Math.max(1, ...items.map(x => x.v || 0));
+  const mag = Math.pow(10, Math.floor(Math.log10(max))), nice = Math.ceil(max / mag) * mag;
+  const bw = (W - L) / n;
+  let s = `<svg class="rchart" viewBox="0 0 ${W} ${H}" role="img">`;
+  for (const f of [0, .5, 1]) { const y = top + (H - B - top) * (1 - f); s += `<line class="grid" x1="${L}" x2="${W}" y1="${y}" y2="${y}"/><text x="${L - 4}" y="${y + 3}" text-anchor="end">${(nice * f) >= 1000 ? Math.round(nice * f / 1000) + "k" : +(nice * f).toFixed(1)}</text>`; }
+  items.forEach((x, i) => {
+    const v = x.v || 0, h = Math.max((H - B - top) * v / nice, v ? 2 : 1.5), xx = L + i * bw + bw * .18;
+    s += `<rect class="bar" ${color ? `style="fill:${color}"` : ""} x="${xx.toFixed(1)}" y="${(H - B - h).toFixed(1)}" width="${(bw * .64).toFixed(1)}" height="${h.toFixed(1)}" rx="2"><title>${esc(x.tip)}</title></rect>`;
+    if (n <= 14 || i % 2 === 0) s += `<text x="${(L + i * bw + bw / 2).toFixed(1)}" y="${H - 4}" text-anchor="middle">${esc(x.label)}</text>`;
+  });
+  return s + `</svg>`;
+}
+
+/* ---------- log ---------- */
+async function gLog(G){
+  const box = $("#gbody");
+  const years = [];
+  for (let y = new Date().getFullYear(); y >= +(G.summary.totals.since || todayIso()).slice(0, 4); y--) years.push(y);
+  box.innerHTML = `<div class="gfilter"><input type="search" id="g-q" placeholder="Search notes - pump, part, shop..." value="${esc(S.gar.q)}">
+      <select id="g-year"><option value="">All years</option>${years.map(y => `<option ${String(y) === S.gar.year ? "selected" : ""}>${y}</option>`).join("")}</select></div>
+    <div class="gchips">${["", "Fuel", "Engine Oil", "Servicing", "Parts", "Mechanic", "Wash", "Accessories", "Papers & tax", "Other"].map(c =>
+      `<button data-gc="${esc(c)}" aria-pressed="${S.gar.cat === c}">${c || "All"}</button>`).join("")}</div>
+    <div id="g-list"><div class="empty">Loading...</div></div>`;
+  let tmr;
+  $("#g-q").oninput = e => { clearTimeout(tmr); tmr = setTimeout(() => { S.gar.q = e.target.value.trim(); gLogList(); }, 250); };
+  $("#g-year").onchange = e => { S.gar.year = e.target.value; gLogList(); };
+  box.querySelectorAll("[data-gc]").forEach(b => b.onclick = () => { S.gar.cat = b.dataset.gc; box.querySelectorAll("[data-gc]").forEach(x => x.setAttribute("aria-pressed", x === b)); gLogList(); });
+  gLogList();
+}
+async function gLogList(){
+  const el = $("#g-list"); if (!el) return;
+  const cat = S.gar.cat === "Servicing" ? "" : S.gar.cat;
+  let rows = await api(`/api/garage/log?q=${encodeURIComponent(S.gar.q)}&cat=${encodeURIComponent(cat)}&year=${S.gar.year}`);
+  if (S.gar.cat === "Servicing") rows = rows.filter(e => e.cats.some(c => SERVICE_CATS.includes(c)));
+  S.gar.rows = rows;
+  if (!rows.length) { el.innerHTML = `<div class="empty">No entries${S.gar.q || S.gar.cat || S.gar.year ? " match" : " yet"}.</div>`; return; }
+  const sum = rows.reduce((a, e) => a + (e.cost || 0), 0);
+  let html = `<div class="gsum">${rows.length} entries · ${tk(sum)}</div>`, month = "";
+  for (const e of rows.slice(0, 400)) {
+    const m = e.date.slice(0, 7);
+    if (m !== month) { month = m; html += `<div class="gmonth">${new Date(m + "-15").toLocaleDateString("en-GB", {month: "long", year: "numeric"})}</div>`; }
+    html += `<button class="gentry" data-ge="${e.id}"><span class="gd"><b>${new Date(e.date + "T12:00").getDate()}</b>${new Date(e.date + "T12:00").toLocaleDateString("en-GB", {weekday: "short"})}</span>
+      <span class="gm"><span>${e.cats.map(catChip).join("")}</span><small>${e.odo ? kmf(e.odo) : ""}${e.litres ? ` · ${e.litres} L` : ""}${e.full ? " full" : ""}${e.note ? ` · ${esc(e.note.replace(/\s+/g, " ").slice(0, 80))}` : ""}</small></span>
+      <span class="gc">${e.cost != null ? tk(e.cost) : ""}${e.files.length || e.link ? `<i>${gi("file")}</i>` : ""}</span></button>`;
+  }
+  if (rows.length > 400) html += `<div class="empty">Showing the newest 400 - search or pick a year for older ones.</div>`;
+  el.innerHTML = html;
+  el.querySelectorAll("[data-ge]").forEach(b => b.onclick = () => openEntry(S.gar.rows.find(e => e.id === +b.dataset.ge)));
+}
+
+/* ---------- add / edit an entry ---------- */
+function openEntry(e, preset){
+  const G = S.gar.data, sm = G.summary, isNew = !e;
+  const cats = new Set(e ? e.cats : preset ? [preset] : []);
+  const files = [...(e?.files || [])], pending = [];
+  const dlg = $("#dlg"); dlg.classList.remove("daydlg");
+  const ALL = sm.categories.filter(c => c !== "Odometer");
+  const label = c => c === "Paid - Hero - Servicing Center" ? "Hero (paid)" : c === "Hero - Servicing Center" ? "Hero (free)" : c === "JoyRide Card-Service" ? "JoyRide service" : c;
+  const val = {date: e?.date || todayIso(), cost: e?.cost ?? "", odo: e?.odo ?? (isNew && sm.odo.now ? sm.odo.now : ""),
+               rate: e?.rate ?? (isNew ? sm.fuel.rate ?? "" : ""), litres: e?.litres ?? "", full: e ? !!e.full : true,
+               next: e?.next_date || "", note: e?.note || "", link: e?.link || ""};
+  const keep = () => {                    // what was typed survives a redraw (picking another kind)
+    const g = id => $("#" + id);
+    if (!g("ge-date")) return;
+    Object.assign(val, {date: g("ge-date").value, cost: g("ge-cost").value, odo: g("ge-odo").value, note: g("ge-note").value, link: g("ge-link").value});
+    if (g("ge-rate")) Object.assign(val, {rate: g("ge-rate").value, litres: g("ge-lit").value, full: g("ge-full").checked});
+    if (g("ge-next")) val.next = g("ge-next").value;
+  };
+  const draw = () => {
+    const fuel = cats.has("Fuel"), svc = [...cats].some(c => SERVICE_CATS.includes(c) || c === "Engine Oil");
+    dlg.innerHTML = `<div class="dlg-h"><h2>${isNew ? "New entry" : "Edit entry"}</h2><button class="close" id="ge-x" aria-label="Close">&times;</button></div>
+    <div class="dlg-b form gform">
+      <div class="gpick">${ALL.map(c => `<button type="button" data-pc="${esc(c)}" aria-pressed="${cats.has(c)}" style="--cc:${CAT_COLOR[c] || "#64748b"}">${esc(label(c))}</button>`).join("")}</div>
+      <div class="g2"><label>Date<input type="date" id="ge-date" value="${esc(val.date)}" max="${todayIso()}"></label>
+        <label>Cost (Tk)<input type="number" id="ge-cost" inputmode="decimal" min="0" step="any" value="${esc(val.cost)}" placeholder="0"></label></div>
+      <label>Odometer (km) <span>${isNew && sm.odo.now ? `about ${kmf(sm.odo.now)} now - check the meter` : ""}</span><input type="number" id="ge-odo" inputmode="numeric" min="0" value="${esc(val.odo)}"></label>
+      ${fuel ? `<div class="g2"><label>Price per litre<input type="number" id="ge-rate" inputmode="decimal" step="any" value="${esc(val.rate)}"></label>
+        <label>Litres <span id="ge-lhint"></span><input type="number" id="ge-lit" inputmode="decimal" step="any" value="${esc(val.litres)}" placeholder="cost / price"></label></div>
+        <label class="chk"><input type="checkbox" class="tgl" id="ge-full" ${val.full ? "checked" : ""}> Filled to full (gives the most exact mileage)</label>` : ""}
+      ${svc ? `<label>Next servicing date <span>written on the card, if any</span><input type="date" id="ge-next" value="${esc(val.next)}"></label>` : ""}
+      <label>Note <span>pump, shop, parts, what was done</span><textarea id="ge-note" rows="3">${esc(val.note)}</textarea></label>
+      <label>Receipt link <span>Google Drive or any link (optional)</span><input type="url" id="ge-link" value="${esc(val.link)}" placeholder="https://"></label>
+      ${val.link && /^https?:/.test(val.link) ? `<a class="glink" href="${esc(val.link)}" target="_blank" rel="noopener">${gi("file")} Open the receipt link</a>` : ""}
+      <div class="gfiles">${files.map(fileTile).join("")}${pending.map(f => `<span class="gft new">${gi("file")}<span>${esc(f.name)}</span></span>`).join("")}
+        <label class="gupload">${gi("upload")}<span>Add photo / file</span><input type="file" id="ge-files" multiple accept="image/*,application/pdf,.doc,.docx,.xls,.xlsx"></label></div>
+      <div class="row" style="margin-top:6px"><button class="btn primary" id="ge-save">Save</button>
+        ${isNew ? "" : `<button class="btn danger" id="ge-del">${ui("trash")} Delete</button>`}</div>
+    </div>`;
+    $("#ge-x").onclick = () => dlg.close();
+    dlg.querySelectorAll("[data-pc]").forEach(b => b.onclick = () => { keep(); cats.has(b.dataset.pc) ? cats.delete(b.dataset.pc) : cats.add(b.dataset.pc); draw(); });
+    const hint = () => { const h = $("#ge-lhint"); if (!h) return; const c = +$("#ge-cost").value, r = +$("#ge-rate").value;
+      h.textContent = c && r && !$("#ge-lit").value ? `= ${(c / r).toFixed(2)} L` : ""; };
+    ["ge-cost", "ge-rate", "ge-lit"].forEach(id => { const el = $("#" + id); if (el) el.oninput = hint; }); hint();
+    $("#ge-files").onchange = ev => { keep(); pending.push(...ev.target.files); draw(); };
+    dlg.querySelectorAll("[data-fdel]").forEach(b => b.onclick = async ev => { ev.preventDefault(); ev.stopPropagation();
+      if (!(await ask("Delete this file?"))) return;
+      await api(`/api/garage/files/${b.dataset.fdel}`, {method: "DELETE"});
+      keep(); files.splice(files.findIndex(f => f.id === +b.dataset.fdel), 1); draw(); S.gar.files = null; });
+    $("#ge-save").onclick = save;
+    if (!isNew) $("#ge-del").onclick = async () => {
+      if (!(await ask(`Delete this entry (${gDate(e.date)}, ${e.cats.join(", ")}${e.cost ? ", " + tk(e.cost) : ""})? Its files go too.`))) return;
+      await api(`/api/garage/log/${e.id}`, {method: "DELETE"}); dlg.close(); toast("Entry deleted"); gRefresh();
+    };
+  };
+  async function save(){
+    keep();
+    if (!cats.size) { toast("Pick what it was: Fuel, Engine Oil, Servicing..."); return; }
+    const b = {date: val.date, cats: [...cats], cost: val.cost, odo: val.odo, note: val.note.trim(), link: val.link.trim()};
+    if (cats.has("Fuel")) Object.assign(b, {rate: val.rate, litres: val.litres, full: val.full});
+    if ($("#ge-next")) b.next_date = val.next;
+    const btn = $("#ge-save"); btn.disabled = true; btn.textContent = "Saving...";
+    try {
+      let id = e?.id;
+      if (isNew) id = (await api("/api/garage/log", {method: "POST", body: b})).id;
+      else await api(`/api/garage/log/${id}`, {method: "PATCH", body: b});
+      if (pending.length) await uploadFiles(pending, {log_id: id});
+      dlg.close(); toast(isNew ? "Saved" : "Updated"); gRefresh();
+    } catch(err) { toast(err.message); btn.disabled = false; btn.textContent = "Save"; }
+  }
+  draw();
+  if (!dlg.open) dlg.showModal();
+}
+function fileTile(f){
+  const img = /^image\//.test(f.mime || "");
+  return `<a class="gft" href="/api/garage/files/${f.id}" target="_blank" rel="noopener">${img ? `<img src="/api/garage/files/${f.id}" alt="" loading="lazy">` : gi("doc")}<span>${esc(f.name)}</span>${f.id ? `<button class="gfx" data-fdel="${f.id}" aria-label="Delete file">&times;</button>` : ""}</a>`;
+}
+async function uploadFiles(files, link){
+  const fd = new FormData();
+  for (const f of files) fd.append("file", f);
+  for (const [k, v] of Object.entries(link || {})) if (v != null) fd.append(k, v);
+  const r = await fetch("/api/garage/files", {method: "POST", body: fd});
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || "Upload failed");
+  return j;
+}
+function pickFiles(link){
+  const inp = document.createElement("input"); inp.type = "file"; inp.multiple = true;
+  inp.onchange = async () => { if (!inp.files.length) return;
+    toast(`Uploading ${inp.files.length} file${inp.files.length > 1 ? "s" : ""}...`);
+    try { await uploadFiles(inp.files, link); toast("Saved"); gRefresh(); } catch(e) { toast(e.message); } };
+  inp.click();
+}
+async function gRefresh(){ S.gar.data = null; S.gar.files = null; await renderGarage(true); }
+function importGarage(){
+  const inp = document.createElement("input"); inp.type = "file"; inp.accept = ".xlsx,.xlsm,.csv";
+  inp.onchange = async () => {
+    const f = inp.files[0]; if (!f) return;
+    const fd = new FormData(); fd.append("file", f);
+    toast("Reading " + f.name + "...", 8000);
+    try {
+      const r = await fetch("/api/garage/import", {method: "POST", body: fd}); const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.error || "Import failed");
+      toast(`Imported ${j.added} entr${j.added === 1 ? "y" : "ies"}${j.skipped ? `, ${j.skipped} already here` : ""}${j.documents ? `, ${j.documents} JoyRide card${j.documents > 1 ? "s" : ""}` : ""}`, 7000);
+      gRefresh();
+    } catch(e) { toast(e.message, 8000); }
+  };
+  inp.click();
+}
+
+/* ---------- service reminders ---------- */
+function gService(G){
+  const box = $("#gbody"), items = G.summary.due.filter(x => x.type === "service");
+  const byId = Object.fromEntries(items.map(x => [x.id, x]));
+  const row = r => { const x = byId[r.id];
+    const every = [r.every_km ? kmf(r.every_km) : "", r.every_days ? `${r.every_days} days` : ""].filter(Boolean).join(" or ");
+    let pct = null;
+    if (x?.km_left != null && r.every_km) pct = Math.min(100, Math.max(0, 100 - 100 * x.km_left / r.every_km));
+    else if (x?.days_left != null && r.every_days) pct = Math.min(100, Math.max(0, 100 - 100 * x.days_left / r.every_days));
+    return `<li class="grule ${r.active ? "" : "off"}" data-gr="${r.id}"><span class="mi">${gi(r.match === "Engine Oil" ? "oil" : "wrench")}</span>
+      <span class="mt"><b>${esc(r.name)}</b><span>${r.active ? `every ${every || "-"}${x ? " · " + dueText(x) : ""}` : `off · every ${every || "-"}`}</span>
+      ${r.active && pct != null ? `<div class="gbar"><i style="width:${pct}%;background:${x.status === "due" ? "var(--signal)" : x.status === "soon" ? "#e08a00" : "var(--river)"}"></i></div>` : ""}</span>
+      ${r.active && x ? `<span class="gst ${x.status}">${{due: "Due", soon: "Soon", ok: "OK", unknown: "?"}[x.status]}</span>` : ""}
+      <input type="checkbox" class="tgl" data-gron="${r.id}" ${r.active ? "checked" : ""} aria-label="On"></li>`; };
+  box.innerHTML = `<div class="rcard"><p class="gsmall" style="margin:0 0 8px">Reminders count the km from the odometer you write in the log plus what the GPS tracker drives. A reminder phone alert comes once a day after 9 AM (vibrate only - change it in the bell menu).</p>
+    <ul class="nlist gl">${G.rules.map(row).join("")}</ul>
+    <div class="row" style="margin-top:10px;flex-wrap:wrap"><button class="btn small" id="g-newrule">${gi("plus")} New reminder</button><button class="btn small" id="g-check">Check now</button></div></div>`;
+  box.querySelectorAll("[data-gron]").forEach(t => { t.onclick = ev => ev.stopPropagation(); t.onchange = async () => {
+    await api(`/api/garage/rules/${t.dataset.gron}`, {method: "PATCH", body: {active: t.checked ? 1 : 0}}); gRefresh(); }; });
+  box.querySelectorAll("[data-gr]").forEach(li => li.onclick = () => openRule(G.rules.find(r => r.id === +li.dataset.gr)));
+  $("#g-newrule").onclick = () => openRule();
+  $("#g-check").onclick = async () => { const r = await api("/api/garage/check", {method: "POST"}); toast(r.sent ? `${r.sent} reminder${r.sent > 1 ? "s" : ""} sent to the phone` : "Nothing new to remind about"); gRefresh(); };
+}
+function openRule(r){
+  const dlg = $("#dlg"), isNew = !r; r = r || {name: "", match: "", every_km: 0, every_days: 0, remind_km: 150, remind_days: 7, active: 1};
+  dlg.classList.remove("daydlg");
+  dlg.innerHTML = `<div class="dlg-h"><h2>${isNew ? "New reminder" : esc(r.name)}</h2><button class="close" id="gr-x" aria-label="Close">&times;</button></div>
+    <div class="dlg-b form gform">
+      <label>Name<input id="gr-name" value="${esc(r.name)}" placeholder="Chain clean & lube"></label>
+      <label>Counts as done when a log entry has <span>a kind (Engine Oil, Servicing...) or a word in its note (chain, air filter...)</span><input id="gr-match" value="${esc(r.match === "SERVICE" ? "Any servicing" : r.match)}" ${r.match === "SERVICE" ? "disabled" : ""} placeholder="Chain"></label>
+      <div class="g2"><label>Every km <span>0 = not by km</span><input type="number" id="gr-km" min="0" value="${r.every_km || 0}"></label>
+        <label>Every days <span>0 = not by date</span><input type="number" id="gr-days" min="0" value="${r.every_days || 0}"></label></div>
+      <div class="g2"><label>Warn before (km)<input type="number" id="gr-rkm" min="0" value="${r.remind_km}"></label>
+        <label>Warn before (days)<input type="number" id="gr-rdays" min="0" value="${r.remind_days}"></label></div>
+      <h3>Done outside the log?</h3>
+      <div class="g2"><label>Last done on<input type="date" id="gr-ld" value="${r.last_date || ""}" max="${todayIso()}"></label>
+        <label>at km<input type="number" id="gr-lo" min="0" value="${r.last_odo ?? ""}"></label></div>
+      <div class="row"><button class="btn primary" id="gr-save">Save</button>${isNew ? "" : `<button class="btn danger" id="gr-del">${ui("trash")} Delete</button>`}</div></div>`;
+  if (!dlg.open) dlg.showModal();
+  $("#gr-x").onclick = () => dlg.close();
+  $("#gr-save").onclick = async () => {
+    const b = {name: $("#gr-name").value.trim(), every_km: +$("#gr-km").value || 0, every_days: +$("#gr-days").value || 0,
+               remind_km: +$("#gr-rkm").value || 0, remind_days: +$("#gr-rdays").value || 0, last_date: $("#gr-ld").value, last_odo: $("#gr-lo").value};
+    if (r.match !== "SERVICE") b.match = $("#gr-match").value.trim() || b.name;
+    if (!b.name) { $("#gr-name").focus(); return; }
+    if (isNew) b.active = 1;
+    try { await api(isNew ? "/api/garage/rules" : `/api/garage/rules/${r.id}`, {method: isNew ? "POST" : "PATCH", body: b}); dlg.close(); gRefresh(); }
+    catch(e) { toast(e.message); }
+  };
+  if (!isNew) $("#gr-del").onclick = async () => { if (!(await ask(`Delete the reminder "${r.name}"?`))) return; await api(`/api/garage/rules/${r.id}`, {method: "DELETE"}); dlg.close(); gRefresh(); };
+}
+
+/* ---------- papers ---------- */
+function gPapers(G){
+  const box = $("#gbody"), docs = G.docs;
+  const st = d => d.days_left == null ? "ok" : d.days_left <= 0 ? "due" : d.days_left <= d.remind_days ? "soon" : "ok";
+  const live = docs.filter(d => d.days_left == null || d.days_left > -60), old = docs.filter(d => d.days_left != null && d.days_left <= -60);
+  const card = d => `<button class="gdoc ${st(d)}" data-gd="${d.id}"><span class="mi">${gi("doc")}</span>
+    <span class="mt"><b>${esc(d.title || d.kind)}</b><span>${esc(d.kind)}${d.number ? " · " + esc(d.number) : ""}${d.files.length ? ` · ${d.files.length} file${d.files.length > 1 ? "s" : ""}` : ""}</span>
+      <span>${d.expiry ? (d.days_left < 0 ? `expired ${gDate(d.expiry)}` : `valid till ${gDate(d.expiry)} · ${d.days_left} days left`) : "no expiry"}</span></span>
+    ${d.expiry ? `<span class="gst ${st(d)}">${st(d) === "due" ? (d.days_left < 0 ? "Expired" : "Today") : st(d) === "soon" ? "Soon" : "OK"}</span>` : ""}</button>`;
+  box.innerHTML = `<div class="rcard"><p class="gsmall" style="margin:0 0 8px">Tax token, fitness, registration, insurance, licence, JoyRide card. You get a reminder 30, 7 and 1 days before and on the day. Keep a photo of each paper here too.</p>
+    ${live.length ? live.map(card).join("") : `<div class="empty">No papers yet.</div>`}
+    ${old.length ? `<details class="nmore"><summary>Old / replaced (${old.length})</summary>${old.map(card).join("")}</details>` : ""}
+    <div class="row" style="margin-top:10px"><button class="btn small" id="g-newdoc">${gi("plus")} Add a paper</button></div></div>`;
+  box.querySelectorAll("[data-gd]").forEach(b => b.onclick = () => openDoc(docs.find(d => d.id === +b.dataset.gd)));
+  $("#g-newdoc").onclick = () => openDoc();
+}
+function openDoc(d){
+  const G = S.gar.data, dlg = $("#dlg"), isNew = !d; d = d || {kind: "Tax token", title: "", number: "", issue: "", expiry: "", remind_days: 30, note: "", files: []};
+  dlg.classList.remove("daydlg");
+  const pending = [];
+  dlg.innerHTML = `<div class="dlg-h"><h2>${isNew ? "Add a paper" : esc(d.title || d.kind)}</h2><button class="close" id="gd-x" aria-label="Close">&times;</button></div>
+    <div class="dlg-b form gform">
+      <div class="g2"><label>Kind<select id="gd-kind">${G.doc_kinds.map(k => `<option ${k === d.kind ? "selected" : ""}>${k}</option>`).join("")}</select></label>
+        <label>Name <span>optional</span><input id="gd-title" value="${esc(d.title)}" placeholder="Tax token 2027"></label></div>
+      <label>Number<input id="gd-num" value="${esc(d.number)}" placeholder="card / policy / token number"></label>
+      <div class="g2"><label>Issued<input type="date" id="gd-issue" value="${d.issue || ""}"></label>
+        <label>Expires<input type="date" id="gd-exp" value="${d.expiry || ""}"></label></div>
+      <div class="row gquick" id="gd-quick">${[["+1 year", 364], ["+6 months", 182], ["+117 days (JoyRide service)", 117]].map(([l, n]) => `<button type="button" class="btn small" data-plus="${n}">${l}</button>`).join("")}</div>
+      <label>Remind me this many days before<input type="number" id="gd-rem" min="0" max="365" value="${d.remind_days}"></label>
+      <label>Note<textarea id="gd-note" rows="2">${esc(d.note || "")}</textarea></label>
+      <div class="gfiles">${(d.files || []).map(fileTile).join("")}<label class="gupload">${gi("upload")}<span>Photo of the paper</span><input type="file" id="gd-files" multiple accept="image/*,application/pdf"></label></div>
+      <div class="row"><button class="btn primary" id="gd-save">Save</button>${isNew ? "" : `<button class="btn danger" id="gd-del">${ui("trash")} Delete</button>`}</div></div>`;
+  if (!dlg.open) dlg.showModal();
+  $("#gd-x").onclick = () => dlg.close();
+  dlg.querySelectorAll("[data-plus]").forEach(b => b.onclick = () => { const base = $("#gd-issue").value || todayIso();
+    const t0 = new Date(base + "T12:00"); t0.setDate(t0.getDate() + +b.dataset.plus); $("#gd-exp").value = isoDay(t0.getTime() / 1000); if (!$("#gd-issue").value) $("#gd-issue").value = base; });
+  $("#gd-files").onchange = ev => { pending.push(...ev.target.files); toast(`${pending.length} file${pending.length > 1 ? "s" : ""} will be added when you save`); };
+  dlg.querySelectorAll("[data-fdel]").forEach(b => b.onclick = async ev => { ev.preventDefault(); ev.stopPropagation();
+    if (!(await ask("Delete this file?"))) return; await api(`/api/garage/files/${b.dataset.fdel}`, {method: "DELETE"}); b.closest(".gft").remove(); });
+  $("#gd-save").onclick = async () => {
+    const b = {kind: $("#gd-kind").value, title: $("#gd-title").value.trim() || $("#gd-kind").value, number: $("#gd-num").value.trim(),
+               issue: $("#gd-issue").value, expiry: $("#gd-exp").value, remind_days: +$("#gd-rem").value || 0, note: $("#gd-note").value.trim()};
+    try {
+      const r = await api(isNew ? "/api/garage/docs" : `/api/garage/docs/${d.id}`, {method: isNew ? "POST" : "PATCH", body: b});
+      if (pending.length) await uploadFiles(pending, {doc_id: isNew ? r.id : d.id});
+      dlg.close(); toast("Saved"); gRefresh();
+    } catch(e) { toast(e.message); }
+  };
+  if (!isNew) $("#gd-del").onclick = async () => { if (!(await ask(`Delete "${d.title || d.kind}" and its files?`))) return; await api(`/api/garage/docs/${d.id}`, {method: "DELETE"}); dlg.close(); gRefresh(); };
+}
+
+/* ---------- files + Drive backup ---------- */
+async function gFiles(G){
+  const box = $("#gbody");
+  box.innerHTML = `<div class="empty">Loading...</div>`;
+  const files = S.gar.files || (S.gar.files = await api("/api/garage/files"));
+  const D = G.drive;
+  const where = f => f.log_id ? `${gDate(f.log_date)} · ${esc((f.log_cats || "").split(",")[0])}` : f.doc_id ? esc(f.doc_title || "Paper") : "Loose file";
+  box.innerHTML = `<div class="rcard"><div class="row" style="justify-content:space-between"><h3 class="gh" style="margin:0">${gi("file")} Files <span class="gsmall">${files.length} · ${G.files_mb} MB on the board</span></h3>
+      <button class="btn small primary" id="g-up">${gi("upload")} Upload</button></div>
+    <p class="gsmall">Receipts, warranty cards, papers, photos of the bike. Files added to a log entry or a paper show up here too.</p>
+    ${files.length ? `<div class="ggrid">${files.map(f => `<div class="gfcard"><a href="/api/garage/files/${f.id}" target="_blank" rel="noopener" class="gthumb">${/^image\//.test(f.mime || "") ? `<img src="/api/garage/files/${f.id}" alt="" loading="lazy">` : gi("doc")}</a>
+      <b title="${esc(f.name)}">${esc(f.name)}</b><span>${where(f)} · ${(f.size / 1048576).toFixed(f.size > 1048576 ? 1 : 2)} MB</span>
+      <div class="row"><a class="btn small" href="/api/garage/files/${f.id}?download=1">${gi("download")}</a><button class="btn small" data-fren="${f.id}">Rename</button><button class="btn small danger" data-fdel2="${f.id}">${ui("trash")}</button></div></div>`).join("")}</div>`
+      : `<div class="empty">No files yet.</div>`}</div>
+    <div class="rcard"><h3 class="gh">${gi("cloud")} Google Drive backup</h3>
+      <p class="gsmall">Every day the database and these files are copied to your Google Drive, so nothing is lost if the board's SD card dies. ${D.at ? `Last copy: <b>${ago(D.at)}</b>.` : ""}${D.error ? ` <span style="color:var(--signal)">${esc(D.error)}</span>` : ""}</p>
+      ${D.rclone ? "" : `<ol class="gsteps"><li>On the board: <code>sudo apt install rclone</code></li><li><code>rclone config</code> → <b>n</b> (new) → name <b>gdrive</b> → type <b>drive</b> → leave the rest empty → when it asks for a browser, answer <b>n</b> and follow the link on your phone or PC.</li><li>Write <b>gdrive:TagTrail</b> below and tap Save.</li></ol>`}
+      <div class="form"><label>Drive folder (rclone remote:folder)<input id="g-remote" value="${esc(D.remote)}" placeholder="gdrive:TagTrail"></label></div>
+      <div class="row" style="margin-top:8px"><button class="btn small primary" id="g-rsave">Save</button><button class="btn small" id="g-rnow" ${D.remote ? "" : "disabled"}>Back up now</button></div></div>`;
+  $("#g-up").onclick = () => pickFiles({});
+  box.querySelectorAll("[data-fdel2]").forEach(b => b.onclick = async () => { if (!(await ask("Delete this file from the board?"))) return;
+    S.gar.files = await api(`/api/garage/files/${b.dataset.fdel2}`, {method: "DELETE"}); gRefresh(); });
+  box.querySelectorAll("[data-fren]").forEach(b => b.onclick = async () => { const f = files.find(x => x.id === +b.dataset.fren);
+    const n = prompt("File name", f.name); if (!n || n === f.name) return; S.gar.files = await api(`/api/garage/files/${f.id}`, {method: "PATCH", body: {name: n}}); gFiles(G); });
+  $("#g-rsave").onclick = async () => { await saveSettings({gdrive_remote: $("#g-remote").value.trim()}); toast("Saved"); gRefresh(); };
+  $("#g-rnow").onclick = async () => { const b = $("#g-rnow"); b.disabled = true; b.textContent = "Copying...";
+    try { const r = await api("/api/garage/drive", {method: "POST"}); toast(r.ok ? "Copied to Google Drive" : (r.error || r.why || "Failed"), 7000); } catch(e) { toast(e.message); }
+    gRefresh(); };
+}
+
+/* ---------- theft mode (front page) ---------- */
+function theftState(){
+  try { const t = JSON.parse(S.settings.theft_mode || "{}"); return t && t.until * 1000 > Date.now() ? t : null; } catch(e) { return null; }
+}
+async function startTheft(d){
+  const hours = prompt(`THEFT MODE for ${d.name}\n\nWatch turns on, the tracker is checked fast, a live link is made to share with family or the police, and EVERY movement / engine / tracker alert rings loudly.\n\nFor how many hours? (1-72)`, "12");
+  if (hours == null) return;
+  try {
+    const r = await api("/api/theft", {method: "POST", body: {device: d.id, hours: +hours || 12}});
+    S.settings.theft_mode = JSON.stringify(r.mode); S.devices = r.devices; renderActions(); loadAlerts?.();
+    toast("Theft mode ON - share the live link", 6000);
+    shareTheftLink();
+  } catch(e) { toast(e.message); }
+}
+async function stopTheft(){
+  if (!(await ask("Stop theft mode? The live link stops working and alerts go back to your normal settings.", "Stop", false))) return;
+  await api("/api/theft", {method: "POST", body: {on: false}});
+  S.settings.theft_mode = ""; renderActions(); toast("Theft mode off");
+}
+function shareTheftLink(){
+  const t = theftState(); if (!t) return;
+  const url = `${location.origin}/s/${t.share}`;
+  if (navigator.share) navigator.share({title: "Live location of my stolen bike", text: "Live location of my bike (stolen):", url}).catch(() => {});
+  else { navigator.clipboard?.writeText(url); toast("Live link copied: " + url, 7000); }
+}
+function theftBanner(){
+  const t = theftState(); if (!t) return "";
+  const until = new Date(t.until * 1000).toLocaleTimeString([], {hour: "numeric", minute: "2-digit"});
+  return `<div class="theftbar">${ui("warn")}<span><b>THEFT MODE ON</b><small>every alert rings · checking fast · until ${until}</small></span>
+    <button id="th-share">Share link</button><button id="th-stop">Stop</button></div>`;
+}
+
+const PAGES = new Set(["devices", "reports", "garage", "alerts", "me", "places", "settings", "system", "notify"]);
 const SUB = {play: ["trail", "Playback"], places: ["me", "Places & geofences"], settings: ["me", "Settings"], system: ["me", "System health"], notify: ["me", "Notifications"]};
 const BACK_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m15 5-7 7 7 7"/></svg>';
 function switchTab(name){
@@ -4964,6 +5481,7 @@ function switchTab(name){
   if (name === "places") renderPlaces();
   if (name === "devices") renderDevices();
   if (name === "reports") renderReports();
+  if (name === "garage") renderGarage();
   if (name === "me") renderMe();
   if (name === "notify") renderNotify();
   if (prev !== name) setTimeout(() => map.invalidateSize(), 60);

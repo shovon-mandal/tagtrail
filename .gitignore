@@ -25,3 +25,4 @@ android/local.properties
 
 # --- daily database copies made on the board ---
 backups/
+files/

@@ -562,7 +562,12 @@ def main():
                 features.weekly_report(c)
                 features.night_guard(c)
             with db.session() as c:
-                features.daily_backup(c)
+                made = features.daily_backup(c)
+            with db.session() as c:
+                import garage
+                garage.reminder_check(c)            # service due / papers expiring, once a day
+                garage.drive_backup(c, made)        # Google Drive copy, if set up (rclone)
+                features.end_theft_mode(c)          # theft mode ends by itself
         except Exception as e:
             traceback.print_exc()
             with db.session() as c:
