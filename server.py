@@ -1190,6 +1190,9 @@ def api_garage():
         st = db.get_status(c)
         return jsonify({"summary": garage.summary(c), "rules": garage.list_rules(c), "docs": garage.list_docs(c),
                         "doc_kinds": garage.DOC_KINDS, "files_mb": garage.files_size_mb(),
+                        "sheet": {"url": db.get_settings(c).get("gsheet_url", ""), "script": db.get_settings(c).get("gsheet_script", ""),
+                                  "at": int(st.get("gsheet_at") or 0), "error": st.get("gsheet_error", ""),
+                                  "last": json.loads(st.get("gsheet_last") or "{}")},
                         "drive": {"remote": db.get_settings(c).get("gdrive_remote", ""), "at": int(st.get("gdrive_at") or 0),
                                   "error": st.get("gdrive_error", ""), "rclone": bool(__import__("shutil").which("rclone"))}})
 
@@ -1209,9 +1212,44 @@ def api_garage_log_add():
     try:
         with db.session() as c:
             eid = garage.add_entry(c, body())
-            return jsonify({"ok": True, "id": eid})
     except ValueError as e:
         return _gerr(e)
+    _sheet_soon()
+    return jsonify({"ok": True, "id": eid})
+
+
+def _sheet_soon():
+    """Send a new entry to the Google Sheet right away (in the background), if the Apps Script is set."""
+    import garage, threading
+
+    def run():
+        try:
+            with db.session() as c:
+                if (db.get_settings(c).get("gsheet_script") or "").strip():
+                    garage.push_sheet(c)
+        except Exception as e:
+            print(f"[sheet] push: {e}")
+    threading.Thread(target=run, daemon=True).start()
+
+
+@app.post("/api/garage/sheet")
+@protected
+def api_garage_sheet_sync():
+    """Sync with the Google Sheet now: send new TagTrail entries, read new / changed form answers."""
+    import garage
+    with db.session() as c:
+        r = garage.sync_sheet(c, force=True)
+    if r is None:
+        return _gerr("Add the sheet link or the Apps Script URL first")
+    return jsonify(r)
+
+
+@app.get("/api/garage/sheet/script")
+@protected
+def api_garage_sheet_script():
+    import garage
+    with db.session() as c:
+        return Response(garage.apps_script(c), mimetype="text/plain")
 
 
 @app.patch("/api/garage/log/<int:eid>")

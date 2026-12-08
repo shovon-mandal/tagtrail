@@ -108,8 +108,16 @@ CREATE TABLE IF NOT EXISTS garage_km (day TEXT PRIMARY KEY, km REAL NOT NULL);  
 
 def init(c):
     c.executescript(SCHEMA)
-    if "at" not in [r[1] for r in c.execute("PRAGMA table_info(garage_log)")]:
+    cols = [r[1] for r in c.execute("PRAGMA table_info(garage_log)")]
+    if "at" not in cols:
         c.execute("ALTER TABLE garage_log ADD COLUMN at INTEGER")
+    if "pushed" not in cols:          # 1 = already in the Google Sheet (or came from it)
+        c.execute("ALTER TABLE garage_log ADD COLUMN pushed INTEGER NOT NULL DEFAULT 0")
+        c.execute("UPDATE garage_log SET pushed=1")     # only entries made from now on are sent
+    if "fts" not in cols:             # the Google Form Timestamp of that answer: how a sheet row is matched
+        c.execute("ALTER TABLE garage_log ADD COLUMN fts INTEGER")
+    if "edited" not in cols:          # 1 = changed in TagTrail: a sheet sync does not overwrite it
+        c.execute("ALTER TABLE garage_log ADD COLUMN edited INTEGER NOT NULL DEFAULT 0")
     if not c.execute("SELECT 1 FROM garage_rules LIMIT 1").fetchone():
         for name, match, km, days, on in DEFAULT_RULES:
             c.execute("INSERT INTO garage_rules(name, match, every_km, every_days, active) VALUES (?,?,?,?,?)",
@@ -280,7 +288,7 @@ def update_entry(c, eid, b):
         raise KeyError("No such entry")
     e = _clean_entry(b, dict(old))
     keys = ["date", "cats", "cost", "odo", "note", "litres", "rate", "full", "next_date", "link", "at"]
-    c.execute(f"UPDATE garage_log SET {', '.join(k + '=?' for k in keys)} WHERE id=?", [e.get(k) for k in keys] + [eid])
+    c.execute(f"UPDATE garage_log SET {', '.join(k + '=?' for k in keys)}, edited=1 WHERE id=?", [e.get(k) for k in keys] + [eid])
 
 
 def delete_entry(c, eid):
@@ -358,8 +366,45 @@ def _docs_from_summary(wb):
     return [{"kind": "JoyRide card", "title": f"JoyRide card {n}", **v} for n, v in sorted(cards.items())]
 
 
+_MON = {m: i for i, m in enumerate(["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"], 1)}
+
+
+def _parse_dt(v):
+    """A date or date-time from a cell: datetime objects, ISO text, the Google Form's
+    '12/6/2026 16:13:32' (month first) or '6-Dec-2026'. Returns a datetime or None."""
+    if isinstance(v, datetime.datetime):
+        return v
+    if isinstance(v, datetime.date):
+        return datetime.datetime.combine(v, datetime.time())
+    t = str(v or "").strip()
+    if not t:
+        return None
+    try:
+        return datetime.datetime.fromisoformat(t.replace("Z", ""))
+    except ValueError:
+        pass
+    m = re.fullmatch(r"(\d{1,2})/(\d{1,2})/(\d{4})(?:[ T](\d{1,2}):(\d{2})(?::(\d{2}))?)?", t)
+    if m:
+        mo, dd, y, hh, mi, ss = m.groups()
+        try:
+            return datetime.datetime(int(y), int(mo), int(dd), int(hh or 0), int(mi or 0), int(ss or 0))
+        except ValueError:
+            return None
+    m = re.fullmatch(r"(\d{1,2})[- ]([A-Za-z]{3})[a-z]*[- ](\d{4})", t)
+    if m and m.group(2).lower() in _MON:
+        return datetime.datetime(int(m.group(3)), _MON[m.group(2).lower()], int(m.group(1)))
+    return None
+
+
 def import_rows(c, filename, data, replace=False):
     rows, docs = _rows_from_upload(filename, data)
+    return import_table(c, rows, docs, replace=replace, src="import")
+
+
+def import_table(c, rows, docs=(), replace=False, src="import"):
+    """Rows with a header like the Google Form sheet. A row is matched to one already here by
+    its form Timestamp (to the second), else by date + kind + cost + odometer. A sheet row that
+    changed in the sheet is updated here, unless it was edited in TagTrail."""
     if not rows:
         raise ValueError("The file is empty")
     head = [str(h or "").strip().lower() for h in rows[0]]
@@ -377,18 +422,25 @@ def import_rows(c, filename, data, replace=False):
     if ix["date"] is None or ix["purpose"] is None:
         raise ValueError("Could not find the Date and Purpose columns in the first row")
     if replace:
-        c.execute("DELETE FROM garage_log WHERE src='import'")
+        c.execute("DELETE FROM garage_log WHERE src IN ('import', 'sheet')")
     seen = {(r["date"], r["cats"], r["cost"], r["odo"] or None) for r in c.execute("SELECT date, cats, cost, odo FROM garage_log")}
-    added = skipped = 0
+    by_at = {}                       # form timestamp -> rows here with it (usually one)
+    ts_count = {}                    # how often each timestamp is in the incoming sheet
+    for r in rows[1:]:
+        t = _parse_dt(r[ix["ts"]]) if ix["ts"] is not None and r and ix["ts"] < len(r) else None
+        if t:
+            ts_count[int(t.timestamp())] = ts_count.get(int(t.timestamp()), 0) + 1
+    for r in c.execute("SELECT id, at, fts, src, edited, date, cats, cost, odo, note, rate, next_date, link FROM garage_log "
+                       "WHERE fts IS NOT NULL OR (src='app' AND at IS NOT NULL)"):
+        by_at.setdefault(r["fts"] or r["at"], []).append(dict(r))   # a TagTrail entry comes back with its own time
+    added = skipped = updated = 0
     for r in rows[1:]:
         if not r or all(v in (None, "") for v in r):
             continue
         get = lambda k: r[ix[k]] if ix[k] is not None and ix[k] < len(r) else None
-        d = get("date")
-        if isinstance(d, datetime.datetime):
-            d = d.date()
-        if not isinstance(d, datetime.date):
-            d = _d(d) or (get("ts").date() if isinstance(get("ts"), datetime.datetime) else None)
+        tsd = _parse_dt(get("ts"))
+        dd = _parse_dt(get("date"))
+        d = dd.date() if dd else (tsd.date() if tsd else None)
         if not d:
             skipped += 1
             continue
@@ -396,30 +448,49 @@ def import_rows(c, filename, data, replace=False):
         note = str(get("note") or "").strip()
         if extra:
             note = (extra + (" - " + note if note else "")).strip()
-        nd = get("next")
-        nd = nd.date() if isinstance(nd, datetime.datetime) else _d(nd)
+        nd = _parse_dt(get("next"))
         odo = _num(get("odo")) or None          # 0 in the form means "not written"
         cost = _num(get("cost"))
-        ts = get("ts")
-        at = int(ts.timestamp()) if isinstance(ts, datetime.datetime) else None
-        if (d.isoformat(), ",".join(cats), cost, odo) in seen:
-            if at:              # imported before this column existed: add the exact time now
-                c.execute("UPDATE garage_log SET at=? WHERE date=? AND cats=? AND cost IS ? AND odo IS ? AND src='import'",
-                          (_at_for(d.isoformat(), at), d.isoformat(), ",".join(cats), cost, odo))
+        at = int(tsd.timestamp()) if tsd else None
+        b = {"date": d.isoformat(), "cats": cats, "cost": cost, "odo": odo, "note": note,
+             "rate": _num(get("rate")), "litres": _num(get("litres")), "link": str(get("link") or ""),
+             "next_date": nd.date().isoformat() if nd else None, "full": "Fuel" in cats and _is_full(note), "at": at}
+        cands = next((by_at[t] for t in ((at, at - 1, at + 1, at - 2, at + 2) if at else ()) if t in by_at), [])
+        key = (b["date"], ",".join(cats), cost, odo)
+        hit = next((h for h in cands if (h["date"], h["cats"], h["cost"], h["odo"] or None) == key), None)
+        if hit is None and len(cands) == 1 and ts_count.get(at, 1) == 1 and cands[0]["src"] in ("import", "sheet"):
+            hit = cands[0]                  # one answer with this time, its contents changed in the sheet
+        if hit:
+            # the same form answer: refresh it if it changed in the sheet (not if edited here)
+            if hit["src"] in ("import", "sheet") and not hit["edited"]:
+                now = (b["date"], ",".join(cats), cost, odo, note, b["rate"], b["next_date"], b["link"])
+                old = (hit["date"], hit["cats"], hit["cost"], hit["odo"], hit["note"], hit["rate"], hit["next_date"], hit["link"])
+                if now != old:
+                    c.execute("UPDATE garage_log SET date=?, cats=?, cost=?, odo=?, note=?, rate=?, next_date=?, link=?, "
+                              "litres=? WHERE id=?", (*now, b["litres"] or (fuel_litres(cost, b["rate"], note) if "Fuel" in cats else None), hit["id"]))
+                    updated += 1
             skipped += 1
             continue
-        b = {"date": d.isoformat(), "cats": cats, "cost": cost, "odo": odo if odo else None, "note": note,
-             "rate": _num(get("rate")), "litres": _num(get("litres")), "link": str(get("link") or ""),
-             "next_date": nd.isoformat() if nd else None, "full": "Fuel" in cats and _is_full(note), "at": at}
-        add_entry(c, b, src="import")
+        if (d.isoformat(), ",".join(cats), cost, odo) in seen:
+            if at:              # imported before the time was kept: add the exact times now
+                c.execute("UPDATE garage_log SET at=?, fts=? WHERE date=? AND cats=? AND cost IS ? AND odo IS ? "
+                          "AND src IN ('import','sheet') AND fts IS NULL",
+                          (_at_for(d.isoformat(), at), at, d.isoformat(), ",".join(cats), cost, odo))
+            skipped += 1
+            continue
+        eid = add_entry(c, b, src=src)
+        c.execute("UPDATE garage_log SET pushed=1, fts=? WHERE id=?", (at, eid))   # from the sheet: never sent back
         seen.add((d.isoformat(), ",".join(cats), cost, odo))
+        if at:
+            by_at.setdefault(at, []).append(dict(c.execute("SELECT id, at, fts, src, edited, date, cats, cost, odo, note, rate, next_date, link "
+                                       "FROM garage_log WHERE id=?", (eid,)).fetchone()))
         added += 1
     docs_added = 0
     for dct in docs:
         if not c.execute("SELECT 1 FROM garage_docs WHERE title=?", (dct["title"],)).fetchone():
             save_doc(c, dct)
             docs_added += 1
-    return {"added": added, "skipped": skipped, "documents": docs_added}
+    return {"added": added, "skipped": skipped, "updated": updated, "documents": docs_added}
 
 
 def export_csv(c):
@@ -975,3 +1046,142 @@ def drive_backup(c, backup_path=None, force=False):
     except Exception as e:
         db.set_status(c, gdrive_error=str(e)[:300])
         return {"ok": False, "why": str(e)[:300]}
+
+
+# ---------------------------------------------------------------- Google Sheet sync (the Google Form's sheet)
+# Two ways, set in Garage > Log > Google Sheet:
+#   1. the sheet's share link ("Anyone with the link can view"): TagTrail reads new form answers.
+#   2. the small Apps Script below, deployed as a web app from the sheet: reads AND writes, so an
+#      entry made in TagTrail is added to "Form Responses 1" in the same format. The sheet can stay private.
+SHEET_NAME = "Form Responses 1"
+SYNC_EVERY_S = 600
+
+APPS_SCRIPT = r"""// TagTrail <-> this sheet. Extensions > Apps Script, paste this, Save,
+// Deploy > New deployment > type: Web app, Execute as: Me, Who has access: Anyone > Deploy,
+// allow access, then copy the web app URL into TagTrail (Garage > Log > Google Sheet).
+const SECRET = '__SECRET__';
+const SHEET = 'Form Responses 1';
+function sheet_() { return SpreadsheetApp.getActive().getSheetByName(SHEET); }
+function out_(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
+function doGet(e) {
+  if ((e.parameter.secret || '') !== SECRET) return out_({ok: false, error: 'wrong secret'});
+  const tz = Session.getScriptTimeZone();
+  const rows = sheet_().getDataRange().getValues().map(r => r.map(v =>
+    v instanceof Date ? Utilities.formatDate(v, tz, "yyyy-MM-dd'T'HH:mm:ssXXX") : v));
+  return out_({ok: true, rows: rows});
+}
+function doPost(e) {
+  const d = JSON.parse((e.postData && e.postData.contents) || '{}');
+  if (d.secret !== SECRET) return out_({ok: false, error: 'wrong secret'});
+  const sh = sheet_(), lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    (d.rows || []).forEach(r => sh.appendRow([
+      new Date(r.at * 1000), r.date ? new Date(r.date + 'T00:00:00') : '', r.purpose,
+      r.cost === null ? '' : r.cost, r.odo === null ? '' : r.odo, r.note || '', r.link || '',
+      r.rate === null ? '' : r.rate, r.next ? new Date(r.next + 'T00:00:00') : '']));
+  } finally { lock.releaseLock(); }
+  return out_({ok: true, added: (d.rows || []).length});
+}
+"""
+
+
+def apps_script(c):
+    return APPS_SCRIPT.replace("__SECRET__", sheet_secret(c))
+
+
+def sheet_secret(c):
+    s = db.get_settings(c).get("gsheet_secret") or ""
+    if not s:
+        import secrets
+        s = secrets.token_hex(10)
+        db.set_settings(c, {"gsheet_secret": s})
+    return s
+
+
+def _csv_url(link):
+    m = re.search(r"/spreadsheets/d/([\w-]+)", link or "")
+    if not m:
+        return None
+    sid = m.group(1)
+    gid = re.search(r"[#&?]gid=(\d+)", link)
+    if gid:
+        return f"https://docs.google.com/spreadsheets/d/{sid}/export?format=csv&gid={gid.group(1)}"
+    from urllib.parse import quote
+    return f"https://docs.google.com/spreadsheets/d/{sid}/gviz/tq?tqx=out:csv&sheet={quote(SHEET_NAME)}"
+
+
+def _http(url, data=None, timeout=40):
+    import urllib.request
+    req = urllib.request.Request(url, data=data, headers={"User-Agent": "TagTrail", **({"Content-Type": "application/json"} if data else {})})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return r.read()
+
+
+def pull_sheet(c):
+    s = db.get_settings(c)
+    script, link = (s.get("gsheet_script") or "").strip(), (s.get("gsheet_url") or "").strip()
+    if script:
+        from urllib.parse import quote
+        j = json.loads(_http(f"{script}?secret={quote(sheet_secret(c))}").decode("utf-8", "replace"))
+        if not j.get("ok"):
+            raise ValueError(f"Apps Script: {j.get('error') or 'no answer'}")
+        rows = j.get("rows") or []
+    elif link:
+        url = _csv_url(link)
+        if not url:
+            raise ValueError("That is not a Google Sheets link")
+        raw = _http(url).decode("utf-8-sig", "replace")
+        if raw.lstrip().startswith("<"):
+            raise ValueError("Google asked for a login - set the sheet's sharing to 'Anyone with the link can view', or use the Apps Script")
+        rows = list(csv.reader(io.StringIO(raw)))
+    else:
+        return None
+    return import_table(c, rows, src="sheet")
+
+
+def push_sheet(c):
+    """Send entries made in TagTrail to the sheet (Apps Script only). Meter-reading-only lines stay here."""
+    s = db.get_settings(c)
+    script = (s.get("gsheet_script") or "").strip()
+    if not script:
+        return 0
+    rows = [dict(r) for r in c.execute("SELECT * FROM garage_log WHERE pushed=0 AND src='app' AND cats <> 'Odometer' ORDER BY at, id")]
+    if not rows:
+        return 0
+    payload = {"secret": sheet_secret(c), "rows": [{
+        "at": r["at"] or _at_for(r["date"]), "date": r["date"], "purpose": ", ".join(_cats(r["cats"])),
+        "cost": r["cost"], "odo": r["odo"], "note": r["note"], "link": r["link"], "rate": r["rate"],
+        "next": r["next_date"]} for r in rows]}
+    j = json.loads(_http(script, json.dumps(payload).encode()).decode("utf-8", "replace"))
+    if not j.get("ok"):
+        raise ValueError(f"Apps Script: {j.get('error') or 'no answer'}")
+    c.executemany("UPDATE garage_log SET pushed=1 WHERE id=?", [(r["id"],) for r in rows])
+    return len(rows)
+
+
+def sync_sheet(c, force=False):
+    """Every 10 minutes (collector), or now (Sync button): send new TagTrail entries, then read
+    new / changed form answers. The result is kept for the Garage page."""
+    s = db.get_settings(c)
+    if not ((s.get("gsheet_script") or "").strip() or (s.get("gsheet_url") or "").strip()):
+        return None
+    st = db.get_status(c)
+    if not force and time.time() - float(st.get("gsheet_try") or 0) < SYNC_EVERY_S:
+        return None
+    db.set_status(c, gsheet_try=int(time.time()))
+    out = {"sent": 0, "added": 0, "updated": 0}
+    try:
+        out["sent"] = push_sheet(c)
+        r = pull_sheet(c) or {}
+        out["added"], out["updated"] = r.get("added", 0), r.get("updated", 0)
+        db.set_status(c, gsheet_at=int(time.time()), gsheet_error="",
+                      gsheet_last=json.dumps(out))
+        out["ok"] = True
+    except Exception as e:
+        msg = str(e)
+        if "HTTP Error 401" in msg or "HTTP Error 403" in msg:
+            msg = "Google refused access - share the sheet as 'Anyone with the link can view', or use the Apps Script"
+        db.set_status(c, gsheet_error=msg[:300])
+        out.update(ok=False, error=msg[:300])
+    return out

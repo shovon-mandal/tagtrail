@@ -567,6 +567,7 @@ def main():
                 import garage
                 garage.reminder_check(c)            # service due / papers expiring, once a day
                 garage.drive_backup(c, made)        # Google Drive copy, if set up (rclone)
+                garage.sync_sheet(c)                # Google Form sheet: new answers in, new entries out (10 min)
                 features.end_theft_mode(c)          # theft mode ends by itself
         except Exception as e:
             traceback.print_exc()

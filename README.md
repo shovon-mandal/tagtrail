@@ -52,6 +52,7 @@ GPS trackers are read through a [Traccar](https://www.traccar.org/) server - the
 **Look after it (Garage tab)**
 - **Log book** of every cost: fuel, engine oil, servicing (JoyRide card, Hero service centre), parts, mechanic, wash, papers, EMI. Add, edit, delete, search, filter by kind and year.
 - **Import your Google Form / Excel sheet** ("Form Responses 1": Date, Purpose, Cost, Odometer, Note, Uploads, Rate per litre, Next servicing date) in one tap; entries already there are skipped, JoyRide cards from the Summary sheet become papers. Export back to **Excel** (with a Summary sheet) or CSV.
+- **Google Form / Sheet sync** (Garage > Log > Google Sheet): new form answers come in every 10 minutes by their timestamp, nothing twice; an answer changed in the sheet is updated (unless edited in TagTrail). With the small Apps Script (shown in the app) it is two-way: entries made in TagTrail are added to "Form Responses 1" in the same format.
 - **The spreadsheet's numbers, live**: last and previous fuel, mileage now / full-to-full / average (km per litre), km on the engine oil and how far you usually go, last and next servicing, JoyRide services, cost per km, spend per month and per kind.
 - **GPS odometer**: the last odometer you wrote + the km the GPS tracker drove since.
 - **Service reminders** by km and / or days (engine oil, servicing, chain, air filter, spark plug, brake pads, tyres, or your own), with progress bars and a phone reminder once a day.

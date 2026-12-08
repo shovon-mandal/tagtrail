@@ -1328,6 +1328,8 @@ nav.tabs.appnav button[aria-selected="true"]::before{background:var(--river-soft
 .gpresets{display:flex;gap:6px;flex-wrap:wrap} .gpresets button{border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:99px;padding:4px 10px;font-size:12.5px;font-weight:600}
 .gpresets button[aria-pressed="true"]{background:var(--river);border-color:var(--river);color:#fff}
 #ge-oilnext{display:block}
+.gsheet summary{display:flex;flex-direction:column;gap:3px;cursor:pointer;list-style:none} .gsheet summary::-webkit-details-marker{display:none}
+.gerr{color:var(--signal)} .gcode{background:var(--mist);border-radius:12px;padding:10px;font-size:11px;line-height:1.4;max-height:42vh;overflow:auto;white-space:pre;user-select:all}
 .godobox{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;background:var(--mist);border-radius:14px;padding:10px}
 .godobox div{display:flex;flex-direction:column;gap:1px;min-width:0} .godobox small{font-size:11px;color:var(--ink-2);font-weight:600}
 .godobox b{font-size:16px;font-weight:750} .godobox span{font-size:11px;color:var(--ink-2)}
@@ -5269,7 +5271,7 @@ async function gLog(G){
   const box = $("#gbody");
   const years = [];
   for (let y = new Date().getFullYear(); y >= +(G.summary.totals.since || todayIso()).slice(0, 4); y--) years.push(y);
-  box.innerHTML = `<div class="gfilter"><input type="search" id="g-q" placeholder="Search notes - pump, part, shop..." value="${esc(S.gar.q)}">
+  box.innerHTML = sheetCard(G) + `<div class="gfilter"><input type="search" id="g-q" placeholder="Search notes - pump, part, shop..." value="${esc(S.gar.q)}">
       <select id="g-year"><option value="">All years</option>${years.map(y => `<option ${String(y) === S.gar.year ? "selected" : ""}>${y}</option>`).join("")}</select></div>
     <div class="gchips">${["", "Fuel", "Engine Oil", "Servicing", "Parts", "Mechanic", "Wash", "Accessories", "Papers & tax", "Odometer", "Other"].map(c =>
       `<button data-gc="${esc(c)}" aria-pressed="${S.gar.cat === c}">${c || "All"}</button>`).join("")}</div>
@@ -5277,6 +5279,7 @@ async function gLog(G){
   let tmr;
   $("#g-q").oninput = e => { clearTimeout(tmr); tmr = setTimeout(() => { S.gar.q = e.target.value.trim(); gLogList(); }, 250); };
   $("#g-year").onchange = e => { S.gar.year = e.target.value; gLogList(); };
+  wireSheetCard(G);
   box.querySelectorAll("[data-gc]").forEach(b => b.onclick = () => { S.gar.cat = b.dataset.gc; box.querySelectorAll("[data-gc]").forEach(x => x.setAttribute("aria-pressed", x === b)); gLogList(); });
   gLogList();
 }
@@ -5299,6 +5302,55 @@ async function gLogList(){
   if (rows.length > 400) html += `<div class="empty">Showing the newest 400 - search or pick a year for older ones.</div>`;
   el.innerHTML = html;
   el.querySelectorAll("[data-ge]").forEach(b => b.onclick = () => openEntry(S.gar.rows.find(e => e.id === +b.dataset.ge)));
+}
+
+/* ---------- Google Sheet (the Google Form's answers) ---------- */
+function sheetCard(G){
+  const X = G.sheet || {}, on = X.url || X.script, L = X.last || {};
+  const status = !on ? "Not connected" : X.error ? `<span class="gerr">${esc(X.error)}</span>`
+    : X.at ? `Synced ${ago(X.at)}${L.added ? ` · ${L.added} new from the form` : ""}${L.sent ? ` · ${L.sent} sent to the sheet` : ""}${L.updated ? ` · ${L.updated} changed` : ""}` : "Waiting for the first sync";
+  return `<details class="rcard gsheet" ${on ? "" : "open"}><summary><span class="gh" style="margin:0">${gi("doc")} Google Sheet <span class="gsmall">${X.script ? "two-way" : X.url ? "form answers come in" : ""}</span></span>
+      <span class="gsmall">${status}</span></summary>
+    <div class="form gform" style="margin-top:8px">
+      <p class="gsmall" style="margin:0">Your Google Form writes into the sheet; TagTrail checks it every 10 minutes and adds new answers here by their timestamp (nothing twice). An answer changed in the sheet is updated here too, unless you edited it in TagTrail.</p>
+      <label>1. Sheet link <span>Share &gt; General access: "Anyone with the link" - Viewer. Best: open the "Form Responses 1" tab and copy that address.</span>
+        <input id="gs-url" value="${esc(X.url || "")}" placeholder="https://docs.google.com/spreadsheets/d/..."></label>
+      <label>2. Two-way (optional) - Apps Script URL <span>entries you add in TagTrail are written into the sheet in the same format; the sheet can then stay private</span>
+        <input id="gs-script" value="${esc(X.script || "")}" placeholder="https://script.google.com/macros/s/.../exec"></label>
+      <div class="row" style="flex-wrap:wrap"><button class="btn small primary" id="gs-save">Save</button><button class="btn small" id="gs-sync" ${on ? "" : "disabled"}>Sync now</button>
+        <button class="btn small" id="gs-code">Get the Apps Script</button></div>
+    </div></details>`;
+}
+function wireSheetCard(G){
+  if (!$("#gs-save")) return;
+  $("#gs-save").onclick = async () => {
+    try { await saveSettings({gsheet_url: $("#gs-url").value.trim(), gsheet_script: $("#gs-script").value.trim()});
+      toast("Saved - syncing..."); await sheetSync(); } catch(e) { toast(e.message); } };
+  $("#gs-sync").onclick = sheetSync;
+  $("#gs-code").onclick = async () => {
+    const code = await (await fetch("/api/garage/sheet/script")).text(), dlg = $("#dlg");
+    dlg.classList.remove("daydlg");
+    dlg.innerHTML = `<div class="dlg-h"><h2>Apps Script for your sheet</h2><button class="close" id="gc-x" aria-label="Close">&times;</button></div>
+      <div class="dlg-b"><ol class="gsteps" style="padding-left:18px;font-size:13px;color:var(--ink)">
+        <li>Open the sheet on a PC: <b>Extensions &gt; Apps Script</b>.</li>
+        <li>Delete what is there, tap <b>Copy</b> below and paste. Save.</li>
+        <li><b>Deploy &gt; New deployment</b> &gt; type <b>Web app</b>; Execute as <b>Me</b>; Who has access <b>Anyone</b> &gt; Deploy, allow access.</li>
+        <li>Copy the <b>Web app URL</b> into TagTrail (step 2) and Save.</li></ol>
+        <p class="gsmall">The secret in the script is only for your TagTrail - keep it private.</p>
+        <pre class="gcode">${esc(code)}</pre>
+        <div class="row"><button class="btn primary" id="gc-copy">Copy</button></div></div>`;
+    if (!dlg.open) dlg.showModal();
+    $("#gc-x").onclick = () => dlg.close();
+    $("#gc-copy").onclick = async () => { try { await navigator.clipboard.writeText(code); toast("Copied"); }
+      catch(e) { const r = document.createRange(); r.selectNodeContents(dlg.querySelector(".gcode")); getSelection().removeAllRanges(); getSelection().addRange(r); toast("Selected - copy it"); } };
+  };
+}
+async function sheetSync(){
+  const b = $("#gs-sync"); if (b) { b.disabled = true; b.textContent = "Syncing..."; }
+  try { const r = await api("/api/garage/sheet", {method: "POST"});
+    toast(r.ok ? `Synced: ${r.added} new from the form${r.sent ? `, ${r.sent} sent to the sheet` : ""}${r.updated ? `, ${r.updated} changed` : ""}` : r.error, 7000); }
+  catch(e) { toast(e.message, 7000); }
+  gRefresh();
 }
 
 /* ---------- add / edit an entry ---------- */
