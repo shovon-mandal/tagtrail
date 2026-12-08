@@ -1312,6 +1312,23 @@ nav.tabs.appnav button[aria-selected="true"]::before{background:var(--river-soft
 
 /* garage accents follow the theme */
 .gfab{background:var(--river)} .gchips button[aria-pressed="true"]{background:var(--river);border-color:var(--river)}
+
+/* ---- Monitor fold + time range below ---- */
+.hdtoggle{display:flex;align-items:center;justify-content:space-between;gap:10px;width:calc(100% - 40px);margin:4px 20px 10px;padding:11px 14px;border:1px solid var(--line);border-radius:14px;background:var(--surface);color:var(--ink);font:inherit;text-align:left}
+.hdtoggle span{display:flex;flex-direction:column;line-height:1.2} .hdtoggle small{font-size:12px;color:var(--ink-2)}
+.hdtoggle i{font-style:normal;font-size:18px;color:var(--ink-2);transition:transform .2s} #panel.hd-open .hdtoggle i{transform:rotate(180deg)}
+#panel:not(.hd-open) #herodetail{display:none}
+.hdtoggle:has(+ #herodetail:empty){display:none}
+#panel:not([data-tab="trail"]) .hdtoggle{display:none}
+#panel.mini .hdtoggle{display:none}
+.trailhead{margin-top:6px!important;padding-top:12px;border-top:1px solid var(--line)}
+/* ---- engine oil interval ---- */
+.goil{border:1px solid var(--line);border-radius:14px;padding:10px 12px;display:grid;gap:8px;background:var(--river-soft)}
+.goil>b{display:flex;align-items:center;gap:6px;font-size:14px} .goil>b svg{width:16px;height:16px;color:var(--river)}
+.gpresets{display:flex;gap:6px;flex-wrap:wrap} .gpresets button{border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:99px;padding:4px 10px;font-size:12.5px;font-weight:600}
+.gpresets button[aria-pressed="true"]{background:var(--river);border-color:var(--river);color:#fff}
+#ge-oilnext{display:block}
+.glinkbtn{border:0;background:none;color:var(--river);font:600 12px/1 inherit;padding:6px 0 0;cursor:pointer}
 </style>
 </head>
 <body>
@@ -5175,6 +5192,7 @@ function gOverview(G){
     <span class="mt"><b>${esc(x.name)}</b><span>${dueText(x)}</span></span><span class="gst ${x.status}">${x.status === "due" ? "Due" : x.status === "soon" ? "Soon" : "?"}</span></li>`;
   const oil = sm.oil, sv = sm.service;
   const oilRule = G.rules.find(r => r.match === "Engine Oil" && r.active);
+  const oilDue = oilRule && sm.due.find(x => x.type === "service" && x.id === oilRule.id);
   const oilPct = oil.km_since != null && oilRule?.every_km ? Math.min(100, Math.round(100 * oil.km_since / oilRule.every_km)) : null;
   box.innerHTML = `
     ${due.length ? `<div class="rcard"><h3 class="gh">${gi("wrench")} Needs attention</h3><ul class="nlist gl">${due.map(dueRow).join("")}</ul></div>` : `<div class="rcard gok">${gi("star")} Nothing is due. Oil, service and papers are all fine.</div>`}
@@ -5186,7 +5204,8 @@ function gOverview(G){
       <div class="kpi gtap" data-kact="Fuel"><small>Last fuel <em>+ add</em></small><b>${last ? gDate(last.date) : "-"}</b><span class="gk">${last ? `${tk(last.cost)}${last.litres ? ` · ${last.litres} L` : ""}${F.km_since_fill != null ? ` · ${kmf(F.km_since_fill)} since` : ""}` : ""}</span></div>
       <div class="kpi gtap" data-kact="Engine Oil"><small>Engine oil <em>+ change</em></small><b>${oil.km_since != null ? kmf(oil.km_since) : "-"}<i> on it</i></b>
         ${oilPct != null ? `<div class="gbar"><i style="width:${oilPct}%;background:${oilPct >= 100 ? "var(--signal)" : oilPct >= 85 ? "#e08a00" : "var(--river)"}"></i></div>` : ""}
-        <span class="gk">${oil.date ? `changed ${gDate(oil.date)}` : "no change logged"}${oil.usual_km ? ` · you usually go ${kmf(oil.usual_km)}` : ""}</span></div>
+        <span class="gk">${oilRule ? `every ${[oilRule.every_km ? kmf(oilRule.every_km) : "", oilRule.every_days ? oilRule.every_days + " days" : ""].filter(Boolean).join(" or ")}` : "no interval set"}${oilDue?.due_km ? ` · next at ${kmf(oilDue.due_km)}` : ""}${oilDue?.due_date ? ` · by ${gDate(oilDue.due_date)}` : ""}</span>
+        <button class="glinkbtn" id="g-oilint">Set interval</button></div>
       <div class="kpi gtap" data-kact="Servicing"><small>Next servicing <em>+ add</em></small><b>${sv.next_date ? gDate(sv.next_date) : "-"}</b><span class="gk">${sv.date ? `last ${gDate(sv.date)}` : ""}${sv.joyride_count ? ` · ${sv.joyride_count} JoyRide services` : ""}</span></div>
       <div class="kpi"><small>Riding score <span id="g-scorehint"></span></small><b id="g-score">...</b><span class="gk" id="g-scoresub">last 30 days</span></div>
       <div class="kpi"><small>Cost per km</small><b>${T.per_km != null ? "Tk " + T.per_km : "-"}</b><span class="gk">fuel, oil, service, parts over ${kmf(T.km)}</span></div>
@@ -5199,6 +5218,7 @@ function gOverview(G){
     <div class="row gquick"><button class="btn small" id="g-imp">${gi("upload")} Import</button><button class="btn small" id="g-xlsx">${gi("download")} Excel</button><button class="btn small" id="g-csv">${gi("download")} CSV</button></div>`;
   box.querySelectorAll("[data-qadd]").forEach(b => b.onclick = () => openEntry(null, b.dataset.qadd));
   box.querySelectorAll("[data-kact]").forEach(t => t.onclick = () => t.dataset.kact === "odo" ? openOdo() : openEntry(null, t.dataset.kact));
+  $("#g-oilint").onclick = ev => { ev.stopPropagation(); openRule(G.rules.find(r => r.match === "Engine Oil")); };
   $("#g-imp").onclick = importGarage;
   $("#g-xlsx").onclick = () => location.href = "/api/garage/export?format=xlsx";
   $("#g-csv").onclick = () => location.href = "/api/garage/export";
@@ -5289,12 +5309,15 @@ function openEntry(e, preset){
   const val = {date: e?.date || todayIso(), cost: e?.cost ?? "", odo: e?.odo ?? (isNew && sm.odo.now ? sm.odo.now : ""),
                rate: e?.rate ?? (isNew ? sm.fuel.rate ?? "" : ""), litres: e?.litres ?? "", full: e ? !!e.full : true,
                next: e?.next_date || "", note: e?.note || "", link: e?.link || ""};
+  const oilRule = G.rules.find(r => r.match === "Engine Oil");
+  val.oilkm = oilRule?.every_km || ""; val.oildays = oilRule?.every_days || "";
   const keep = () => {                    // what was typed survives a redraw (picking another kind)
     const g = id => $("#" + id);
     if (!g("ge-date")) return;
     Object.assign(val, {date: g("ge-date").value, cost: g("ge-cost").value, odo: g("ge-odo").value, note: g("ge-note").value, link: g("ge-link").value});
     if (g("ge-rate")) Object.assign(val, {rate: g("ge-rate").value, litres: g("ge-lit").value, full: g("ge-full").checked});
     if (g("ge-next")) val.next = g("ge-next").value;
+    if (g("ge-oilkm")) Object.assign(val, {oilkm: g("ge-oilkm").value, oildays: g("ge-oildays").value});
   };
   const draw = () => {
     const fuel = cats.has("Fuel"), svc = [...cats].some(c => SERVICE_CATS.includes(c) || c === "Engine Oil");
@@ -5309,6 +5332,12 @@ function openEntry(e, preset){
       ${fuel ? `<div class="g2"><label>Price per litre<input type="number" id="ge-rate" inputmode="decimal" step="any" value="${esc(val.rate)}"></label>
         <label>Litres <span id="ge-lhint"></span><input type="number" id="ge-lit" inputmode="decimal" step="any" value="${esc(val.litres)}" placeholder="cost / price"></label></div>
         <label class="chk"><input type="checkbox" class="tgl" id="ge-full" ${val.full ? "checked" : ""}> Filled to full (gives the most exact mileage)</label>` : ""}
+      ${cats.has("Engine Oil") ? `<div class="goil"><b>${gi("oil")} Change the oil every</b>
+        <div class="g2"><label><span>km</span><input type="number" id="ge-oilkm" inputmode="numeric" min="0" step="100" value="${esc(val.oilkm)}" placeholder="2000"></label>
+          <label><span>or days (optional)</span><input type="number" id="ge-oildays" inputmode="numeric" min="0" value="${esc(val.oildays)}" placeholder="-"></label></div>
+        <div class="gpresets">${[1000, 1500, 2000, 2500, 3000].map(k => `<button type="button" data-oilkm="${k}" aria-pressed="${+val.oilkm === k}">${k.toLocaleString("en-IN")}</button>`).join("")}</div>
+        <div class="gprev" id="ge-oilnext"></div>
+        ${sm.oil.usual_km ? `<span class="gsmall">From your log you usually change every ${kmf(sm.oil.usual_km)}.</span>` : ""}</div>` : ""}
       ${svc ? `<label>Next servicing date <span>written on the card, if any</span><input type="date" id="ge-next" value="${esc(val.next)}"></label>` : ""}
       <label>Note <span>pump, shop, parts, what was done</span><textarea id="ge-note" rows="3">${esc(val.note)}</textarea></label>
       <label>Receipt link <span>Google Drive or any link (optional)</span><input type="url" id="ge-link" value="${esc(val.link)}" placeholder="https://"></label>
@@ -5334,7 +5363,14 @@ function openEntry(e, preset){
       if (odo && sm.odo.now && Math.abs(odo - sm.odo.now) >= 30 && isNew) bits.push(`${odo > sm.odo.now ? "+" : ""}${kmf(odo - sm.odo.now)} from the GPS estimate - your reading will be used from now on`);
       el.innerHTML = bits.map(b => `<div>${b}</div>`).join(""); };
     ["ge-cost", "ge-rate", "ge-lit"].forEach(id => { const el = $("#" + id); if (el) el.oninput = hint; }); hint();
-    $("#ge-odo").oninput = prevBox; prevBox();
+    const oilNext = () => { const el = $("#ge-oilnext"); if (!el) return;
+      const km = +$("#ge-oilkm").value, days = +$("#ge-oildays").value, odo = +$("#ge-odo").value;
+      const d = new Date(($("#ge-date").value || todayIso()) + "T12:00"); d.setDate(d.getDate() + days);
+      el.innerHTML = km || days ? `Next oil change: <b>${[km && odo ? kmf(odo + km) : "", days ? gDate(isoDay(d.getTime() / 1000)) : ""].filter(Boolean).join(" or ")}</b>${km && days ? ", whichever comes first" : ""}` : ""; };
+    $("#ge-odo").oninput = () => { prevBox(); oilNext(); }; prevBox();
+    ["ge-oilkm", "ge-oildays", "ge-date"].forEach(id => { const el = $("#" + id); if (el) el.addEventListener("input", oilNext); }); oilNext();
+    dlg.querySelectorAll("[data-oilkm]").forEach(b => b.onclick = () => { $("#ge-oilkm").value = b.dataset.oilkm;
+      dlg.querySelectorAll("[data-oilkm]").forEach(x => x.setAttribute("aria-pressed", x === b)); oilNext(); });
     if ($("#ge-useodo")) $("#ge-useodo").onclick = () => { $("#ge-odo").value = sm.odo.now; prevBox(); };
     $("#ge-files").onchange = ev => { keep(); pending.push(...ev.target.files); draw(); };
     dlg.querySelectorAll("[data-fdel]").forEach(b => b.onclick = async ev => { ev.preventDefault(); ev.stopPropagation();
@@ -5359,6 +5395,12 @@ function openEntry(e, preset){
       if (isNew) id = (await api("/api/garage/log", {method: "POST", body: b})).id;
       else await api(`/api/garage/log/${id}`, {method: "PATCH", body: b});
       if (pending.length) await uploadFiles(pending, {log_id: id});
+      if (cats.has("Engine Oil") && val.oilkm !== undefined) {        // the owner's own oil interval
+        const body = {every_km: +val.oilkm || 0, every_days: +val.oildays || 0, active: 1};
+        if (oilRule) { if (body.every_km !== oilRule.every_km || body.every_days !== oilRule.every_days || !oilRule.active)
+            await api(`/api/garage/rules/${oilRule.id}`, {method: "PATCH", body}); }
+        else if (body.every_km || body.every_days) await api("/api/garage/rules", {method: "POST", body: {...body, name: "Engine oil (Mobil) change", match: "Engine Oil"}});
+      }
       dlg.close(); toast(isNew ? "Saved" : "Updated"); gRefresh();
     } catch(err) { toast(err.message); btn.disabled = false; btn.textContent = "Save"; }
   }
@@ -5591,6 +5633,21 @@ function theftBanner(){
     <button id="th-share">Share link</button><button id="th-stop">Stop</button></div>`;
 }
 
+/* Monitor order: the bike and its buttons first, the map's time range after them, and the long
+   detail cards (power, security, today) behind one "Details" fold (remembered) */
+(() => {
+  const P = $("#panel"), hd = $("#herodetail"); if (!P || !hd) return;
+  const tog = document.createElement("button");
+  tog.id = "hdtoggle"; tog.className = "hdtoggle"; tog.type = "button";
+  tog.innerHTML = `<span><b>Details</b><small>power, security, today's trips</small></span><i>&#8964;</i>`;
+  hd.before(tog);
+  let open = false; try { open = localStorage.getItem("tt-hdopen") === "1"; } catch(e) {}
+  const set = v => { P.classList.toggle("hd-open", v); tog.setAttribute("aria-expanded", v); try { localStorage.setItem("tt-hdopen", v ? "1" : "0"); } catch(e) {} };
+  set(open); tog.onclick = () => set(!P.classList.contains("hd-open"));
+  const anchor = $("#tab-trail");
+  for (const id of ["trailhead", "range", "daypick", "custom"]) { const el = $("#" + id); if (el) anchor.before(el); }
+  const th = $("#trailhead"); if (th) th.innerHTML = `<b>Path on the map</b><span>how far back to show</span>`;
+})();
 /* replay bar: Skip parking / path style / long lines fold behind "..." (remembered) */
 (() => {
   const r = $("#replay"), b = $("#rmore"); if (!r || !b) return;
