@@ -495,7 +495,8 @@ def _today_km(c):
 def odometer(c):
     """Best idea of the odometer now: the newest reading written in the log, plus the km the GPS
     tracker drove on the days after it (the reading's own day counts as already included)."""
-    r = c.execute("SELECT date, odo FROM garage_log WHERE odo IS NOT NULL AND odo > 0 ORDER BY odo DESC, date DESC LIMIT 1").fetchone()
+    # the newest reading wins (a correction written today may be lower than an old typo)
+    r = c.execute("SELECT date, odo FROM garage_log WHERE odo IS NOT NULL AND odo > 0 ORDER BY date DESC, id DESC LIMIT 1").fetchone()
     if not r:
         return {"now": None, "logged": None, "logged_date": None, "gps_km": 0.0}
     base, day = r["odo"], r["date"]

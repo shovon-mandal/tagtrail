@@ -455,6 +455,10 @@ input.tgl:checked{background:var(--river)} input.tgl:checked::after{left:21px}
 .g2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px} .g2>label{min-width:0}
 .gform{overflow-x:hidden} .gform input:not([type=checkbox]):not([type=file]),.gform select,.gform textarea{width:100%;min-width:0;box-sizing:border-box}
 .rcard h3.gh{justify-content:flex-start;flex-wrap:wrap} .rcard h3.gh .gsmall{flex-basis:100%;margin-top:2px}
+.gtap{cursor:pointer} .gtap small em{font-style:normal;float:right;color:var(--river);font-weight:600;font-size:11px}
+.gtap:active{transform:scale(.98)}
+.godo{display:flex;gap:6px;align-items:center} .godo input{flex:1} .godo .btn{flex:none;white-space:nowrap;font-weight:600}
+.gprev{font-size:12.5px;color:var(--river);display:grid;gap:3px;margin-top:-4px} .gprev:empty{display:none}
 .gadd{display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px} .gadd .btn{justify-content:center;padding:8px 4px;font-size:13px}
 .gpick{display:flex;flex-wrap:wrap;gap:6px} .gpick button{border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:99px;padding:5px 11px;font-size:12.5px}
 .gpick button[aria-pressed="true"]{background:var(--cc);border-color:var(--cc);color:#fff}
@@ -5082,13 +5086,13 @@ function gOverview(G){
     <div class="row gquick gadd"><button class="btn" data-qadd="Fuel">${gi("fuel")} Fuel</button><button class="btn" data-qadd="Engine Oil">${gi("oil")} Oil</button>
       <button class="btn" data-qadd="Servicing">${gi("wrench")} Service</button><button class="btn" data-qadd="">${gi("plus")} Other</button></div>
     <div class="kpigrid">
-      <div class="kpi"><small>Odometer now</small><b>${kmf(sm.odo.now)}</b><span class="gk">${sm.odo.gps_km ? `${kmf(sm.odo.logged)} written ${gDate(sm.odo.logged_date)} + ${sm.odo.gps_km} km by GPS` : sm.odo.logged_date ? `written ${gDate(sm.odo.logged_date)}` : "write it with your next entry"}</span></div>
+      <div class="kpi gtap" data-kact="odo"><small>Odometer now <em>edit</em></small><b>${kmf(sm.odo.now)}</b><span class="gk">${sm.odo.gps_km ? `${kmf(sm.odo.logged)} written ${gDate(sm.odo.logged_date)} + ${sm.odo.gps_km} km by GPS` : sm.odo.logged_date ? `written ${gDate(sm.odo.logged_date)}` : "write it with your next entry"}</span></div>
       <div class="kpi"><small>Mileage now</small><b>${F.mileage_now ?? "-"}<i> km/L</i></b><span class="gk">${F.mileage_full ? `full-to-full ${F.mileage_full} · ` : ""}average ${F.mileage_avg ?? "-"} km/L</span></div>
-      <div class="kpi"><small>Last fuel</small><b>${last ? gDate(last.date) : "-"}</b><span class="gk">${last ? `${tk(last.cost)}${last.litres ? ` · ${last.litres} L` : ""}${F.km_since_fill != null ? ` · ${kmf(F.km_since_fill)} since` : ""}` : ""}</span></div>
-      <div class="kpi"><small>Engine oil</small><b>${oil.km_since != null ? kmf(oil.km_since) : "-"}<i> on it</i></b>
+      <div class="kpi gtap" data-kact="Fuel"><small>Last fuel <em>+ add</em></small><b>${last ? gDate(last.date) : "-"}</b><span class="gk">${last ? `${tk(last.cost)}${last.litres ? ` · ${last.litres} L` : ""}${F.km_since_fill != null ? ` · ${kmf(F.km_since_fill)} since` : ""}` : ""}</span></div>
+      <div class="kpi gtap" data-kact="Engine Oil"><small>Engine oil <em>+ change</em></small><b>${oil.km_since != null ? kmf(oil.km_since) : "-"}<i> on it</i></b>
         ${oilPct != null ? `<div class="gbar"><i style="width:${oilPct}%;background:${oilPct >= 100 ? "var(--signal)" : oilPct >= 85 ? "#e08a00" : "var(--river)"}"></i></div>` : ""}
         <span class="gk">${oil.date ? `changed ${gDate(oil.date)}` : "no change logged"}${oil.usual_km ? ` · you usually go ${kmf(oil.usual_km)}` : ""}</span></div>
-      <div class="kpi"><small>Next servicing</small><b>${sv.next_date ? gDate(sv.next_date) : "-"}</b><span class="gk">${sv.date ? `last ${gDate(sv.date)}` : ""}${sv.joyride_count ? ` · ${sv.joyride_count} JoyRide services` : ""}</span></div>
+      <div class="kpi gtap" data-kact="Servicing"><small>Next servicing <em>+ add</em></small><b>${sv.next_date ? gDate(sv.next_date) : "-"}</b><span class="gk">${sv.date ? `last ${gDate(sv.date)}` : ""}${sv.joyride_count ? ` · ${sv.joyride_count} JoyRide services` : ""}</span></div>
       <div class="kpi"><small>Riding score <span id="g-scorehint"></span></small><b id="g-score">...</b><span class="gk" id="g-scoresub">last 30 days</span></div>
       <div class="kpi"><small>Cost per km</small><b>${T.per_km != null ? "Tk " + T.per_km : "-"}</b><span class="gk">fuel, oil, service, parts over ${kmf(T.km)}</span></div>
       <div class="kpi"><small>This year</small><b>${tk(T.year)}</b><span class="gk">running costs in ${new Date().getFullYear()}</span></div>
@@ -5099,6 +5103,7 @@ function gOverview(G){
       ${sm.by_cat.slice(0, 9).map(x => `<div class="gspend"><span>${catChip(x.cat)}</span><div class="gbar"><i style="width:${Math.max(2, 100 * x.tk / sm.by_cat[0].tk)}%;background:${CAT_COLOR[x.cat] || "#64748b"}"></i></div><b>${tk(x.tk)}</b></div>`).join("")}</div>
     <div class="row gquick"><button class="btn small" id="g-imp">${gi("upload")} Import</button><button class="btn small" id="g-xlsx">${gi("download")} Excel</button><button class="btn small" id="g-csv">${gi("download")} CSV</button></div>`;
   box.querySelectorAll("[data-qadd]").forEach(b => b.onclick = () => openEntry(null, b.dataset.qadd));
+  box.querySelectorAll("[data-kact]").forEach(t => t.onclick = () => t.dataset.kact === "odo" ? openOdo() : openEntry(null, t.dataset.kact));
   $("#g-imp").onclick = importGarage;
   $("#g-xlsx").onclick = () => location.href = "/api/garage/export?format=xlsx";
   $("#g-csv").onclick = () => location.href = "/api/garage/export";
@@ -5148,7 +5153,7 @@ async function gLog(G){
   for (let y = new Date().getFullYear(); y >= +(G.summary.totals.since || todayIso()).slice(0, 4); y--) years.push(y);
   box.innerHTML = `<div class="gfilter"><input type="search" id="g-q" placeholder="Search notes - pump, part, shop..." value="${esc(S.gar.q)}">
       <select id="g-year"><option value="">All years</option>${years.map(y => `<option ${String(y) === S.gar.year ? "selected" : ""}>${y}</option>`).join("")}</select></div>
-    <div class="gchips">${["", "Fuel", "Engine Oil", "Servicing", "Parts", "Mechanic", "Wash", "Accessories", "Papers & tax", "Other"].map(c =>
+    <div class="gchips">${["", "Fuel", "Engine Oil", "Servicing", "Parts", "Mechanic", "Wash", "Accessories", "Papers & tax", "Odometer", "Other"].map(c =>
       `<button data-gc="${esc(c)}" aria-pressed="${S.gar.cat === c}">${c || "All"}</button>`).join("")}</div>
     <div id="g-list"><div class="empty">Loading...</div></div>`;
   let tmr;
@@ -5203,7 +5208,9 @@ function openEntry(e, preset){
       <div class="gpick">${ALL.map(c => `<button type="button" data-pc="${esc(c)}" aria-pressed="${cats.has(c)}" style="--cc:${CAT_COLOR[c] || "#64748b"}">${esc(label(c))}</button>`).join("")}</div>
       <div class="g2"><label>Date<input type="date" id="ge-date" value="${esc(val.date)}" max="${todayIso()}"></label>
         <label>Cost (Tk)<input type="number" id="ge-cost" inputmode="decimal" min="0" step="any" value="${esc(val.cost)}" placeholder="0"></label></div>
-      <label>Odometer (km) <span>${isNew && sm.odo.now ? `about ${kmf(sm.odo.now)} now - check the meter` : ""}</span><input type="number" id="ge-odo" inputmode="numeric" min="0" value="${esc(val.odo)}"></label>
+      <label>Odometer (km) <span>${sm.odo.now ? `GPS estimate ${kmf(sm.odo.now)} - type the meter reading if it differs` : "the meter reading"}</span>
+        <span class="godo"><input type="number" id="ge-odo" inputmode="numeric" min="0" value="${esc(val.odo)}">${sm.odo.now ? `<button type="button" class="btn small" id="ge-useodo">Use ${kmf(sm.odo.now)}</button>` : ""}</span></label>
+      <div class="gprev" id="ge-prev"></div>
       ${fuel ? `<div class="g2"><label>Price per litre<input type="number" id="ge-rate" inputmode="decimal" step="any" value="${esc(val.rate)}"></label>
         <label>Litres <span id="ge-lhint"></span><input type="number" id="ge-lit" inputmode="decimal" step="any" value="${esc(val.litres)}" placeholder="cost / price"></label></div>
         <label class="chk"><input type="checkbox" class="tgl" id="ge-full" ${val.full ? "checked" : ""}> Filled to full (gives the most exact mileage)</label>` : ""}
@@ -5220,7 +5227,20 @@ function openEntry(e, preset){
     dlg.querySelectorAll("[data-pc]").forEach(b => b.onclick = () => { keep(); cats.has(b.dataset.pc) ? cats.delete(b.dataset.pc) : cats.add(b.dataset.pc); draw(); });
     const hint = () => { const h = $("#ge-lhint"); if (!h) return; const c = +$("#ge-cost").value, r = +$("#ge-rate").value;
       h.textContent = c && r && !$("#ge-lit").value ? `= ${(c / r).toFixed(2)} L` : ""; };
+    // as it is typed: how far since the last fill / oil change, and the mileage that gives
+    const prevBox = () => { const el = $("#ge-prev"); if (!el) return;
+      const odo = +$("#ge-odo").value, bits = [];
+      const lf = sm.fuel.last, oil = sm.oil;
+      if (cats.has("Fuel") && lf?.odo && odo > lf.odo && (!e || e.id !== lf.id)) {
+        const km = odo - lf.odo;
+        bits.push(`${kmf(km)} since the last fill (${gDate(lf.date)})${lf.litres ? ` → mileage <b>${(km / lf.litres).toFixed(1)} km/L</b> on its ${lf.litres} L` : ""}`);
+      }
+      if (cats.has("Engine Oil") && oil.odo && odo > oil.odo) bits.push(`${kmf(odo - oil.odo)} on the old oil (changed ${gDate(oil.date)} at ${kmf(oil.odo)})`);
+      if (odo && sm.odo.now && Math.abs(odo - sm.odo.now) >= 30 && isNew) bits.push(`${odo > sm.odo.now ? "+" : ""}${kmf(odo - sm.odo.now)} from the GPS estimate - your reading will be used from now on`);
+      el.innerHTML = bits.map(b => `<div>${b}</div>`).join(""); };
     ["ge-cost", "ge-rate", "ge-lit"].forEach(id => { const el = $("#" + id); if (el) el.oninput = hint; }); hint();
+    $("#ge-odo").oninput = prevBox; prevBox();
+    if ($("#ge-useodo")) $("#ge-useodo").onclick = () => { $("#ge-odo").value = sm.odo.now; prevBox(); };
     $("#ge-files").onchange = ev => { keep(); pending.push(...ev.target.files); draw(); };
     dlg.querySelectorAll("[data-fdel]").forEach(b => b.onclick = async ev => { ev.preventDefault(); ev.stopPropagation();
       if (!(await ask("Delete this file?"))) return;
@@ -5249,6 +5269,29 @@ function openEntry(e, preset){
   }
   draw();
   if (!dlg.open) dlg.showModal();
+}
+/* the real meter reading: saved as an "Odometer" line in the log; GPS km are added after it */
+function openOdo(){
+  const sm = S.gar.data.summary, o = sm.odo, dlg = $("#dlg");
+  dlg.classList.remove("daydlg");
+  dlg.innerHTML = `<div class="dlg-h"><h2>Odometer</h2><button class="close" id="go-x" aria-label="Close">&times;</button></div>
+    <div class="dlg-b form gform">
+      <p class="gsmall" style="margin:0">${o.logged ? `Last written: <b>${kmf(o.logged)}</b> on ${gDate(o.logged_date)}${o.gps_km ? `, + ${o.gps_km} km driven since (GPS) = <b>${kmf(o.now)}</b> now.` : "."}` : "No reading yet."}
+        Type what the meter shows; from then on the GPS adds the km to your reading.</p>
+      <div class="g2"><label>Meter reading (km)<input type="number" id="go-odo" inputmode="numeric" min="0" value="${o.now ?? ""}"></label>
+        <label>Date<input type="date" id="go-date" value="${todayIso()}" max="${todayIso()}"></label></div>
+      <label>Note <span>optional</span><input id="go-note" placeholder="checked at the pump"></label>
+      <div class="row"><button class="btn primary" id="go-save">Save reading</button></div></div>`;
+  if (!dlg.open) dlg.showModal();
+  $("#go-x").onclick = () => dlg.close();
+  $("#go-odo").select();
+  $("#go-save").onclick = async () => {
+    const v = +$("#go-odo").value;
+    if (!v) { $("#go-odo").focus(); return; }
+    if (o.logged && v < o.logged - 5 && !(await ask(`${kmf(v)} is less than the last reading (${kmf(o.logged)}). Save it anyway as a correction?`, "Save", false))) return;
+    try { await api("/api/garage/log", {method: "POST", body: {date: $("#go-date").value, cats: ["Odometer"], odo: v, note: $("#go-note").value.trim() || "Meter reading"}});
+      dlg.close(); toast(`Odometer set to ${kmf(v)}`); gRefresh(); } catch(e) { toast(e.message); }
+  };
 }
 function fileTile(f){
   const img = /^image\//.test(f.mime || "");
@@ -5303,11 +5346,12 @@ function gService(G){
       <input type="checkbox" class="tgl" data-gron="${r.id}" ${r.active ? "checked" : ""} aria-label="On"></li>`; };
   box.innerHTML = `<div class="rcard"><p class="gsmall" style="margin:0 0 8px">Reminders count the km from the odometer you write in the log plus what the GPS tracker drives. A reminder phone alert comes once a day after 9 AM (vibrate only - change it in the bell menu).</p>
     <ul class="nlist gl">${G.rules.map(row).join("")}</ul>
-    <div class="row" style="margin-top:10px;flex-wrap:wrap"><button class="btn small" id="g-newrule">${gi("plus")} New reminder</button><button class="btn small" id="g-check">Check now</button></div></div>`;
+    <div class="row" style="margin-top:10px;flex-wrap:wrap"><button class="btn small" id="g-newrule">${gi("plus")} New reminder</button><button class="btn small" id="g-check">Check now</button><button class="btn small" id="g-odo">Odometer ${kmf(G.summary.odo.now)} · edit</button></div></div>`;
   box.querySelectorAll("[data-gron]").forEach(t => { t.onclick = ev => ev.stopPropagation(); t.onchange = async () => {
     await api(`/api/garage/rules/${t.dataset.gron}`, {method: "PATCH", body: {active: t.checked ? 1 : 0}}); gRefresh(); }; });
   box.querySelectorAll("[data-gr]").forEach(li => li.onclick = () => openRule(G.rules.find(r => r.id === +li.dataset.gr)));
   $("#g-newrule").onclick = () => openRule();
+  $("#g-odo").onclick = openOdo;
   $("#g-check").onclick = async () => { const r = await api("/api/garage/check", {method: "POST"}); toast(r.sent ? `${r.sent} reminder${r.sent > 1 ? "s" : ""} sent to the phone` : "Nothing new to remind about"); gRefresh(); };
 }
 function openRule(r){
