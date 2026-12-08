@@ -14,7 +14,7 @@ try { const t = localStorage.getItem("tt-theme"); if (t === "light" || t === "da
 <link rel="stylesheet" href="/static/vendor/leaflet/leaflet.css">
 <link rel="preload" href="/static/vendor/leaflet/leaflet.js" as="script">
 <!-- fonts must never hold up the first screen: load them on the side, system font until then -->
-<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&family=Sora:wght@600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
 <style>
 /* TagTrail - river palette: Rupsha water greens, signal red for trouble */
 :root{
@@ -1218,6 +1218,100 @@ button,nav,.qa,.round,.tag,.fchips,.rrange,.pbtop,#range,.appnav{-webkit-user-se
 .statusstrip .theftbar button + button{background:#fff;color:var(--signal)}
 @keyframes theftPulse{50%{box-shadow:0 0 0 6px color-mix(in srgb,var(--signal) 25%,transparent)}}
 .soundcard{border-color:color-mix(in srgb,var(--signal) 30%,var(--line))}
+
+/* =====================================================================
+   CLEAN PRO THEME - white, slate text, one indigo accent, big clear numbers.
+   This layer comes last on purpose: it restyles everything above.
+   ===================================================================== */
+:root{
+  --ink:#0f172a; --ink-2:#64748b; --mist:#f1f5f9; --line:#e2e8f0; --surface:#ffffff; --page:#f8fafc;
+  --river:#4f46e5; --river-soft:#eef2ff; --focus:#4f46e5; --own:#16a34a; --signal:#dc2626; --amber:#d97706;
+  --ok:#16a34a; --park:#4f46e5; --off:#94a3b8;
+  --shadow:0 1px 2px rgba(15,23,42,.06), 0 8px 24px rgba(15,23,42,.08);
+  --display:"Inter",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  --r-sm:10px; --r-md:14px; --r-lg:20px;
+  font-family:"Inter",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){ --ink:#e2e8f0; --ink-2:#94a3b8; --mist:#1e293b; --line:#263244; --surface:#0f172a; --page:#0b1120;
+    --river:#818cf8; --river-soft:#1e1b4b; --focus:#818cf8; --signal:#f87171; --amber:#fbbf24; --ok:#4ade80; --park:#818cf8;
+    --shadow:0 1px 2px rgba(0,0,0,.4), 0 10px 30px rgba(0,0,0,.45); }
+}
+:root[data-theme="dark"]{ --ink:#e2e8f0; --ink-2:#94a3b8; --mist:#1e293b; --line:#263244; --surface:#0f172a; --page:#0b1120;
+  --river:#818cf8; --river-soft:#1e1b4b; --focus:#818cf8; --signal:#f87171; --amber:#fbbf24; --ok:#4ade80; --park:#818cf8;
+  --shadow:0 1px 2px rgba(0,0,0,.4), 0 10px 30px rgba(0,0,0,.45); }
+body{font-family:var(--display);-webkit-font-smoothing:antialiased;letter-spacing:-.005em}
+h1,h2,h3,.pghead h2,.hero h1,.tabpane h2{font-family:var(--display);letter-spacing:-.02em}
+.pghead h2{font-size:26px;font-weight:800}
+b,strong{font-weight:650}
+
+/* cards: white, thin border, almost no shadow */
+.rcard,.card,.kpi,.st-tile,.today,.ncard,.megroup ul,.gentry,.gdoc,.gfcard{background:var(--surface);border:1px solid var(--line);box-shadow:0 1px 2px rgba(15,23,42,.04)}
+.kpi::after{display:none} .kpi{border-radius:16px;padding:12px 14px}
+.kpi small{font-size:11.5px;letter-spacing:.02em;text-transform:uppercase;color:var(--ink-2);font-weight:600}
+.kpi b{font-size:24px;font-weight:750;letter-spacing:-.02em}
+.st-tile::before{display:none} .st-tile{border-radius:14px}
+.st-tile b{color:var(--tc)} .st-tile .st-ic{color:var(--ink-2)}
+
+/* quick actions: neutral round icons, indigo when on */
+.actions .qa .qi{background:var(--mist)!important;color:var(--ink)!important;border-radius:14px}
+.actions .qa.on .qi{background:var(--river)!important;color:#fff!important}
+.actions .qa:active .qi{transform:scale(.94)}
+
+/* emergency row: Panic and Theft mode side by side, smaller */
+.actions .panicbtn,.actions .theftbtn{grid-column:span 2!important;flex-direction:column!important;gap:1px!important;padding:9px 6px!important;font-size:13.5px!important;border-radius:14px!important}
+.actions .panicbtn small,.actions .theftbtn small{font-size:11px!important}
+.actions .panicbtn svg,.actions .theftbtn svg{display:none}
+.actions .panicbtn{background:var(--signal)!important;border:0!important}
+.actions .theftbtn{background:color-mix(in srgb,var(--signal) 8%,var(--surface))!important;border:1px solid color-mix(in srgb,var(--signal) 40%,transparent)!important}
+.actions .panicbtn.solo{grid-column:1/-1!important}
+.theftbar{border-radius:14px}
+
+/* phone alerts row: a real switch, a quiet link */
+.actions .notifyrow{border-radius:14px;padding:10px 12px}
+.actions .notifyrow input{appearance:none;-webkit-appearance:none;width:44px!important;height:26px!important;border-radius:99px;background:var(--line);position:relative;cursor:pointer;transition:background .2s;flex:none;margin:0}
+.actions .notifyrow input::after{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.25);transition:left .2s}
+.actions .notifyrow input:checked{background:var(--river)} .actions .notifyrow input:checked::after{left:21px}
+.actions .notifyrow small a{display:inline;background:none!important;padding:0!important;border:0!important;color:var(--river);font-weight:600;text-decoration:none}
+
+/* buttons, segments, chips */
+.btn{border-radius:10px;font-weight:600;border-color:var(--line)} .btn.primary{background:var(--river);border-color:var(--river);box-shadow:none}
+.btn.primary:hover{filter:brightness(1.06)}
+.seg,.rrange,.gseg{background:var(--mist);border-radius:12px;padding:3px} .seg button{border-radius:9px}
+.seg button[aria-pressed="true"]{box-shadow:0 1px 3px rgba(15,23,42,.12)}
+input.tgl:checked{background:var(--river)}
+
+/* bottom navigation: flat white bar, indigo pill */
+nav.tabs.appnav{background:var(--surface);border:1px solid var(--line);box-shadow:0 8px 30px rgba(15,23,42,.10)}
+nav.tabs.appnav button{color:var(--ink-2)} nav.tabs.appnav button span{font-weight:600}
+nav.tabs.appnav button[aria-selected="true"]{color:var(--river)}
+nav.tabs.appnav button[aria-selected="true"]::before{background:var(--river-soft);border-radius:10px;width:46px}
+
+/* map buttons: white squares with a hairline */
+.mapfab .round,.viewfab .round,.round{background:var(--surface);border:1px solid var(--line);box-shadow:0 2px 8px rgba(15,23,42,.08);color:var(--ink)}
+.mapfab .round small,.viewfab .round small{font-weight:600;color:var(--ink-2)}
+
+/* Me header: calm card instead of a blue gradient */
+.mecard{background:var(--surface)!important;color:var(--ink)!important;border:1px solid var(--line)}
+.mecard .logo{background:var(--river)!important} .mecard p{color:var(--ink-2)!important}
+.megroup h4{letter-spacing:.06em;font-size:11.5px;color:var(--ink-2)}
+.megroup .mi{border-radius:10px}
+
+/* replay bar: the extra path options fold away behind "..." */
+.replay .rmore{flex:none;width:34px;height:34px;border-radius:10px;border:1px solid var(--line);background:var(--surface);color:var(--ink);font:700 16px/1 inherit;display:grid;place-items:center;padding:0}
+.replay:not(.open) .rskip,.replay:not(.open) .rpath,.replay:not(.open) .rlong{display:none!important}
+.replay.open .rmore{background:var(--river-soft);color:var(--river);border-color:transparent}
+
+/* settings search */
+.setsearch{position:sticky;top:0;z-index:5;background:var(--page);padding:10px 0 8px;margin:0 0 4px}
+.setsearch input{width:100%;box-sizing:border-box;border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:12px;padding:10px 12px 10px 36px;font:inherit;font-size:15px;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2394a3b8' stroke-width='2.2' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-3.5-3.5'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:11px center;background-size:18px}
+.setsearch .setjump{display:flex;gap:6px;overflow-x:auto;padding-top:8px;scrollbar-width:none} .setsearch .setjump::-webkit-scrollbar{display:none}
+.setsearch .setjump button{flex:none;border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:99px;padding:5px 11px;font-size:12.5px;font-weight:600}
+.setnone{color:var(--ink-2);padding:16px 2px}
+
+/* garage accents follow the theme */
+.gfab{background:var(--river)} .gchips button[aria-pressed="true"]{background:var(--river);border-color:var(--river)}
 </style>
 </head>
 <body>
@@ -1280,6 +1374,7 @@ button,nav,.qa,.round,.tag,.fchips,.rrange,.pbtop,#range,.appnav{-webkit-user-se
   <div class="clock" id="clock"><b>--:--</b><span>&nbsp;</span></div>
   <input type="range" id="scrub" min="0" max="1000" step="any" value="1000" aria-label="Trail time">
   <button class="speed" id="speed" aria-label="Playback speed" title="Playback speed">1x</button>
+  <button class="rmore" id="rmore" aria-label="More replay options" title="Skip parking, path style, long lines">&#8943;</button>
   <div class="rstats" id="rstats" hidden></div>
   <button class="rskip" id="rskip" aria-pressed="false" title="Replay only the moving parts and jump over parked time"><span class="sw"></span>Skip parking</button>
   <span class="rpath" id="rpath" role="group" aria-label="Path"><button data-rps="road" title="Most likely route along roads">Probable</button><button data-rps="line" title="Straight lines between the real reports">Exact</button></span>
@@ -2100,9 +2195,9 @@ function renderActions(){
     <button id="act-share" class="qa" style="--qc:#ea580c"${none}><span class="qi">${ui("share")}</span>Share</button>
     <a class="qa" style="--qc:#2563eb" href="${p ? mapsDir(p) : "#"}" target="_blank" rel="noopener"${none}><span class="qi">${ui("nav")}</span>Navigate</a>
     ${gps ? theftBanner() : ""}
-    ${gps ? `<button id="act-panic" class="panicbtn">${ui("watch")}<b>Panic</b> <small>bike missing? watch, locate fast, share</small></button>` : ""}
-    ${gps && !theftState() ? `<button id="act-theft" class="theftbtn">${ui("warn")}<b>Theft mode</b> <small>stolen? every alert rings, live link, hours</small></button>` : ""}
-    <label class="notifyrow"><span>${ui("bell")}<b>Phone alerts</b> <small>${notifyOn(d) ? "theft alerts ring, safety alerts vibrate - <a href='#' id='act-nset'>choose which</a>" : "off - alerts stay in the Alerts tab"}</small></span>
+    ${gps ? `<button id="act-panic" class="panicbtn${theftState() ? " solo" : ""}">${ui("watch")}<b>Panic</b> <small>locate fast &amp; share</small></button>` : ""}
+    ${gps && !theftState() ? `<button id="act-theft" class="theftbtn">${ui("warn")}<b>Theft mode</b> <small>stolen? all alerts ring</small></button>` : ""}
+    <label class="notifyrow"><span>${ui("bell")}<b>Phone alerts</b> <small>${notifyOn(d) ? "theft alerts ring, safety vibrate · <a href='#' id='act-nset'>Choose</a>" : "off - alerts stay in the Alerts tab"}</small></span>
       <input type="checkbox" id="act-notify" role="switch" ${notifyOn(d) ? "checked" : ""}></label>`;
   if (gps) $("#act-panic").onclick = () => panic(d);
   if ($("#act-theft")) $("#act-theft").onclick = () => startTheft(d);
@@ -5495,6 +5590,34 @@ function theftBanner(){
   return `<div class="theftbar">${ui("warn")}<span><b>THEFT MODE ON</b><small>every alert rings · checking fast · until ${until}</small></span>
     <button id="th-share">Share link</button><button id="th-stop">Stop</button></div>`;
 }
+
+/* replay bar: Skip parking / path style / long lines fold behind "..." (remembered) */
+(() => {
+  const r = $("#replay"), b = $("#rmore"); if (!r || !b) return;
+  let open = false; try { open = localStorage.getItem("tt-ropen") === "1"; } catch(e) {}
+  r.classList.toggle("open", open); b.setAttribute("aria-expanded", open);
+  b.onclick = () => { open = !r.classList.contains("open"); r.classList.toggle("open", open); b.setAttribute("aria-expanded", open);
+    try { localStorage.setItem("tt-ropen", open ? "1" : "0"); } catch(e) {} };
+})();
+/* Settings: a search box and jump chips over the long page */
+function addSettingsSearch(){
+  const pane = $("#tab-settings"); if (!pane || pane.querySelector(".setsearch")) return;
+  const cards = [...pane.querySelectorAll("section.card")];
+  const title = c => (c.querySelector("h3")?.childNodes[0]?.textContent || c.querySelector("h3")?.textContent || "").trim();
+  const box = document.createElement("div"); box.className = "setsearch";
+  box.innerHTML = `<input type="search" id="set-q" placeholder="Search settings - alerts, password, Traccar, theme..." value="${esc(S.setQ || "")}" autocomplete="off">
+    <div class="setjump">${cards.map((c, i) => title(c) ? `<button data-sj="${i}">${esc(title(c).slice(0, 26))}</button>` : "").join("")}</div>`;
+  pane.prepend(box);
+  const none = document.createElement("div"); none.className = "setnone"; none.hidden = true; none.textContent = "Nothing found. Try another word."; box.after(none);
+  const apply = () => { const q = (S.setQ || "").toLowerCase().trim(); let n = 0;
+    cards.forEach(c => { const hit = !q || c.textContent.toLowerCase().includes(q); c.hidden = !hit; if (hit) n++; });
+    none.hidden = n > 0; box.querySelector(".setjump").hidden = !!q; };
+  $("#set-q").oninput = e => { S.setQ = e.target.value; apply(); };
+  box.querySelectorAll("[data-sj]").forEach(b => b.onclick = () => { const c = cards[+b.dataset.sj];
+    $("#panel").scrollTo({top: c.offsetTop - box.offsetHeight - 8, behavior: "smooth"}); });
+  apply();
+}
+{ const _rs = renderSettings; renderSettings = function(){ const r = _rs.apply(this, arguments); try { addSettingsSearch(); } catch(e) { console.error(e); } return r; }; }
 
 const PAGES = new Set(["devices", "reports", "garage", "alerts", "me", "places", "settings", "system", "notify"]);
 const SUB = {play: ["trail", "Playback"], places: ["me", "Places & geofences"], settings: ["me", "Settings"], system: ["me", "System health"], notify: ["me", "Notifications"]};
