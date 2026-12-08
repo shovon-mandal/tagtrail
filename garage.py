@@ -80,7 +80,8 @@ CREATE TABLE IF NOT EXISTS garage_log (
     next_date TEXT,                     -- next servicing date written on the card
     link TEXT NOT NULL DEFAULT '',      -- receipt somewhere else (Google Drive link from the form)
     created INTEGER,
-    src TEXT NOT NULL DEFAULT 'app'     -- app | import
+    src TEXT NOT NULL DEFAULT 'app',    -- app | import
+    at INTEGER                          -- unix time it happened (form timestamp / when saved), for the odometer
 );
 CREATE INDEX IF NOT EXISTS idx_garage_log_date ON garage_log(date);
 CREATE TABLE IF NOT EXISTS garage_files (
@@ -107,6 +108,8 @@ CREATE TABLE IF NOT EXISTS garage_km (day TEXT PRIMARY KEY, km REAL NOT NULL);  
 
 def init(c):
     c.executescript(SCHEMA)
+    if "at" not in [r[1] for r in c.execute("PRAGMA table_info(garage_log)")]:
+        c.execute("ALTER TABLE garage_log ADD COLUMN at INTEGER")
     if not c.execute("SELECT 1 FROM garage_rules LIMIT 1").fetchone():
         for name, match, km, days, on in DEFAULT_RULES:
             c.execute("INSERT INTO garage_rules(name, match, every_km, every_days, active) VALUES (?,?,?,?,?)",
@@ -184,6 +187,24 @@ def _is_full(note):
     return bool(re.search(r"\bfull\b", note or "", re.I))
 
 
+def _at_for(date_iso, given=None):
+    """When an entry happened: the time given (form timestamp, the app's clock), if it is on that
+    date; today's entries default to now; an older date without a time to the end of that day."""
+    d = _d(date_iso)
+    if not d:
+        return None
+    if given:
+        try:
+            g = int(given)
+            if datetime.date.fromtimestamp(g) == d:
+                return g
+        except (TypeError, ValueError, OSError):
+            pass
+    if d == _today():
+        return int(time.time())
+    return int(datetime.datetime.combine(d, datetime.time(23, 59)).timestamp())
+
+
 # ---------------------------------------------------------------- log
 def list_log(c, q="", cat="", year=""):
     sql, args = "SELECT * FROM garage_log WHERE 1=1", []
@@ -231,6 +252,9 @@ def _clean_entry(b, old=None):
         e["full"] = 1 if b.get("full") else 0
     if "next_date" in b:
         e["next_date"] = _d(b.get("next_date")).isoformat() if _d(b.get("next_date")) else None
+    if "at" in b or "date" in b:
+        if b.get("at") or not old or (old.get("date") != e.get("date")):
+            e["at"] = _at_for(e.get("date"), b.get("at"))
     if "Fuel" in _cats(e.get("cats")) and not e.get("litres"):
         e["litres"] = fuel_litres(e.get("cost"), e.get("rate"), e.get("note"))
     return e
@@ -241,7 +265,8 @@ def add_entry(c, b, src="app"):
     e.setdefault("cats", "Other")
     if "date" not in e:
         e["date"] = _today().isoformat()
-    cols = ["date", "cats", "cost", "odo", "note", "litres", "rate", "full", "next_date", "link"]
+    cols = ["date", "cats", "cost", "odo", "note", "litres", "rate", "full", "next_date", "link", "at"]
+    e["at"] = e.get("at") or _at_for(e["date"])
     vals = [e.get(k) if k not in ("note", "link") else (e.get(k) or "") for k in cols]
     vals[cols.index("full")] = e.get("full") or 0
     cur = c.execute(f"INSERT INTO garage_log({','.join(cols)}, created, src) VALUES ({','.join('?' * len(cols))}, ?, ?)",
@@ -254,7 +279,7 @@ def update_entry(c, eid, b):
     if not old:
         raise KeyError("No such entry")
     e = _clean_entry(b, dict(old))
-    keys = ["date", "cats", "cost", "odo", "note", "litres", "rate", "full", "next_date", "link"]
+    keys = ["date", "cats", "cost", "odo", "note", "litres", "rate", "full", "next_date", "link", "at"]
     c.execute(f"UPDATE garage_log SET {', '.join(k + '=?' for k in keys)} WHERE id=?", [e.get(k) for k in keys] + [eid])
 
 
@@ -375,12 +400,17 @@ def import_rows(c, filename, data, replace=False):
         nd = nd.date() if isinstance(nd, datetime.datetime) else _d(nd)
         odo = _num(get("odo")) or None          # 0 in the form means "not written"
         cost = _num(get("cost"))
+        ts = get("ts")
+        at = int(ts.timestamp()) if isinstance(ts, datetime.datetime) else None
         if (d.isoformat(), ",".join(cats), cost, odo) in seen:
+            if at:              # imported before this column existed: add the exact time now
+                c.execute("UPDATE garage_log SET at=? WHERE date=? AND cats=? AND cost IS ? AND odo IS ? AND src='import'",
+                          (_at_for(d.isoformat(), at), d.isoformat(), ",".join(cats), cost, odo))
             skipped += 1
             continue
         b = {"date": d.isoformat(), "cats": cats, "cost": cost, "odo": odo if odo else None, "note": note,
              "rate": _num(get("rate")), "litres": _num(get("litres")), "link": str(get("link") or ""),
-             "next_date": nd.isoformat() if nd else None, "full": "Fuel" in cats and _is_full(note)}
+             "next_date": nd.isoformat() if nd else None, "full": "Fuel" in cats and _is_full(note), "at": at}
         add_entry(c, b, src="import")
         seen.add((d.isoformat(), ",".join(cats), cost, odo))
         added += 1
@@ -492,20 +522,48 @@ def _today_km(c):
     return features._distance_km(c, pts, db.get_settings(c))[0] if pts else 0.0
 
 
+def _km_between(c, dev, a, b):
+    import features
+    pts = db.get_points(c, dev, a, b)
+    return features._distance_km(c, pts, db.get_settings(c))[0] if len(pts) > 1 else 0.0
+
+
 def odometer(c):
-    """Best idea of the odometer now: the newest reading written in the log, plus the km the GPS
-    tracker drove on the days after it (the reading's own day counts as already included)."""
+    """The odometer now: the newest reading written in the log (the sheet's last fuel, an oil
+    change, or a meter reading) plus what the GPS tracker drove from that very moment on:
+    the rest of that day from the positions, every full day after it from the stored daily km,
+    and today so far."""
     # the newest reading wins (a correction written today may be lower than an old typo)
-    r = c.execute("SELECT date, odo FROM garage_log WHERE odo IS NOT NULL AND odo > 0 ORDER BY date DESC, id DESC LIMIT 1").fetchone()
+    r = c.execute("SELECT date, odo, at FROM garage_log WHERE odo IS NOT NULL AND odo > 0 "
+                  "ORDER BY COALESCE(at, 0) DESC, date DESC, id DESC LIMIT 1").fetchone()
+    newest_date = c.execute("SELECT MAX(date) FROM garage_log WHERE odo IS NOT NULL AND odo > 0").fetchone()[0]
+    if r and newest_date and r["date"] < newest_date:      # an undated older row must not beat a newer date
+        r = c.execute("SELECT date, odo, at FROM garage_log WHERE odo IS NOT NULL AND odo > 0 AND date=? "
+                      "ORDER BY COALESCE(at, 0) DESC, id DESC LIMIT 1", (newest_date,)).fetchone()
+    dev = gps_device(c)
     if not r:
-        return {"now": None, "logged": None, "logged_date": None, "gps_km": 0.0}
-    base, day = r["odo"], r["date"]
-    gps_km = c.execute("SELECT COALESCE(SUM(km),0) FROM garage_km WHERE day > ?", (day,)).fetchone()[0] or 0.0
-    if day < _today().isoformat():
-        gps_km += _today_km(c)
-    has_gps = gps_device(c) is not None
-    return {"now": round(base + gps_km), "logged": base, "logged_date": day, "gps_km": round(gps_km, 1),
-            "has_gps": has_gps}
+        return {"now": None, "logged": None, "logged_date": None, "logged_at": None, "gps_km": 0.0, "has_gps": dev is not None}
+    base, day = r["odo"], _d(r["date"])
+    at = r["at"] or int(datetime.datetime.combine(day, datetime.time(23, 59)).timestamp())
+    gps_km = 0.0
+    if dev:
+        try:
+            update_gps_km(c)          # fills only the finished days not stored yet
+        except Exception as e:
+            print(f"[garage] gps km: {e}")
+        today = _today()
+        at_day = datetime.date.fromtimestamp(at)
+        day_end = int(datetime.datetime.combine(at_day + datetime.timedelta(days=1), datetime.time()).timestamp())
+        now = int(time.time())
+        if at_day >= today:
+            gps_km = _km_between(c, dev, at, now)
+        else:
+            gps_km = _km_between(c, dev, at, day_end - 1)                      # rest of the reading's day
+            gps_km += c.execute("SELECT COALESCE(SUM(km),0) FROM garage_km WHERE day > ? AND day < ?",
+                                (at_day.isoformat(), today.isoformat())).fetchone()[0] or 0.0
+            gps_km += _today_km(c)
+    return {"now": round(base + gps_km), "logged": base, "logged_date": r["date"], "logged_at": at,
+            "gps_km": round(gps_km, 1), "has_gps": dev is not None}
 
 
 # ---------------------------------------------------------------- summary

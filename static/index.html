@@ -1328,6 +1328,9 @@ nav.tabs.appnav button[aria-selected="true"]::before{background:var(--river-soft
 .gpresets{display:flex;gap:6px;flex-wrap:wrap} .gpresets button{border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:99px;padding:4px 10px;font-size:12.5px;font-weight:600}
 .gpresets button[aria-pressed="true"]{background:var(--river);border-color:var(--river);color:#fff}
 #ge-oilnext{display:block}
+.godobox{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;background:var(--mist);border-radius:14px;padding:10px}
+.godobox div{display:flex;flex-direction:column;gap:1px;min-width:0} .godobox small{font-size:11px;color:var(--ink-2);font-weight:600}
+.godobox b{font-size:16px;font-weight:750} .godobox span{font-size:11px;color:var(--ink-2)}
 .glinkbtn{border:0;background:none;color:var(--river);font:600 12px/1 inherit;padding:6px 0 0;cursor:pointer}
 </style>
 </head>
@@ -5199,7 +5202,7 @@ function gOverview(G){
     <div class="row gquick gadd"><button class="btn" data-qadd="Fuel">${gi("fuel")} Fuel</button><button class="btn" data-qadd="Engine Oil">${gi("oil")} Oil</button>
       <button class="btn" data-qadd="Servicing">${gi("wrench")} Service</button><button class="btn" data-qadd="">${gi("plus")} Other</button></div>
     <div class="kpigrid">
-      <div class="kpi gtap" data-kact="odo"><small>Odometer now <em>edit</em></small><b>${kmf(sm.odo.now)}</b><span class="gk">${sm.odo.gps_km ? `${kmf(sm.odo.logged)} written ${gDate(sm.odo.logged_date)} + ${sm.odo.gps_km} km by GPS` : sm.odo.logged_date ? `written ${gDate(sm.odo.logged_date)}` : "write it with your next entry"}</span></div>
+      <div class="kpi gtap" data-kact="odo"><small>Odometer now <em>edit</em></small><b>${kmf(sm.odo.now)}</b><span class="gk">${sm.odo.logged ? `${kmf(sm.odo.logged)} on ${gDate(sm.odo.logged_date)}${sm.odo.has_gps ? ` + ${sm.odo.gps_km} km GPS` : ""}` : "write it with your next entry"}</span></div>
       <div class="kpi"><small>Mileage now</small><b>${F.mileage_now ?? "-"}<i> km/L</i></b><span class="gk">${F.mileage_full ? `full-to-full ${F.mileage_full} · ` : ""}average ${F.mileage_avg ?? "-"} km/L</span></div>
       <div class="kpi gtap" data-kact="Fuel"><small>Last fuel <em>+ add</em></small><b>${last ? gDate(last.date) : "-"}</b><span class="gk">${last ? `${tk(last.cost)}${last.litres ? ` · ${last.litres} L` : ""}${F.km_since_fill != null ? ` · ${kmf(F.km_since_fill)} since` : ""}` : ""}</span></div>
       <div class="kpi gtap" data-kact="Engine Oil"><small>Engine oil <em>+ change</em></small><b>${oil.km_since != null ? kmf(oil.km_since) : "-"}<i> on it</i></b>
@@ -5413,10 +5416,13 @@ function openOdo(){
   dlg.classList.remove("daydlg");
   dlg.innerHTML = `<div class="dlg-h"><h2>Odometer</h2><button class="close" id="go-x" aria-label="Close">&times;</button></div>
     <div class="dlg-b form gform">
-      <p class="gsmall" style="margin:0">${o.logged ? `Last written: <b>${kmf(o.logged)}</b> on ${gDate(o.logged_date)}${o.gps_km ? `, + ${o.gps_km} km driven since (GPS) = <b>${kmf(o.now)}</b> now.` : "."}` : "No reading yet."}
-        Type what the meter shows; from then on the GPS adds the km to your reading.</p>
+      <div class="godobox"><div><small>Counting from</small><b>${o.logged ? kmf(o.logged) : "-"}</b><span>${o.logged_at ? new Date(o.logged_at * 1000).toLocaleString("en-GB", {day: "numeric", month: "short", hour: "numeric", minute: "2-digit", hour12: true}) : ""}</span></div>
+        <div><small>+ GPS since then</small><b>${o.has_gps ? o.gps_km + " km" : "no GPS"}</b><span>${o.has_gps ? "added automatically" : ""}</span></div>
+        <div><small>= Now</small><b>${kmf(o.now)}</b><span>estimate</span></div></div>
+      <p class="gsmall" style="margin:0">The newest reading in your log (a fill, an oil change or a meter reading) is the start; the GPS tracker adds every km after that moment. If the meter shows something else, type it here - the count starts again from it.</p>
       <div class="g2"><label>Meter reading (km)<input type="number" id="go-odo" inputmode="numeric" min="0" value="${o.now ?? ""}"></label>
         <label>Date<input type="date" id="go-date" value="${todayIso()}" max="${todayIso()}"></label></div>
+      <label>Time <span>when you read it - the GPS counts from here</span><input type="time" id="go-time" value="${new Date().toTimeString().slice(0, 5)}"></label>
       <label>Note <span>optional</span><input id="go-note" placeholder="checked at the pump"></label>
       <div class="row"><button class="btn primary" id="go-save">Save reading</button></div></div>`;
   if (!dlg.open) dlg.showModal();
@@ -5426,7 +5432,8 @@ function openOdo(){
     const v = +$("#go-odo").value;
     if (!v) { $("#go-odo").focus(); return; }
     if (o.logged && v < o.logged - 5 && !(await ask(`${kmf(v)} is less than the last reading (${kmf(o.logged)}). Save it anyway as a correction?`, "Save", false))) return;
-    try { await api("/api/garage/log", {method: "POST", body: {date: $("#go-date").value, cats: ["Odometer"], odo: v, note: $("#go-note").value.trim() || "Meter reading"}});
+    const at = Math.floor(new Date(`${$("#go-date").value}T${$("#go-time").value || "12:00"}`).getTime() / 1000);
+    try { await api("/api/garage/log", {method: "POST", body: {date: $("#go-date").value, at, cats: ["Odometer"], odo: v, note: $("#go-note").value.trim() || "Meter reading"}});
       dlg.close(); toast(`Odometer set to ${kmf(v)}`); gRefresh(); } catch(e) { toast(e.message); }
   };
 }
