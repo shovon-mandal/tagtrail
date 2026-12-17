@@ -61,6 +61,9 @@ GPS trackers are read through a [Traccar](https://www.traccar.org/) server - the
 - **Riding score** 0-100 per trip and per day (hard braking, fast starts, speeding, night riding), in Reports and the Garage.
 - **Google Drive backup** of the database and files every day (rclone).
 
+**Calendar**
+- Km ridden on every day of the month, with week totals and the month's km, riding days and engine time. Tap a day for its rides (and play the day or one ride); press and hold, or "Select days", to pick several days and **play them one after another** on the map, nights and parking skipped. On the Monitor (Calendar button) and in Playback.
+
 **When it is stolen**
 - **Theft mode**: one tap - Watch on, the tracker checked fast, a live link to share with family or the police, and every movement / engine / tracker alert rings loudly for the hours you choose.
 - **Unusual hour alert**: the engine started between 1 and 5 AM, or at an hour the bike was almost never started in the last 60 days.

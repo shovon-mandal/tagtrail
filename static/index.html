@@ -1334,6 +1334,20 @@ nav.tabs.appnav button[aria-selected="true"]::before{background:var(--river-soft
 .godobox div{display:flex;flex-direction:column;gap:1px;min-width:0} .godobox small{font-size:11px;color:var(--ink-2);font-weight:600}
 .godobox b{font-size:16px;font-weight:750} .godobox span{font-size:11px;color:var(--ink-2)}
 .glinkbtn{border:0;background:none;color:var(--river);font:600 12px/1 inherit;padding:6px 0 0;cursor:pointer}
+
+/* ---- calendar: weeks with totals, selection, play bar ---- */
+.cal.calw{grid-template-columns:repeat(7,minmax(0,1fr)) 40px}
+.cal .wk{display:flex;align-items:center;justify-content:flex-end;font-size:11.5px;font-weight:700;color:var(--ink-2);font-variant-numeric:tabular-nums;padding-right:2px}
+.cal .cd{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.cal .cd.dk,.cal .cd.dk b{color:#fff!important} .cal .cd.dk span{opacity:.9}
+.cal .cd.sel{outline:3px solid var(--signal);outline-offset:-2px}
+.cal .cd.sel::after{content:"\2713";position:absolute;top:2px;right:4px;font-size:11px;font-weight:800;color:var(--signal)}
+.cal .cd{position:relative}
+.calbar{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 10px}
+.calplay{position:sticky;bottom:0;margin-top:12px;display:flex;align-items:center;justify-content:space-between;gap:10px;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:10px 12px;box-shadow:0 -4px 16px rgba(15,23,42,.08)}
+.calplay .btn{display:inline-flex;align-items:center;gap:6px} .calplay svg{width:14px;height:14px}
+.dayacts{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:0 0 12px} .dayacts .btn{display:flex;align-items:center;justify-content:center;gap:6px} .dayacts svg{width:16px;height:16px}
+.pbcal{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;margin:0 0 10px;font-weight:600} .pbcal svg{width:16px;height:16px}
 </style>
 </head>
 <body>
@@ -2125,7 +2139,10 @@ function windowQuery(){
 async function loadTracks(fit){
   S.clip = null;                         // a new range clears any single-trip clip
   const ids = [...S.visible];
-  const res = await Promise.all(ids.map(id => api(`/api/track?device=${encodeURIComponent(id)}&${windowQuery()}`)));
+  const M = S.multi && S.hours === "custom" && S.from === S.multi.from && S.to === S.multi.to ? S.multi : null;
+  if (!M) S.multi = null;
+  const res = await Promise.all(ids.map(id => M ? trackForDays(id, M.days)
+    : api(`/api/track?device=${encodeURIComponent(id)}&${windowQuery()}`)));
   S.tracks = {}; ids.forEach((id, i) => S.tracks[id] = res[i]);
   drawTrails(); renderTrail();
   if (fit) fitAll();
@@ -2210,7 +2227,7 @@ function renderActions(){
           : QA("act-ring", "ring", S.ringing === d.id ? "Stop" : "Ring", "#16a34a", S.ringing === d.id ? "on" : "")}
     ${QA("act-follow", "follow", following ? "Following" : "Live track", "#1d64f2", following ? "on" : "")}
     ${QA("act-play", "play", "Playback", "#7c3aed")}
-    ${QA("act-report", "chart", "Reports", "#0891b2")}
+    ${QA("act-cal", "cal", "Calendar", "#0891b2")}
     ${gps ? QA("act-tracker", "sim", "Command", "#64748b")
           : `<a class="qa" style="--qc:#475569" href="https://www.google.com/android/find/" target="_blank" rel="noopener"><span class="qi">${ui("near")}</span>Nearby</a>`}
     <button id="act-watch" class="qa ${d.watch_on ? "on" : ""}" style="--qc:#e5484d"${none} aria-pressed="${!!d.watch_on}"><span class="qi">${ui("watch")}</span>${d.watch_on ? "Watching" : "Watch"}</button>
@@ -2238,7 +2255,7 @@ function renderActions(){
   renderBell();
   const ns = $("#act-nset"); if (ns) ns.onclick = e => { e.preventDefault(); e.stopPropagation(); openQuickAlerts(); };
   $("#act-play").onclick = () => switchTab("play");
-  $("#act-report").onclick = () => { S.rep = Object.assign(S.rep || {}, {dev: d.id}); switchTab("reports"); };
+  $("#act-cal").onclick = () => openCalendar(d);
   $("#act-watch").onclick = () => toggleWatch(d);
   $("#act-share").onclick = () => openShare(d);
 }
@@ -2980,42 +2997,100 @@ async function openDashCustom(d){
 /* ---------- calendar ----------
    A month at a glance: kilometres for every day, shaded by how far. Tap a day for its
    full details - rides from where to where, engine time, speeds, battery. */
+/* ---------- calendar: km per day; tap a day for its rides, or select several and play them ---------- */
+async function trackForDays(id, days){
+  const parts = await Promise.all(days.map(iso => { const f = dayStart(new Date(iso + "T12:00").getTime() / 1000);
+    return api(`/api/track?device=${encodeURIComponent(id)}&from=${f}&to=${f + 86400}`); }));
+  const out = Object.assign({}, parts[0] || {}, {points: [], clean: [], stops: []});
+  for (const p of parts) { out.points.push(...(p.points || [])); out.clean.push(...(p.clean || [])); out.stops.push(...(p.stops || [])); }
+  out.from = Math.min(...parts.map(p => p.from || Infinity)); out.to = Math.max(...parts.map(p => p.to || 0));
+  return out;
+}
+async function playDays(d, days){
+  days = [...days].sort();
+  if (!days.length) return;
+  const from = dayStart(new Date(days[0] + "T12:00").getTime() / 1000), to = dayStart(new Date(days[days.length - 1] + "T12:00").getTime() / 1000) + 86400;
+  S.selected = d.id; if (!S.visible.has(d.id)) S.visible = new Set([d.id]);
+  S.hours = "custom"; S.from = from; S.to = to; S.multi = {days, from, to};
+  pressRange("none"); $("#daypick").classList.remove("on"); $("#custom").classList.remove("on");
+  if (days.length > 1 && !S.skipPark) { S.skipPark = true; $("#rskip").setAttribute("aria-pressed", true); }
+  renderTags();
+  await loadTracks(true);
+  if (trackPts(S.tracks[d.id] || {points: []}).length < 2) { toast("No path on those days"); return; }
+  if (typeof closeSheetOnMobile === "function") closeSheetOnMobile();
+  resetReplay(); $("#scrub").value = 0; scrubTo(0); $("#play").click();
+  toast(days.length > 1 ? `Playing ${days.length} days one after another - parked time and nights skipped` : `Playing ${gDate(days[0])}`, 5000);
+}
 async function openCalendar(d, month){
+  d = d || S.devices.find(x => x.id === S.selected) || S.devices.find(x => !x.hidden);
+  if (!d) return toast("No device yet");
   const dlg = $("#dlg");
   dlg.classList.add("daydlg");
+  const sel = new Set();
+  let picking = false, cur = month, R = null;
   const draw = async (m) => {
-    let r;
-    try { r = await api(`/api/calendar?device=${encodeURIComponent(d.id)}${m ? "&month=" + m : ""}`); }
-    catch(e) { return toast(e.message, 5000); }
+    if (m !== undefined && (m !== cur || !R)) {
+      try { R = await api(`/api/calendar?device=${encodeURIComponent(d.id)}${m ? "&month=" + m : ""}`); cur = R.month; }
+      catch(e) { return toast(e.message, 5000); }
+    }
+    const r = R;
     const [y, mo] = r.month.split("-").map(Number);
     const first = new Date(y, mo - 1, 1), lead = (first.getDay() + 6) % 7;      // weeks start on Monday
     const shiftM = k => { const x = new Date(y, mo - 1 + k, 1); return `${x.getFullYear()}-${pad(x.getMonth() + 1)}`; };
     const thisMonth = `${new Date().getFullYear()}-${pad(new Date().getMonth() + 1)}`;
     const max = Math.max(1, ...r.days.map(x => x.km || 0));
     const today = isoDay(Date.now() / 1000);
+    const byDate = Object.fromEntries(r.days.map(x => [x.date, x]));
     const cell = x => {
       if (x.future) return `<div class="cd fut"><span>${+x.date.slice(8)}</span></div>`;
       const k = x.km || 0, a = k > 0.05 ? .12 + .78 * Math.sqrt(k / max) : 0;
-      return `<button class="cd${x.date === today ? " now" : ""}" data-date="${x.date}" style="--a:${a.toFixed(2)}" title="${x.date}">
+      return `<button class="cd${x.date === today ? " now" : ""}${sel.has(x.date) ? " sel" : ""}${a > .55 ? " dk" : ""}" data-date="${x.date}" style="--a:${a.toFixed(2)}" title="${x.date}">
         <span>${+x.date.slice(8)}</span>${k > 0.05 ? `<b>${k < 10 ? k.toFixed(1) : Math.round(k)}</b>` : x.reports ? `<i>parked</i>` : ""}</button>`;
     };
-    dlg.innerHTML = `<div class="dlg-h"><h2>${esc(d.name)} &mdash; calendar</h2><button class="close" data-x aria-label="Close">&times;</button></div>
+    // a week per row with its total on the right
+    const cells = [..."x".repeat(lead)].map(() => `<div></div>`).concat(r.days.map(cell));
+    let rows = "";
+    for (let i = 0; i < cells.length; i += 7) {
+      const wk = r.days.slice(Math.max(0, i - lead), i - lead + 7).filter(x => x && !x.future);
+      const km = wk.reduce((s2, x) => s2 + (x.km || 0), 0);
+      rows += cells.slice(i, i + 7).join("") + `<div class="wk">${km > 0.05 ? (km < 100 ? km.toFixed(1) : Math.round(km)) : ""}</div>`;
+    }
+    const selKm = [...sel].reduce((s2, iso) => s2 + ((byDate[iso] || {}).km || 0), 0);
+    dlg.innerHTML = `<div class="dlg-h"><h2>${esc(d.name)} &middot; calendar</h2><button class="close" data-x aria-label="Close">&times;</button></div>
       <div class="dlg-b" style="--c:${d.color}">
-        <div class="nav"><button class="btn small" data-m="${shiftM(-1)}">&lsaquo;</button>
+        <div class="nav"><button class="btn small" data-m="${shiftM(-1)}" aria-label="Previous month">&lsaquo;</button>
           <b>${first.toLocaleDateString(undefined, {month:"long", year:"numeric"})}</b>
-          <button class="btn small" data-m="${shiftM(1)}" ${r.month >= thisMonth ? "disabled" : ""}>&rsaquo;</button></div>
+          <button class="btn small" data-m="${shiftM(1)}" ${r.month >= thisMonth ? "disabled" : ""} aria-label="Next month">&rsaquo;</button></div>
         <div class="kv"><div><b>${r.total_km} km</b><small>This month</small></div>
           <div><b>${r.active_days}</b><small>Days ridden</small></div>
           ${r.gps ? `<div><b>${durMin(r.engine_minutes)}</b><small>Engine ran</small></div>` : `<div><b>${r.active_days ? (r.total_km / r.active_days).toFixed(1) : 0} km</b><small>Per riding day</small></div>`}</div>
-        <div class="cal">${["Mon","Tue","Wed","Thu","Fri","Sat","Sun"].map(w => `<div class="wd">${w}</div>`).join("")}
-          ${"<div></div>".repeat(lead)}${r.days.map(cell).join("")}</div>
-        <p class="note" style="margin:10px 0 0">Kilometres per day; darker is further. Tap a day to see its rides, from where to where.</p>
+        <div class="calbar"><button class="btn small ${picking ? "primary" : ""}" id="cal-pick">${picking ? "Selecting days" : "Select days to play"}</button>
+          ${picking ? `<button class="btn small" id="cal-allr">All ridden</button><button class="btn small" id="cal-none" ${sel.size ? "" : "disabled"}>Clear</button>` : ""}</div>
+        <div class="cal calw">${["Mon","Tue","Wed","Thu","Fri","Sat","Sun"].map(w => `<div class="wd">${w}</div>`).join("")}<div class="wd">Week</div>${rows}</div>
+        <p class="note" style="margin:10px 0 0">${picking ? "Tap the days you want, then Play: they run one after another on the map." : "Km per day; darker is further. Tap a day for its rides. Press and hold a day, or 'Select days', to pick several and play them."}</p>
+        ${sel.size ? `<div class="calplay"><span><b>${sel.size} day${sel.size > 1 ? "s" : ""}</b> · ${selKm < 100 ? selKm.toFixed(1) : Math.round(selKm)} km</span>
+          <button class="btn primary" id="cal-play">${playSvg()} Play</button></div>` : ""}
       </div>`;
     dlg.querySelector("[data-x]").onclick = () => dlg.close();
-    dlg.querySelectorAll("[data-m]").forEach(b => b.onclick = () => draw(b.dataset.m));
-    dlg.querySelectorAll("[data-date]").forEach(b => b.onclick = () => { dlg.close(); openDay(d, b.dataset.date); });
+    dlg.querySelectorAll("[data-m]").forEach(b2 => b2.onclick = () => draw(b2.dataset.m));
+    $("#cal-pick").onclick = () => { picking = !picking; if (!picking) sel.clear(); draw(); };
+    if ($("#cal-allr")) $("#cal-allr").onclick = () => { r.days.forEach(x => !x.future && (x.km || 0) > 0.2 && sel.add(x.date)); draw(); };
+    if ($("#cal-none")) $("#cal-none").onclick = () => { sel.clear(); draw(); };
+    if ($("#cal-play")) $("#cal-play").onclick = () => { const days = [...sel]; dlg.close(); playDays(d, days); };
+    dlg.querySelectorAll("[data-date]").forEach(b2 => {
+      let held = null, longDone = false;
+      const iso = b2.dataset.date;
+      b2.onpointerdown = () => { longDone = false; held = setTimeout(() => { longDone = true; picking = true; sel.add(iso); navigator.vibrate?.(20); draw(); }, 450); };
+      b2.onpointerup = b2.onpointerleave = b2.onpointercancel = () => clearTimeout(held);
+      b2.oncontextmenu = e => e.preventDefault();
+      b2.onclick = () => {
+        if (longDone) return;
+        if (picking) { sel.has(iso) ? sel.delete(iso) : sel.add(iso); draw(); return; }
+        dlg.close(); openDay(d, iso);
+      };
+    });
   };
-  await draw(month);
+  await draw(month || null);
   if (!dlg.open) dlg.showModal();
 }
 
@@ -3074,10 +3149,11 @@ async function openDay(d, date){
     const evCol = e => e.kind === "engine" ? (e.on ? "#2f9e44" : "var(--line)") : (e.on ? "#2f9e44" : "var(--signal)");
     dlg.innerHTML = `<div class="dlg-h"><h2>${esc(d.name)}</h2><button class="close" data-x aria-label="Close">&times;</button></div>
       <div class="dlg-b">
-        <div class="nav"><button class="btn small" data-day="${shift(-1)}">&lsaquo; Previous</button>
-          <button class="btn small" data-cal="${isoDay(t.start).slice(0, 7)}">Calendar</button>
-          <b>${isToday ? "Today" : day.toLocaleDateString(undefined, {weekday:"short", day:"numeric", month:"short"})}</b>
-          <button class="btn small" data-day="${shift(1)}" ${isToday ? "disabled" : ""}>Next &rsaquo;</button></div>
+        <div class="nav"><button class="btn small" data-day="${shift(-1)}" aria-label="Previous day">&lsaquo;</button>
+          <b>${isToday ? "Today" : day.toLocaleDateString(undefined, {weekday:"short", day:"numeric", month:"short", year:"numeric"})}</b>
+          <button class="btn small" data-day="${shift(1)}" ${isToday ? "disabled" : ""} aria-label="Next day">&rsaquo;</button></div>
+        <div class="dayacts"><button class="btn primary" data-playday="${isoDay(t.start)}">&#9654; Play this day</button>
+          <button class="btn" data-cal="${isoDay(t.start).slice(0, 7)}">${ui("cal")} Calendar</button></div>
         <div class="kv">${kv.map(([v, k]) => `<div><b>${v}</b><small>${k}</small></div>`).join("")}</div>
 
         ${t.gps ? `<h3>Now</h3>
@@ -3087,7 +3163,7 @@ async function openDay(d, date){
         ${t.gps && (t.rides || []).length ? `<h3>Rides</h3>${t.rides.map((r, i) => `<div class="ev ride">
             <div style="flex:1;min-width:0"><b>${hm(r.on)} &rarr; ${r.off ? hm(r.off) : "now"}</b> &middot; ${durMin(r.minutes)} &middot; <b>${(r.km || 0).toFixed(1)} km</b>
               ${r.from ? `<div class="note" style="margin:2px 0 0">From <span data-where="${i}:from">${esc(r.from.place || "...")}</span> to <span data-where="${i}:to">${esc(r.to?.place || "...")}</span></div>` : ""}</div>
-            <button class="btn small" data-ride="${r.on}:${r.off || ""}">Map</button></div>`).join("")}` : ""}
+            <button class="btn small" data-ride="${r.on}:${r.off || ""}">Map</button><button class="btn small" data-rideplay="${r.on}:${r.off || ""}" aria-label="Play this ride">&#9654;</button></div>`).join("")}` : ""}
 
         ${t.gps && (t.events || []).length ? `<h3>Engine and power</h3>${t.events.map(e => `<div class="ev"><time>${hm(e.ts)}</time><span class="dot" style="background:${evCol(e)}"></span><span>${evName(e)}</span></div>`).join("")}` : ""}
 
@@ -3112,6 +3188,12 @@ async function openDay(d, date){
       const [a, b] = btn.dataset.ride.split(":").map(Number);
       dlg.close(); showRange(a - 60, (b || Date.now()/1000) + 60);
     });
+    dlg.querySelectorAll("[data-rideplay]").forEach(btn => btn.onclick = async () => {
+      const [a, b] = btn.dataset.rideplay.split(":").map(Number);
+      dlg.close(); await showRange(a - 60, (b || Date.now()/1000) + 60);
+      resetReplay(); $("#scrub").value = 0; scrubTo(0); $("#play").click();
+    });
+    dlg.querySelectorAll("[data-playday]").forEach(btn => btn.onclick = () => { dlg.close(); playDays(d, [btn.dataset.playday]); });
   };
   await draw(date);
   dlg.showModal();
@@ -3519,6 +3601,7 @@ function renderPlay(){
   const nowS = Date.now() / 1000;
   S.pbSel = S.pbSel || "12";
   let h = `<div class="pbtop" role="group" aria-label="Quick time">${[["1", "1h"], ["6", "6h"], ["12", "12h"], ["24", "24h"], ["today", "Today"], ["yest", "Yesterday"]].map(([k, l]) => `<button data-pbh="${k}" aria-pressed="${S.pbSel === k}">${l}</button>`).join("")}</div>
+    <button class="btn pbcal" id="pb-cal">${ui("cal")} Pick days on the calendar - play several days</button>
     <p class="note" style="margin:0 0 10px">The chosen time is ready to play - press ▶ on the map. Tap a button above for another time, or pick an exact date and time below.</p>`;
   if (gps.length > 1) h += `<label class="pbrow"><span>Device</span><select id="pb-dev">${gps.map(d => `<option value="${esc(d.id)}" ${d.id === S.selected ? "selected" : ""}>${esc(d.name)}</option>`).join("")}</select></label>`;
   const f0 = new Date(Math.max(dayStart(nowS), nowS - 12 * 3600) * 1000), t0 = new Date(nowS * 1000);
@@ -3532,6 +3615,7 @@ function renderPlay(){
     <div id="pb-trips"></div>`;
   pane.innerHTML = h;
   const dev = () => $("#pb-dev") ? $("#pb-dev").value : S.selected;
+  $("#pb-cal").onclick = () => openCalendar(S.devices.find(x => x.id === dev()));
   const pick = (id) => { if (id && id !== S.selected) { S.selected = id; if (!S.visible.has(id)) S.visible = new Set([id]); renderTags(); } };
   async function loadRange(from, to, play){
     pick(dev());
