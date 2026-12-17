@@ -1346,6 +1346,14 @@ nav.tabs.appnav button[aria-selected="true"]::before{background:var(--river-soft
 .calbar{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 10px}
 .calplay{position:sticky;bottom:0;margin-top:12px;display:flex;align-items:center;justify-content:space-between;gap:10px;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:10px 12px;box-shadow:0 -4px 16px rgba(15,23,42,.08)}
 .calplay .btn{display:inline-flex;align-items:center;gap:6px} .calplay svg{width:14px;height:14px}
+.calcard summary{display:flex;flex-direction:column;gap:2px;cursor:pointer;list-style:none;margin-bottom:8px} .calcard summary::-webkit-details-marker{display:none}
+.calcard summary small{font-size:12px;color:var(--ink-2)} .calcard:not([open]) summary{margin:0}
+.calcard .gh svg{width:18px;height:18px;color:var(--river)}
+.cal .cd b small{font-size:9px;font-weight:600;opacity:.85}
+.cal .wk{flex-direction:column;align-items:flex-end;justify-content:center;line-height:1.1} .cal .wk small{font-size:9px;font-weight:600}
+#rep-cal .kv,#calhost .kv{grid-template-columns:repeat(3,minmax(0,1fr))!important}
+#rep-cal .kv b,#calhost .kv b{font-size:15px}
+.calnav{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 10px}
 .dayacts{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:0 0 12px} .dayacts .btn{display:flex;align-items:center;justify-content:center;gap:6px} .dayacts svg{width:16px;height:16px}
 .pbcal{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;margin:0 0 10px;font-weight:600} .pbcal svg{width:16px;height:16px}
 </style>
@@ -3021,18 +3029,17 @@ async function playDays(d, days){
   resetReplay(); $("#scrub").value = 0; scrubTo(0); $("#play").click();
   toast(days.length > 1 ? `Playing ${days.length} days one after another - parked time and nights skipped` : `Playing ${gDate(days[0])}`, 5000);
 }
-async function openCalendar(d, month){
-  d = d || S.devices.find(x => x.id === S.selected) || S.devices.find(x => !x.hidden);
-  if (!d) return toast("No device yet");
-  const dlg = $("#dlg");
-  dlg.classList.add("daydlg");
+/* The month grid itself. Shown in a dialog (Monitor / Playback / a day) and always open at the
+   top of Reports. close(): what to do before opening a day or playing (closes the dialog). */
+async function mountCalendar(host, d, month, close = () => {}){
   const sel = new Set();
-  let picking = false, cur = month, R = null;
+  let picking = false, cur = null, R = null;
   const draw = async (m) => {
     if (m !== undefined && (m !== cur || !R)) {
       try { R = await api(`/api/calendar?device=${encodeURIComponent(d.id)}${m ? "&month=" + m : ""}`); cur = R.month; }
-      catch(e) { return toast(e.message, 5000); }
+      catch(e) { host.innerHTML = `<div class="problem">${esc(e.message)}</div>`; return; }
     }
+    if (!host.isConnected) return;
     const r = R;
     const [y, mo] = r.month.split("-").map(Number);
     const first = new Date(y, mo - 1, 1), lead = (first.getDay() + 6) % 7;      // weeks start on Monday
@@ -3045,39 +3052,37 @@ async function openCalendar(d, month){
       if (x.future) return `<div class="cd fut"><span>${+x.date.slice(8)}</span></div>`;
       const k = x.km || 0, a = k > 0.05 ? .12 + .78 * Math.sqrt(k / max) : 0;
       return `<button class="cd${x.date === today ? " now" : ""}${sel.has(x.date) ? " sel" : ""}${a > .55 ? " dk" : ""}" data-date="${x.date}" style="--a:${a.toFixed(2)}" title="${x.date}">
-        <span>${+x.date.slice(8)}</span>${k > 0.05 ? `<b>${k < 10 ? k.toFixed(1) : Math.round(k)}</b>` : x.reports ? `<i>parked</i>` : ""}</button>`;
+        <span>${+x.date.slice(8)}</span>${k > 0.05 ? `<b>${k < 10 ? k.toFixed(1) : Math.round(k)}<small> km</small></b>` : x.reports ? `<i>0 km</i>` : ""}</button>`;
     };
-    // a week per row with its total on the right
-    const cells = [..."x".repeat(lead)].map(() => `<div></div>`).concat(r.days.map(cell));
+    const cells = Array.from({length: lead}, () => `<div></div>`).concat(r.days.map(cell));
     let rows = "";
     for (let i = 0; i < cells.length; i += 7) {
       const wk = r.days.slice(Math.max(0, i - lead), i - lead + 7).filter(x => x && !x.future);
       const km = wk.reduce((s2, x) => s2 + (x.km || 0), 0);
-      rows += cells.slice(i, i + 7).join("") + `<div class="wk">${km > 0.05 ? (km < 100 ? km.toFixed(1) : Math.round(km)) : ""}</div>`;
+      rows += cells.slice(i, i + 7).join("") + `<div class="wk">${km > 0.05 ? `${km < 100 ? km.toFixed(1) : Math.round(km)}<small>km</small>` : ""}</div>`;
     }
     const selKm = [...sel].reduce((s2, iso) => s2 + ((byDate[iso] || {}).km || 0), 0);
-    dlg.innerHTML = `<div class="dlg-h"><h2>${esc(d.name)} &middot; calendar</h2><button class="close" data-x aria-label="Close">&times;</button></div>
-      <div class="dlg-b" style="--c:${d.color}">
-        <div class="nav"><button class="btn small" data-m="${shiftM(-1)}" aria-label="Previous month">&lsaquo;</button>
+    host.innerHTML = `<div style="--c:${d.color}">
+        <div class="nav calnav"><button class="btn small" data-m="${shiftM(-1)}" aria-label="Previous month">&lsaquo;</button>
           <b>${first.toLocaleDateString(undefined, {month:"long", year:"numeric"})}</b>
           <button class="btn small" data-m="${shiftM(1)}" ${r.month >= thisMonth ? "disabled" : ""} aria-label="Next month">&rsaquo;</button></div>
         <div class="kv"><div><b>${r.total_km} km</b><small>This month</small></div>
           <div><b>${r.active_days}</b><small>Days ridden</small></div>
           ${r.gps ? `<div><b>${durMin(r.engine_minutes)}</b><small>Engine ran</small></div>` : `<div><b>${r.active_days ? (r.total_km / r.active_days).toFixed(1) : 0} km</b><small>Per riding day</small></div>`}</div>
-        <div class="calbar"><button class="btn small ${picking ? "primary" : ""}" id="cal-pick">${picking ? "Selecting days" : "Select days to play"}</button>
-          ${picking ? `<button class="btn small" id="cal-allr">All ridden</button><button class="btn small" id="cal-none" ${sel.size ? "" : "disabled"}>Clear</button>` : ""}</div>
+        <div class="calbar"><button class="btn small ${picking ? "primary" : ""}" data-cpick>${picking ? "Selecting days" : "Select days to play"}</button>
+          ${picking ? `<button class="btn small" data-call>All ridden</button><button class="btn small" data-cnone ${sel.size ? "" : "disabled"}>Clear</button>` : ""}</div>
         <div class="cal calw">${["Mon","Tue","Wed","Thu","Fri","Sat","Sun"].map(w => `<div class="wd">${w}</div>`).join("")}<div class="wd">Week</div>${rows}</div>
         <p class="note" style="margin:10px 0 0">${picking ? "Tap the days you want, then Play: they run one after another on the map." : "Km per day; darker is further. Tap a day for its rides. Press and hold a day, or 'Select days', to pick several and play them."}</p>
         ${sel.size ? `<div class="calplay"><span><b>${sel.size} day${sel.size > 1 ? "s" : ""}</b> · ${selKm < 100 ? selKm.toFixed(1) : Math.round(selKm)} km</span>
-          <button class="btn primary" id="cal-play">${playSvg()} Play</button></div>` : ""}
+          <button class="btn primary" data-cplay>${playSvg()} Play</button></div>` : ""}
       </div>`;
-    dlg.querySelector("[data-x]").onclick = () => dlg.close();
-    dlg.querySelectorAll("[data-m]").forEach(b2 => b2.onclick = () => draw(b2.dataset.m));
-    $("#cal-pick").onclick = () => { picking = !picking; if (!picking) sel.clear(); draw(); };
-    if ($("#cal-allr")) $("#cal-allr").onclick = () => { r.days.forEach(x => !x.future && (x.km || 0) > 0.2 && sel.add(x.date)); draw(); };
-    if ($("#cal-none")) $("#cal-none").onclick = () => { sel.clear(); draw(); };
-    if ($("#cal-play")) $("#cal-play").onclick = () => { const days = [...sel]; dlg.close(); playDays(d, days); };
-    dlg.querySelectorAll("[data-date]").forEach(b2 => {
+    const q = x => host.querySelector(x);
+    host.querySelectorAll("[data-m]").forEach(b2 => b2.onclick = () => draw(b2.dataset.m));
+    q("[data-cpick]").onclick = () => { picking = !picking; if (!picking) sel.clear(); draw(); };
+    if (q("[data-call]")) q("[data-call]").onclick = () => { r.days.forEach(x => !x.future && (x.km || 0) > 0.2 && sel.add(x.date)); draw(); };
+    if (q("[data-cnone]")) q("[data-cnone]").onclick = () => { sel.clear(); draw(); };
+    if (q("[data-cplay]")) q("[data-cplay]").onclick = () => { const days = [...sel]; close(); playDays(d, days); };
+    host.querySelectorAll("[data-date]").forEach(b2 => {
       let held = null, longDone = false;
       const iso = b2.dataset.date;
       b2.onpointerdown = () => { longDone = false; held = setTimeout(() => { longDone = true; picking = true; sel.add(iso); navigator.vibrate?.(20); draw(); }, 450); };
@@ -3086,12 +3091,22 @@ async function openCalendar(d, month){
       b2.onclick = () => {
         if (longDone) return;
         if (picking) { sel.has(iso) ? sel.delete(iso) : sel.add(iso); draw(); return; }
-        dlg.close(); openDay(d, iso);
+        close(); openDay(d, iso);
       };
     });
   };
   await draw(month || null);
+}
+async function openCalendar(d, month){
+  d = d || S.devices.find(x => x.id === S.selected) || S.devices.find(x => !x.hidden);
+  if (!d) return toast("No device yet");
+  const dlg = $("#dlg");
+  dlg.classList.add("daydlg");
+  dlg.innerHTML = `<div class="dlg-h"><h2>${esc(d.name)} &middot; calendar</h2><button class="close" data-x aria-label="Close">&times;</button></div>
+    <div class="dlg-b"><div id="calhost"><div class="empty">Loading...</div></div></div>`;
+  dlg.querySelector("[data-x]").onclick = () => dlg.close();
   if (!dlg.open) dlg.showModal();
+  await mountCalendar($("#calhost"), d, month, () => dlg.close());
 }
 
 /* ---------- street address of the current position (OpenStreetMap, cached on the board) ---------- */
@@ -4593,10 +4608,15 @@ async function renderReports(){
   const R = [["today", "Today"], ["yest", "Yesterday"], ["7", "7 days"], ["30", "30 days"], ["custom", "Custom"]];
   pane.innerHTML = `<div class="pghead"><h2>Reports</h2><span>${shortDate(from)}${from !== to ? " - " + shortDate(to) : ""}</span></div>
     ${devs.length > 1 ? `<div class="rdev">${devs.map(d => `<button data-rd="${esc(d.id)}" aria-pressed="${d.id === S.rep.dev}">${avatar(d)}${esc(d.name)}</button>`).join("")}</div>` : ""}
+    <details class="rcard calcard daydlg" id="rep-calbox" ${S.rep.calOpen === false ? "" : "open"}><summary><span class="gh" style="margin:0">${ui("cal")} Calendar</span><small>km per day · tap a day · select days to play</small></summary>
+      <div id="rep-cal"><div class="empty">Loading...</div></div></details>
     <div class="rrange">${R.map(([k, l]) => `<button data-rr="${k}" aria-pressed="${S.rep.range === k}">${l}</button>`).join("")}</div>
     <div class="rcustom ${S.rep.range === "custom" ? "on" : ""}"><input type="date" id="rf" value="${from}" max="${isoDay(Date.now()/1000)}"> to <input type="date" id="rt" value="${to}" max="${isoDay(Date.now()/1000)}"><button class="btn small primary" id="rgo">Show</button></div>
     <div id="rbody"><div class="empty">Loading report...</div></div>`;
   pane.querySelectorAll("[data-rd]").forEach(b => b.onclick = () => { S.rep.dev = b.dataset.rd; renderReports(); });
+  { const box = $("#rep-calbox"), dev = S.devices.find(x => x.id === S.rep.dev);
+    box.ontoggle = () => { S.rep.calOpen = box.open; };
+    if (dev) mountCalendar($("#rep-cal"), dev, S.rep.calMonth || null); }
   pane.querySelectorAll("[data-rr]").forEach(b => b.onclick = () => { S.rep.range = b.dataset.rr; renderReports(); });
   $("#rgo").onclick = () => { S.rep.from = $("#rf").value; S.rep.to = $("#rt").value; renderReports(); };
   const q = `device=${encodeURIComponent(S.rep.dev)}&from=${from}&to=${to}${S.rep.limit ? "&limit=" + S.rep.limit : ""}`;
