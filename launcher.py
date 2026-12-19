@@ -78,6 +78,10 @@ def setup(update=False):
         pip_install("openpyxl")             # Garage: import / export the bike log as Excel
     except Exception:
         say("openpyxl could not be installed - Garage Excel import will ask for CSV instead.")
+    try:
+        pip_install("pypdf")                # Documents: read number / dates off BRTA PDFs
+    except Exception:
+        say("pypdf could not be installed - document PDFs are kept but not read.")
     if update or not os.path.exists(os.path.join(GFMT, "main.py")):
         download_gfmt()
     # frida is listed by GoogleFindMyTools but never imported, and it has no wheels for

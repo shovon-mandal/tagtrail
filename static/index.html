@@ -501,7 +501,13 @@ input.tgl:checked{background:var(--river)} input.tgl:checked::after{left:21px}
 .dact{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
 .dedit{flex:none;width:34px;height:34px;margin:-4px -4px 0 0;border:0;border-radius:99px;background:none;color:var(--ink-2);display:grid;place-items:center;cursor:pointer}
 .dedit svg{width:18px;height:18px} .dedit:hover{background:var(--mist)}
-.dfoot{margin:4px 2px 20px}
+.dfoot{margin:4px 2px 20px} .dhint{margin:-4px 2px 12px}
+.ddet{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px 14px;margin:10px 0 0;padding:10px 12px;border-radius:12px;background:var(--mist)}
+.ddet div{min-width:0} .ddet dt{font-size:11px;color:var(--ink-2)} .ddet dd{margin:0;font-size:13px;font-weight:600;overflow-wrap:anywhere}
+.dold{margin-top:8px;font-size:12.5px;color:var(--ink-2)} .dold summary{cursor:pointer} .dold .dtile{opacity:.75}
+.gform .btn{display:inline-flex;align-items:center;gap:6px} .gform .btn svg{width:16px;height:16px;flex:none}
+.gddet{display:flex;flex-direction:column;gap:6px} .gddet .btn{align-self:flex-start;display:inline-flex;align-items:center;gap:6px} .gddet .btn svg{width:14px;height:14px}
+.gdrow{display:grid;grid-template-columns:2fr 3fr 24px;gap:6px;align-items:center} .gdrow input{min-width:0} .gdrow .gfx{position:static;background:var(--mist);color:var(--ink-2)}
 #viewer{border:0;padding:0;margin:0;width:100vw;height:100vh;max-width:none;max-height:none;background:rgba(8,12,14,.96);color:#fff}
 #viewer[open]{display:flex;flex-direction:column} #viewer::backdrop{background:rgba(8,12,14,.9)}
 #viewer .vbar{display:flex;align-items:center;gap:8px;padding:10px 12px calc(10px) 16px;padding-top:calc(10px + env(safe-area-inset-top))}
@@ -5724,11 +5730,12 @@ function openRule(r){
 }
 
 /* ---------- a document (Documents tab; also opened from Garage) ---------- */
+const detRow = (k, v) => `<div class="gdrow"><input placeholder="Name, e.g. Chassis no." value="${esc(k)}" aria-label="Detail name"><input placeholder="Value" value="${esc(v)}" aria-label="Detail value"><button type="button" class="gfx" data-detx aria-label="Remove">&times;</button></div>`;
 function openDoc(d, kind){
   const kinds = S.docs?.data?.kinds || S.gar?.data?.doc_kinds || ["Tax token", "Registration", "Driving licence", "Other"];
   const dlg = $("#dlg"), isNew = !d;
   const custom = isNew && kind === "";      // "New document": the owner names it
-  d = d || {kind: kind || "Other", title: "", number: "", issue: "", expiry: "", remind_days: 30, note: "", files: []};
+  d = d || {kind: kind || "Other", title: "", number: "", issue: "", expiry: "", remind_days: 30, note: "", details: {}, files: []};
   dlg.classList.remove("daydlg");
   const pending = [];
   const opts = (kinds.includes(d.kind) ? kinds : [...kinds, d.kind]).map(k => `<option ${k === d.kind && !custom ? "selected" : ""}>${esc(k)}</option>`).join("");
@@ -5742,11 +5749,16 @@ function openDoc(d, kind){
         <label>Expires <span>optional</span><input type="date" id="gd-exp" value="${d.expiry || ""}"></label></div>
       <div class="row gquick" id="gd-quick">${[["+1 year", 364], ["+6 months", 182], ...(/joyride/i.test(d.kind) ? [["+117 days (JoyRide service)", 117]] : [])].map(([l, n]) => `<button type="button" class="btn small" data-plus="${n}">${l}</button>`).join("")}</div>
       <label>Remind me this many days before<input type="number" id="gd-rem" min="0" max="365" value="${d.remind_days}"></label>
+      <div class="gddet"><b>Details</b> <span class="gsmall">filled from the PDF; change, add or remove any</span>
+        <div id="gd-det">${Object.entries(d.details || {}).map(([k, v]) => detRow(k, v)).join("")}</div>
+        <button type="button" class="btn small" id="gd-addet">${gi("plus")} Add a detail</button></div>
       <label>Note<textarea id="gd-note" rows="2">${esc(d.note || "")}</textarea></label>
       <div class="gfiles">${(d.files || []).map(fileTile).join("")}<label class="gupload">${gi("upload")}<span>Add photo / PDF</span><input type="file" id="gd-files" multiple accept="image/*,application/pdf,.doc,.docx,.xls,.xlsx,.txt"></label></div>
       <div class="row"><button class="btn primary" id="gd-save">Save</button>${isNew ? "" : `<button class="btn danger" id="gd-del">${ui("trash")} Delete</button>`}</div></div>`;
   if (!dlg.open) dlg.showModal();
   $("#gd-x").onclick = () => dlg.close();
+  $("#gd-addet").onclick = () => { $("#gd-det").insertAdjacentHTML("beforeend", detRow("", "")); $("#gd-det").lastElementChild.querySelector("input").focus(); };
+  $("#gd-det").onclick = ev => { const x = ev.target.closest("[data-detx]"); if (x) x.parentElement.remove(); };
   $("#gd-kind").onchange = () => { const n = $("#gd-kind").value === "__new"; $("#gd-newk").style.display = n ? "" : "none"; if (n) $("#gd-kname").focus(); };
   dlg.querySelectorAll("[data-plus]").forEach(b => b.onclick = () => { const base = $("#gd-issue").value || todayIso();
     const t0 = new Date(base + "T12:00"); t0.setDate(t0.getDate() + +b.dataset.plus); $("#gd-exp").value = isoDay(t0.getTime() / 1000); if (!$("#gd-issue").value) $("#gd-issue").value = base; });
@@ -5759,11 +5771,13 @@ function openDoc(d, kind){
     const k = $("#gd-kind").value === "__new" ? $("#gd-kname").value.trim() : $("#gd-kind").value;
     if (!k) { $("#gd-kname").focus(); toast("Write what kind of document it is"); return; }
     const b = {kind: k, title: $("#gd-title").value.trim() || k, number: $("#gd-num").value.trim(),
-               issue: $("#gd-issue").value, expiry: $("#gd-exp").value, remind_days: +$("#gd-rem").value || 0, note: $("#gd-note").value.trim()};
+               issue: $("#gd-issue").value, expiry: $("#gd-exp").value, remind_days: +$("#gd-rem").value || 0, note: $("#gd-note").value.trim(),
+               details: Object.fromEntries([...dlg.querySelectorAll(".gdrow")].map(r => [r.children[0].value.trim(), r.children[1].value.trim()]).filter(([k, v]) => k && v))};
     try {
       const r = await api(isNew ? "/api/garage/docs" : `/api/garage/docs/${d.id}`, {method: isNew ? "POST" : "PATCH", body: b});
-      if (pending.length) await uploadFiles(pending, {doc_id: isNew ? r.id : d.id});
-      dlg.close(); toast("Saved"); docsRefresh();
+      let last = null;      // a PDF added here fills only what is still empty: what was typed wins
+      for (const f of pending) last = await uploadDocFile(f, {doc_id: isNew ? r.id : d.id, fill: "empty"});
+      dlg.close(); if (last) docReport(last); else toast("Saved"); docsRefresh();
     } catch(e) { toast(e.message); }
   };
   if (!isNew) $("#gd-del").onclick = async () => { if (!(await ask(`Delete "${d.title || d.kind}" and its files?`))) return; await api(`/api/garage/docs/${d.id}`, {method: "DELETE"}); dlg.close(); docsRefresh(); };
@@ -5829,18 +5843,21 @@ async function renderDocs(force){
   const nfiles = docs.reduce((n, d) => n + d.files.length, 0);
   pane.innerHTML = `<div class="pghead"><h2>Documents</h2><span>${docs.length ? `${docs.length} document${docs.length > 1 ? "s" : ""} · ${nfiles} file${nfiles === 1 ? "" : "s"}` : ""}</span></div>
     <div class="dquick">${DOC_QUICK.filter(k => !have.has(k)).map(k => `<button class="btn small" data-dq="${esc(k)}">${gi("plus")} ${esc(k)}</button>`).join("")}
-      <button class="btn small primary" data-dq="">${gi("plus")} New document</button></div>
+      <button class="btn small" data-dq="">${gi("plus")} New document</button>
+      <button class="btn small primary" id="d-pdf">${gi("upload")} Add from PDF</button></div>
+    <p class="gsmall dhint">Add a BRTA PDF (tax token, driving licence, registration) and its number, dates and details are filled in by themselves.</p>
     ${docs.length > 4 ? `<input class="dsearch" id="d-q" type="search" placeholder="Search documents" value="${esc(S.docs.q)}">` : ""}
     <div id="dlist"></div>
     <p class="gsmall dfoot">Files are kept on the TagTrail board${D.files_mb != null ? ` (${D.files_mb} MB)` : ""} and copied to Google Drive with the daily backup if it is set up (Garage &rsaquo; Files). Add an expiry date to get a reminder before a paper runs out.</p>`;
   pane.querySelectorAll("[data-dq]").forEach(b => b.onclick = () => openDoc(null, b.dataset.dq || ""));
+  $("#d-pdf").onclick = () => pickDocFile({}, "Reading the PDF...");
   const q = $("#d-q");
   if (q) q.oninput = () => { S.docs.q = q.value; drawDocList(docs); };
   drawDocList(docs);
 }
 function drawDocList(docs){
   const box = $("#dlist"), q = (S.docs.q || "").trim().toLowerCase();
-  const list = q ? docs.filter(d => [d.title, d.kind, d.number, d.note, ...d.files.map(f => f.name)].join(" ").toLowerCase().includes(q)) : docs;
+  const list = q ? docs.filter(d => [d.title, d.kind, d.number, d.note, ...Object.values(d.details || {}), ...d.files.map(f => f.name)].join(" ").toLowerCase().includes(q)) : docs;
   if (!docs.length) {
     box.innerHTML = `<div class="rcard gempty">${gi("doc")}<h3>Keep your papers here</h3>
       <p>Tax token, registration, driving licence, insurance or anything else. Add a photo or PDF of each and open it with one tap when you need it.</p></div>`;
@@ -5851,12 +5868,14 @@ function drawDocList(docs){
   box.querySelectorAll("[data-dopen]").forEach(b => b.onclick = ev => { ev.preventDefault(); const d = docs.find(x => x.id === +b.dataset.dopen);
     openFile(d.files[+(b.dataset.fi || 0)], d); });
   box.querySelectorAll("[data-ddl]").forEach(b => b.onclick = ev => { ev.preventDefault(); const d = docs.find(x => x.id === +b.dataset.ddl);
-    downloadFiles(b.dataset.fi != null ? [d.files[+b.dataset.fi]] : d.files); });
+    downloadFiles(b.dataset.fi != null ? [d.files[+b.dataset.fi]] : d.files.filter(f => !f.replaced)); });
   box.querySelectorAll("[data-dadd]").forEach(b => b.onclick = () => pickFiles({doc_id: +b.dataset.dadd}, docsRefresh));
+  box.querySelectorAll("[data-dupd]").forEach(b => b.onclick = () => pickDocFile({doc_id: +b.dataset.dupd, replace: 1}, "Updating..."));
   box.querySelectorAll("[data-dedit]").forEach(b => b.onclick = () => openDoc(docs.find(x => x.id === +b.dataset.dedit)));
 }
 function docCard(d){
-  const st = docState(d), f0 = d.files[0];
+  const st = docState(d), cur = d.files.filter(f => !f.replaced), old = d.files.filter(f => f.replaced), f0 = cur[0];
+  const det = Object.entries(d.details || {});
   const exp = d.expiry ? (d.days_left < 0 ? `Expired ${gDate(d.expiry)}` : `Valid till ${gDate(d.expiry)}`) : "";
   const tile = (f, i) => `<div class="dtile"><a href="${fileUrl(f)}" data-dopen="${d.id}" data-fi="${i}" title="Open ${esc(f.name)}">
       ${isImg(f) ? `<img src="${fileUrl(f)}" alt="" loading="lazy">` : `${gi("doc")}<em>${esc(fileExt(f) || "FILE")}</em>`}<span>${esc(f.name)}</span></a>
@@ -5866,22 +5885,49 @@ function docCard(d){
       <span class="mt"><b>${esc(d.title || d.kind)}</b><span>${esc(d.kind)}${d.number ? " · " + esc(d.number) : ""}</span>${exp ? `<span>${exp}${d.days_left >= 0 ? ` · ${d.days_left} days left` : ""}</span>` : ""}</span>
       ${d.expiry ? `<span class="gst ${st}">${st === "due" ? (d.days_left < 0 ? "Expired" : "Today") : st === "soon" ? "Soon" : "Valid"}</span>` : ""}
       <button class="dedit" data-dedit="${d.id}" aria-label="Edit ${esc(d.title || d.kind)}" title="Edit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13.5 6.5 4 4"/></svg></button></div>
-    ${d.files.length ? `<div class="dtiles">${d.files.map(tile).join("")}</div>` : `<div class="dnofile">No file yet. Add a photo or PDF of it.</div>`}
+    ${det.length ? `<dl class="ddet">${det.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl>` : ""}
+    ${cur.length ? `<div class="dtiles">${cur.map(f => tile(f, d.files.indexOf(f))).join("")}</div>` : `<div class="dnofile">No file yet. Add a PDF or photo of it.</div>`}
+    ${old.length ? `<details class="dold"><summary>Older versions (${old.length})</summary><div class="dtiles">${old.map(f => tile(f, d.files.indexOf(f))).join("")}</div></details>` : ""}
     <div class="dact">
-      ${f0 ? `<a class="btn small primary" href="${fileUrl(f0)}" data-dopen="${d.id}" data-fi="0">${gi("eye")}Open</a>
-        <a class="btn small" href="${fileUrl(f0, 1)}" data-ddl="${d.id}">${gi("download")}Download${d.files.length > 1 ? " all" : ""}</a>` : ""}
-      <button class="btn small${f0 ? "" : " primary"}" data-dadd="${d.id}">${gi("upload")}Add file</button></div>
+      ${f0 ? `<a class="btn small primary" href="${fileUrl(f0)}" data-dopen="${d.id}" data-fi="${d.files.indexOf(f0)}">${gi("eye")}Open</a>
+        <a class="btn small" href="${fileUrl(f0, 1)}" data-ddl="${d.id}">${gi("download")}Download${cur.length > 1 ? " all" : ""}</a>
+        <button class="btn small" data-dupd="${d.id}" title="Put in the new PDF: the old one is kept as an older version">${gi("upload")}Update PDF</button>
+        <button class="btn small" data-dadd="${d.id}">${gi("plus")}Add page</button>`
+      : `<button class="btn small primary" data-dupd="${d.id}">${gi("upload")}Add PDF / photo</button>`}</div>
   </article>`;
 }
 /* one tap: pictures open right here (zoom, swipe between pages of the same paper); PDFs and the rest
    open in the phone's own viewer (Android app) or a new browser tab */
 function openFile(f, d){
   if (!f) return;
-  if (isImg(f)) return viewImages(d ? d.files.filter(isImg) : [f], f, d);
+  if (isImg(f)) { const L = d ? d.files.filter(x => isImg(x) && (!x.replaced || x === f)) : [f]; return viewImages(L, f, d); }
   const app = window.TagTrailApp;
   if (app && typeof app.openFile === "function") { app.openFile(location.origin + fileUrl(f), f.name, f.mime || ""); toast("Opening " + f.name + "..."); return; }
   if (app) { downloadFiles([f]); toast("Saved to Downloads - tap the notification to open it. Update the TagTrail app to open files straight away.", 7000); return; }
   window.open(fileUrl(f), "_blank", "noopener");
+}
+/* one PDF / photo for a document (doc_id) or a new one; the board reads a PDF and fills the document */
+function pickDocFile(link, msg){
+  const inp = document.createElement("input"); inp.type = "file"; inp.accept = "application/pdf,image/*,.doc,.docx";
+  inp.onchange = async () => { const f = inp.files[0]; if (!f) return;
+    toast(msg || "Uploading...", 20000);
+    try { const j = await uploadDocFile(f, link); docReport(j); S.docs.data = null; await docsRefresh(); }
+    catch(e) { toast(e.message, 6000); } };
+  inp.click();
+}
+async function uploadDocFile(file, link){
+  const fd = new FormData(); fd.append("file", file);
+  for (const [k, v] of Object.entries(link || {})) if (v != null) fd.append(k, v);
+  const r = await fetch("/api/garage/docs/upload", {method: "POST", body: fd});
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || "Upload failed");
+  return j;
+}
+function docReport(j){
+  if (j.mismatch) return toast(`This looks like a ${j.mismatch} - the file was added, nothing else changed`, 7000);
+  const r = j.read || [], main = r.filter(k => ["number", "issue", "expiry"].includes(k)), more = r.length - main.length;
+  if (!r.length) return toast("Saved. Nothing could be read from this file - fill it in with the pencil (Edit).", 6000);
+  toast(`${j.updated ? `Your ${j.kind} was updated (the old PDF is kept as an older version). ` : ""}Read from the PDF${j.kind && !j.updated ? ` (${j.kind})` : ""}: ${[...main.map(k => ({number: "number", issue: "issue date", expiry: "expiry date"}[k])), more ? `${more} detail${more > 1 ? "s" : ""}` : ""].filter(Boolean).join(", ")}`, 6000);
 }
 function downloadFiles(files){
   files.filter(Boolean).forEach((f, i) => setTimeout(() => {
