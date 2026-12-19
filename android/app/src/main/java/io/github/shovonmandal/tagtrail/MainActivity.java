@@ -26,6 +26,8 @@ import android.webkit.CookieManager;
 import android.webkit.HttpAuthHandler;
 import android.webkit.JavascriptInterface;
 import android.webkit.URLUtil;
+import android.webkit.ValueCallback;
+import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
@@ -64,6 +66,8 @@ public class MainActivity extends Activity {
     private static final int REQ_STORAGE = 7;
     private static final int REQ_SMS = 8;
     private static final int REQ_NOTIFY = 9;
+    private static final int REQ_FILE = 10;
+    private ValueCallback<Uri[]> fileCallback;      // a page's <input type=file> waiting for the picker
 
     private static final int INK = Color.parseColor("#17262E");
     private static final int MUTED = Color.parseColor("#5B6B72");
@@ -327,6 +331,30 @@ public class MainActivity extends Activity {
             @Override
             public void onPageFinished(WebView view, String url) {
                 authTries = 0;
+            }
+        });
+
+        // <input type="file"> (Documents: Add from PDF, Add file; Garage receipts): open the phone's picker
+        webView.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback, FileChooserParams params) {
+                if (fileCallback != null) fileCallback.onReceiveValue(null);
+                fileCallback = callback;
+                Intent pick;
+                try {
+                    pick = params.createIntent();
+                } catch (Exception e) {
+                    pick = new Intent(Intent.ACTION_GET_CONTENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE);
+                }
+                if (params.getMode() == FileChooserParams.MODE_OPEN_MULTIPLE) pick.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+                try {
+                    startActivityForResult(Intent.createChooser(pick, "Choose a file"), REQ_FILE);
+                } catch (Exception e) {
+                    fileCallback = null;
+                    Toast.makeText(MainActivity.this, "No app to pick files on this phone", Toast.LENGTH_LONG).show();
+                    return false;
+                }
+                return true;
             }
         });
 
@@ -604,6 +632,23 @@ public class MainActivity extends Activity {
         } else {
             super.onBackPressed();
         }
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode != REQ_FILE || fileCallback == null) return;
+        Uri[] picked = null;
+        if (resultCode == RESULT_OK && data != null) {
+            if (data.getClipData() != null) {
+                picked = new Uri[data.getClipData().getItemCount()];
+                for (int i = 0; i < picked.length; i++) picked[i] = data.getClipData().getItemAt(i).getUri();
+            } else if (data.getData() != null) {
+                picked = new Uri[]{data.getData()};
+            }
+        }
+        fileCallback.onReceiveValue(picked);
+        fileCallback = null;
     }
 
     @Override

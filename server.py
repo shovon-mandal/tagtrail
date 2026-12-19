@@ -1349,6 +1349,25 @@ def api_garage_doc(did=None):
         return _gerr(e)
 
 
+@app.post("/api/garage/docs/upload")
+@protected
+def api_garage_doc_upload():
+    """Documents tab: one PDF / photo for a document (doc_id) or for a new one (no doc_id). A PDF is
+    read and fills the document; replace=1 makes it the current version (older files are kept)."""
+    import garage
+    f = request.files.get("file")
+    if not f:
+        return _gerr("Choose a file")
+    did = request.form.get("doc_id", "")
+    try:
+        with db.session() as c:
+            r = garage.doc_from_file(c, f.filename, f.stream, f.mimetype, int(did) if did.isdigit() else None,
+                                     request.form.get("replace") == "1", request.form.get("fill") == "empty")
+            return jsonify({"ok": True, **r, "docs": garage.list_docs(c)})
+    except ValueError as e:
+        return _gerr(e)
+
+
 @app.delete("/api/garage/docs/<int:did>")
 @protected
 def api_garage_doc_delete(did):

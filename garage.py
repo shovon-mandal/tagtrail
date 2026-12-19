@@ -119,6 +119,12 @@ def init(c):
         c.execute("ALTER TABLE garage_log ADD COLUMN fts INTEGER")
     if "edited" not in cols:          # 1 = changed in TagTrail: a sheet sync does not overwrite it
         c.execute("ALTER TABLE garage_log ADD COLUMN edited INTEGER NOT NULL DEFAULT 0")
+    if "details" not in [r[1] for r in c.execute("PRAGMA table_info(garage_docs)")]:
+        # facts read off the document PDF or typed in: {"Chassis no.": "...", "Blood group": "..."}
+        c.execute("ALTER TABLE garage_docs ADD COLUMN details TEXT NOT NULL DEFAULT '{}'")
+    if "replaced" not in [r[1] for r in c.execute("PRAGMA table_info(garage_files)")]:
+        # when a newer PDF / photo of the same document came in (kept as an older version)
+        c.execute("ALTER TABLE garage_files ADD COLUMN replaced INTEGER")
     if not c.execute("SELECT 1 FROM garage_rules LIMIT 1").fetchone():
         for name, match, km, days, on in DEFAULT_RULES:
             c.execute("INSERT INTO garage_rules(name, match, every_km, every_days, active) VALUES (?,?,?,?,?)",
@@ -895,10 +901,16 @@ def _nice(iso):
 def list_docs(c):
     docs = [dict(r) for r in c.execute("SELECT * FROM garage_docs ORDER BY COALESCE(expiry, '9999') DESC")]
     files = {}
-    for f in c.execute("SELECT id, name, mime, size, ts, doc_id FROM garage_files WHERE doc_id IS NOT NULL ORDER BY ts, id"):
-        files.setdefault(f["doc_id"], []).append({"id": f["id"], "name": f["name"], "mime": f["mime"], "size": f["size"], "ts": f["ts"]})
+    for f in c.execute("SELECT id, name, mime, size, ts, doc_id, replaced FROM garage_files WHERE doc_id IS NOT NULL "
+                       "ORDER BY replaced IS NOT NULL, COALESCE(replaced, ts) DESC, id DESC"):
+        files.setdefault(f["doc_id"], []).append({"id": f["id"], "name": f["name"], "mime": f["mime"], "size": f["size"],
+                                                  "ts": f["ts"], "replaced": f["replaced"]})
     today = _today()
     for d in docs:
+        try:
+            d["details"] = json.loads(d.get("details") or "{}")
+        except ValueError:
+            d["details"] = {}
         d["files"] = files.get(d["id"], [])
         d["days_left"] = (_d(d["expiry"]) - today).days if _d(d["expiry"]) else None
     return docs
@@ -923,6 +935,8 @@ def save_doc(c, b, did=None):
             vals[k] = _d(b.get(k)).isoformat() if _d(b.get(k)) else None
     if "remind_days" in b:
         vals["remind_days"] = max(0, min(365, int(b.get("remind_days") or 30)))
+    if isinstance(b.get("details"), dict):
+        vals["details"] = json.dumps(_clean_details(b["details"]), ensure_ascii=False)
     if did is None:
         vals.setdefault("kind", "Other")
         vals.setdefault("title", vals["kind"])
@@ -932,6 +946,79 @@ def save_doc(c, b, did=None):
     if vals:
         c.execute(f"UPDATE garage_docs SET {', '.join(k + '=?' for k in vals)} WHERE id=?", list(vals.values()) + [did])
     return did
+
+
+def _clean_details(d):
+    out = {}
+    for k, v in list(d.items())[:40]:
+        k, v = str(k or "").strip()[:60], str(v if v is not None else "").strip()[:300]
+        if k and v:
+            out[k] = v
+    return out
+
+
+def doc_from_file(c, name, stream, mime="", doc_id=None, replace=False, only_empty=False):
+    """A document's PDF / photo comes in (Documents tab). The file is kept; a PDF with text is read
+    (docparse) and what it says fills the document: number, issue / expiry date and the details.
+    No doc_id: a new document of the kind the PDF turns out to be. replace: the document's
+    current files become older versions and the new file's facts overwrite the old ones.
+    only_empty: fill only what the owner has not written yet (a PDF added while editing by hand)."""
+    import docparse
+    fid = save_file(c, name, stream, mime, doc_id=doc_id)
+    f = get_file(c, fid)
+    parsed = {}
+    if (f["mime"] or "").endswith("pdf") or (name or "").lower().endswith(".pdf"):
+        try:
+            with open(os.path.join(FILES_DIR, f["stored"]), "rb") as fh:
+                parsed = docparse.parse(fh.read())
+        except Exception:
+            parsed = {}
+    doc = c.execute("SELECT * FROM garage_docs WHERE id=?", (doc_id,)).fetchone() if doc_id else None
+    updated = False
+    if not doc and parsed.get("kind") in ("Tax token", "Driving licence", "Registration"):
+        # a new tax token / licence / registration PDF: it is the newer version of the one already here
+        doc = c.execute("SELECT * FROM garage_docs WHERE kind=? ORDER BY COALESCE(expiry, issue, '') DESC, id DESC LIMIT 1",
+                        (parsed["kind"],)).fetchone()
+        if doc:
+            doc_id, replace, only_empty, updated = doc["id"], True, False, True
+            c.execute("UPDATE garage_files SET doc_id=? WHERE id=?", (doc_id, fid))
+    mismatch = None
+    if doc and parsed.get("kind") and doc["kind"] in DOC_KINDS[:-1] and parsed["kind"] != doc["kind"]:
+        mismatch, parsed = parsed["kind"], {}          # a licence PDF added to the tax token: keep it, change nothing
+    if parsed.get("kind") == "Registration" and re.fullmatch(r"\d{2}-\d{4}", parsed.get("number", "")):
+        # the series letters are Bangla in that PDF; the tax token has the full number in English
+        for r in c.execute("SELECT details FROM garage_docs WHERE kind='Tax token'"):
+            full = (json.loads(r["details"] or "{}") or {}).get("Registration no.", "")
+            if full.endswith(parsed["number"]):
+                parsed["number"] = full
+                break
+    if not doc:
+        base = os.path.splitext(os.path.basename(name or "Document"))[0][:80]
+        kind = parsed.get("kind") or "Other"
+        doc_id = save_doc(c, {"kind": kind, "title": kind if parsed.get("kind") else base})
+        c.execute("UPDATE garage_files SET doc_id=? WHERE id=?", (doc_id, fid))
+        doc = c.execute("SELECT * FROM garage_docs WHERE id=?", (doc_id,)).fetchone()
+    if replace:
+        c.execute("UPDATE garage_files SET replaced=? WHERE doc_id=? AND id<>? AND replaced IS NULL",
+                  (int(time.time()), doc_id, fid))
+    read = []
+    if parsed:
+        upd = {k: parsed[k] for k in ("number", "issue", "expiry") if parsed.get(k) and not (only_empty and doc[k])}
+        if parsed.get("details"):
+            try:
+                old = json.loads(doc["details"] or "{}")
+            except ValueError:
+                old = {}
+            if only_empty:
+                upd["details"] = {**parsed["details"], **old}
+            else:           # the newer paper wins; what the old PDF said and this one does not is dropped
+                upd["details"] = {**{k: v for k, v in old.items() if not (replace and k in docparse.KEYS)}, **parsed["details"]}
+        if doc["kind"] == "Other" and parsed.get("kind"):
+            upd["kind"] = parsed["kind"]
+        if upd:
+            save_doc(c, upd, doc_id)
+        read = [k for k in ("number", "issue", "expiry") if parsed.get(k)] + list(parsed.get("details", {}))
+    return {"doc_id": doc_id, "file_id": fid, "kind": parsed.get("kind"), "read": read, "mismatch": mismatch, "updated": updated}
 
 
 def delete_doc(c, did):
