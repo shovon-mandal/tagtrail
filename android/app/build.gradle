@@ -10,13 +10,33 @@ android {
         applicationId 'io.github.shovonmandal.tagtrail'
         minSdk 24
         targetSdk 34
-        versionCode 8
-        versionName '1.7'
+        // The build workflow sets VERSION_CODE (100 + its run number) so every APK it makes is newer
+        // than the last one and the app's self-update (Updater.java) offers it.
+        versionCode((System.getenv('VERSION_CODE') ?: '9') as int)
+        versionName '1.8' + (System.getenv('VERSION_CODE') ? '.' + System.getenv('VERSION_CODE') : '')
+    }
+
+    // Every build is signed with the same key, so a new APK installs over the old one (self-update).
+    // The key is NOT in the repo: the workflow writes it from the ANDROID_KEYSTORE_B64 and
+    // ANDROID_KEYSTORE_PASSWORD secrets. Without them (or on a PC) the normal debug key is used.
+    def ks = rootProject.file('tagtrail.keystore')
+    def ksPass = System.getenv('ANDROID_KEYSTORE_PASSWORD')
+    signingConfigs {
+        tagtrail {
+            storeFile ks
+            storePassword ksPass
+            keyAlias 'tagtrail'
+            keyPassword ksPass
+        }
     }
 
     buildTypes {
+        debug {
+            if (ks.exists() && ksPass) signingConfig signingConfigs.tagtrail
+        }
         release {
             minifyEnabled false
+            if (ks.exists() && ksPass) signingConfig signingConfigs.tagtrail
         }
     }
 

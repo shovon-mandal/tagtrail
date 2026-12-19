@@ -4170,6 +4170,7 @@ function renderSettings(){
     <div class="field wide"><div class="lbl"><b>Public address</b><span>Set by <code>bash deploy/funnel.sh</code> on the board. Share links use it so people outside your home network can open them.</span></div><input type="url" data-s="public_url" value="${esc(s.public_url)}" placeholder="https://tinkerboard.tailxxxx.ts.net"></div>
     <div class="field wide"><div class="lbl"><b>Google Maps Platform key</b><span>Optional. Uses the official Map Tiles API instead of the free map tiles.</span></div><input type="text" data-s="maps_api_key" value="${esc(s.maps_api_key)}" placeholder="AIza..." autocomplete="off"></div>
     ${window.TagTrailApp ? `<div class="field"><div class="lbl"><b>Server address</b><span>Where this app connects to.</span></div><button class="btn small" id="s-server">Change</button></div>` : ""}
+    ${window.TagTrailApp?.checkUpdate ? `<div class="field"><div class="lbl"><b>App version ${esc(window.TagTrailApp.version())}</b><span>The app checks GitHub for a new version by itself and asks before updating.</span></div><button class="btn small" id="s-appupd">Check for app update</button></div>` : ""}
   </section>`;
 
   // auto-save every setting as soon as it changes
@@ -4236,6 +4237,7 @@ function renderSettings(){
   $("#s-summary").onclick = async () => { const r = await api("/api/summary/send", {method:"POST"}); toast("Summary sent"); loadAlerts(); };
   $("#s-weekly").onclick = async () => { try { await api("/api/weekly/send", {method:"POST"}); toast("Weekly report sent"); loadAlerts(); } catch(e) { toast(e.message); } };
   if (window.TagTrailApp) $("#s-server").onclick = () => window.TagTrailApp.changeServer();
+  { const u = $("#s-appupd"); if (u) u.onclick = () => { toast("Checking GitHub..."); window.TagTrailApp.checkUpdate(); }; }
   const cu = $("#s-copyurl"); if (cu) cu.onclick = () => copyText(s.public_url).then(ok => ok ? toast("Address copied") : showText("Copy this address", s.public_url));
   const s2 = $("#s-server2"); if (s2) s2.onclick = () => window.TagTrailApp.changeServer();
   pane.querySelectorAll("[data-ng]").forEach(inp => inp.onchange = async () => {

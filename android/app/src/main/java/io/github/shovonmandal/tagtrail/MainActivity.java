@@ -87,6 +87,7 @@ public class MainActivity extends Activity {
         } else {
             showWeb(url);
         }
+        Updater.check(this, prefs, false);           // newer app on GitHub? (at most every 6 hours)
     }
 
     /** A tagtrail://... deep link (from a notification) lands on the Alerts page. */
@@ -412,7 +413,13 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public String version() {
-            return "1.7";
+            return Updater.installedName(MainActivity.this);
+        }
+
+        /** Settings > "Check for app update". */
+        @JavascriptInterface
+        public void checkUpdate() {
+            runOnUiThread(() -> Updater.check(MainActivity.this, prefs, true));
         }
 
         /** Documents tab: fetch the file from TagTrail and open it in the phone's own viewer
@@ -602,6 +609,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        Updater.resume(this);                         // back from "allow installing updates"
         if (webView != null) {
             webView.onResume();
             // pick up new locations when the app comes back to the front

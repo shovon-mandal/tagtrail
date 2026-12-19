@@ -28,19 +28,39 @@ jobs:
         with:
           gradle-version: '8.9'
 
+      - name: Version number (every build is newer, so the app's self-update offers it)
+        run: echo "VERSION_CODE=$((100 + GITHUB_RUN_NUMBER))" >> "$GITHUB_ENV"
+
+      # One signing key for every build, so the app's self-update installs over the old app.
+      # Repo Settings > Secrets and variables > Actions: ANDROID_KEYSTORE_B64 + ANDROID_KEYSTORE_PASSWORD.
+      - name: Signing key
+        env:
+          KS: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KS" ]; then echo "$KS" | base64 -d > android/tagtrail.keystore; echo "signing with the TagTrail key";
+          else echo "::warning::ANDROID_KEYSTORE_B64 secret not set - this APK is signed with a throw-away debug key and will not install over the old app"; fi
+
       - name: Build APK
         working-directory: android
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
         run: gradle assembleDebug --no-daemon --stacktrace
 
-      - name: Rename APK
-        run: cp android/app/build/outputs/apk/debug/app-debug.apk TagTrail.apk
+      - name: Rename APK and write version.json (read by the app's self-update)
+        run: |
+          cp android/app/build/outputs/apk/debug/app-debug.apk TagTrail.apk
+          echo "{\"versionCode\": $VERSION_CODE, \"versionName\": \"1.8.$VERSION_CODE\", \"commit\": \"$GITHUB_SHA\"}" > version.json
+          cat version.json
 
       - uses: actions/upload-artifact@v4
         with:
           name: TagTrail-apk
           path: TagTrail.apk
 
+      # Only main reaches phones: the app updates itself from this release. Other branches keep
+      # their APK as a build artifact (above) for testing.
       - name: Publish to the android-latest release
+        if: github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: android-latest
@@ -49,5 +69,7 @@ jobs:
             Download **TagTrail.apk** on your phone and open it to install.
             Android may ask to allow installing apps from this source - allow it once.
             The app shows the map from your TagTrail server (PC / Raspberry Pi / VPS).
-          files: TagTrail.apk
+          files: |
+            TagTrail.apk
+            version.json
           make_latest: true
