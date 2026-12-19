@@ -39,6 +39,10 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
@@ -227,6 +231,46 @@ public class MainActivity extends Activity {
         }
     }
 
+    private void openDocument(String url, String name, String mime) {
+        HttpURLConnection c = null;
+        try {
+            File dir = DocProvider.dir(this);
+            File[] old = dir.listFiles();               // keep only the last few opened files
+            if (old != null) for (File o : old) if (System.currentTimeMillis() - o.lastModified() > 3600_000L) o.delete();
+            String safe = (name == null || name.isEmpty() ? "document" : name).replaceAll("[^A-Za-z0-9._ ()-]", "_");
+            if (safe.startsWith(".")) safe = "file" + safe;
+            File out = new File(dir, safe);
+            c = (HttpURLConnection) new URL(url).openConnection();
+            c.setConnectTimeout(15000);
+            c.setReadTimeout(60000);
+            String auth = authHeader();
+            if (auth != null) c.setRequestProperty("Authorization", auth);
+            String cookies = CookieManager.getInstance().getCookie(url);
+            if (cookies != null) c.setRequestProperty("Cookie", cookies);
+            if (c.getResponseCode() != 200) throw new Exception("HTTP " + c.getResponseCode());
+            try (InputStream in = c.getInputStream(); OutputStream o = new FileOutputStream(out)) {
+                byte[] buf = new byte[65536];
+                int n;
+                while ((n = in.read(buf)) > 0) o.write(buf, 0, n);
+            }
+            Uri uri = Uri.parse("content://" + DocProvider.AUTHORITY + "/" + Uri.encode(safe));
+            String type = mime == null || mime.isEmpty() ? getContentResolver().getType(uri) : mime;
+            Intent view = new Intent(Intent.ACTION_VIEW).setDataAndType(uri, type)
+                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+            runOnUiThread(() -> {
+                try {
+                    startActivity(Intent.createChooser(view, "Open " + name).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));
+                } catch (Exception e) {
+                    Toast.makeText(this, "No app on this phone can open " + name, Toast.LENGTH_LONG).show();
+                }
+            });
+        } catch (Exception e) {
+            runOnUiThread(() -> Toast.makeText(this, "Could not open " + name + ": " + e.getMessage(), Toast.LENGTH_LONG).show());
+        } finally {
+            if (c != null) c.disconnect();
+        }
+    }
+
     private String authHeader() {
         String u = prefs.getString(KEY_USER, ""), p = prefs.getString(KEY_PASS, "");
         if (p.isEmpty()) return null;
@@ -368,7 +412,14 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public String version() {
-            return "1.5";
+            return "1.7";
+        }
+
+        /** Documents tab: fetch the file from TagTrail and open it in the phone's own viewer
+         *  (PDF reader, gallery, Word ...). One tap, nothing left in Downloads. */
+        @JavascriptInterface
+        public void openFile(String url, String name, String mime) {
+            new Thread(() -> openDocument(url, name, mime)).start();
         }
 
         /** "on" / "off" and what the listener is doing, for the Settings page. */

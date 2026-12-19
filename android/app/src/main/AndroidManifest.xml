@@ -65,5 +65,11 @@
                 <action android:name="android.provider.Telephony.SMS_RECEIVED" />
             </intent-filter>
         </receiver>
+        <!-- Documents tab: hands a fetched PDF / photo to the phone's own viewer (read-only, app cache only) -->
+        <provider
+            android:name=".DocProvider"
+            android:authorities="io.github.shovonmandal.tagtrail.docs"
+            android:exported="false"
+            android:grantUriPermissions="true" />
     </application>
 </manifest>
