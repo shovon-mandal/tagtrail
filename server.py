@@ -1189,7 +1189,7 @@ def api_garage():
     with db.session() as c:
         st = db.get_status(c)
         return jsonify({"summary": garage.summary(c), "rules": garage.list_rules(c), "docs": garage.list_docs(c),
-                        "doc_kinds": garage.DOC_KINDS, "files_mb": garage.files_size_mb(),
+                        "doc_kinds": garage.doc_kinds(c), "files_mb": garage.files_size_mb(),
                         "sheet": {"url": db.get_settings(c).get("gsheet_url", ""), "script": db.get_settings(c).get("gsheet_script", ""),
                                   "at": int(st.get("gsheet_at") or 0), "error": st.get("gsheet_error", ""),
                                   "last": json.loads(st.get("gsheet_last") or "{}")},
@@ -1325,6 +1325,15 @@ def api_garage_rule_delete(rid):
     with db.session() as c:
         garage.delete_rule(c, rid)
         return jsonify(garage.list_rules(c))
+
+
+@app.get("/api/garage/docs")
+@protected
+def api_garage_docs():
+    """The Documents tab: every paper with its files, and the kinds to pick from (built-in + custom)."""
+    import garage
+    with db.session() as c:
+        return jsonify({"docs": garage.list_docs(c), "kinds": garage.doc_kinds(c), "files_mb": garage.files_size_mb()})
 
 
 @app.post("/api/garage/docs")

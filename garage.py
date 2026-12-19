@@ -52,7 +52,8 @@ _ALIASES = [
     (r"light|bulb|shocker|brake|chain|clutch|gasket|plug|cable|piston|racer|filter|mudguard|lock|horn|mirror", "Parts"), (r"insurance", "Insurance"), (r"tax token|fitness", "Papers & tax"),
 ]
 
-DOC_KINDS = ["JoyRide card", "Tax token", "Fitness", "Registration", "Insurance", "Driving licence", "Route permit", "Other"]
+# The Documents tab offers these first; any other name the owner types is kept as its own kind.
+DOC_KINDS = ["Tax token", "Registration", "Driving licence", "Insurance", "Fitness", "JoyRide card", "Route permit", "Other"]
 
 # Service rules offered out of the box. Engine oil and servicing are on; the rest wait for the owner.
 DEFAULT_RULES = [
@@ -894,8 +895,8 @@ def _nice(iso):
 def list_docs(c):
     docs = [dict(r) for r in c.execute("SELECT * FROM garage_docs ORDER BY COALESCE(expiry, '9999') DESC")]
     files = {}
-    for f in c.execute("SELECT id, name, mime, doc_id FROM garage_files WHERE doc_id IS NOT NULL"):
-        files.setdefault(f["doc_id"], []).append({"id": f["id"], "name": f["name"], "mime": f["mime"]})
+    for f in c.execute("SELECT id, name, mime, size, ts, doc_id FROM garage_files WHERE doc_id IS NOT NULL ORDER BY ts, id"):
+        files.setdefault(f["doc_id"], []).append({"id": f["id"], "name": f["name"], "mime": f["mime"], "size": f["size"], "ts": f["ts"]})
     today = _today()
     for d in docs:
         d["files"] = files.get(d["id"], [])
@@ -903,11 +904,20 @@ def list_docs(c):
     return docs
 
 
+def doc_kinds(c):
+    """The built-in kinds, then every custom kind the owner has typed (Tax token, ..., Bike purchase papers)."""
+    extra = [r["kind"] for r in c.execute("SELECT DISTINCT kind FROM garage_docs ORDER BY kind COLLATE NOCASE")
+             if r["kind"] and r["kind"] not in DOC_KINDS]
+    return DOC_KINDS[:-1] + extra + DOC_KINDS[-1:]
+
+
 def save_doc(c, b, did=None):
     vals = {}
     for k in ("kind", "title", "number", "note"):
         if k in b:
-            vals[k] = str(b.get(k) or "")[:300]
+            vals[k] = str(b.get(k) or "").strip()[:300]
+    if "kind" in vals and not vals["kind"]:
+        vals["kind"] = "Other"
     for k in ("issue", "expiry"):
         if k in b:
             vals[k] = _d(b.get(k)).isoformat() if _d(b.get(k)) else None

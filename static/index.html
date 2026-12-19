@@ -482,6 +482,37 @@ input.tgl:checked{background:var(--river)} input.tgl:checked::after{left:21px}
 .gsteps{font-size:12.5px;color:var(--ink-2);padding-left:18px;margin:6px 0} .gsteps li{margin:3px 0} .gsteps code{background:var(--mist);padding:1px 5px;border-radius:5px;font-size:12px}
 .gempty{text-align:center;padding:26px 16px} .gempty>svg{width:44px;height:44px;color:var(--river)} .gempty h3{font-family:var(--display);margin:8px 0 4px} .gempty p{color:var(--ink-2);font-size:13.5px}
 .gempty .btn{display:inline-flex;align-items:center;gap:6px}
+/* ---------- Documents tab ---------- */
+.dquick{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px} .dquick .btn,.dact .btn{display:inline-flex;align-items:center;gap:6px;text-decoration:none;color:inherit}
+.dquick .btn.primary,.dact .btn.primary{color:#fff} .dquick .btn svg,.dact .btn svg{width:15px;height:15px}
+.dcard{border:1px solid var(--line);background:var(--surface);border-radius:16px;padding:12px;margin-bottom:12px;box-shadow:0 1px 2px rgba(15,23,42,.04)}
+.dcard.due{border-color:var(--signal)} .dcard.soon{border-color:#e9b44c}
+.dtop{display:flex;align-items:flex-start;gap:10px} .dtop .mi{width:36px;height:36px;border-radius:10px;background:var(--river-soft);color:var(--river);display:grid;place-items:center;flex:none}
+.dtop .mi svg{width:20px;height:20px} .dtop .mt{flex:1;display:flex;flex-direction:column;gap:1px;min-width:0}
+.dtop .mt b{font-size:15.5px} .dtop .mt span{font-size:12.5px;color:var(--ink-2)}
+.dtiles{display:flex;gap:8px;overflow-x:auto;margin:10px -2px 0;padding:2px;scrollbar-width:thin}
+.dtile{position:relative;flex:none;width:104px}
+.dtile>a{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;height:104px;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--mist);color:var(--ink-2);text-decoration:none;font-size:11px}
+.dtile>a img{width:100%;height:80px;object-fit:cover} .dtile>a svg{width:28px;height:28px;color:var(--river)} .dtile>a em{font-style:normal;font-weight:700;font-size:10.5px;color:var(--river)}
+.dtile>a span{max-width:98px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 4px}
+.dtdl{position:absolute;top:4px;right:4px;width:28px;height:28px;border-radius:99px;border:0;background:rgba(15,23,42,.6);color:#fff;display:grid;place-items:center;padding:0;cursor:pointer}
+.dtdl svg{width:15px;height:15px}
+.dnofile{margin:10px 0 0;padding:12px;border:1.5px dashed var(--line);border-radius:12px;color:var(--ink-2);font-size:13px;text-align:center}
+.dact{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.dedit{flex:none;width:34px;height:34px;margin:-4px -4px 0 0;border:0;border-radius:99px;background:none;color:var(--ink-2);display:grid;place-items:center;cursor:pointer}
+.dedit svg{width:18px;height:18px} .dedit:hover{background:var(--mist)}
+.dfoot{margin:4px 2px 20px}
+#viewer{border:0;padding:0;margin:0;width:100vw;height:100vh;max-width:none;max-height:none;background:rgba(8,12,14,.96);color:#fff}
+#viewer[open]{display:flex;flex-direction:column} #viewer::backdrop{background:rgba(8,12,14,.9)}
+#viewer .vbar{display:flex;align-items:center;gap:8px;padding:10px 12px calc(10px) 16px;padding-top:calc(10px + env(safe-area-inset-top))}
+#viewer .vbar b{flex:1;display:flex;flex-direction:column;min-width:0;font-size:15px} #viewer .vbar small{font-weight:400;opacity:.75;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#viewer .vbtn{width:42px;height:42px;border-radius:99px;border:0;background:rgba(255,255,255,.14);color:#fff;display:grid;place-items:center;font-size:26px;line-height:1;cursor:pointer;text-decoration:none}
+#viewer .vbtn svg{width:20px;height:20px}
+#viewer .vimg{flex:1;overflow:auto;display:flex;align-items:center;justify-content:center;padding:8px}
+#viewer .vimg img{max-width:100%;max-height:100%;object-fit:contain;cursor:zoom-in;touch-action:pinch-zoom}
+#viewer .vimg img.zoom{max-width:none;max-height:none;width:200%;cursor:zoom-out}
+#viewer .vnav{position:absolute;top:50%;transform:translateY(-50%);width:44px;height:64px;border:0;border-radius:12px;background:rgba(255,255,255,.14);color:#fff;font-size:34px;cursor:pointer}
+#viewer .vp{left:8px} #viewer .vn{right:8px}
 .theftbar{grid-column:1/-1;display:flex;align-items:center;gap:10px;background:var(--signal);color:#fff;border-radius:14px;padding:10px 12px;animation:pulseRed 1.6s ease-in-out infinite}
 .theftbar>svg{width:22px;height:22px;flex:none} .theftbar span{flex:1;display:flex;flex-direction:column;line-height:1.2} .theftbar small{font-size:11.5px;opacity:.9}
 .theftbar button{border:1px solid rgba(255,255,255,.6);background:rgba(255,255,255,.15);color:#fff;border-radius:99px;padding:6px 11px;font:600 12.5px/1 inherit}
@@ -489,7 +520,8 @@ input.tgl:checked{background:var(--river)} input.tgl:checked::after{left:21px}
 .actions .theftbtn{grid-column:1/-1;display:flex;align-items:center;justify-content:center;gap:8px;border:1.5px solid var(--signal)!important;color:var(--signal)!important;background:var(--surface)!important;border-radius:14px!important;padding:9px!important;font-size:14px}
 .actions .theftbtn svg{width:18px;height:18px} .actions .theftbtn small{color:var(--ink-2);font-size:12px;font-weight:400}
 #panel.mini .actions .theftbtn,#panel.mini .actions .theftbar{display:none}
-nav.tabs.appnav button span{font-size:10.5px}
+nav.tabs.appnav button span{font-size:10.5px;white-space:nowrap;letter-spacing:-.01em}
+@media (max-width:420px){nav.tabs.appnav button span{font-size:9.5px} nav.tabs.appnav button svg{width:22px;height:22px}}
 .sndbtn{display:flex;flex-direction:column;align-items:center;gap:1px;border:0;background:none;color:var(--river);padding:2px 4px;cursor:pointer;flex:none;font:inherit}
 .sndbtn svg{width:18px;height:18px} .sndbtn small{font-size:10px;font-weight:600} .sndbtn.mute{color:var(--ink-2)}
 #alertsbtn .mute{display:none} #alertsbtn.off .mute{display:inline} #alertsbtn.off{color:var(--signal)}
@@ -1429,6 +1461,7 @@ nav.tabs.appnav button[aria-selected="true"]::before{background:var(--river-soft
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <dialog class="sheet" id="dlg"></dialog>
 <dialog class="sheet" id="ask" style="width:min(400px,92vw)"></dialog>
+<dialog id="viewer" aria-label="Document"></dialog>
 <aside id="panel" aria-label="TagTrail" data-tab="trail">
   <button class="handle" id="handle" aria-label="Resize panel"></button>
   <div class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M5 25 C11 25 9 9 17 9 S23 21 27 7" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-dasharray="1 5.5"/><circle cx="27" cy="7" r="4" fill="#d1495b"/><circle cx="5" cy="25" r="3" fill="currentColor"/></svg>TagTrail</div>
@@ -1464,6 +1497,7 @@ nav.tabs.appnav button[aria-selected="true"]::before{background:var(--river-soft
   <section class="tabpane page" id="tab-devices" role="tabpanel" hidden></section>
   <section class="tabpane page" id="tab-reports" role="tabpanel" hidden></section>
   <section class="tabpane page" id="tab-garage" role="tabpanel" hidden></section>
+  <section class="tabpane page" id="tab-docs" role="tabpanel" hidden></section>
   <section class="tabpane page" id="tab-me" role="tabpanel" hidden></section>
   <section class="tabpane page" id="tab-notify" role="tabpanel" hidden></section>
   <section class="tabpane" id="tab-play" role="tabpanel" hidden></section>
@@ -1478,6 +1512,7 @@ nav.tabs.appnav button[aria-selected="true"]::before{background:var(--river-soft
   <button role="tab" data-tab="devices" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="6" rx="2"/><rect x="3" y="14" width="18" height="6" rx="2"/><path d="M7 7h.01M7 17h.01"/></svg><span>Devices</span></button>
   <button role="tab" data-tab="reports" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span>Reports</span></button>
   <button role="tab" data-tab="garage" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.4-.6-.6-2.4z"/></svg><span>Garage</span></button>
+  <button role="tab" data-tab="docs" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/></svg><span>Documents</span></button>
   <button role="tab" data-tab="alerts" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 21h4"/></svg><span>Alerts</span><span class="badge" id="badge" hidden>0</span></button>
   <button role="tab" data-tab="me" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg><span>Me</span><span class="badge" id="sysbadge" hidden>!</span></button>
 </nav>
@@ -5246,6 +5281,8 @@ const GIC = {
   oil: '<path d="M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z"/>',
   cloud: '<path d="M7 18a5 5 0 1 1 1-9.9A6 6 0 0 1 19.5 11 3.5 3.5 0 0 1 18 18z"/>',
   star: '<path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/>',
+  eye: '<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
+  search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
 };
 const gi = k => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${GIC[k] || UI[k] || ""}</svg>`;
 const tk = v => v == null ? "-" : "Tk " + Math.round(v).toLocaleString("en-IN");
@@ -5273,15 +5310,16 @@ async function renderGarage(force){
   if (!S.gar.data) pane.innerHTML = `<div class="pghead"><h2>Garage</h2></div><div class="empty">Loading...</div>`;
   let G;
   try { G = await loadGarage(force); } catch(e) { pane.innerHTML = `<div class="pghead"><h2>Garage</h2></div><div class="problem">${esc(e.message)}</div>`; return; }
-  const sm = G.summary, V = [["overview", "Overview"], ["log", "Log"], ["service", "Service"], ["papers", "Papers"], ["files", "Files"]];
+  const sm = G.summary, V = [["overview", "Overview"], ["log", "Log"], ["service", "Service"], ["files", "Files"]];
   const dueN = sm.due.filter(x => x.status === "due" || x.status === "soon").length;
   pane.innerHTML = `<div class="pghead"><h2>Garage</h2><span>${sm.odo.now != null ? "Odometer " + kmf(sm.odo.now) : ""}</span></div>
     <div class="seg gseg">${V.map(([k, l]) => `<button data-gv="${k}" aria-pressed="${S.gar.view === k}">${l}${k === "service" && dueN ? ` <i class="gdot">${dueN}</i>` : ""}</button>`).join("")}</div>
     <div id="gbody"></div>
     <button class="gfab" id="g-add" aria-label="Add an entry">${gi("plus")}<span>Add</span></button>`;
   pane.querySelectorAll("[data-gv]").forEach(b => b.onclick = () => { S.gar.view = b.dataset.gv; renderGarage(); });
-  $("#g-add").onclick = () => S.gar.view === "papers" ? openDoc() : S.gar.view === "service" ? openRule() : S.gar.view === "files" ? pickFiles({}) : openEntry();
-  ({overview: gOverview, log: gLog, service: gService, papers: gPapers, files: gFiles}[S.gar.view] || gOverview)(G);
+  if (S.gar.view === "papers") S.gar.view = "overview";
+  $("#g-add").onclick = () => S.gar.view === "service" ? openRule() : S.gar.view === "files" ? pickFiles({}) : openEntry();
+  ({overview: gOverview, log: gLog, service: gService, files: gFiles}[S.gar.view] || gOverview)(G);
 }
 
 /* ---------- overview ---------- */
@@ -5331,7 +5369,7 @@ function gOverview(G){
   $("#g-imp").onclick = importGarage;
   $("#g-xlsx").onclick = () => location.href = "/api/garage/export?format=xlsx";
   $("#g-csv").onclick = () => location.href = "/api/garage/export";
-  box.querySelectorAll(".gdue").forEach((li, i) => li.onclick = () => { S.gar.view = due[i].type === "doc" ? "papers" : "service"; renderGarage(); });
+  box.querySelectorAll(".gdue").forEach((li, i) => li.onclick = () => { if (due[i].type === "doc") return switchTab("docs"); S.gar.view = "service"; renderGarage(); });
   gScore();
 }
 function dueText(x){
@@ -5606,11 +5644,11 @@ async function uploadFiles(files, link){
   if (!r.ok) throw new Error(j.error || "Upload failed");
   return j;
 }
-function pickFiles(link){
+function pickFiles(link, done){
   const inp = document.createElement("input"); inp.type = "file"; inp.multiple = true;
   inp.onchange = async () => { if (!inp.files.length) return;
-    toast(`Uploading ${inp.files.length} file${inp.files.length > 1 ? "s" : ""}...`);
-    try { await uploadFiles(inp.files, link); toast("Saved"); gRefresh(); } catch(e) { toast(e.message); } };
+    toast(`Uploading ${inp.files.length} file${inp.files.length > 1 ? "s" : ""}...`, 15000);
+    try { await uploadFiles(inp.files, link); toast("Saved"); (done || gRefresh)(); } catch(e) { toast(e.message); } };
   inp.click();
 }
 async function gRefresh(){ S.gar.data = null; S.gar.files = null; await renderGarage(true); }
@@ -5683,55 +5721,50 @@ function openRule(r){
   if (!isNew) $("#gr-del").onclick = async () => { if (!(await ask(`Delete the reminder "${r.name}"?`))) return; await api(`/api/garage/rules/${r.id}`, {method: "DELETE"}); dlg.close(); gRefresh(); };
 }
 
-/* ---------- papers ---------- */
-function gPapers(G){
-  const box = $("#gbody"), docs = G.docs;
-  const st = d => d.days_left == null ? "ok" : d.days_left <= 0 ? "due" : d.days_left <= d.remind_days ? "soon" : "ok";
-  const live = docs.filter(d => d.days_left == null || d.days_left > -60), old = docs.filter(d => d.days_left != null && d.days_left <= -60);
-  const card = d => `<button class="gdoc ${st(d)}" data-gd="${d.id}"><span class="mi">${gi("doc")}</span>
-    <span class="mt"><b>${esc(d.title || d.kind)}</b><span>${esc(d.kind)}${d.number ? " · " + esc(d.number) : ""}${d.files.length ? ` · ${d.files.length} file${d.files.length > 1 ? "s" : ""}` : ""}</span>
-      <span>${d.expiry ? (d.days_left < 0 ? `expired ${gDate(d.expiry)}` : `valid till ${gDate(d.expiry)} · ${d.days_left} days left`) : "no expiry"}</span></span>
-    ${d.expiry ? `<span class="gst ${st(d)}">${st(d) === "due" ? (d.days_left < 0 ? "Expired" : "Today") : st(d) === "soon" ? "Soon" : "OK"}</span>` : ""}</button>`;
-  box.innerHTML = `<div class="rcard"><p class="gsmall" style="margin:0 0 8px">Tax token, fitness, registration, insurance, licence, JoyRide card. You get a reminder 30, 7 and 1 days before and on the day. Keep a photo of each paper here too.</p>
-    ${live.length ? live.map(card).join("") : `<div class="empty">No papers yet.</div>`}
-    ${old.length ? `<details class="nmore"><summary>Old / replaced (${old.length})</summary>${old.map(card).join("")}</details>` : ""}
-    <div class="row" style="margin-top:10px"><button class="btn small" id="g-newdoc">${gi("plus")} Add a paper</button></div></div>`;
-  box.querySelectorAll("[data-gd]").forEach(b => b.onclick = () => openDoc(docs.find(d => d.id === +b.dataset.gd)));
-  $("#g-newdoc").onclick = () => openDoc();
-}
-function openDoc(d){
-  const G = S.gar.data, dlg = $("#dlg"), isNew = !d; d = d || {kind: "Tax token", title: "", number: "", issue: "", expiry: "", remind_days: 30, note: "", files: []};
+/* ---------- a document (Documents tab; also opened from Garage) ---------- */
+function openDoc(d, kind){
+  const kinds = S.docs?.data?.kinds || S.gar?.data?.doc_kinds || ["Tax token", "Registration", "Driving licence", "Other"];
+  const dlg = $("#dlg"), isNew = !d;
+  const custom = isNew && kind === "";      // "New document": the owner names it
+  d = d || {kind: kind || "Other", title: "", number: "", issue: "", expiry: "", remind_days: 30, note: "", files: []};
   dlg.classList.remove("daydlg");
   const pending = [];
-  dlg.innerHTML = `<div class="dlg-h"><h2>${isNew ? "Add a paper" : esc(d.title || d.kind)}</h2><button class="close" id="gd-x" aria-label="Close">&times;</button></div>
+  const opts = (kinds.includes(d.kind) ? kinds : [...kinds, d.kind]).map(k => `<option ${k === d.kind && !custom ? "selected" : ""}>${esc(k)}</option>`).join("");
+  dlg.innerHTML = `<div class="dlg-h"><h2>${isNew ? (custom ? "New document" : "Add " + esc(d.kind)) : esc(d.title || d.kind)}</h2><button class="close" id="gd-x" aria-label="Close">&times;</button></div>
     <div class="dlg-b form gform">
-      <div class="g2"><label>Kind<select id="gd-kind">${G.doc_kinds.map(k => `<option ${k === d.kind ? "selected" : ""}>${k}</option>`).join("")}</select></label>
-        <label>Name <span>optional</span><input id="gd-title" value="${esc(d.title)}" placeholder="Tax token 2027"></label></div>
-      <label>Number<input id="gd-num" value="${esc(d.number)}" placeholder="card / policy / token number"></label>
-      <div class="g2"><label>Issued<input type="date" id="gd-issue" value="${d.issue || ""}"></label>
-        <label>Expires<input type="date" id="gd-exp" value="${d.expiry || ""}"></label></div>
-      <div class="row gquick" id="gd-quick">${[["+1 year", 364], ["+6 months", 182], ["+117 days (JoyRide service)", 117]].map(([l, n]) => `<button type="button" class="btn small" data-plus="${n}">${l}</button>`).join("")}</div>
+      <div class="g2"><label>Type<select id="gd-kind">${opts}<option value="__new" ${custom ? "selected" : ""}>Other type (write it)...</option></select></label>
+        <label>Name <span>optional</span><input id="gd-title" value="${esc(d.title)}" placeholder="${custom ? "Bike purchase receipt" : esc(d.kind) + " 2027"}"></label></div>
+      <label id="gd-newk" style="${custom ? "" : "display:none"}">Document type<input id="gd-kname" placeholder="e.g. Insurance, NID, Purchase receipt"></label>
+      <label>Number <span>optional</span><input id="gd-num" value="${esc(d.number)}" placeholder="licence / token / registration number"></label>
+      <div class="g2"><label>Issued <span>optional</span><input type="date" id="gd-issue" value="${d.issue || ""}"></label>
+        <label>Expires <span>optional</span><input type="date" id="gd-exp" value="${d.expiry || ""}"></label></div>
+      <div class="row gquick" id="gd-quick">${[["+1 year", 364], ["+6 months", 182], ...(/joyride/i.test(d.kind) ? [["+117 days (JoyRide service)", 117]] : [])].map(([l, n]) => `<button type="button" class="btn small" data-plus="${n}">${l}</button>`).join("")}</div>
       <label>Remind me this many days before<input type="number" id="gd-rem" min="0" max="365" value="${d.remind_days}"></label>
       <label>Note<textarea id="gd-note" rows="2">${esc(d.note || "")}</textarea></label>
-      <div class="gfiles">${(d.files || []).map(fileTile).join("")}<label class="gupload">${gi("upload")}<span>Photo of the paper</span><input type="file" id="gd-files" multiple accept="image/*,application/pdf"></label></div>
+      <div class="gfiles">${(d.files || []).map(fileTile).join("")}<label class="gupload">${gi("upload")}<span>Add photo / PDF</span><input type="file" id="gd-files" multiple accept="image/*,application/pdf,.doc,.docx,.xls,.xlsx,.txt"></label></div>
       <div class="row"><button class="btn primary" id="gd-save">Save</button>${isNew ? "" : `<button class="btn danger" id="gd-del">${ui("trash")} Delete</button>`}</div></div>`;
   if (!dlg.open) dlg.showModal();
   $("#gd-x").onclick = () => dlg.close();
+  $("#gd-kind").onchange = () => { const n = $("#gd-kind").value === "__new"; $("#gd-newk").style.display = n ? "" : "none"; if (n) $("#gd-kname").focus(); };
   dlg.querySelectorAll("[data-plus]").forEach(b => b.onclick = () => { const base = $("#gd-issue").value || todayIso();
     const t0 = new Date(base + "T12:00"); t0.setDate(t0.getDate() + +b.dataset.plus); $("#gd-exp").value = isoDay(t0.getTime() / 1000); if (!$("#gd-issue").value) $("#gd-issue").value = base; });
-  $("#gd-files").onchange = ev => { pending.push(...ev.target.files); toast(`${pending.length} file${pending.length > 1 ? "s" : ""} will be added when you save`); };
+  $("#gd-files").onchange = ev => { const lab = ev.target.closest(".gupload");
+    for (const f of ev.target.files) { pending.push(f); lab.insertAdjacentHTML("beforebegin", `<span class="gft new">${gi("doc")}<span>${esc(f.name)}</span></span>`); }
+    ev.target.value = ""; };
   dlg.querySelectorAll("[data-fdel]").forEach(b => b.onclick = async ev => { ev.preventDefault(); ev.stopPropagation();
     if (!(await ask("Delete this file?"))) return; await api(`/api/garage/files/${b.dataset.fdel}`, {method: "DELETE"}); b.closest(".gft").remove(); });
   $("#gd-save").onclick = async () => {
-    const b = {kind: $("#gd-kind").value, title: $("#gd-title").value.trim() || $("#gd-kind").value, number: $("#gd-num").value.trim(),
+    const k = $("#gd-kind").value === "__new" ? $("#gd-kname").value.trim() : $("#gd-kind").value;
+    if (!k) { $("#gd-kname").focus(); toast("Write what kind of document it is"); return; }
+    const b = {kind: k, title: $("#gd-title").value.trim() || k, number: $("#gd-num").value.trim(),
                issue: $("#gd-issue").value, expiry: $("#gd-exp").value, remind_days: +$("#gd-rem").value || 0, note: $("#gd-note").value.trim()};
     try {
       const r = await api(isNew ? "/api/garage/docs" : `/api/garage/docs/${d.id}`, {method: isNew ? "POST" : "PATCH", body: b});
       if (pending.length) await uploadFiles(pending, {doc_id: isNew ? r.id : d.id});
-      dlg.close(); toast("Saved"); gRefresh();
+      dlg.close(); toast("Saved"); docsRefresh();
     } catch(e) { toast(e.message); }
   };
-  if (!isNew) $("#gd-del").onclick = async () => { if (!(await ask(`Delete "${d.title || d.kind}" and its files?`))) return; await api(`/api/garage/docs/${d.id}`, {method: "DELETE"}); dlg.close(); gRefresh(); };
+  if (!isNew) $("#gd-del").onclick = async () => { if (!(await ask(`Delete "${d.title || d.kind}" and its files?`))) return; await api(`/api/garage/docs/${d.id}`, {method: "DELETE"}); dlg.close(); docsRefresh(); };
 }
 
 /* ---------- files + Drive backup ---------- */
@@ -5762,6 +5795,116 @@ async function gFiles(G){
   $("#g-rnow").onclick = async () => { const b = $("#g-rnow"); b.disabled = true; b.textContent = "Copying...";
     try { const r = await api("/api/garage/drive", {method: "POST"}); toast(r.ok ? "Copied to Google Drive" : (r.error || r.why || "Failed"), 7000); } catch(e) { toast(e.message); }
     gRefresh(); };
+}
+
+/* ======================================================================
+   Documents: the bike's and rider's papers (tax token, registration, driving licence and
+   any other the owner adds), each with its photos / PDFs. One tap opens a file, one tap
+   downloads it. Same store as Garage (garage_docs + garage_files), so expiry reminders still work.
+   ====================================================================== */
+const DOC_QUICK = ["Tax token", "Registration", "Driving licence"];
+const fileUrl = (f, dl) => `/api/garage/files/${f.id}${dl ? "?download=1" : ""}`;
+const fileExt = f => ((f.name || "").match(/\.([a-z0-9]{1,5})$/i) || [, ""])[1].toUpperCase();
+const isImg = f => /^image\//.test(f.mime || "");
+const docState = d => d.days_left == null ? "ok" : d.days_left <= 0 ? "due" : d.days_left <= d.remind_days ? "soon" : "ok";
+async function loadDocs(force){
+  if (S.docs?.data && !force) return S.docs.data;
+  S.docs = S.docs || {};
+  S.docs.data = await api("/api/garage/docs");
+  return S.docs.data;
+}
+async function docsRefresh(){ if (S.docs) S.docs.data = null; if (S.gar) { S.gar.data = null; S.gar.files = null; }
+  if ($("#panel").dataset.tab === "garage") renderGarage(true); else await renderDocs(true); }
+async function renderDocs(force){
+  const pane = $("#tab-docs");
+  S.docs = Object.assign({q: ""}, S.docs || {});
+  if (!S.docs.data) pane.innerHTML = `<div class="pghead"><h2>Documents</h2></div><div class="empty">Loading...</div>`;
+  let D;
+  try { D = await loadDocs(force); } catch(e) { pane.innerHTML = `<div class="pghead"><h2>Documents</h2></div><div class="problem">${esc(e.message)}</div>`; return; }
+  const order = k => { const i = D.kinds.indexOf(k); return i < 0 ? 99 : i; };
+  const docs = D.docs.slice().sort((a, b) => order(a.kind) - order(b.kind) || (b.expiry || "").localeCompare(a.expiry || "") || a.id - b.id);
+  const have = new Set(docs.map(d => d.kind));
+  const nfiles = docs.reduce((n, d) => n + d.files.length, 0);
+  pane.innerHTML = `<div class="pghead"><h2>Documents</h2><span>${docs.length ? `${docs.length} document${docs.length > 1 ? "s" : ""} · ${nfiles} file${nfiles === 1 ? "" : "s"}` : ""}</span></div>
+    <div class="dquick">${DOC_QUICK.filter(k => !have.has(k)).map(k => `<button class="btn small" data-dq="${esc(k)}">${gi("plus")} ${esc(k)}</button>`).join("")}
+      <button class="btn small primary" data-dq="">${gi("plus")} New document</button></div>
+    ${docs.length > 4 ? `<input class="dsearch" id="d-q" type="search" placeholder="Search documents" value="${esc(S.docs.q)}">` : ""}
+    <div id="dlist"></div>
+    <p class="gsmall dfoot">Files are kept on the TagTrail board${D.files_mb != null ? ` (${D.files_mb} MB)` : ""} and copied to Google Drive with the daily backup if it is set up (Garage &rsaquo; Files). Add an expiry date to get a reminder before a paper runs out.</p>`;
+  pane.querySelectorAll("[data-dq]").forEach(b => b.onclick = () => openDoc(null, b.dataset.dq || ""));
+  const q = $("#d-q");
+  if (q) q.oninput = () => { S.docs.q = q.value; drawDocList(docs); };
+  drawDocList(docs);
+}
+function drawDocList(docs){
+  const box = $("#dlist"), q = (S.docs.q || "").trim().toLowerCase();
+  const list = q ? docs.filter(d => [d.title, d.kind, d.number, d.note, ...d.files.map(f => f.name)].join(" ").toLowerCase().includes(q)) : docs;
+  if (!docs.length) {
+    box.innerHTML = `<div class="rcard gempty">${gi("doc")}<h3>Keep your papers here</h3>
+      <p>Tax token, registration, driving licence, insurance or anything else. Add a photo or PDF of each and open it with one tap when you need it.</p></div>`;
+    return;
+  }
+  if (!list.length) { box.innerHTML = `<div class="empty">Nothing matches "${esc(S.docs.q)}".</div>`; return; }
+  box.innerHTML = list.map(docCard).join("");
+  box.querySelectorAll("[data-dopen]").forEach(b => b.onclick = ev => { ev.preventDefault(); const d = docs.find(x => x.id === +b.dataset.dopen);
+    openFile(d.files[+(b.dataset.fi || 0)], d); });
+  box.querySelectorAll("[data-ddl]").forEach(b => b.onclick = ev => { ev.preventDefault(); const d = docs.find(x => x.id === +b.dataset.ddl);
+    downloadFiles(b.dataset.fi != null ? [d.files[+b.dataset.fi]] : d.files); });
+  box.querySelectorAll("[data-dadd]").forEach(b => b.onclick = () => pickFiles({doc_id: +b.dataset.dadd}, docsRefresh));
+  box.querySelectorAll("[data-dedit]").forEach(b => b.onclick = () => openDoc(docs.find(x => x.id === +b.dataset.dedit)));
+}
+function docCard(d){
+  const st = docState(d), f0 = d.files[0];
+  const exp = d.expiry ? (d.days_left < 0 ? `Expired ${gDate(d.expiry)}` : `Valid till ${gDate(d.expiry)}`) : "";
+  const tile = (f, i) => `<div class="dtile"><a href="${fileUrl(f)}" data-dopen="${d.id}" data-fi="${i}" title="Open ${esc(f.name)}">
+      ${isImg(f) ? `<img src="${fileUrl(f)}" alt="" loading="lazy">` : `${gi("doc")}<em>${esc(fileExt(f) || "FILE")}</em>`}<span>${esc(f.name)}</span></a>
+      <button class="dtdl" data-ddl="${d.id}" data-fi="${i}" aria-label="Download ${esc(f.name)}" title="Download">${gi("download")}</button></div>`;
+  return `<article class="dcard ${st}">
+    <div class="dtop"><span class="mi">${gi("doc")}</span>
+      <span class="mt"><b>${esc(d.title || d.kind)}</b><span>${esc(d.kind)}${d.number ? " · " + esc(d.number) : ""}</span>${exp ? `<span>${exp}${d.days_left >= 0 ? ` · ${d.days_left} days left` : ""}</span>` : ""}</span>
+      ${d.expiry ? `<span class="gst ${st}">${st === "due" ? (d.days_left < 0 ? "Expired" : "Today") : st === "soon" ? "Soon" : "Valid"}</span>` : ""}
+      <button class="dedit" data-dedit="${d.id}" aria-label="Edit ${esc(d.title || d.kind)}" title="Edit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13.5 6.5 4 4"/></svg></button></div>
+    ${d.files.length ? `<div class="dtiles">${d.files.map(tile).join("")}</div>` : `<div class="dnofile">No file yet. Add a photo or PDF of it.</div>`}
+    <div class="dact">
+      ${f0 ? `<a class="btn small primary" href="${fileUrl(f0)}" data-dopen="${d.id}" data-fi="0">${gi("eye")}Open</a>
+        <a class="btn small" href="${fileUrl(f0, 1)}" data-ddl="${d.id}">${gi("download")}Download${d.files.length > 1 ? " all" : ""}</a>` : ""}
+      <button class="btn small${f0 ? "" : " primary"}" data-dadd="${d.id}">${gi("upload")}Add file</button></div>
+  </article>`;
+}
+/* one tap: pictures open right here (zoom, swipe between pages of the same paper); PDFs and the rest
+   open in the phone's own viewer (Android app) or a new browser tab */
+function openFile(f, d){
+  if (!f) return;
+  if (isImg(f)) return viewImages(d ? d.files.filter(isImg) : [f], f, d);
+  const app = window.TagTrailApp;
+  if (app && typeof app.openFile === "function") { app.openFile(location.origin + fileUrl(f), f.name, f.mime || ""); toast("Opening " + f.name + "..."); return; }
+  if (app) { downloadFiles([f]); toast("Saved to Downloads - tap the notification to open it. Update the TagTrail app to open files straight away.", 7000); return; }
+  window.open(fileUrl(f), "_blank", "noopener");
+}
+function downloadFiles(files){
+  files.filter(Boolean).forEach((f, i) => setTimeout(() => {
+    const a = document.createElement("a"); a.href = fileUrl(f, 1); a.download = f.name; document.body.appendChild(a); a.click(); a.remove();
+  }, i * 400));
+}
+function viewImages(list, cur, d){
+  const v = $("#viewer"); let i = Math.max(0, list.indexOf(cur));
+  const draw = () => { const f = list[i];
+    v.innerHTML = `<div class="vbar"><b>${esc(d ? d.title || d.kind : f.name)}<small>${esc(f.name)}${list.length > 1 ? ` · ${i + 1} / ${list.length}` : ""}</small></b>
+        <a class="vbtn" href="${fileUrl(f, 1)}" id="v-dl" aria-label="Download">${gi("download")}</a><button class="vbtn" id="v-x" aria-label="Close">&times;</button></div>
+      <div class="vimg"><img src="${fileUrl(f)}" alt="${esc(f.name)}"></div>
+      ${list.length > 1 ? `<button class="vnav vp" id="v-p" aria-label="Previous">&lsaquo;</button><button class="vnav vn" id="v-n" aria-label="Next">&rsaquo;</button>` : ""}`;
+    $("#v-x").onclick = () => v.close();
+    $("#v-dl").onclick = ev => { ev.preventDefault(); downloadFiles([f]); };
+    if (list.length > 1) { $("#v-p").onclick = () => { i = (i + list.length - 1) % list.length; draw(); }; $("#v-n").onclick = () => { i = (i + 1) % list.length; draw(); }; }
+    const img = v.querySelector(".vimg img"); img.onclick = () => img.classList.toggle("zoom");
+  };
+  draw();
+  if (!v.open) v.showModal();
+  let x0 = null;
+  v.ontouchstart = e => { x0 = e.touches.length === 1 ? e.touches[0].clientX : null; };
+  v.ontouchend = e => { if (x0 == null || list.length < 2 || v.querySelector(".zoom")) return; const dx = e.changedTouches[0].clientX - x0;
+    if (Math.abs(dx) > 60) { i = (i + (dx < 0 ? 1 : list.length - 1)) % list.length; draw(); } };
+  v.onkeydown = e => { if (list.length < 2) return; if (e.key === "ArrowRight") { i = (i + 1) % list.length; draw(); } if (e.key === "ArrowLeft") { i = (i + list.length - 1) % list.length; draw(); } };
 }
 
 /* ---------- theft mode (front page) ---------- */
@@ -5839,7 +5982,7 @@ function addSettingsSearch(){
 }
 { const _rs = renderSettings; renderSettings = function(){ const r = _rs.apply(this, arguments); try { addSettingsSearch(); } catch(e) { console.error(e); } return r; }; }
 
-const PAGES = new Set(["devices", "reports", "garage", "alerts", "me", "places", "settings", "system", "notify"]);
+const PAGES = new Set(["devices", "reports", "garage", "docs", "alerts", "me", "places", "settings", "system", "notify"]);
 const SUB = {play: ["trail", "Playback"], places: ["me", "Places & geofences"], settings: ["me", "Settings"], system: ["me", "System health"], notify: ["me", "Notifications"]};
 const BACK_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m15 5-7 7 7 7"/></svg>';
 function switchTab(name){
@@ -5869,6 +6012,7 @@ function switchTab(name){
   if (name === "devices") renderDevices();
   if (name === "reports") renderReports();
   if (name === "garage") renderGarage();
+  if (name === "docs") renderDocs();
   if (name === "me") renderMe();
   if (name === "notify") renderNotify();
   if (prev !== name) setTimeout(() => map.invalidateSize(), 60);
@@ -6102,9 +6246,11 @@ setInterval(checkVersion, 60000);
   checkVersion();
   // opened from a notification (tagtrail://alerts deep link) -> show the Alerts page
   if (location.hash === "#alerts") switchTab("alerts");
+  if (location.hash === "#documents") switchTab("docs");
 })();
 window.addEventListener("hashchange", () => {
   if (location.hash === "#alerts") switchTab("alerts");
+  if (location.hash === "#documents") switchTab("docs");
 });
 </script>
 </body>

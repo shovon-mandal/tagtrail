@@ -56,7 +56,7 @@ GPS trackers are read through a [Traccar](https://www.traccar.org/) server - the
 - **The spreadsheet's numbers, live**: last and previous fuel, mileage now / full-to-full / average (km per litre), km on the engine oil and how far you usually go, last and next servicing, JoyRide services, cost per km, spend per month and per kind.
 - **GPS odometer**: the last odometer you wrote + the km the GPS tracker drove since.
 - **Service reminders** by km and / or days (engine oil, servicing, chain, air filter, spark plug, brake pads, tyres, or your own), with progress bars and a phone reminder once a day.
-- **Papers**: tax token, fitness, registration, insurance, licence, JoyRide card - reminder 30, 7 and 1 days before expiry and on the day.
+- **Documents tab** (bottom bar): tax token, registration, driving licence and any other document you add (type your own kind, e.g. NID or purchase receipt). Attach photos / PDFs, **open with one tap** (pictures in a full-screen viewer, PDFs in the phone's own viewer in the Android app 1.7+) and **download** one file or all. Optional number and expiry date - reminder 30, 7 and 1 days before expiry and on the day.
 - **Files**: receipts, warranty cards and photos of papers kept on the board, attached to an entry or a paper.
 - **Riding score** 0-100 per trip and per day (hard braking, fast starts, speeding, night riding), in Reports and the Garage.
 - **Google Drive backup** of the database and files every day (rclone).
