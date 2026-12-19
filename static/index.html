@@ -501,7 +501,21 @@ input.tgl:checked{background:var(--river)} input.tgl:checked::after{left:21px}
 .dact{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
 .dedit{flex:none;width:34px;height:34px;margin:-4px -4px 0 0;border:0;border-radius:99px;background:none;color:var(--ink-2);display:grid;place-items:center;cursor:pointer}
 .dedit svg{width:18px;height:18px} .dedit:hover{background:var(--mist)}
-.dfoot{margin:4px 2px 20px} .dhint{margin:-4px 2px 12px}
+.dfoot{margin:4px 2px 20px}
+.dopenbar{display:flex;gap:8px;overflow-x:auto;margin:0 -2px 12px;padding:2px;scrollbar-width:none} .dopenbar::-webkit-scrollbar{display:none}
+.dob{flex:none;display:flex;align-items:center;gap:7px;border:1px solid var(--river);background:var(--river-soft);color:var(--river);border-radius:12px;padding:9px 14px;font:600 14px/1.1 inherit;cursor:pointer;max-width:70vw}
+.dob svg{width:17px;height:17px;flex:none} .dob span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dob.due{border-color:var(--signal);color:var(--signal);background:color-mix(in srgb,var(--signal) 10%,var(--surface))} .dob.soon{border-color:#e9b44c}
+.dprev{position:relative;display:flex;align-items:flex-start;justify-content:center;height:190px;margin-top:10px;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--mist);color:var(--river);text-decoration:none}
+.dprev>img{width:100%;height:100%;object-fit:cover;object-position:top} .dprev>svg{width:40px;height:40px;margin-top:60px}
+.dprev em{position:absolute;top:110px;font-style:normal;font-weight:700}
+.dpthumb{display:flex;align-items:center;justify-content:center;width:100%;height:100%;flex-direction:column;gap:2px} .dprev .dpthumb>svg{width:40px;height:40px}
+.dpthumb.on{background:#fff} .dpthumb img{width:100%;height:100%;object-fit:cover;object-position:top}
+.dprevtag{position:absolute;right:8px;bottom:8px;background:rgba(15,23,42,.72);color:#fff;font-size:11.5px;font-weight:700;border-radius:99px;padding:3px 9px}
+.dtile .dpthumb{height:80px} .dtile .dpthumb.on{height:80px}
+#viewer .vpages{flex:1;overflow:auto;display:flex;flex-direction:column;align-items:center;gap:10px;padding:8px 8px 24px;-webkit-overflow-scrolling:touch}
+#viewer .vpage{background:#fff;box-shadow:0 2px 12px rgba(0,0,0,.5);flex:none}
+#viewer .vload{margin:auto;text-align:center;opacity:.85} #viewer .vload .btn{color:var(--ink)} .dhint{margin:-4px 2px 12px}
 .ddet{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px 14px;margin:10px 0 0;padding:10px 12px;border-radius:12px;background:var(--mist)}
 .ddet div{min-width:0} .ddet dt{font-size:11px;color:var(--ink-2)} .ddet dd{margin:0;font-size:13px;font-weight:600;overflow-wrap:anywhere}
 .dold{margin-top:8px;font-size:12.5px;color:var(--ink-2)} .dold summary{cursor:pointer} .dold .dtile{opacity:.75}
@@ -5822,6 +5836,37 @@ const DOC_QUICK = ["Tax token", "Registration", "Driving licence"];
 const fileUrl = (f, dl) => `/api/garage/files/${f.id}${dl ? "?download=1" : ""}`;
 const fileExt = f => ((f.name || "").match(/\.([a-z0-9]{1,5})$/i) || [, ""])[1].toUpperCase();
 const isImg = f => /^image\//.test(f.mime || "");
+const isPdf = f => /pdf$/i.test(f.mime || "") || /\.pdf$/i.test(f.name || "");
+/* PDFs are drawn by pdf.js (static/vendor/pdfjs), so they open inside TagTrail - the app too */
+let _pdfjs = null;
+function pdfjs(){
+  return _pdfjs || (_pdfjs = import("/static/vendor/pdfjs/pdf.min.js").then(m => {
+    m.GlobalWorkerOptions.workerSrc = "/static/vendor/pdfjs/pdf.worker.min.js"; return m; }).catch(e => { _pdfjs = null; throw e; }));
+}
+const _pdfDocs = new Map();
+function pdfDoc(f){
+  if (!_pdfDocs.has(f.id)) _pdfDocs.set(f.id, pdfjs().then(m => m.getDocument({url: fileUrl(f), isEvalSupported: false}).promise)
+    .catch(e => { _pdfDocs.delete(f.id); throw e; }));
+  return _pdfDocs.get(f.id);
+}
+async function drawPage(doc, n, canvas, cssWidth){
+  const page = await doc.getPage(n), v1 = page.getViewport({scale: 1});
+  const scale = cssWidth / v1.width, dpr = Math.min(window.devicePixelRatio || 1, 3), vp = page.getViewport({scale: scale * dpr});
+  canvas.width = Math.floor(vp.width); canvas.height = Math.floor(vp.height);
+  canvas.style.width = cssWidth + "px"; canvas.style.height = Math.floor(vp.height / dpr) + "px";
+  await page.render({canvasContext: canvas.getContext("2d"), viewport: vp}).promise;
+}
+/* first page of each PDF on its card (drawn once, kept as a picture) */
+const _thumbs = new Map();
+async function pdfThumbs(root){
+  for (const el of root.querySelectorAll("[data-pthumb]")) {
+    const id = +el.dataset.pthumb, f = {id, name: "x.pdf"};
+    try {
+      if (!_thumbs.has(id)) { const c = document.createElement("canvas"); await drawPage(await pdfDoc(f), 1, c, 360); _thumbs.set(id, c.toDataURL("image/jpeg", .82)); }
+      el.innerHTML = `<img src="${_thumbs.get(id)}" alt="">`; el.classList.add("on");
+    } catch(e) { /* leave the PDF icon */ }
+  }
+}
 const docState = d => d.days_left == null ? "ok" : d.days_left <= 0 ? "due" : d.days_left <= d.remind_days ? "soon" : "ok";
 async function loadDocs(force){
   if (S.docs?.data && !force) return S.docs.data;
@@ -5842,6 +5887,8 @@ async function renderDocs(force){
   const have = new Set(docs.map(d => d.kind));
   const nfiles = docs.reduce((n, d) => n + d.files.length, 0);
   pane.innerHTML = `<div class="pghead"><h2>Documents</h2><span>${docs.length ? `${docs.length} document${docs.length > 1 ? "s" : ""} · ${nfiles} file${nfiles === 1 ? "" : "s"}` : ""}</span></div>
+    ${docs.some(d => d.files.some(f => !f.replaced)) ? `<div class="dopenbar">${docs.filter(d => d.files.some(f => !f.replaced)).map(d =>
+      `<button class="dob ${docState(d)}" data-qo="${d.id}">${gi(d.files.find(f => !f.replaced) && isPdf(d.files.find(f => !f.replaced)) ? "doc" : "eye")}<span>${esc(d.title || d.kind)}</span></button>`).join("")}</div>` : ""}
     <div class="dquick">${DOC_QUICK.filter(k => !have.has(k)).map(k => `<button class="btn small" data-dq="${esc(k)}">${gi("plus")} ${esc(k)}</button>`).join("")}
       <button class="btn small" data-dq="">${gi("plus")} New document</button>
       <button class="btn small primary" id="d-pdf">${gi("upload")} Add from PDF</button></div>
@@ -5851,6 +5898,7 @@ async function renderDocs(force){
     <p class="gsmall dfoot">Files are kept on the TagTrail board${D.files_mb != null ? ` (${D.files_mb} MB)` : ""} and copied to Google Drive with the daily backup if it is set up (Garage &rsaquo; Files). Add an expiry date to get a reminder before a paper runs out.</p>`;
   pane.querySelectorAll("[data-dq]").forEach(b => b.onclick = () => openDoc(null, b.dataset.dq || ""));
   $("#d-pdf").onclick = () => pickDocFile({}, "Reading the PDF...");
+  pane.querySelectorAll("[data-qo]").forEach(b => b.onclick = () => { const d = docs.find(x => x.id === +b.dataset.qo); openFile(d.files.find(f => !f.replaced), d); });
   const q = $("#d-q");
   if (q) q.oninput = () => { S.docs.q = q.value; drawDocList(docs); };
   drawDocList(docs);
@@ -5865,6 +5913,7 @@ function drawDocList(docs){
   }
   if (!list.length) { box.innerHTML = `<div class="empty">Nothing matches "${esc(S.docs.q)}".</div>`; return; }
   box.innerHTML = list.map(docCard).join("");
+  pdfThumbs(box);
   box.querySelectorAll("[data-dopen]").forEach(b => b.onclick = ev => { ev.preventDefault(); const d = docs.find(x => x.id === +b.dataset.dopen);
     openFile(d.files[+(b.dataset.fi || 0)], d); });
   box.querySelectorAll("[data-ddl]").forEach(b => b.onclick = ev => { ev.preventDefault(); const d = docs.find(x => x.id === +b.dataset.ddl);
@@ -5878,7 +5927,7 @@ function docCard(d){
   const det = Object.entries(d.details || {});
   const exp = d.expiry ? (d.days_left < 0 ? `Expired ${gDate(d.expiry)}` : `Valid till ${gDate(d.expiry)}`) : "";
   const tile = (f, i) => `<div class="dtile"><a href="${fileUrl(f)}" data-dopen="${d.id}" data-fi="${i}" title="Open ${esc(f.name)}">
-      ${isImg(f) ? `<img src="${fileUrl(f)}" alt="" loading="lazy">` : `${gi("doc")}<em>${esc(fileExt(f) || "FILE")}</em>`}<span>${esc(f.name)}</span></a>
+      ${isImg(f) ? `<img src="${fileUrl(f)}" alt="" loading="lazy">` : isPdf(f) ? `<span class="dpthumb sm" data-pthumb="${f.id}">${gi("doc")}<em>PDF</em></span>` : `${gi("doc")}<em>${esc(fileExt(f) || "FILE")}</em>`}<span>${esc(f.name)}</span></a>
       <button class="dtdl" data-ddl="${d.id}" data-fi="${i}" aria-label="Download ${esc(f.name)}" title="Download">${gi("download")}</button></div>`;
   return `<article class="dcard ${st}">
     <div class="dtop"><span class="mi">${gi("doc")}</span>
@@ -5886,7 +5935,11 @@ function docCard(d){
       ${d.expiry ? `<span class="gst ${st}">${st === "due" ? (d.days_left < 0 ? "Expired" : "Today") : st === "soon" ? "Soon" : "Valid"}</span>` : ""}
       <button class="dedit" data-dedit="${d.id}" aria-label="Edit ${esc(d.title || d.kind)}" title="Edit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13.5 6.5 4 4"/></svg></button></div>
     ${det.length ? `<dl class="ddet">${det.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl>` : ""}
-    ${cur.length ? `<div class="dtiles">${cur.map(f => tile(f, d.files.indexOf(f))).join("")}</div>` : `<div class="dnofile">No file yet. Add a PDF or photo of it.</div>`}
+    ${f0 ? `<a class="dprev" href="${fileUrl(f0)}" data-dopen="${d.id}" data-fi="${d.files.indexOf(f0)}" aria-label="Open ${esc(d.title || d.kind)}">
+        ${isImg(f0) ? `<img src="${fileUrl(f0)}" alt="" loading="lazy">` : isPdf(f0) ? `<span class="dpthumb" data-pthumb="${f0.id}">${gi("doc")}</span>` : `${gi("doc")}<em>${esc(fileExt(f0) || "FILE")}</em>`}
+        <span class="dprevtag">${isPdf(f0) ? "PDF" : esc(fileExt(f0) || "")}${cur.length > 1 ? ` · ${cur.length} files` : ""}</span></a>` : ""}
+    ${cur.length > 1 ? `<div class="dtiles">${cur.slice(1).map(f => tile(f, d.files.indexOf(f))).join("")}</div>` : ""}
+    ${cur.length ? "" : `<div class="dnofile">No file yet. Add a PDF or photo of it.</div>`}
     ${old.length ? `<details class="dold"><summary>Older versions (${old.length})</summary><div class="dtiles">${old.map(f => tile(f, d.files.indexOf(f))).join("")}</div></details>` : ""}
     <div class="dact">
       ${f0 ? `<a class="btn small primary" href="${fileUrl(f0)}" data-dopen="${d.id}" data-fi="${d.files.indexOf(f0)}">${gi("eye")}Open</a>
@@ -5901,6 +5954,7 @@ function docCard(d){
 function openFile(f, d){
   if (!f) return;
   if (isImg(f)) { const L = d ? d.files.filter(x => isImg(x) && (!x.replaced || x === f)) : [f]; return viewImages(L, f, d); }
+  if (isPdf(f)) return viewPdf(f, d);
   const app = window.TagTrailApp;
   if (app && typeof app.openFile === "function") { app.openFile(location.origin + fileUrl(f), f.name, f.mime || ""); toast("Opening " + f.name + "..."); return; }
   if (app) { downloadFiles([f]); toast("Saved to Downloads - tap the notification to open it. Update the TagTrail app to open files straight away.", 7000); return; }
@@ -5933,6 +5987,37 @@ function downloadFiles(files){
   files.filter(Boolean).forEach((f, i) => setTimeout(() => {
     const a = document.createElement("a"); a.href = fileUrl(f, 1); a.download = f.name; document.body.appendChild(a); a.click(); a.remove();
   }, i * 400));
+}
+async function viewPdf(f, d){
+  const v = $("#viewer"); let zoom = 1, doc = null, gen = 0;
+  const app = window.TagTrailApp;
+  v.innerHTML = `<div class="vbar"><b>${esc(d ? d.title || d.kind : f.name)}<small id="v-sub">${esc(f.name)}</small></b>
+      <button class="vbtn" id="v-zo" aria-label="Zoom out">&minus;</button><button class="vbtn" id="v-zi" aria-label="Zoom in">+</button>
+      <a class="vbtn" href="${fileUrl(f, 1)}" id="v-dl" aria-label="Download">${gi("download")}</a><button class="vbtn" id="v-x" aria-label="Close">&times;</button></div>
+    <div class="vpages" id="v-pages"><div class="vload">Opening...</div></div>`;
+  if (!v.open) v.showModal();
+  v.ontouchstart = v.ontouchend = v.onkeydown = null;
+  $("#v-x").onclick = () => v.close();
+  $("#v-dl").onclick = ev => { ev.preventDefault(); downloadFiles([f]); };
+  const box = $("#v-pages");
+  const draw = async () => {
+    const my = ++gen, w = Math.max(200, (box.clientWidth - 16) * zoom);
+    box.innerHTML = "";
+    $("#v-sub").textContent = `${f.name} · ${doc.numPages} page${doc.numPages > 1 ? "s" : ""}${zoom !== 1 ? ` · ${Math.round(zoom * 100)}%` : ""}`;
+    for (let n = 1; n <= doc.numPages && my === gen; n++) {
+      const c = document.createElement("canvas"); c.className = "vpage"; box.appendChild(c);
+      await drawPage(doc, n, c, w);
+    }
+  };
+  $("#v-zi").onclick = () => { if (zoom < 4) { zoom *= 1.4; draw(); } };
+  box.ondblclick = () => { zoom = zoom > 1 ? 1 : 2.5; draw(); };        // double tap: zoom in / back
+  $("#v-zo").onclick = () => { if (zoom > .5) { zoom /= 1.4; draw(); } };
+  try { doc = await pdfDoc(f); await draw(); }
+  catch(e) {
+    box.innerHTML = `<div class="vload">This PDF could not be shown here.<br><br>
+      ${app && typeof app.openFile === "function" ? `<button class="btn" id="v-ext">Open in another app</button>` : `<a class="btn" href="${fileUrl(f)}" target="_blank" rel="noopener">Open in a new tab</a>`}</div>`;
+    const ext = $("#v-ext"); if (ext) ext.onclick = () => app.openFile(location.origin + fileUrl(f), f.name, f.mime || "");
+  }
 }
 function viewImages(list, cur, d){
   const v = $("#viewer"); let i = Math.max(0, list.indexOf(cur));
