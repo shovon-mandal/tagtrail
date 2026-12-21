@@ -55,10 +55,11 @@ public class AlertService extends Service {
     static final String K_SOUND = "alerts_sound";
     static final String K_VIBE  = "alerts_vibrate";
 
+    private static final long[] BUZZ = {0, 600, 250, 600, 250, 600};
     static final String CH_RUN = "tt_running";
 
-    static boolean flag(Context ctx, String k) {
-        return !ctx.getSharedPreferences(PREFS, MODE_PRIVATE).getString(k, "1").equals("0");
+    static boolean flag(Context ctx, String k) {           // sound is off until the owner switches it on
+        return !ctx.getSharedPreferences(PREFS, MODE_PRIVATE).getString(k, k.equals(K_SOUND) ? "0" : "1").equals("0");
     }
     static String key(Context ctx) {
         return (flag(ctx, K_POPUP) ? "p1" : "p0") + (flag(ctx, K_SOUND) ? "s1" : "s0") + (flag(ctx, K_VIBE) ? "v1" : "v0");
@@ -66,6 +67,7 @@ public class AlertService extends Service {
     static String chTheft(Context ctx) { return "tt_theft_" + key(ctx); }
     static String chAlert(Context ctx) { return "tt_alerts_" + key(ctx); }
     static String chInfo(Context ctx) { return "tt_info_" + key(ctx); }
+    static String chBuzz(Context ctx) { return "tt_buzz_" + key(ctx); }
     static String chQuiet(Context ctx) { return "tt_quiet_" + key(ctx); }
 
     private static final int RUN_ID = 1;
@@ -283,6 +285,16 @@ public class AlertService extends Service {
         quiet.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
         nm.createNotificationChannel(quiet);
 
+        // theft alerts without a sound: on top of the screen, with a long vibration that is felt in a pocket
+        NotificationChannel buzz = new NotificationChannel(chBuzz(ctx), "Theft alerts (vibrate, no sound)",
+                popup ? NotificationManager.IMPORTANCE_HIGH : NotificationManager.IMPORTANCE_DEFAULT);
+        buzz.setDescription("Moving while parked, engine on, riding without you - vibration only");
+        buzz.setSound(null, null);
+        buzz.enableVibration(vib);
+        if (vib) buzz.setVibrationPattern(BUZZ);
+        buzz.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
+        nm.createNotificationChannel(buzz);
+
         NotificationChannel info = new NotificationChannel(chInfo(ctx), "Reports and info", NotificationManager.IMPORTANCE_LOW);
         info.setDescription("Daily summary, weekly report, back online");
         info.setSound(null, null);
@@ -291,7 +303,7 @@ public class AlertService extends Service {
         // tidy away channels from other combinations
         for (NotificationChannel ch : nm.getNotificationChannels()) {
             String id = ch.getId();
-            if ((id.startsWith("tt_theft_") || id.startsWith("tt_alerts_") || id.startsWith("tt_info_") || id.startsWith("tt_quiet_"))
+            if ((id.startsWith("tt_theft_") || id.startsWith("tt_alerts_") || id.startsWith("tt_info_") || id.startsWith("tt_quiet_") || id.startsWith("tt_buzz_"))
                     && !id.endsWith(key(ctx))) nm.deleteNotificationChannel(id);
         }
     }
@@ -322,24 +334,28 @@ public class AlertService extends Service {
         String title = m.optString("title", "TagTrail");
         String msg = m.optString("message", "");
         int prio = m.optInt("priority", 3);
+        boolean theft = prio >= 4;               // theft and other urgent kinds, also when sent without a sound
         boolean vibrateOnly = false;             // TagTrail marks "silent" safety alerts with this tag
         JSONArray tags = m.optJSONArray("tags");
-        if (tags != null) for (int i = 0; i < tags.length(); i++) if ("tt_vibrate".equals(tags.optString(i))) vibrateOnly = true;
-        // Catching up after the phone was offline: a theft alert from the last 2 hours still rings, but
+        if (tags != null) for (int i = 0; i < tags.length(); i++) {
+            if ("tt_vibrate".equals(tags.optString(i))) vibrateOnly = true;
+            if ("tt_urgent".equals(tags.optString(i))) theft = true;
+        }
+        // Catching up after the phone was offline: a theft alert from the last 2 hours still alerts, but
         // only the first of the pile; everything else older than 10 minutes arrives without a sound.
         long now = System.currentTimeMillis(), age = now - m.optLong("time", now / 1000) * 1000;
         boolean hush = false;
         if (age > 600_000L) {
-            boolean urgent = prio >= 4 && !vibrateOnly && age < 7_200_000L;
+            boolean urgent = theft && age < 7_200_000L;
             hush = !urgent || now - lateRang < 60_000L;
             if (!hush) lateRang = now;
         }
-        String ch = hush ? chInfo(this) : vibrateOnly ? chQuiet(this) : prio >= 4 ? chTheft(this) : prio <= 2 ? chInfo(this) : chAlert(this);
+        String ch = hush ? chInfo(this) : vibrateOnly ? (theft ? chBuzz(this) : chQuiet(this)) : prio >= 4 ? chTheft(this) : prio <= 2 ? chInfo(this) : chAlert(this);
         int id = nextId++;
         Notification.Builder b = builder(ch)
                 .setSmallIcon(R.drawable.ic_stat_tagtrail)
-                .setColor(prio >= 4 && !vibrateOnly ? 0xFFDC2626 : 0xFF4F46E5)
-                .setCategory(prio >= 4 ? Notification.CATEGORY_ALARM : Notification.CATEGORY_STATUS)
+                .setColor(theft ? 0xFFDC2626 : 0xFF4F46E5)
+                .setCategory(theft ? Notification.CATEGORY_ALARM : Notification.CATEGORY_STATUS)
                 .setContentTitle(title)
                 .setContentText(msg)
                 .setStyle(new Notification.BigTextStyle().bigText(msg))
@@ -349,7 +365,7 @@ public class AlertService extends Service {
                 .setContentIntent(openAlerts(id));
         if (Build.VERSION.SDK_INT < 26) {        // channels do this on newer Android
             boolean popup = flag(this, K_POPUP);
-            b.setPriority(hush ? Notification.PRIORITY_LOW : prio >= 4 ? (popup ? Notification.PRIORITY_HIGH : Notification.PRIORITY_DEFAULT)
+            b.setPriority(hush ? Notification.PRIORITY_LOW : theft ? (popup ? Notification.PRIORITY_HIGH : Notification.PRIORITY_DEFAULT)
                     : vibrateOnly ? Notification.PRIORITY_DEFAULT
                     : prio <= 2 ? Notification.PRIORITY_LOW : Notification.PRIORITY_DEFAULT);
             int d = 0;

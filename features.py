@@ -937,7 +937,7 @@ def theft_mode(c):
 def start_theft_mode(c, device_id, hours=12):
     """One tap when the bike is stolen: Watch on, the tracker asked for its position and status
     and then checked fast, a live link to share with family or the police, and every movement,
-    engine and tracker alert rings loudly (even kinds that are off or vibrate-only).
+    engine and tracker alert reaches the phone (even kinds that are off).
     Ends by itself after `hours`, or with Stop."""
     import events, gps, secrets
     dev = db.get_device(c, device_id)

@@ -232,6 +232,11 @@ def init():
             c.execute("UPDATE settings SET value=? WHERE key='notify_prefs'", (json.dumps(prefs),))
             c.execute("UPDATE settings SET value='1' WHERE key='away_alert'")
             c.execute("INSERT INTO settings(key, value) VALUES ('notify_defaults_v3', '1')")
+        # 21 Dec 2026: no alert makes a sound any more, all vibrate - forget older sound choices once
+        if not c.execute("SELECT 1 FROM settings WHERE key='notify_defaults_v4'").fetchone():
+            c.execute("UPDATE settings SET value='{}' WHERE key='notify_sound'")
+            c.execute("UPDATE settings SET value='0' WHERE key='loud_alarm'")
+            c.execute("INSERT INTO settings(key, value) VALUES ('notify_defaults_v4', '1')")
         cols = [r[1] for r in c.execute("PRAGMA table_info(devices)")]
         if "removed" not in cols:
             c.execute("ALTER TABLE devices ADD COLUMN removed INTEGER NOT NULL DEFAULT 0")

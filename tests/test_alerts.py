@@ -227,7 +227,15 @@ class AlertCase(unittest.TestCase):
         self.run_for(1800, wobble)
         self.assertNotIn("exit", self.sent)
 
-    # -------------------------------------------------- must ring
+    def test_no_alert_makes_a_sound(self):
+        s = {"notify_sound": "{}", "loud_alarm": "0", "theft_mode": '{"until": 9999999999}'}
+        for event in [*events.GROUP_OF, "panic", None]:
+            silent = []
+            with mock.patch.object(events, "send_notification", lambda *a, **k: silent.append(k["silent"]) or True):
+                events.deliver({**s, "notify_url": "http://x/y"}, "t", "m", event)
+            self.assertEqual(silent, [True], event)
+
+    # -------------------------------------------------- must alert
     def test_pushed_away_with_engine_off(self):
         d = [0]
 
