@@ -1392,6 +1392,35 @@ nav.tabs.appnav button[aria-selected="true"]::before{background:var(--river-soft
 .replay:not(.open) .rskip,.replay:not(.open) .rpath,.replay:not(.open) .rlong{display:none!important}
 .replay.open .rmore{background:var(--river-soft);color:var(--river);border-color:transparent}
 
+/* Monitor on a phone: the map first */
+.handle #peekline{display:none}
+#fabmore{display:none}
+.nowicon.bikepin,.replayicon.bikepin{width:58px;height:40px;border:0;border-radius:0;background:none;box-shadow:none!important;animation:none}
+.bikepin .bikepic{position:relative;z-index:1;display:block;width:58px;height:40px;filter:drop-shadow(0 0 1px #fff) drop-shadow(0 0 1.5px #fff) drop-shadow(0 2px 2px rgba(0,0,0,.35))}
+.bikepin .bikepic.left{transform:scaleX(-1)}
+.bikepin::after{content:"";position:absolute;left:6px;right:6px;bottom:-5px;height:13px;border-radius:50%;background:color-mix(in srgb,var(--sc,var(--c)) 35%,transparent);border:2px solid var(--sc,var(--c))}
+.bikepin.st-alarm::after{animation:alarmRing 1s infinite}
+.bikepin .hdg{inset:auto;left:50%;top:50%;width:80px;height:80px;margin:-40px 0 0 -40px}
+.nowicon.bikepin .kind{transform:translate(-50%,10px)} .replayicon.bikepin .gname{transform:translate(-50%,11px)}
+body.replaying .nowicon.mine{opacity:.35}
+@media (max-width: 760px){
+  #fabmore{display:flex}
+  body:not(.fab-open) :is(#followbtn,#mebtn,.mapfab .zoomgrp){display:none!important}
+  body:not(.fab-open):not(.h-fab) .viewfab{display:none}
+  body.fab-open:not(.h-fab) .viewfab{right:64px}
+  body.sheet-mini .mapfab,body.panel-off .mapfab,.mapfab{top:calc(122px + env(safe-area-inset-top))!important}
+  #fabmore[aria-expanded="true"]{background:var(--river);color:#fff} #fabmore[aria-expanded="true"] small{color:#fff}
+  body.sheet-peek{--navh:0px}
+  .replay:not(.open) .rclip{width:32px;padding-left:9px;padding-right:0;overflow:hidden;white-space:nowrap;flex:none}      /* only its cross: the clock needs the room */
+  body.sheet-peek nav.tabs.appnav{transform:translateY(110%);visibility:hidden;pointer-events:none}
+  #panel.peek{height:calc(46px + env(safe-area-inset-bottom));overflow:hidden!important}
+  #panel.peek > :not(.handle){display:none!important}
+  #panel.peek .handle{padding:7px 14px 12px}
+  #panel.peek #peekline{display:flex;align-items:center;justify-content:center;gap:7px;margin-top:5px;font-size:13px;line-height:18px;color:var(--ink-2);white-space:nowrap;overflow:hidden}
+  #peekline b{color:var(--ink);overflow:hidden;text-overflow:ellipsis} #peekline i{width:8px;height:8px;border-radius:50%;background:var(--c);flex:none}
+  body.sheet-peek .replay{bottom:calc(56px + env(safe-area-inset-bottom))}
+}
+
 /* settings search */
 .setsearch{margin:12px 0}
 .setsearch input{width:100%;box-sizing:border-box;border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:12px;padding:10px 12px 10px 36px;font:inherit;font-size:15px;
@@ -1515,6 +1544,8 @@ nav.tabs.appnav button[aria-selected="true"]::before{background:var(--river-soft
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg><small>Center</small></button>
   <button class="round" id="mebtn" title="Where am I - and how far is the device">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg><small>You</small></button>
+  <button class="round" id="fabmore" aria-expanded="false" title="More map buttons">
+    <svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg><small>More</small></button>
   <div class="zoomgrp"><button id="zin" aria-label="Zoom in">+</button><button id="zout" aria-label="Zoom out">&minus;</button></div>
 </div>
 <div class="followchip" id="followchip" hidden></div>
@@ -1536,7 +1567,7 @@ nav.tabs.appnav button[aria-selected="true"]::before{background:var(--river-soft
 <dialog class="sheet" id="ask" style="width:min(400px,92vw)"></dialog>
 <dialog id="viewer" aria-label="Document"></dialog>
 <aside id="panel" aria-label="TagTrail" data-tab="trail">
-  <button class="handle" id="handle" aria-label="Resize panel"></button>
+  <button class="handle" id="handle" aria-label="Resize panel"><span id="peekline"></span></button>
   <div class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M5 25 C11 25 9 9 17 9 S23 21 27 7" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-dasharray="1 5.5"/><circle cx="27" cy="7" r="4" fill="#d1495b"/><circle cx="5" cy="25" r="3" fill="currentColor"/></svg>TagTrail</div>
   <div class="subhead" id="subhead"></div>
   <div class="trailhead" id="trailhead"><b>Showing</b><span>the path for this time - tap to change</span></div>
@@ -1656,7 +1687,29 @@ const ICONS = {
 };
 const iconSvg = (name, color="currentColor") => ICONS[name] && ICONS[name][1]
   ? `<svg viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name][1]}</svg>` : "";
-const devIcon = id => (S.devices.find(d => d.id === id) || {}).icon || "dot";
+const devIcon = id => (S.devices.find(d => d.id === id) || {}).icon || (isGps(id) ? "motorbike" : "dot");
+/* the motorbike on the map: a small picture in the device's colour (it faces right; see turnMarker) */
+const BIKE_PIC = `<svg class="bikepic" viewBox="0 0 64 44" aria-hidden="true">
+  <g fill="none" stroke="#111827" stroke-width="4.2"><circle cx="13" cy="32" r="8.6"/><circle cx="51" cy="32" r="8.6"/></g>
+  <g fill="none" stroke="#94a3b8" stroke-width="1.3"><circle cx="13" cy="32" r="5.6"/><circle cx="51" cy="32" r="5.6"/><path d="M13 26.4v11.2M7.4 32h11.2M51 26.4v11.2M45.4 32h11.2"/></g>
+  <path d="M13 32 27 29.5" stroke="#475569" stroke-width="3" stroke-linecap="round"/>
+  <path d="M9 36.5h15l5-3" fill="none" stroke="#cbd5e1" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M51 32 43.5 13" stroke="#cbd5e1" stroke-width="3.2" stroke-linecap="round"/>
+  <path d="M24 23h15l-1.5 9.5L33 36h-7l-3-4z" fill="#475569"/><path d="M27 26.5h8M27 29.5h7.4" stroke="#cbd5e1" stroke-width="1.3"/>
+  <path d="M5.5 20.5 9 16.5l15-.5 3 6.5-10 1.5z" fill="var(--c)"/>
+  <path d="M8 16.2c5-2.6 13-2.6 19.5.2l-1.5 3H11z" fill="#111827"/>
+  <path d="M26 15.5c4-5.5 12-6 17.5-2.5l1.5 5-6.5 5.5H27.5z" fill="var(--c)"/><path d="M29.5 14.8c3-3 8-3.6 11.6-1.8" fill="none" stroke="#fff" stroke-opacity=".6" stroke-width="1.5" stroke-linecap="round"/>
+  <path d="M43.5 13 40 6.5h-4.5" fill="none" stroke="#111827" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M43.6 10.5h4.6l1.8 3.2-1.8 3.3h-3.4z" fill="var(--c)"/><circle cx="49" cy="13.8" r="2" fill="#fde68a"/>
+  <path d="M44 24.5c3-2.8 9.5-3.2 13.5.6" fill="none" stroke="var(--c)" stroke-width="2.8" stroke-linecap="round"/></svg>`;
+const markerArt = ic => ic === "motorbike" ? BIKE_PIC : iconSvg(ic, "#fff");
+const markerCls = ic => ic === "motorbike" ? " bikepin" : ic !== "dot" ? " ic" : "";
+const markerSize = (ic, plain, dot) => ic === "motorbike" ? [58, 40] : ic !== "dot" ? plain : dot;
+/* point a marker the way it travels: the arrow turns, the bike looks left or right */
+function turnMarker(el, deg){
+  const h = el?.querySelector(".hdg"); if (h) { h.style.transform = `rotate(${Math.round(deg)}deg)`; h.style.opacity = 1; }
+  const b = el?.querySelector(".bikepic"); if (b) { const x = (deg % 360 + 360) % 360; if (Math.abs(Math.sin(x * Math.PI / 180)) > .15) b.classList.toggle("left", x > 180); }
+}
 
 /* ---------- map ---------- */
 const map = L.map("map", {zoomControl:false, preferCanvas:false}).setView([22.8456, 89.5403], 13);
@@ -1904,13 +1957,14 @@ function drawTrail(id, main){
     });
   }
   const last = pts[pts.length-1];
-  const ic = devIcon(id), big = ic !== "dot";
+  const ic = devIcon(id);
   const kind = isGps(id) ? "GPS" : "TAG";
-  const hdg = last.course != null && (last.speed || 0) > 3 ? `<span class="hdg" style="transform:rotate(${Math.round(last.course)}deg)"></span>` : "";
+  const hdg = last.course != null && (last.speed || 0) > 3 ? '<span class="hdg"></span>' : "";
   const dvs = S.devices.find(x => x.id === id), stc = dvs ? devStatus(dvs) : null;
-  L.marker([last.lat,last.lon], {icon: L.divIcon({className:"", html:`<div class="nowicon${big ? " ic" : ""} st-${stc?.key || "none"}" style="--c:${color};--sc:${stc?.c || color}">${hdg}${iconSvg(ic, "#fff")}<span class="kind ${kind.toLowerCase()}">${kind}</span></div>`, iconSize: big ? [34,34] : [18,18]}), zIndexOffset: main ? 950 : 900})
+  const now = L.marker([last.lat,last.lon], {icon: L.divIcon({className:"", html:`<div class="nowicon${markerCls(ic)}${main ? " mine" : ""} st-${stc?.key || "none"}" style="--c:${color};--sc:${stc?.c || color}">${hdg}${markerArt(ic)}<span class="kind ${kind.toLowerCase()}">${kind}</span></div>`, iconSize: markerSize(ic, [34,34], [18,18])}), zIndexOffset: main ? 950 : 900})
     .bindPopup(`<b>${esc(devName(id))}</b><br>` + reportPopup(last))
     .addTo(trailLayer);
+  if (last.course != null) turnMarker(now.getElement(), last.course);
 }
 
 function reportPopup(p){
@@ -2009,12 +2063,12 @@ function moveGhosts(t){
   for (const id of Object.keys(ghosts)) if (!ids.has(id)) { map.removeLayer(ghosts[id].marker); map.removeLayer(ghosts[id].line); delete ghosts[id]; }
   for (const id of ids) {
     const x = devAt(id, t); if (!x) continue;
-    const color = devColor(id), ic = devIcon(id), big = ic !== "dot";
+    const color = devColor(id), ic = devIcon(id);
     let g = ghosts[id];
     if (!g) {
       g = ghosts[id] = {
         line: L.polyline([], {color, weight: 5, opacity: .85, lineCap: "round", lineJoin: "round", smoothFactor: 1.5, interactive: false}).addTo(map),
-        marker: L.marker(x.pos, {icon: L.divIcon({className: "", html: `<div class="replayicon ghost${big ? " ic" : ""}" style="--c:${color}"><span class="hdg"></span>${iconSvg(ic, "#fff")}<span class="gname">${esc(devName(id))}</span></div>`, iconSize: big ? [30, 30] : [18, 18]}), zIndexOffset: 990, interactive: false}).addTo(map),
+        marker: L.marker(x.pos, {icon: L.divIcon({className: "", html: `<div class="replayicon ghost${markerCls(ic)}" style="--c:${color}"><span class="hdg"></span>${markerArt(ic)}<span class="gname">${esc(devName(id))}</span></div>`, iconSize: markerSize(ic, [30, 30], [18, 18])}), zIndexOffset: 990, interactive: false}).addTo(map),
       };
     }
     g.marker.setLatLng(x.pos);
@@ -2022,7 +2076,7 @@ function moveGhosts(t){
     const el = g.marker.getElement();
     if (el) {
       el.classList.toggle("waiting", !!(x.before || x.after));
-      if (x.a && x.b && hav(x.a, x.b) > 3) { const h = el.querySelector(".hdg"); if (h) { h.style.transform = `rotate(${Math.round(bearing(x.a, x.b))}deg)`; h.style.opacity = 1; } }
+      if (x.a && x.b && hav(x.a, x.b) > 3) turnMarker(el, bearing(x.a, x.b));
     }
   }
 }
@@ -2169,11 +2223,11 @@ function scrubTo(v){
   if (!x) { showClock(Math.round(t), false, T("moving")); if (document.body.classList.contains("clean")) updateCleanBar(); return; }
   const {a, b, i, f, route} = x; let {pos, done} = x;
   const color = devColor(S.selected);
-  const ic = devIcon(S.selected), big = ic !== "dot";
-  if (!replayMarker) replayMarker = L.marker(pos, {icon: L.divIcon({className:"", html:`<div class="replayicon${big ? " ic" : ""}" style="--c:${color}"><span class="hdg"></span>${iconSvg(ic, "#fff")}${replayIds().length > 1 ? `<span class="gname">${esc(devName(S.selected))}</span>` : ""}</div>`, iconSize: big ? [34,34] : [20,20]}), zIndexOffset:1000, interactive:false}).addTo(map);
+  const ic = devIcon(S.selected);
+  if (!replayMarker) replayMarker = L.marker(pos, {icon: L.divIcon({className:"", html:`<div class="replayicon${markerCls(ic)}" style="--c:${color}"><span class="hdg"></span>${markerArt(ic)}${replayIds().length > 1 ? `<span class="gname">${esc(devName(S.selected))}</span>` : ""}</div>`, iconSize: markerSize(ic, [34,34], [20,20])}), zIndexOffset:1000, interactive:false}).addTo(map);
   replayMarker.setLatLng(pos);
   replayMarker.getElement()?.classList.toggle("waiting", !!(x.before || x.after));
-  if (hav(a, b) > 3) { const h = replayMarker.getElement()?.querySelector(".hdg"); if (h) { h.style.transform = `rotate(${Math.round(bearing(a, b))}deg)`; h.style.opacity = 1; } }
+  if (hav(a, b) > 3) turnMarker(replayMarker.getElement(), bearing(a, b));
   const pc = route && route.legs.some(l => l.routed) ? PRED : color, po = pc === PRED ? .7 : .95;
   const drawn = splitLong(done);
   if (!progressLine) progressLine = L.polyline(drawn, {color: pc, weight:6, opacity: po, lineCap:"round", lineJoin:"round", smoothFactor: 1.5, interactive:false}).addTo(map);
@@ -2185,7 +2239,7 @@ function scrubTo(v){
     : ride >= 0 && mv.length > 1 ? `ride ${ride + 1} of ${mv.length}` : T("moving"));
   replayStats(t, x.pts, i, f, si >= 0);
   if (document.body.classList.contains("clean")) updateCleanBar();
-  if (playing && !map.getBounds().pad(-0.15).contains(pos)) map.panTo(pos);   // follow the marker
+  if (playing) keepInView(pos);
 }
 /* position and travelled line at time t along road-route legs */
 function alongRoute(legs, t, fallbackDone, fallbackPos){
@@ -2214,12 +2268,39 @@ function setPlayIcon(on){
   $("#play").setAttribute("aria-label", on ? t("Pause replay") : t("Replay the trail"));
   const cb = $("#cb-play"); if (cb) cb.innerHTML = $("#play").innerHTML;
 }
-function stopPlay(){ if (playing) cancelAnimationFrame(playing); playing = null; setPlayIcon(false); }
-$("#play").onclick = async () => {
+function stopPlay(){ if (playing) cancelAnimationFrame(playing); playing = null; setPlayIcon(false); document.body.classList.remove("replaying"); }
+/* the part of the map nothing covers: below the chips, above the replay bar, beside the card */
+function openMap(){
+  const m = $("#map").getBoundingClientRect(), box = el => { const r = $(el).getBoundingClientRect(); return r.width && getComputedStyle($(el)).visibility !== "hidden" ? r : null; };
+  const top = box("#topbar"), bar = box("#replay"), fab = box("#mapfab"), card = mobile() ? null : box("#panel");
+  let bottom = bar ? bar.top : m.bottom;
+  if (mobile() && bar && document.body.classList.contains("sheet-peek")) bottom = m.bottom - PEEK_H - 10 - bar.height;    // where it is sliding to
+  return {l: card ? card.right : m.left, r: fab ? fab.left : m.right, t: top && mobile() ? top.bottom : m.top, b: bottom};
+}
+let playBox = null, playBoxAt = 0, panTill = 0, handsOff = 0;
+/* the played marker never leaves the open part of the map; for a few seconds after the owner moves
+   the map by hand it is left alone. now = jump there at once (playback starts) */
+function keepInView(pos, now){
+  const at = performance.now();
+  if (!now && (at < panTill || at < handsOff)) return;
+  if (now || at - playBoxAt > 600) { playBox = openMap(); playBoxAt = at; }
+  const b = playBox, w = b.r - b.l, h = b.b - b.t;
+  if (now) map.stop();                                    // a zoom to the trip may still be running
+  if (now && map.getZoom() < 15) map.setView(pos, 15, {animate: false});
+  const q = map.latLngToContainerPoint(pos), dx = q.x - (b.l + b.r) / 2, dy = q.y - (b.t + b.b) / 2;
+  if (!now && Math.abs(dx) < w * .3 && Math.abs(dy) < h * .3) return;
+  const jump = now || Math.abs(dx) > w * 1.2 || Math.abs(dy) > h * 1.2;
+  map.panBy([dx, dy], jump ? {animate: false} : {animate: true, duration: .4, easeLinearity: .6});
+  if (!jump) panTill = at + 420;
+}
+map.on("dragstart zoomstart", () => { if (playing) handsOff = performance.now() + 5000; });
+$("#play").onclick = () => {
   if (playing) return stopPlay();
-  if (!S.raw && S.pathStyle !== "line" && S.selected) await Promise.all(replayIds().map(id => fetchRoute(id)));
+  if (!S.raw && S.pathStyle !== "line" && S.selected) replayIds().forEach(id => fetchRoute(id));      // the road route joins in when it is there
   const s = $("#scrub"); if (+s.value >= 1000) s.value = 0;
-  setPlayIcon(true);
+  setPlayIcon(true); document.body.classList.add("replaying");
+  if (mobile() && !document.body.classList.contains("page-mode")) sheet("peek");       // the whole screen for the ride
+  { const {t0, t1} = replayPts(), x = t1 > t0 && devAt(S.selected, mapV(+s.value, t0, t1)); if (x) keepInView(x.pos, true); handsOff = 0; }
   let last = performance.now();
   const step = now => {                          // 1x: whole window in 60 s, 16x: in about 4 s
     s.value = Math.min(1000, +s.value + (now - last) * speed / 60);
@@ -2791,7 +2872,7 @@ function toggleSelect(id){
   renderTags(); loadTracks(true);
 }
 const EYE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
-const avatar = d => `<span class="av${d.last_error ? " err" : ""}" style="--c:${d.color}">${iconSvg(d.icon, "#fff") || '<span class="blank"></span>'}</span>`;
+const avatar = d => `<span class="av${d.last_error ? " err" : ""}" style="--c:${d.color}">${iconSvg(devIcon(d.id), "#fff") || '<span class="blank"></span>'}</span>`;
 /* ---------- Monitor: the status panel of a GPS tracker (like the info panel of tracker apps) ---------- */
 function gsmBars(d){
   const r = d.last?.extra?.rssi, sig = (d.state?.signal || "").toLowerCase();
@@ -2979,6 +3060,7 @@ function bikeStateBadge(d){
 }
 
 function renderHero(){
+  if (typeof drawPeek === "function") setTimeout(drawPeek, 0);
   renderFacts(); renderActions();
   const h = $("#hero"), d = S.devices.find(x => x.id === S.selected);
   if (!d) { h.innerHTML = `<div class="who"><h1>${t("No tags yet.")}</h1></div>`; $("#herodetail").innerHTML = ""; renderStatusStrip(); return; }
@@ -6332,7 +6414,7 @@ function switchTab(name){
   } else { delete P.dataset.sub; $("#subhead").innerHTML = ""; }
   document.body.classList.toggle("page-mode", PAGES.has(name));
   if (PAGES.has(name)) {          // a full page: forget a pulled-down map sheet, or its content stays hidden
-    P.classList.remove("mini", "full"); document.body.classList.remove("sheet-mini", "sheet-full");
+    P.classList.remove("peek", "mini", "full"); document.body.classList.remove("sheet-peek", "sheet-mini", "sheet-full");
   }
   if (PAGES.has(name)) P.scrollTop = 0;
   if (name === "settings") renderSettings();
@@ -6349,11 +6431,11 @@ function switchTab(name){
   if (prev !== name) setTimeout(() => map.invalidateSize(), 60);
 }
 document.querySelectorAll("#appnav button").forEach(b => b.onclick = () => {
-  const tab = b.dataset.tab;
+  const tab = b.dataset.tab, fromPage = document.body.classList.contains("page-mode");
   if (document.body.classList.contains("panel-off")) setPanel(true);
   switchTab(tab);
   if (!mobile()) return;
-  if (tab === "trail" && $("#panel").classList.contains("mini")) sheet("half");
+  if (tab === "trail") { if (fromPage) sheet(savedSheet()); else if (sheetMode() === "mini") sheet("half", true); }
   if (tab === "trail") $("#panel").scrollTo({top: 0, behavior: "smooth"});
 });
 /* jump from any page to the map (a phone shows the map with the card pulled down) */
@@ -6372,31 +6454,42 @@ function fitFab(){
     $("#" + id).classList.add("nofit");
   }
 }
+$("#fabmore").onclick = () => { const on = document.body.classList.toggle("fab-open"); $("#fabmore").setAttribute("aria-expanded", on); fitFab(); };
 addEventListener("resize", () => setTimeout(fitFab, 60));
 setTimeout(fitFab, 400);
 
 /* ---------- mobile sheet ---------- */
 const mobile = () => matchMedia("(max-width: 760px)").matches;
-function sheet(mode){
-  const p = $("#panel"); p.classList.toggle("full", mode === "full"); p.classList.toggle("mini", mode === "mini");
-  document.body.classList.toggle("sheet-full", mode === "full"); document.body.classList.toggle("sheet-mini", mode === "mini");
-  setTimeout(() => { map.invalidateSize(); document.body.style.setProperty("--mini", p.offsetHeight + "px"); fitFab(); }, 320);
+const PEEK_H = 46;       // pulled all the way down: only a strip with the name; the bottom tabs hide too
+const SHEETS = ["peek", "mini", "half", "full"];
+const sheetMode = () => SHEETS.find(m => $("#panel").classList.contains(m)) || "half";
+function sheet(mode, keep){      // keep: the owner chose this height, open like this next time
+  const p = $("#panel");
+  for (const m of ["peek", "mini", "full"]) { p.classList.toggle(m, mode === m); document.body.classList.toggle("sheet-" + m, mode === m); }
+  if (keep && mode !== "full") try { localStorage.setItem("tt_sheet", mode); } catch(e) {}
+  drawPeek();
+  setTimeout(() => { map.invalidateSize(); if (mode === "mini") document.body.style.setProperty("--mini", p.offsetHeight + "px"); fitFab(); }, 320);
 }
-$("#handle").onclick = () => { const p = $("#panel"); sheet(p.classList.contains("mini") ? "half" : p.classList.contains("full") ? "mini" : "full"); };
+function savedSheet(){ try { return localStorage.getItem("tt_sheet") || "mini"; } catch(e) { return "mini"; } }
+function drawPeek(){
+  const d = S.devices?.find(x => x.id === S.selected); if (!d) return;
+  const st = devStatus(d);
+  $("#peekline").innerHTML = `<b>${esc(d.name)}</b><i style="--c:${st.c}"></i>${esc(st.label)}`;
+}
+$("#handle").onclick = () => sheet({peek: "mini", mini: "half", half: "full", full: "mini"}[sheetMode()], true);
 function closeSheetOnMobile(){ if (mobile()) goMap(); }
 (() => {   // swipe the sheet up / down
   /* Drag from the handle or the header at any time; from anywhere else in the sheet when it is
      pulled down (mini), or when its content is scrolled to the top and the finger moves down -
      otherwise the finger scrolls the content as usual. The height follows the finger once per
-     frame, and a quick flick moves one step (mini <-> half <-> full) however short it was. */
+     frame, and a quick flick moves one step (peek <-> mini <-> half <-> full) however short it was. */
   const P = () => $("#panel");
   let g = null, raf = 0, gliding = false;
-  const modeOf = p => p.classList.contains("full") ? "full" : p.classList.contains("mini") ? "mini" : "half";
   const skip = t => t.closest("input, textarea, select, .leaflet-container, [data-noswipe]");
   const start = e => {
     if (!mobile() || gliding || e.touches.length !== 1 || skip(e.target) || document.body.classList.contains("page-mode")) return;
     const p = P(), t = e.touches[0];
-    g = {x0: t.clientX, y0: t.clientY, h0: p.offsetHeight, top0: p.scrollTop, mode: modeOf(p), drag: false, decided: false,
+    g = {x0: t.clientX, y0: t.clientY, h0: p.offsetHeight, top0: p.scrollTop, mode: sheetMode(), drag: false, decided: false,
          grip: !!e.target.closest("#handle, .head"), y: t.clientY, t: e.timeStamp, v: 0};
   };
   const move = e => {
@@ -6408,13 +6501,14 @@ function closeSheetOnMobile(){ if (mobile()) goMap(); }
       // The handle and header always drag the sheet. Content area: the sheet drags only when
       // scrolled to the very top and the finger moves downward; otherwise the content scrolls
       // natively. This works the same in half and full mode, so half mode scrolls smoothly.
-      g.drag = Math.abs(dy) > Math.abs(dx) && (g.grip || g.mode === "mini" || (g.top0 <= 0 && dy > 0));
+      g.drag = Math.abs(dy) > Math.abs(dx) && (g.grip || g.mode === "mini" || g.mode === "peek" || (g.top0 <= 0 && dy > 0));
       if (!g.drag) { g = null; return; }
       // GPU drag: make the sheet as tall as it can get once, then only slide it (transform) -
       // no page layout per frame, which is what made the height-based drag stutter
       const p = P();
       g.y0 = t.clientY; g.h0 = p.offsetHeight; g.H = Math.round(innerHeight * .9);
       p.classList.add("dragging");
+      if (g.mode === "peek") p.classList.replace("peek", "mini");       // its content comes up with the finger
       p.style.transition = "none";
       p.style.height = g.H + "px";
       p.style.transform = `translate3d(0,${g.H - g.h0}px,0)`;
@@ -6422,24 +6516,27 @@ function closeSheetOnMobile(){ if (mobile()) goMap(); }
     const dt = e.timeStamp - g.t;
     if (dt > 0) g.v = 0.8 * ((t.clientY - g.y) / dt) + 0.2 * g.v;   // px per ms, smoothed
     g.y = t.clientY; g.t = e.timeStamp;
-    const h = Math.max(110, Math.min(g.H, g.h0 - (t.clientY - g.y0)));
+    const h = Math.max(30, Math.min(g.H, g.h0 - (t.clientY - g.y0)));
     g.h = h;
     if (!raf) raf = requestAnimationFrame(() => { raf = 0; if (g && g.drag) P().style.transform = `translate3d(0,${g.H - g.h}px,0)`; });
   };
-  const targetH = mode => mode === "full" ? innerHeight * .88 : mode === "half" ? innerHeight * .52
+  const targetH = mode => mode === "peek" ? PEEK_H : mode === "full" ? innerHeight * .88 : mode === "half" ? innerHeight * .52
     : (parseFloat(getComputedStyle(document.body).getPropertyValue("--mini")) || 170);
   const end = () => {
     if (!g) return;
     const st = g; g = null;
     if (raf) { cancelAnimationFrame(raf); raf = 0; }
     if (!st.drag) return;
-    const p = P(), order = ["mini", "half", "full"], i = order.indexOf(st.mode);
+    const p = P(), order = SHEETS, i = order.indexOf(st.mode);
     let next;
     if (Math.abs(st.v) > 0.35)                                // a flick: one step that way
-      next = order[Math.max(0, Math.min(2, i + (st.v < 0 ? 1 : -1)))];
-    else { const r = (st.h ?? st.h0) / innerHeight; next = r > .7 ? "full" : r < .32 ? "mini" : "half"; }
+      next = order[Math.max(0, Math.min(3, i + (st.v < 0 ? 1 : -1)))];
+    else { const h = st.h ?? st.h0; next = order.reduce((a, m) => Math.abs(targetH(m) - h) < Math.abs(targetH(a) - h) ? m : a); }
     // glide to the target with a transform, then hand back to the normal classes
-    const tgt = Math.min(st.H, targetH(next));
+    // (the bottom tabs leave with the strip and come back with the card: the sheet's floor moves by their height)
+    const nav = document.body.classList.contains("h-nav") ? 0 : $("#appnav").offsetHeight;
+    const floor = (st.mode === "peek" ? nav : 0) - (next === "peek" ? nav : 0);
+    const tgt = Math.min(st.H, targetH(next) + floor);
     gliding = true;
     p.style.transition = "transform .24s cubic-bezier(.2,.8,.2,1)";
     p.style.transform = `translate3d(0,${st.H - tgt}px,0)`;
@@ -6448,7 +6545,7 @@ function closeSheetOnMobile(){ if (mobile()) goMap(); }
       p.classList.remove("dragging");
       p.style.transform = ""; p.style.height = "";
       if (next !== "full") p.scrollTop = 0;
-      sheet(next);
+      sheet(next, true);
       requestAnimationFrame(() => { p.style.transition = ""; gliding = false; });
     }, 250);
   };
@@ -6580,7 +6677,7 @@ setInterval(checkVersion, 60000);
 
 (async () => {
   setPlayIcon(false);
-  if (mobile()) { $("#panel").classList.remove("full","mini"); }
+  if (mobile()) sheet(savedSheet());
   applyStatic();
   const hideSplash = () => { const sp = $("#splash"); if (sp) { sp.classList.add("done"); setTimeout(() => sp.remove(), 450); } };
   setTimeout(hideSplash, 8000);                  // never block the app on a slow server
