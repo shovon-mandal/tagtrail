@@ -69,12 +69,13 @@ import java.nio.charset.StandardCharsets;
 public class MainActivity extends Activity {
 
     private static final String PREFS = "tagtrail";
-    private static final String KEY_URL = "server_url";
+    static final String KEY_URL = "server_url";
     private static final String KEY_USER = "auth_user";
     private static final String KEY_PASS = "auth_pass";
     private static final int REQ_STORAGE = 7;
     private static final int REQ_SMS = 8;
     private static final int REQ_NOTIFY = 9;
+    private static final String NTFY = "io.heckel.ntfy";
     private static final int REQ_FILE = 10;
     private ValueCallback<Uri[]> fileCallback;      // a page's <input type=file> waiting for the picker
 
@@ -428,6 +429,10 @@ public class MainActivity extends Activity {
     }
 
     private String authHeader() {
+        return authHeader(prefs);
+    }
+
+    static String authHeader(SharedPreferences prefs) {
         String u = prefs.getString(KEY_USER, ""), p = prefs.getString(KEY_PASS, "");
         if (p.isEmpty()) return null;
         String token = Base64.encodeToString((u + ":" + p).getBytes(StandardCharsets.UTF_8), Base64.NO_WRAP);
@@ -698,40 +703,50 @@ public class MainActivity extends Activity {
                 runOnUiThread(() -> requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, REQ_NOTIFY));
             }
             new Thread(() -> {
-                try {
-                    String base = prefs.getString(KEY_URL, "").replaceAll("/+$", "");
-                    HttpURLConnection c = (HttpURLConnection) new URL(base + "/api/notify/app").openConnection();
-                    c.setConnectTimeout(10000);
-                    c.setReadTimeout(15000);
-                    String auth = authHeader();
-                    if (auth != null) c.setRequestProperty("Authorization", auth);
-                    int code = c.getResponseCode();
-                    java.io.InputStream is = code < 400 ? c.getInputStream() : c.getErrorStream();
-                    StringBuilder sb = new StringBuilder();
-                    if (is != null) {
-                        java.io.BufferedReader r = new java.io.BufferedReader(new java.io.InputStreamReader(is, StandardCharsets.UTF_8));
-                        String line;
-                        while ((line = r.readLine()) != null) sb.append(line);
-                    }
-                    org.json.JSONObject j = new org.json.JSONObject(sb.length() > 0 ? sb.toString() : "{}");
-                    if (code != 200 || !j.optBoolean("ok")) {
-                        reply("error: " + j.optString("error", "HTTP " + code));
-                        return;
-                    }
-                    prefs.edit()
-                            .putString(AlertService.K_SERVER, j.getString("server"))
-                            .putString(AlertService.K_TOPIC, j.getString("topic"))
-                            .putString(AlertService.K_TOKEN, j.optString("token", ""))
-                            .putBoolean(AlertService.K_ON, true)
-                            .remove(AlertService.K_SINCE)      // start from now, not with everything missed while off
-                            .apply();
-                    AlertService.start(MainActivity.this);
-                    runOnUiThread(() -> askBatteryExemption());
-                    reply("ok");
-                } catch (Exception e) {
-                    reply("error: " + e.getMessage());
+                String error = AlertService.fetchSources(MainActivity.this);
+                if (!error.isEmpty()) {
+                    reply("error: " + error);
+                    return;
                 }
+                if (!AlertService.enabled(MainActivity.this)) {
+                    SharedPreferences.Editor e = prefs.edit().putBoolean(AlertService.K_ON, true);
+                    for (String k : prefs.getAll().keySet()) {      // start from now, not with everything missed while off
+                        if (k.startsWith(AlertService.K_SINCE)) e.remove(k);
+                    }
+                    e.apply();
+                }
+                AlertService.start(MainActivity.this);
+                runOnUiThread(() -> askBatteryExemption());
+                reply("ok");
             }).start();
+        }
+
+        /** The board's alert addresses may have changed (new topic, backup on or off). */
+        @JavascriptInterface
+        public void refreshAppAlerts() {
+            if (AlertService.enabled(MainActivity.this)) {
+                new Thread(() -> AlertService.fetchSources(MainActivity.this)).start();
+            }
+        }
+
+        /** Is the separate ntfy app still on this phone? Then every alert comes twice. */
+        @JavascriptInterface
+        public boolean ntfyInstalled() {
+            try {
+                getPackageManager().getPackageInfo(NTFY, 0);
+                return true;
+            } catch (PackageManager.NameNotFoundException e) {
+                return false;
+            }
+        }
+
+        /** Android's page for the ntfy app, with its Uninstall button. */
+        @JavascriptInterface
+        public void openNtfyInfo() {
+            try {
+                startActivity(new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + NTFY)));
+            } catch (Exception ignored) {
+            }
         }
 
         private void reply(String r) {

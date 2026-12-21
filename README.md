@@ -38,7 +38,7 @@ GPS trackers are read through a [Traccar](https://www.traccar.org/) server - the
 - **Geofence alerts** when a tag arrives at or leaves a named place, and a **big move** alert.
 - **Alert inbox**: alerts are marked read once seen; keep the important ones (never auto-deleted), delete the rest one by one with undo, or clear everything read.
 - **Quiet hours**: ordinary alerts arrive quietly at night; theft alerts always vibrate.
-- **Phone alerts in one tap** through the free ntfy app (private random topic, tap opens the map).
+- **Phone alerts straight in the TagTrail Android app**, also when it is closed or away from home; no other app needed. Other phones can use the free ntfy app.
 
 **Understand it**
 - Trail map for a day, 24 h, 3, 7 or 30 days or any range, with **replay** at 1x-16x.
@@ -204,7 +204,7 @@ pace that follows what is happening, so the tracker's own battery lasts when the
   caught; either switches to a fast check (default every 15 s) until it settles again.
 - **Locate now** is always instant, whatever the guard is doing.
 
-Alerts vibrate without a sound, unless you give a kind its sound in Me > Notifications.
+Alerts vibrate without a sound. **Theft sound**, at the top of Settings and off by default, gives a sound to theft alerts only: the bike started (unless your phone is right beside it), moved, or far from your phone.
 What reaches the phone, and what does not (`python -m unittest discover tests` checks all of it):
 
 - **Moved while parked** needs proof: a second GPS fix away from the parked spot, or three knocks
@@ -406,4 +406,4 @@ bash deploy/ntfy.sh          # install and set up (safe to run again)
 bash deploy/ntfy.sh off      # back to ntfy.sh only
 ```
 
-It installs ntfy from its official apt repository, requires a login (nobody else can read or send), creates the login `tagtrail` for your phone and an access token for TagTrail, and keeps your old ntfy.sh topic as the **backup**: if the board's server ever fails, the alert goes through ntfy.sh instead. In the ntfy app, add the user (Settings > Manage users) and subscribe to the topic on the printed server; keep the ntfy.sh topic subscribed too. Settings > Phone alerts shows both and has *Send a test* for each.
+It installs ntfy from its official apt repository, requires a login (nobody else can read or send), creates the login `tagtrail` for your phone and an access token for TagTrail, and keeps your old ntfy.sh topic as the **backup**: if the board's server ever fails, the alert goes through ntfy.sh instead. The TagTrail app (1.11 or newer) listens to both by itself. Only a phone without it needs the ntfy app: add the user (Settings > Manage users), subscribe to the topic on the printed server, and to the ntfy.sh topic too. Settings > Phone alerts shows both and has *Send a test* for each.

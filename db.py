@@ -61,7 +61,6 @@ DEFAULT_SETTINGS = {
     "speed_alert_kmh": "0",       # GPS trackers: alert above this speed (0 = off)
     "report_speed_kmh": "60",     # Reports: speed counted as overspeed when no speed alert is set
     "notify_mute": "{}",          # (old form of notify_prefs, still read)
-    "notify_sound": "{}",         # JSON {alert group: true = with sound / false = silent} - only changed ones; see events.DEFAULT_SILENT
     "gsheet_url": "",             # Google Sheet share link of the bike log (Form Responses 1): new form answers come in
     "gsheet_script": "",          # Apps Script web app URL on that sheet: reads and also writes TagTrail entries
     "gsheet_secret": "",          # shared secret in that Apps Script (made by TagTrail)
@@ -71,7 +70,7 @@ DEFAULT_SETTINGS = {
     "unusual_alert": "1",         # alert when the bike moves at an hour it is almost never ridden
     "theft_mode": "",             # JSON {device, until, share} while theft mode is on
     "notify_prefs": "{}",         # JSON {device_id or "*": {alert group: on/off}} - only changed switches; see events.GROUPS
-    "loud_alarm": "0",            # theft alerts as a loud, repeating alarm (ntfy urgent). Off: every alert is a normal notification
+    "theft_sound": "0",           # 1 = theft alerts (events.THEFT_SOUND) with the normal notification tone; all others only vibrate
     "away_alert": "1",            # GPS: bike moving while the owner's phone is somewhere else -> possible theft
     "away_m": "500",              # ... counted as "not with you" beyond this distance
     "trip_alert": "1",            # GPS trackers: alert when the bike leaves its spot and when it stops somewhere new
@@ -232,11 +231,6 @@ def init():
             c.execute("UPDATE settings SET value=? WHERE key='notify_prefs'", (json.dumps(prefs),))
             c.execute("UPDATE settings SET value='1' WHERE key='away_alert'")
             c.execute("INSERT INTO settings(key, value) VALUES ('notify_defaults_v3', '1')")
-        # 21 Dec 2026: no alert makes a sound any more, all vibrate - forget older sound choices once
-        if not c.execute("SELECT 1 FROM settings WHERE key='notify_defaults_v4'").fetchone():
-            c.execute("UPDATE settings SET value='{}' WHERE key='notify_sound'")
-            c.execute("UPDATE settings SET value='0' WHERE key='loud_alarm'")
-            c.execute("INSERT INTO settings(key, value) VALUES ('notify_defaults_v4', '1')")
         cols = [r[1] for r in c.execute("PRAGMA table_info(devices)")]
         if "removed" not in cols:
             c.execute("ALTER TABLE devices ADD COLUMN removed INTEGER NOT NULL DEFAULT 0")

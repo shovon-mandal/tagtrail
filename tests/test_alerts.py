@@ -18,6 +18,8 @@ import events    # noqa: E402
 import features  # noqa: E402
 import gps       # noqa: E402
 
+REAL_SEND = events.send_notification      # setUp replaces it
+
 BIKE = "gps:1"
 HOME = (22.8178, 89.5512)
 M = 1 / 111320                      # one metre of latitude
@@ -227,13 +229,45 @@ class AlertCase(unittest.TestCase):
         self.run_for(1800, wobble)
         self.assertNotIn("exit", self.sent)
 
+    def silent(self, event, **settings):
+        got = []
+        with mock.patch.object(events, "send_notification", lambda *a, **k: got.append(k["silent"]) or True):
+            events.deliver({"notify_url": "http://x/y", **settings}, "t", "m", event)
+        return got[0]
+
     def test_no_alert_makes_a_sound(self):
-        s = {"notify_sound": "{}", "loud_alarm": "0", "theft_mode": '{"until": 9999999999}'}
         for event in [*events.GROUP_OF, "panic", None]:
-            silent = []
-            with mock.patch.object(events, "send_notification", lambda *a, **k: silent.append(k["silent"]) or True):
-                events.deliver({**s, "notify_url": "http://x/y"}, "t", "m", event)
-            self.assertEqual(silent, [True], event)
+            self.assertTrue(self.silent(event, theft_mode='{"until": 9999999999}'), event)
+
+    def test_theft_sound_is_only_for_theft(self):
+        loud = {e for e in [*events.GROUP_OF, "panic", None] if not self.silent(e, theft_sound="1")}
+        self.assertEqual(loud, {"watch", "watchmove", "parkmove", "move", "ignition", "away", "unusual"})
+        self.assertEqual({events.priority_for(e, False) for e in loud} - {"high", "default"}, set())
+
+    def test_quiet_hours(self):
+        sent = {}
+
+        class Answer:
+            def read(self):
+                return b""
+
+        def post(req, timeout=0):
+            sent.update({k.lower(): v for k, v in req.header_items()})
+            return Answer()
+        with mock.patch.object(events.urllib.request, "urlopen", post):
+            REAL_SEND("http://x/y", "t", "m", "enter", quiet=True, silent=True)
+            self.assertEqual((sent["priority"], "tt_vibrate" in sent["tags"]), ("min", False))     # no buzz at night
+            REAL_SEND("http://x/y", "t", "m", "parkmove", quiet=True, silent=True)
+            self.assertEqual((sent["priority"], "tt_vibrate" in sent["tags"]), ("low", True))      # theft still vibrates
+
+    def test_no_sound_when_the_owner_starts_the_bike(self):
+        import json
+        s = {"my_phone": ""}
+        with db.session() as c:
+            for metres_north, age, expected in ((20, 60, True), (900, 60, False), (20, 3600, False)):
+                db.set_status(c, me_loc=json.dumps({"lat": 22.8 + metres_north / 111000, "lon": 89.5, "ts": time.time() - age, "acc": 15}))
+                self.assertEqual(events.owner_is_at(c, s, 22.8, 89.5), expected)
+            self.assertFalse(events.owner_is_at(c, s, None, None))
 
     # -------------------------------------------------- must alert
     def test_pushed_away_with_engine_off(self):
@@ -294,6 +328,38 @@ class AlertCase(unittest.TestCase):
         self.run_for(1200)
         self.assertEqual(self.sent, ["alarm"])
 
+
+class AppAlertAddresses(unittest.TestCase):
+    """/api/notify/app: the phone app must hear every address deliver() may send to."""
+
+    def ask(self, **settings):
+        import server
+        base = {"notify_url": "", "notify_token": "", "notify_public": "", "notify_url2": "", "notify_token2": "", "notify_backup": "1"}
+        db.init()
+        with db.session() as c:
+            db.set_settings(c, base | settings)
+        r = server.app.test_client().get("/api/notify/app")
+        return r.status_code, r.get_json()
+
+    def test_own_server_and_backup(self):
+        code, j = self.ask(notify_url="http://127.0.0.1:2586/tagtrail-a", notify_token="tk_1",
+                           notify_public="https://b.ts.net:8443/tagtrail-a", notify_url2="https://ntfy.sh/tagtrail-b")
+        self.assertEqual(code, 200)
+        self.assertEqual(j["sources"], [{"server": "https://b.ts.net:8443", "topic": "tagtrail-a", "token": "tk_1"},
+                                        {"server": "https://ntfy.sh", "topic": "tagtrail-b", "token": ""}])
+        self.assertEqual((j["server"], j["topic"], j["token"]), ("https://b.ts.net:8443", "tagtrail-a", "tk_1"))   # app 1.10
+
+    def test_backup_switched_off(self):
+        _, j = self.ask(notify_token="tk_1", notify_public="https://b.ts.net:8443/t", notify_url2="https://ntfy.sh/x", notify_backup="0")
+        self.assertEqual(len(j["sources"]), 1)
+
+    def test_only_ntfy_sh(self):
+        code, j = self.ask(notify_url="https://ntfy.sh/tagtrail-c")
+        self.assertEqual((code, j["sources"]), (200, [{"server": "https://ntfy.sh", "topic": "tagtrail-c", "token": ""}]))
+
+    def test_nothing_or_a_webhook(self):
+        self.assertEqual(self.ask()[0], 400)
+        self.assertEqual(self.ask(notify_url="https://example.com/hook")[0], 400)
 
 if __name__ == "__main__":
     unittest.main()

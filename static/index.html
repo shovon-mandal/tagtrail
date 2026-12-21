@@ -545,8 +545,6 @@ input.tgl:checked{background:var(--river)} input.tgl:checked::after{left:21px}
 #panel.mini .actions .theftbtn,#panel.mini .actions .theftbar{display:none}
 nav.tabs.appnav button span{font-size:10.5px;white-space:nowrap;letter-spacing:-.01em}
 @media (max-width:420px){nav.tabs.appnav button span{font-size:9.5px} nav.tabs.appnav button svg{width:22px;height:22px}}
-.sndbtn{display:flex;flex-direction:column;align-items:center;gap:1px;border:0;background:none;color:var(--river);padding:2px 4px;cursor:pointer;flex:none;font:inherit}
-.sndbtn svg{width:18px;height:18px} .sndbtn small{font-size:10px;font-weight:600} .sndbtn.mute{color:var(--ink-2)}
 #alertsbtn .mute{display:none} #alertsbtn.off .mute{display:inline} #alertsbtn.off{color:var(--signal)}
 .quickalerts .nsec{margin:14px 2px 6px}
 .quickalerts details.nmore summary{padding:12px 14px;cursor:pointer;font-weight:600}
@@ -1395,11 +1393,26 @@ nav.tabs.appnav button[aria-selected="true"]::before{background:var(--river-soft
 .replay.open .rmore{background:var(--river-soft);color:var(--river);border-color:transparent}
 
 /* settings search */
-.setsearch{position:sticky;top:0;z-index:5;background:var(--page);padding:10px 0 8px;margin:0 0 4px}
+.setsearch{margin:12px 0}
 .setsearch input{width:100%;box-sizing:border-box;border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:12px;padding:10px 12px 10px 36px;font:inherit;font-size:15px;
   background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2394a3b8' stroke-width='2.2' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-3.5-3.5'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:11px center;background-size:18px}
-.setsearch .setjump{display:flex;gap:6px;overflow-x:auto;padding-top:8px;scrollbar-width:none} .setsearch .setjump::-webkit-scrollbar{display:none}
-.setsearch .setjump button{flex:none;border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:99px;padding:5px 11px;font-size:12.5px;font-weight:600}
+.settop{margin-top:14px}
+.setb .field.wide input,.setb .field.wide textarea{border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:var(--r-sm);padding:8px 10px;font:inherit}
+.setb .field select{width:auto;min-width:96px;max-width:150px}
+.setlist .found .setb{border-top:0;padding-top:0}
+.setlist{display:flex;flex-direction:column;gap:8px;margin-bottom:24px}
+.setlist .card{margin:0;padding:0;overflow:hidden}
+.setlist #s-archived{padding:0 14px}
+.seth,.merow{width:100%;border:0;background:none;display:flex;align-items:center;gap:12px;padding:12px 14px;text-align:left;color:var(--ink);font:inherit;cursor:pointer}
+.seth .mi{width:36px;height:36px;border-radius:10px;flex:none;display:grid;place-items:center;background:color-mix(in srgb,var(--mc) 13%,var(--surface));color:var(--mc)}
+.seth .mi svg{width:19px;height:19px}
+.seth .mt{flex:1;min-width:0} .seth .mt b{display:block;font-size:15px;font-weight:600} .seth .mt span{display:block;font-size:12.5px;color:var(--ink-2);line-height:1.3}
+.seth i{font-style:normal;color:var(--ink-2);font-size:20px;line-height:1;transition:transform .18s}
+.setlist .open .seth i{transform:rotate(90deg)}
+.setb{display:none;padding:2px 14px 12px;border-top:1px solid var(--line)}
+.setlist .open .setb{display:block} .setb > .field:first-child{border-top:0}
+.setlist .found .setb > :not(.field),.setb .nohit{display:none}
+.sndchip{font-size:10.5px;font-weight:700;color:var(--signal);border:1px solid currentColor;border-radius:99px;padding:0 6px;margin-left:4px;vertical-align:1px}
 .setnone{color:var(--ink-2);padding:16px 2px}
 
 /* garage accents follow the theme */
@@ -2411,25 +2424,40 @@ async function panic(d){
 function appAlertsField(){
   const A = window.TagTrailApp;
   if (!A) return "";
-  if (!A.appAlerts) return `<div class="field"><div class="lbl"><b>Alerts in the TagTrail app</b><span>Update the TagTrail app (GitHub, release android-latest) to get alerts straight in it, without the ntfy app.</span></div></div>`;
+  if (!A.appAlerts) return `<div class="field"><div class="lbl"><b>Alerts in the TagTrail app</b><span>Update the TagTrail app to get alerts straight in it, without the ntfy app.</span></div></div>`;
   const [on, state, fl] = (A.appAlerts() || "off||111").split("|");
   const F = (fl || "111").padEnd(3, "1");
-  const popup = F[0] !== "0", sound = F[1] !== "0", vibe = F[2] !== "0";
-  let h = `<div class="field"><div class="lbl"><b>Alerts in the TagTrail app</b><span>The app shows alerts itself, vibrating without a sound. Then mute the ntfy app for this server (keep its ntfy.sh topic as the backup) so only one app listens - that also saves battery.${on === "on" && state ? ` Now: <b>${esc(state)}</b>.` : ""}</span></div>
+  const popup = F[0] !== "0", vibe = F[2] !== "0";
+  let h = `<div class="field"><div class="lbl"><b>Alerts in the TagTrail app</b><span>This app shows the alerts itself, also when it is closed and away from home. No other app needed.${on === "on" && state ? ` Now: ${esc(state)}.` : ""}</span></div>
     <input type="checkbox" class="tgl" id="s-appalerts" ${on === "on" ? "checked" : ""}></div>`;
+  if (!A.refreshAppAlerts) h += `<p class="note">Update the TagTrail app (Me, Settings) before removing the ntfy app: this version does not hear the backup address yet.</p>`;
+  else if (on === "on" && state === "Connected" && A.ntfyInstalled()) h += `<div class="field"><div class="lbl"><b>You can remove the ntfy app</b><span>TagTrail now gets every alert itself. While ntfy is still installed, alerts can come twice.</span></div><button class="btn small" id="s-rmntfy">Uninstall ntfy</button></div>`;
   if (on === "on" && A.setAlertFlags) {
     const row = (id, lbl, sub, val) => `<div class="field"><div class="lbl"><b>${lbl}</b><span>${sub}</span></div><input type="checkbox" class="tgl" id="${id}" ${val ? "checked" : ""}></div>`;
-    h += row("s-apop", "Pop up on screen", "Theft and urgent alerts slide down over whatever is on screen. Off: they wait quietly in the notification shade.", popup)
-       + row("s-asnd", "Sound", "Play the normal notification tone.", sound)
+    h += row("s-apop", "Pop up on screen", "Theft alerts show over whatever is on the screen.", popup)
        + row("s-avib", "Vibration", "Buzz the phone.", vibe);
-    if (A.openAlertSettings) h += `<div class="field"><div class="lbl"><b>Fine-tune per type</b><span>Set a different tone or turn off any one kind in Android's own settings.</span></div><button class="btn small" id="s-achan">Android settings</button></div>`;
+    if (A.openAlertSettings) h += `<div class="field"><div class="lbl"><b>Theft tone</b><span>Pick another tone in Android's settings.</span></div><button class="btn small" id="s-achan">Open</button></div>`;
   }
   return h;
 }
 window.onAppAlerts = r => {
-  toast(r === "ok" ? (window.TagTrailApp.appAlerts().startsWith("on") ? "TagTrail app alerts on - allow notifications and 'no battery limits' if Android asks" : "TagTrail app alerts off") : "Could not turn it on: " + r.replace(/^error: /, ""), 7000);
+  toast(r === "ok" ? (window.TagTrailApp.appAlerts().startsWith("on") ? "Alerts now come from this app. Tap Allow if Android asks" : "TagTrail app alerts off") : "Could not turn it on: " + r.replace(/^error: /, ""), 7000);
   if ($("#panel").dataset.tab === "settings") setTimeout(renderSettings, 1500);
 };
+/* turn on the app's own alerts; the first time that also makes the private address the board sends to */
+async function startAppAlerts(){
+  if (!S.settings.notify_url) { S.settings = (await api("/api/notify/setup", {method:"POST"})).settings; loadHealth(); }
+  window.TagTrailApp.setAppAlerts(true);
+}
+const appListens = () => !!window.TagTrailApp?.appAlerts?.().startsWith("on");
+/* once: the app gets its alerts by itself from now on, without the ntfy app */
+function appAlertsOnce(){
+  try {
+    if (!window.TagTrailApp?.refreshAppAlerts || localStorage.getItem("tt-appalerts")) return;
+    localStorage.setItem("tt-appalerts", "1");
+    if (!appListens()) startAppAlerts().catch(e => toast(e.message));
+  } catch(e) { console.error(e); }
+}
 /* phone alerts for one device: its own switch, else on for GPS trackers and off for tags */
 function notifyOn(d){ return d.notify !== "0"; }
 /* Ask a GPS tracker for a position right now, then pull whatever Traccar has. */
@@ -2819,7 +2847,7 @@ function renderTags(){
     </div>`).join("")
     + (S.devices.filter(d => !d.hidden).length > 1 ? `<button class="tag allchip" id="allchip" aria-pressed="${S.devices.filter(d => !d.hidden).every(d => S.visible.has(d.id))}">${CHECK}<span>All</span></button>` : "")
     + (S.devices.some(d => d.hidden) ? `<button class="tag" id="hiddenchip" style="padding:8px 14px;color:var(--ink-2)">${S.devices.filter(d => d.hidden).length} hidden</button>` : "");
-  const hc = $("#hiddenchip"); if (hc) hc.onclick = () => switchTab("settings");
+  const hc = $("#hiddenchip"); if (hc) hc.onclick = () => openSettings("Devices");
   box.querySelectorAll(".sel").forEach(b => b.onclick = () => selectOnly(b.dataset.id));
   box.querySelectorAll(".pick").forEach(b => b.onclick = e => { e.stopPropagation(); toggleSelect(b.dataset.eye); });
   const all = $("#allchip"); if (all) all.onclick = () => {
@@ -3999,10 +4027,10 @@ function renderAlerts(){
   const kept = vis.filter(a => a.pinned), rest = vis.filter(a => !a.pinned);
   const readCount = rest.filter(a => a.seen && !S.freshAlerts?.has(a.id)).length;
   let html = `<div class="pghead"><h2>Alerts</h2><span>${all.length} saved${S.unseen ? ` · ${S.unseen} new` : ""}</span></div>`;
-  if (S.health && !S.health.notify) html += `<div class="sugg" style="margin-top:12px"><b>Get alerts on your phone</b><span class="meta">Takes a minute with the free ntfy app.</span><div class="row"><button class="btn small primary" data-gonotify>Set up phone alerts</button></div></div>`;
+  if (S.health && !S.health.notify) html += `<div class="sugg" style="margin-top:12px"><b>Get alerts on your phone</b><span class="meta">${window.TagTrailApp ? "One tap, no other app needed." : "Easiest in the TagTrail Android app: it shows them itself."}</span><div class="row"><button class="btn small primary" data-gonotify>Set up phone alerts</button></div></div>`;
   html += `<div class="row" style="margin:12px 0 4px;flex-wrap:wrap">
     ${readCount ? `<button class="btn small" id="clearread">Delete ${readCount} read</button>` : ""}
-    ${canNotify && Notification.permission !== "granted" ? `<button class="btn small" id="bnotify">${t("Turn on browser alerts")}</button>` : ""}</div>
+    ${canNotify && !window.TagTrailApp && Notification.permission !== "granted" ? `<button class="btn small" id="bnotify">${t("Turn on browser alerts")}</button>` : ""}</div>
     <p class="note" style="margin:4px 0 0">Tap an alert for the map, to keep or delete it, or to mute that kind on your phone.</p>`;
   if (!S.alerts.length) html += `<div class="empty">No alerts. You get one when a watched tag moves, a tag arrives at or leaves a place with alerts on, a tag goes silent, and every morning with yesterday's summary.</div>`;
   html += `<div class="fchips akinds">${kinds.map(([k, l]) => { const n = k === "all" ? all.length : all.filter(a => AK(a) === k).length; return n || k === "all" ? `<button data-ak="${k}" aria-pressed="${S.alertKind === k}">${l} <b>${n}</b></button>` : ""; }).join("")}</div>`;
@@ -4037,7 +4065,7 @@ function renderAlerts(){
   };
   const bn = $("#bnotify"); if (bn) bn.onclick = async () => { await Notification.requestPermission(); renderAlerts(); };
   pane.querySelectorAll("[data-ak]").forEach(b => b.onclick = () => { S.alertKind = b.dataset.ak; renderAlerts(); });
-  const gn = pane.querySelector("[data-gonotify]"); if (gn) gn.onclick = () => switchTab("settings");
+  const gn = pane.querySelector("[data-gonotify]"); if (gn) gn.onclick = () => openSettings("Phone alerts");
   pane.querySelectorAll(".alist li").forEach(li => {
     const id = +li.dataset.id;
     li.onclick = () => { S.alertOpen = S.alertOpen === id ? null : id; renderAlerts(); };
@@ -4109,6 +4137,7 @@ function num(key, label, help, unit, attrs = ""){
 }
 const h12 = h => `${h % 12 || 12}:00 ${h < 12 ? "AM" : "PM"}`;
 const hourOpts = v => Array.from({length: 24}, (_, h) => `<option value="${h}" ${+v === h ? "selected" : ""}>${h12(h)}</option>`).join("");
+const otherPhones = where => `<details class="note" style="margin:8px 0"><summary>Alerts on a phone without the TagTrail app</summary><p class="note" style="margin:6px 0 0">Install the free ntfy app there and subscribe to ${where}.</p></details>`;
 function renderSettings(){
   setTimeout(() => document.querySelectorAll("#s-theme button").forEach(btn => btn.onclick = () => {
     try { localStorage.setItem("tt-theme", btn.dataset.theme); } catch(e) {}
@@ -4118,7 +4147,8 @@ function renderSettings(){
   const topic = (s.notify_url || "").match(/^https:\/\/ntfy\.sh\/([\w-]+)$/)?.[1];
   const hours = Array.from({length: 24}, (_, h) => `<option value="${h}" ${+s.summary_hour === h ? "selected" : ""}>${h12(h)}</option>`).join("");
   pane.innerHTML = `
-  ${window.TagTrailApp && s.public_url && location.origin.replace(/\/$/, "") !== s.public_url.replace(/\/$/, "") ? `<section class="card" style="border-color:var(--river)"><h3>Use TagTrail without VPN</h3>
+  <div class="ncard soundcard settop"><ul class="nlist" style="border-top:0">${theftSoundRow("s-sound")}</ul></div>
+  ${window.TagTrailApp && s.public_url && location.origin.replace(/\/$/, "") !== s.public_url.replace(/\/$/, "") ? `<section class="card keep" style="border-color:var(--river)"><h3>Use TagTrail without VPN</h3>
     <p class="note">This app connects to <code>${esc(location.host)}</code>, which needs your home Wi-Fi or Tailscale. Switch it to the internet address and it works anywhere, password protected:</p>
     <div class="linkbox"><code>${esc(s.public_url)}</code><button class="btn small" id="s-copyurl">Copy</button></div>
     <ol class="steps"><li>Tap Copy.</li><li>Tap <b>Change server</b>, paste the address, tap Connect.</li><li>Enter your TagTrail password once.</li></ol>
@@ -4132,18 +4162,21 @@ function renderSettings(){
     ${s.notify_token ? (() => {
       const pub = s.notify_public || "", pt = pub.match(/^https:\/\/([^/]+)\/([\w-]+)$/), b2 = (s.notify_url2 || "").match(/^https:\/\/ntfy\.sh\/([\w-]+)$/)?.[1];
       return `<div class="okline">Phone alerts: your own server on the board</div>
-      <p class="note" style="margin:0 0 8px">No daily limit, nothing passes through anyone else.${pt ? ` Server <code>https://${esc(pt[1])}</code>, topic <code>${esc(pt[2])}</code>, login <code>tagtrail</code> (password: printed by <code>bash deploy/ntfy.sh</code> on the board).` : ""}</p>
-      <div class="row" style="margin-bottom:10px;flex-wrap:wrap"><button class="btn small primary" id="s-test">Send a test</button>${pt ? `<a class="btn small" href="ntfy://${esc(pt[1])}/${esc(pt[2])}">Open in ntfy</a>` : ""}</div>
-      <div class="field"><div class="lbl"><b>Backup through ntfy.sh</b><span>${b2 ? `If the board's server ever fails, the alert goes to ntfy.sh topic <code>${esc(b2)}</code> instead - keep it subscribed in the ntfy app.` : "No backup address yet."}</span></div>
-        ${b2 ? `<input type="checkbox" class="tgl" data-s="notify_backup" ${s.notify_backup !== "0" ? "checked" : ""}>` : `<button class="btn small" id="s-notify-new">Add backup</button>`}</div>
+      <p class="note" style="margin:0 0 8px">No daily limit, nothing passes through anyone else.</p>
+      <div class="row" style="margin-bottom:10px;flex-wrap:wrap"><button class="btn small primary" id="s-test">Send a test</button></div>
       ${appAlertsField()}
+      <div class="field"><div class="lbl"><b>Backup through ntfy.sh</b><span>${b2 ? `If the board's server ever fails, the alert goes to ntfy.sh topic <code>${esc(b2)}</code> instead. The TagTrail app listens there too.` : "No backup address yet."}</span></div>
+        ${b2 ? `<input type="checkbox" class="tgl" data-s="notify_backup" ${s.notify_backup !== "0" ? "checked" : ""}>` : `<button class="btn small" id="s-notify-new">Add backup</button>`}</div>
+      ${pt ? otherPhones(`server <code>https://${esc(pt[1])}</code>, topic <code>${esc(pt[2])}</code>, login <code>tagtrail</code> (password: printed by <code>bash deploy/ntfy.sh</code> on the board)`) : ""}
       <p class="note" style="margin:4px 0 0">To go back to ntfy.sh only: <code>bash deploy/ntfy.sh off</code> on the board.</p>`;
     })()
     : s.notify_url ? `<div class="okline">Phone alerts are on</div>
-      <p class="note" style="margin:0 0 8px">${topic ? `ntfy topic <code>${esc(topic)}</code>. To add another phone, subscribe to the same topic in its ntfy app.` : `Sending to ${esc(s.notify_url)}`}</p>
-      <div class="row" style="margin-bottom:12px;flex-wrap:wrap"><button class="btn small primary" id="s-test">Send a test</button>${topic ? `<a class="btn small" href="ntfy://ntfy.sh/${esc(topic)}">Open in ntfy</a>` : ""}<button class="btn small" id="s-notify-new">New topic</button></div>
+      <p class="note" style="margin:0 0 8px">${topic ? "They go through a private ntfy.sh address that only you know." : `Sending to ${esc(s.notify_url)}`}</p>
+      <div class="row" style="margin-bottom:12px;flex-wrap:wrap"><button class="btn small primary" id="s-test">Send a test</button><button class="btn small" id="s-notify-new">New address</button></div>
+      ${topic ? appAlertsField() + otherPhones(`topic <code>${esc(topic)}</code>`) : ""}
       <p class="note" style="margin:0">Free ntfy.sh allows about 250 alerts a day. For your own server on the board, with no limit and ntfy.sh kept as backup, run <code>bash deploy/ntfy.sh</code> on the board.</p>`
-    : `<p class="note">Alerts appear in the Alerts tab. To get them as phone notifications, even when TagTrail is closed, use the free ntfy app:</p>
+    : window.TagTrailApp?.refreshAppAlerts ? `<p class="note">Alerts appear in the Alerts tab. Turn this on to get them as phone notifications too:</p>${appAlertsField()}`
+    : `<p class="note">Alerts appear in the Alerts tab. The TagTrail Android app can show them as phone notifications by itself, even when it is closed. On a phone without it, use the free ntfy app:</p>
       <ol class="steps">
         <li>Install <a href="https://play.google.com/store/apps/details?id=io.heckel.ntfy" target="_blank" rel="noopener">ntfy from Play Store</a>.</li>
         <li><button class="btn small primary" id="s-notify-setup">Create my alert topic</button></li>
@@ -4151,7 +4184,7 @@ function renderSettings(){
       </ol>`}
   </section>
 
-  <section class="card"><h3>Alerts</h3>
+  <section class="card"><h3>Alert limits</h3>
     ${num("watch_radius_m", "Watch distance", "With Watch on, alert when the tag moves farther than this from where it was parked.", "m", 'min="30" max="5000" step="10"')}
     ${num("silent_hours", "Silent tag", "Alert when a tag sends no report for this many hours. 0 turns it off.", "h", 'min="0" max="240" step="1"')}
     ${num("move_alert_m", "Big move", "Alert whenever a tag jumps this far from its previous report. 0 turns it off.", "m", 'min="0" max="50000" step="50"')}
@@ -4165,12 +4198,12 @@ function renderSettings(){
   </section>
 
   <section class="card"><h3>Quiet hours</h3>
-    <div class="field"><div class="lbl"><b>Silent at night</b><span>Arrivals, departures and summaries come without sound. Theft alerts always vibrate.</span></div><input type="checkbox" class="tgl" data-s="quiet_hours" ${s.quiet_hours === "1" ? "checked" : ""}></div>
+    <div class="field"><div class="lbl"><b>Quiet at night</b><span>Ordinary alerts arrive without vibrating. Theft alerts always come through.</span></div><input type="checkbox" class="tgl" data-s="quiet_hours" ${s.quiet_hours === "1" ? "checked" : ""}></div>
     <div class="field"><div class="lbl"><b>From</b></div><select data-s="quiet_start">${hourOpts(s.quiet_start)}</select></div>
     <div class="field"><div class="lbl"><b>Until</b></div><select data-s="quiet_end">${hourOpts(s.quiet_end)}</select></div>
   </section>
 
-  <section class="card"><h3>Daily summary</h3>
+  <section class="card"><h3>Daily and weekly report</h3>
     <div class="field"><div class="lbl"><b>Morning summary</b><span>Yesterday's distance, stops and places for every tag.</span></div><input type="checkbox" class="tgl" data-s="daily_summary" ${s.daily_summary === "1" ? "checked" : ""}></div>
     <div class="field"><div class="lbl"><b>Send at</b><span>Time on the board.</span></div><select data-s="summary_hour">${hours}</select></div>
     <div class="field"><div class="lbl"><b>Try it</b><span>Send yesterday's summary now.</span></div><button class="btn small" id="s-summary">Send now</button></div>
@@ -4179,17 +4212,17 @@ function renderSettings(){
     <div class="field"><div class="lbl"><b>Try it</b><span>Send last week's report now.</span></div><button class="btn small" id="s-weekly">Send now</button></div>
   </section>
 
-  <section class="card"><h3>Tracking</h3>
+  <section class="card"><h3>Checking and history</h3>
     <p class="note">Each check is one request to Google. Parked tags are checked less often, which keeps the Google login safe.</p>
     ${num("poll_seconds", "Moving or watched tags", "Checked this often.", "s", 'min="10" max="3600" step="5"')}
     ${num("idle_poll_seconds", "Parked tags", "Checked this often when they have not moved for 30 minutes.", "s", 'min="30" max="7200" step="30"')}
     ${num("retention_days", "Keep history", "0 keeps everything.", "days", 'min="0" max="3650"')}
-    <label class="field"><div class="lbl"><b>12-hour clock</b><span>9:05 PM instead of 21:05.</span></div><input type="checkbox" data-s="clock_12h" ${s.clock_12h !== "0" ? "checked" : ""}></label>
+    <label class="field"><div class="lbl"><b>12-hour clock</b><span>9:05 PM instead of 21:05.</span></div><input type="checkbox" class="tgl" data-s="clock_12h" ${s.clock_12h !== "0" ? "checked" : ""}></label>
     <div class="field"><div class="lbl"><b>Open on</b><span>Which tracker is selected when you start TagTrail.</span></div>
       <select data-s="default_device"><option value="">First in the list</option>${S.devices.filter(d => !d.hidden).map(d => `<option value="${esc(d.id)}" ${s.default_device === d.id ? "selected" : ""}>${esc(d.name)}</option>`).join("")}</select></div>
   </section>
 
-  <section class="card"><h3>Tags</h3>
+  <section class="card"><h3>Devices</h3>
     <ul class="list">${S.devices.map(d => `<li data-id="${esc(d.id)}"><div class="row">
         <input type="color" value="${d.color}" data-d="color" aria-label="Color" style="width:38px;height:32px;padding:0;border:0;background:none;flex:none">
         <input type="text" value="${esc(d.name)}" data-d="name" aria-label="Tag name">
@@ -4205,44 +4238,47 @@ function renderSettings(){
 
   <section class="card" id="s-archived" hidden></section>
 
-  <section class="card"><h3>GPS trackers</h3>
-    <p class="note" style="margin:0 0 10px">A Bluetooth tag is only seen when an Android phone walks past it. A GPS tracker wired into the bike reports its own position over the mobile network, so it gives a live trail with speed and the bike's battery voltage. TagTrail reads them through a <a href="https://www.traccar.org/" target="_blank" rel="noopener">Traccar</a> server: the free <code>demo.traccar.org</code> to try it out, or your own later. Point the tracker at that server by SMS, then fill this in.</p>
-    <label class="field"><div class="lbl"><b>Collect GPS trackers</b><span>Ask Traccar for new positions in the background.</span></div><input type="checkbox" data-s="traccar_enabled" ${s.traccar_enabled === "1" ? "checked" : ""}></label>
+  <section class="card"><h3>GPS server</h3>
+    <p class="note" style="margin:0 0 10px">Where TagTrail reads your GPS tracker from: a <a href="https://www.traccar.org/" target="_blank" rel="noopener">Traccar</a> server that the tracker sends to.</p>
+    <label class="field"><div class="lbl"><b>Collect GPS trackers</b><span>Ask Traccar for new positions in the background.</span></div><input type="checkbox" class="tgl" data-s="traccar_enabled" ${s.traccar_enabled === "1" ? "checked" : ""}></label>
     <div class="field wide"><div class="lbl"><b>Server address</b><span>The same address you log in to in a browser.</span></div><input type="url" data-s="traccar_url" value="${esc(s.traccar_url || "")}" placeholder="https://demo.traccar.org"></div>
     <div class="field wide"><div class="lbl"><b>Email</b><span>Your Traccar account.</span></div><input type="email" data-s="traccar_user" value="${esc(s.traccar_user || "")}" placeholder="you@example.com" autocomplete="off"></div>
     <div class="field wide"><div class="lbl"><b>Password</b><span>Kept on the board only; never sent back to this page.</span></div><input type="password" data-s="traccar_pass" value="${esc(s.traccar_pass || "")}" placeholder="${s.traccar_pass ? "unchanged" : ""}" autocomplete="new-password"></div>
     ${num("traccar_poll_seconds", "Ask Traccar every", "How often to look for new positions.", "s", 'min="15" max="3600" step="5"')}
-    <label class="field"><div class="lbl"><b>Keep the power saving mode by itself</b><span>Off: when the tracker drops the mode you chose (it does after a power cut or a restart), the card says so and offers Send again. On: TagTrail re-sends it every 10 minutes until the tracker takes it - over the internet, free, no SMS.</span></div><input type="checkbox" data-s="auto_power_mode" ${s.auto_power_mode === "1" ? "checked" : ""}></label>
-    <label class="field"><div class="lbl"><b>Parked guard</b><span>While the engine is off, TagTrail asks the tracker where it is - over the internet, free - at a pace that follows what is happening: slow when it sits still, slower still when it has not moved for hours, and fast the moment it moves (the tracker wakes on a knock and reports it). Locate now is always instant.</span></div><input type="checkbox" data-s="guard_enabled" ${s.guard_enabled !== "0" ? "checked" : ""}></label>
-    ${s.guard_enabled !== "0" ? `
-    ${num("guard_base_min", "Parked: check every", "When parked and still.", "min", 'min="1" max="720"')}
-    ${num("guard_settle_hours", "Still this long, then slow down to", "After sitting still this many hours, switch to the slower rate below - to save the tracker's own battery when the key is off.", "h", 'min="0" max="48" step="0.5"')}
-    ${num("guard_settled_min", "  the slower rate", "The check rate once it has been still a long time.", "min", 'min="1" max="1440"')}
-    ${num("guard_move_sec", "Moving: check every", "The fast rate while it is moving.", "s", 'min="10" max="600"')}
-    <div class="field"><div class="lbl"><b>Auto arm</b><span>Parked 10 minutes and the shock alarm is not armed (the tracker forgets it after its battery runs flat or a reset): TagTrail arms it by itself. You are told only if that does not work.</span></div><input type="checkbox" class="tgl" data-s="auto_arm" ${s.auto_arm !== "0" ? "checked" : ""}></div>
-    <div class="field"><div class="lbl"><b>Auto battery saver</b><span>Parked on its own battery, TagTrail makes the tracker wake less as the battery empties: report every 15 min above 60%, every 30 min below, GPS on 3 / 2 / 1 min after a knock, status checked every 30 min. The shock alarm stays on, so a knock is still reported at once. Off: your own choices stay as they are.</span></div><input type="checkbox" class="tgl" data-s="auto_saver" ${s.auto_saver !== "0" ? "checked" : ""}></div>
-    ${num("offline_alert_min", "Tracker offline alert after", "Tell me when the tracker has been off the internet this long - urgent while the bike is parked (a pulled SIM or a smashed tracker looks like this). 0 switches it off.", "min", 'min="0" max="1440"')}
-    ${num("guard_move_m", "Counts as moving when it jumps", "A jump bigger than this from its parked spot, or a knock, makes TagTrail check every few seconds. The alert comes when a second fix confirms it.", "m", 'min="10" max="1000"')}` : ""}
-    ${num("status_poll_minutes", "Check battery and power mode every", "TagTrail sends the tracker STATUS# over the internet (never SMS, no charge) and reads the voltage, power source and power saving mode from its reply. 0 switches it off.", "min", 'min="0" max="1440"')}
-    <div class="field"><div class="lbl"><b>Backup tag</b><span>A Bluetooth tag hidden somewhere else on the same bike. The GPS stays the main tracker; the tag is shown under it, and if the GPS goes quiet while the tag is still seen, the bike's card says so in red. A thief who finds and cuts the wired tracker rarely finds the tag too.</span></div>
-      <select data-s="backup_tag"><option value="">None</option>${S.devices.filter(d => !isGps(d.id)).map(d => `<option value="${esc(d.id)}" ${s.backup_tag === d.id ? "selected" : ""}>${esc(d.name)}</option>`).join("")}</select></div>
-    <label class="field"><div class="lbl"><b>12 V wire is on the ignition</b><span>Tick this if the tracker's red wire is joined to the ignition (key) line instead of straight to the battery. Then running on its own battery with the key off is normal and does not raise the "power cut" alarm; with the key ON it still does.</span></div><input type="checkbox" data-s="red_on_ignition" ${s.red_on_ignition === "1" ? "checked" : ""}></label>
-    <label class="field"><div class="lbl"><b>Engine alert</b><span>Tell me when the ignition is switched on or off. On a parked bike, the engine starting is the earliest sign of a theft - earlier than any movement.</span></div><input type="checkbox" data-s="ignition_alert" ${s.ignition_alert !== "0" ? "checked" : ""}></label>
-    <label class="field"><div class="lbl"><b>Tracker's own alarms</b><span>Pass on what only the tracker can know: the power wire cut, the SOS button.</span></div><input type="checkbox" data-s="device_alarm_alert" ${s.device_alarm_alert !== "0" ? "checked" : ""}></label>
-    <div class="field"><div class="lbl"><b>Moved-while-parked alert</b><span>When the bike moves while the engine is off: two positions away from its parked spot, or shaken 3 times in 10 minutes. One knock alone is only listed in Alerts. <b>Loud</b>: urgent, rings through quiet hours. <b>Quiet</b>: a silent, low-priority notification. <b>Off</b>: no notification (the guard still speeds up). Needs Phone alerts set up.</span></div>
-      <select data-s="park_move_alert"><option value="loud" ${(s.park_move_alert || "loud") === "loud" ? "selected" : ""}>On</option><option value="quiet" ${s.park_move_alert === "quiet" ? "selected" : ""}>Quiet (low priority)</option><option value="off" ${s.park_move_alert === "off" ? "selected" : ""}>Off</option></select></div>
-    ${num("low_volt_alert", "Low battery alert", "Warn when the bike's battery drops below this. 0 switches it off; 11.8 is a sensible start for a 12 V battery.", "V", 'min="0" max="60" step="0.1"')}
-    ${num("speed_alert_kmh", "Speed alert", "Warn above this speed. 0 switches it off. Useful when someone else is riding.", "km/h", 'min="0" max="300"')}
-    ${num("traccar_port", "Protocol port", "The port your tracker's protocol uses on your Traccar server. GT06 (most cheap 4G trackers) is 5023.", "", 'min="1" max="65535"')}
-    <div class="field wide"><div class="lbl"><b>The maker's own platform</b><span>Used by the "send back to" SMS in the Tracker panel, so you can always return the device to where it came from. Name, then address and port.</span></div>
+    ${num("traccar_port", "Protocol port", "GT06, the most common, is 5023.", "", 'min="1" max="65535"')}
+    <div class="field wide"><div class="lbl"><b>The maker's own platform</b><span>Name, then address and port. Kept so you can send the tracker back to it.</span></div>
       <div class="row" style="gap:6px"><input type="text" data-s="sms_alt_name" value="${esc(s.sms_alt_name || "")}" placeholder="TrackerKing" style="flex:1">
       <input type="text" data-s="sms_alt_server" value="${esc(s.sms_alt_server || "")}" placeholder="39.109.70.77,8011" style="flex:1.4"></div></div>
-    <div class="field wide"><div class="lbl"><b>Both-apps address (proxy)</b><span>The public address of the gt06-tee proxy on this board (a TCP tunnel or real IP), address and port. When set, the Tracker panel offers "Send to both apps": the tracker feeds your Traccar and the maker's platform at the same time. See TEE_ON_BOARD_SETUP.md.</span></div>
+    <div class="field wide"><div class="lbl"><b>Both-apps address (proxy)</b><span>Address and port of the proxy that feeds Traccar and the maker's platform together. See TEE_ON_BOARD_SETUP.md.</span></div>
       <input type="text" data-s="tee_public_server" value="${esc(s.tee_public_server || "")}" placeholder="xxxx.portmap.host,38291"></div>
     <div class="row" style="margin:10px 0 0;flex-wrap:wrap;gap:8px">
       <button class="btn small" id="s-gps-test">Test connection</button>
       <button class="btn small" id="s-gps-sync">Fetch now</button>
       <span class="note" id="s-gps-res"></span></div>
+  </section>
+
+  <section class="card"><h3>Bike guard</h3>
+    <label class="field"><div class="lbl"><b>Keep the power saving mode by itself</b><span>The tracker forgets it after a power cut. On: TagTrail sends it again by itself, free over the internet.</span></div><input type="checkbox" class="tgl" data-s="auto_power_mode" ${s.auto_power_mode === "1" ? "checked" : ""}></label>
+    <label class="field"><div class="lbl"><b>Parked guard</b><span>While the engine is off, ask the tracker where it is: slowly while it stands still, fast the moment it moves.</span></div><input type="checkbox" class="tgl" data-s="guard_enabled" ${s.guard_enabled !== "0" ? "checked" : ""}></label>
+    ${s.guard_enabled !== "0" ? `
+    ${num("guard_base_min", "Parked: check every", "When parked and still.", "min", 'min="1" max="720"')}
+    ${num("guard_settle_hours", "Still this long, then slow down to", "Saves the tracker's own battery.", "h", 'min="0" max="48" step="0.5"')}
+    ${num("guard_settled_min", "Slower rate", "Used once it has stood still that long.", "min", 'min="1" max="1440"')}
+    ${num("guard_move_sec", "Moving: check every", "The fast rate while it is moving.", "s", 'min="10" max="600"')}
+    <div class="field"><div class="lbl"><b>Auto arm</b><span>Parked 10 minutes and the shock alarm is off: switch it on by itself.</span></div><input type="checkbox" class="tgl" data-s="auto_arm" ${s.auto_arm !== "0" ? "checked" : ""}></div>
+    <div class="field"><div class="lbl"><b>Auto battery saver</b><span>On its own battery the tracker reports less often as it empties. A knock is still reported at once.</span></div><input type="checkbox" class="tgl" data-s="auto_saver" ${s.auto_saver !== "0" ? "checked" : ""}></div>
+    ${num("offline_alert_min", "Tracker offline alert after", "No contact for this long. It can mean a pulled SIM. 0 switches it off.", "min", 'min="0" max="1440"')}
+    ${num("guard_move_m", "Counts as moving when it jumps", "A bigger jump than this makes TagTrail check again at once. You are alerted when a second position confirms it.", "m", 'min="10" max="1000"')}` : ""}
+    ${num("status_poll_minutes", "Check battery and power mode every", "Over the internet, never SMS. 0 switches it off.", "min", 'min="0" max="1440"')}
+    <div class="field"><div class="lbl"><b>Backup tag</b><span>A Bluetooth tag hidden on the same bike. It takes over when the GPS goes quiet.</span></div>
+      <select data-s="backup_tag"><option value="">None</option>${S.devices.filter(d => !isGps(d.id)).map(d => `<option value="${esc(d.id)}" ${s.backup_tag === d.id ? "selected" : ""}>${esc(d.name)}</option>`).join("")}</select></div>
+    <label class="field"><div class="lbl"><b>12 V wire is on the ignition</b><span>The tracker's red wire is joined to the key line, so losing power with the key off is normal and raises no alarm.</span></div><input type="checkbox" class="tgl" data-s="red_on_ignition" ${s.red_on_ignition === "1" ? "checked" : ""}></label>
+    <label class="field"><div class="lbl"><b>Engine alert</b><span>When the key is turned on or off. The earliest sign of a theft.</span></div><input type="checkbox" class="tgl" data-s="ignition_alert" ${s.ignition_alert !== "0" ? "checked" : ""}></label>
+    <label class="field"><div class="lbl"><b>Tracker's own alarms</b><span>Power wire cut, SOS button.</span></div><input type="checkbox" class="tgl" data-s="device_alarm_alert" ${s.device_alarm_alert !== "0" ? "checked" : ""}></label>
+    <div class="field"><div class="lbl"><b>Moved-while-parked alert</b><span>The parked bike moved, or was shaken 3 times in 10 minutes. One knock is only listed in Alerts.</span></div>
+      <select data-s="park_move_alert"><option value="loud" ${(s.park_move_alert || "loud") === "loud" ? "selected" : ""}>On</option><option value="quiet" ${s.park_move_alert === "quiet" ? "selected" : ""}>Quiet (low priority)</option><option value="off" ${s.park_move_alert === "off" ? "selected" : ""}>Off</option></select></div>
+    ${num("low_volt_alert", "Low battery alert", "When the bike's battery drops below this. 11.8 suits a 12 V battery; 0 is off.", "V", 'min="0" max="60" step="0.1"')}
+    ${num("speed_alert_kmh", "Speed alert", "Above this speed. 0 is off.", "km/h", 'min="0" max="300"')}
   </section>
 
   <section class="card"><h3>Stops and path</h3>
@@ -4251,8 +4287,8 @@ function renderSettings(){
     ${num("path_max_speed_kmh", "Max speed", "Faster jumps are treated as wrong reports.", "km/h", 'min="10" max="500"')}
     ${num("path_max_accuracy_m", "Max report error", "Less accurate reports are left out of the path.", "m", 'min="20" max="5000"')}
     ${num("path_gap_minutes", "Break the line after", "No straight line across a longer gap.", "min", 'min="5" max="1440"')}
-    <label class="field"><div class="lbl"><b>Trails of the other devices</b><span>Off: devices you are not looking at only show where they are now. A tag's trail is straight lines between the moments a phone happened to pass it, which clutter the map.</span></div><input type="checkbox" data-s="other_trails" ${s.other_trails === "1" ? "checked" : ""}></label>
-    <div class="field"><div class="lbl"><b>Road route for</b><span>The Road path follows roads that suit this. Steps are looked up once on the free OpenStreetMap routing service and kept on the board.</span></div>
+    <label class="field"><div class="lbl"><b>Trails of the other devices</b><span>Also draw the paths of the devices you are not looking at.</span></div><input type="checkbox" class="tgl" data-s="other_trails" ${s.other_trails === "1" ? "checked" : ""}></label>
+    <div class="field"><div class="lbl"><b>Road route for</b><span>Which roads the Road path may follow.</span></div>
       <select data-s="route_profile">${[["bike", "Bicycle"], ["car", "Car / motorbike"], ["foot", "Walking"]].map(([v, l]) => `<option value="${v}" ${(s.route_profile || "bike") === v ? "selected" : ""}>${l}</option>`).join("")}</select></div>
   </section>
 
@@ -4263,10 +4299,11 @@ function renderSettings(){
   </section>
 
   <section class="card"><h3>Advanced</h3>
-    <div class="field wide"><div class="lbl"><b>Notification URL</b><span>Set by "Create my alert topic". Any ntfy topic or webhook that accepts a POST works.</span></div><input type="url" data-s="notify_url" value="${esc(s.notify_url)}" placeholder="https://ntfy.sh/..."></div>
-    <div class="field wide"><div class="lbl"><b>Password hint</b><span>Shown on the login page when you press Cancel, for anyone who opens TagTrail. Use something only you understand, never the password itself.</span></div><input type="text" data-s="password_hint" value="${esc(s.password_hint || "")}" placeholder="for example Q9" autocomplete="off"></div>
-    <div class="field wide"><div class="lbl"><b>Public address</b><span>Set by <code>bash deploy/funnel.sh</code> on the board. Share links use it so people outside your home network can open them.</span></div><input type="url" data-s="public_url" value="${esc(s.public_url)}" placeholder="https://tinkerboard.tailxxxx.ts.net"></div>
+    <div class="field wide"><div class="lbl"><b>Notification URL</b><span>Set by itself. Change it only for a webhook of your own.</span></div><input type="url" data-s="notify_url" value="${esc(s.notify_url)}" placeholder="https://ntfy.sh/..."></div>
+    <div class="field wide"><div class="lbl"><b>Password hint</b><span>Anyone can see it on the login page. Never the password itself.</span></div><input type="text" data-s="password_hint" value="${esc(s.password_hint || "")}" placeholder="for example Q9" autocomplete="off"></div>
+    <div class="field wide"><div class="lbl"><b>Public address</b><span>Used in share links. Set by <code>bash deploy/funnel.sh</code>.</span></div><input type="url" data-s="public_url" value="${esc(s.public_url)}" placeholder="https://tinkerboard.tailxxxx.ts.net"></div>
     <div class="field wide"><div class="lbl"><b>Google Maps Platform key</b><span>Optional. Uses the official Map Tiles API instead of the free map tiles.</span></div><input type="text" data-s="maps_api_key" value="${esc(s.maps_api_key)}" placeholder="AIza..." autocomplete="off"></div>
+    <div class="field"><div class="lbl"><b>Classic interface</b><span>The previous TagTrail screen.</span></div><a class="btn small" href="/classic">Open</a></div>
     ${window.TagTrailApp ? `<div class="field"><div class="lbl"><b>Server address</b><span>Where this app connects to.</span></div><button class="btn small" id="s-server">Change</button></div>` : ""}
     ${window.TagTrailApp?.checkUpdate ? `<div class="field"><div class="lbl"><b>App version ${esc(window.TagTrailApp.version())}</b><span>The app checks GitHub for a new version by itself and asks before updating.</span></div><button class="btn small" id="s-appupd">Check for app update</button></div>` : ""}
   </section>`;
@@ -4282,6 +4319,7 @@ function renderSettings(){
     if (k === "other_trails") drawTrails();
     if (k === "clock_12h") { renderHero(); renderTags(); }
     if (k === "notify_url") { loadHealth(); renderSettings(); }
+    if (k === "notify_url" || k === "notify_backup") window.TagTrailApp?.refreshAppAlerts?.();
     if (k === "guard_enabled") renderSettings();   // show or hide the guard sub-settings
   });
   const gpsRes = $("#s-gps-res");
@@ -4314,15 +4352,18 @@ function renderSettings(){
   const setup = $("#s-notify-setup"), renew = $("#s-notify-new");
   const makeTopic = async () => {
     const r = await api("/api/notify/setup", {method:"POST"}); S.settings = r.settings; loadHealth(); renderSettings();
-    toast("Topic created. Now open it in ntfy.", 4500);
+    window.TagTrailApp?.refreshAppAlerts?.();
+    toast(appListens() ? "Address made. This app listens to it by itself." : "Address made. Now turn on alerts in the TagTrail app, or open it in ntfy.", 4500);
   };
   if (setup) setup.onclick = makeTopic;
-  if (renew) renew.onclick = async () => { if (await ask("Make a new topic? Phones subscribed to the old one stop getting alerts.", "Make new topic", false)) makeTopic(); };
+  if (renew) renew.onclick = async () => { if (await ask("Make a new address? The TagTrail app on this phone follows by itself; other phones stop getting alerts until they are set up again.", "Make new address", false)) makeTopic(); };
   const test = $("#s-test");
   const aa = $("#s-appalerts");
-  if (aa) aa.onchange = () => window.TagTrailApp.setAppAlerts(aa.checked);
-  const applyFlags = () => window.TagTrailApp.setAlertFlags($("#s-apop").checked, $("#s-asnd").checked, $("#s-avib").checked);
-  ["s-apop", "s-asnd", "s-avib"].forEach(id => { const e = $("#" + id); if (e) e.onchange = applyFlags; });
+  $("#s-sound").onchange = async e => { await setTheftSound(e.target.checked); renderSettings(); };
+  if (aa) aa.onchange = () => aa.checked ? startAppAlerts().catch(e => toast(e.message)) : window.TagTrailApp.setAppAlerts(false);
+  { const rm = $("#s-rmntfy"); if (rm) rm.onclick = () => window.TagTrailApp.openNtfyInfo(); }
+  const applyFlags = () => window.TagTrailApp.setAlertFlags($("#s-apop").checked, theftSound(), $("#s-avib").checked);
+  ["s-apop", "s-avib"].forEach(id => { const e = $("#" + id); if (e) e.onchange = applyFlags; });
   { const ac = $("#s-achan"); if (ac) ac.onclick = () => window.TagTrailApp.openAlertSettings(); }
   if (test) test.onclick = async () => {
     try {
@@ -4486,7 +4527,7 @@ function healthChecks(){
     else out.push({level:"ok", title:t("Google login"), detail:t("Login file (secrets.json) is in place.")});
     const nf = h.notify_fail, nfRecent = nf && nf.ts > (h.notify_ok || 0) && h.now - nf.ts < 86400;
     const viaBackup = h.notify_via === "backup" && h.now - (h.notify_ok || 0) < 86400;
-    out.push(!h.notify ? {level:"warn", title:"Phone alerts", detail:"Off. Alerts only show inside TagTrail.", fix:"Settings, Phone alerts: create your alert topic (takes a minute)."}
+    out.push(!h.notify ? {level:"warn", title:"Phone alerts", detail:"Off. Alerts only show inside TagTrail.", fix:"Settings, Phone alerts: turn on alerts in the TagTrail app."}
       : nfRecent ? {level:"bad", title:"Phone alerts", detail:`The last alert did not reach your phone (${esc(nf.why || "error")}, ${ago(nf.ts)}). It is still in the Alerts tab.`,
                     fix: nf.code === 429 ? "The free ntfy.sh allows about 250 alerts a day. It resets by itself; heavy testing uses it up. Turn off alerts you do not need (e.g. Engine off) to save room for theft alerts." : "Check the board's internet. Settings, Phone alerts: Send test."}
       : viaBackup ? {level:"warn", title:"Phone alerts", detail:`The board's own alert server did not answer${nf ? ` (${esc(nf.why || "error")})` : ""}; the last alert went through the ntfy.sh backup ${ago(h.notify_ok)}.`,
@@ -4708,7 +4749,7 @@ function renderDevices(){
     if (act === "cmd") openTracker(d);
     if (act === "share") openShare(d);
   });
-  $("#dv-manage").onclick = () => switchTab("settings");
+  $("#dv-manage").onclick = () => openSettings("Devices");
   $("#dv-refresh").onclick = () => $("#refresh").click();
   if (S.settings.show_address !== "0")
     pane.querySelectorAll("[data-addr]").forEach(async el => {
@@ -4929,7 +4970,6 @@ function renderMe(){
   const alertsOn = S.places.filter(p => p.alert).length, sp = +S.settings.speed_alert_kmh || 0;
   const row = (id, icon, color, title, sub, right = "›") => `<li><button id="${id}"><span class="mi" style="--mc:${color}">${ui(icon)}</span>
     <span class="mt"><b>${title}</b>${sub ? `<span>${sub}</span>` : ""}</span>${right === "›" ? `<span class="chev">›</span>` : `<span class="val">${right}</span>`}</button></li>`;
-  const theme = themeChoice();
   pane.innerHTML = `
     <div class="mecard"><div class="logo"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M5 25 C11 25 9 9 17 9 S23 21 27 7" fill="none" stroke="#fff" stroke-width="3.5" stroke-linecap="round" stroke-dasharray="1 5.5"/><circle cx="27" cy="7" r="4" fill="#ffb4b4"/><circle cx="5" cy="25" r="3" fill="#fff"/></svg></div>
       <div><h2>TagTrail</h2><p>Your own tracking server${S.version?.commit ? ` · version ${esc(S.version.commit)}` : ""}</p></div></div>
@@ -4941,10 +4981,9 @@ function renderMe(){
       ${gpsDev ? row("me-cmd", "sim", "#475569", "Tracker commands", `${esc(gpsDev.name)} - SMS / internet commands, power mode, server`) : ""}
     </ul></div>
     <div class="megroup"><h4>Alerts & safety</h4><ul>
-      ${row("me-loud", "bell", "#e5484d", "Alarm sound for theft", "Loud repeating alarm instead of a normal notification", S.settings.loud_alarm === "1" ? "On" : "Off")}
-      ${row("me-speed", "speed", "#e5484d", "Speeding alert", "Alert when a GPS tracker goes faster", sp ? sp + " km/h" : "Off")}
-      ${row("me-notify", "bell", "#ea580c", "Notifications", "Vibrate without sound - choose which kinds")}
-      ${row("me-alerts", "gear", "#64748b", "Phone alerts setup & sounds", "ntfy / app notifications, quiet hours")}
+      <li><label class="merow"><span class="mi" style="--mc:#e5484d">${ui("bell")}</span><span class="mt"><b>Theft sound</b><span>${theftSound() ? "Only theft alerts make a sound" : "Every alert only vibrates"}</span></span><input type="checkbox" class="tgl" id="me-sound" ${theftSound() ? "checked" : ""}></label></li>
+      ${row("me-notify", "watch", "#ea580c", "Notifications", "Choose what reaches your phone")}
+      ${row("me-speed", "speed", "#e5484d", "Speeding alert", "When a GPS tracker goes faster", sp ? sp + " km/h" : "Off")}
       ${row("me-alertlist", "warn", "#e08a00", "Alert history", `${S.alerts.length} alerts kept`)}
     </ul></div>
     <div class="megroup"><h4>My location</h4><ul>
@@ -4952,14 +4991,9 @@ function renderMe(){
         return me ? (me.src === "gps" ? `This phone's GPS (±${Math.round(me.acc || 0)} m) - every device shows how far it is` : `From your phone's last Find Hub report, ${ago(me.ts)}`)
                   : `Off${S.meErr ? " - location not allowed here" : ""}. Allow location, or mark your phone in Settings`; })(), mePoint() ? "On" : "Set up")}
     </ul></div>
-    <div class="megroup"><h4>Map</h4><ul>
-      <li><div style="padding:12px 14px 8px;font-weight:600;font-size:14px">Map type</div><div class="metheme" id="me-base">${[["roadmap", "Street"], ["satellite", "Satellite"], ["hybrid", "Hybrid"]].map(([k, l]) => `<button data-b="${k}" aria-pressed="${S.base === k}">${l}</button>`).join("")}</div></li>
-      <li><div style="padding:12px 14px 8px;font-weight:600;font-size:14px">Theme</div><div class="metheme" id="me-theme">${[["auto", "Auto"], ["light", "Light"], ["dark", "Dark"]].map(([k, l]) => `<button data-th="${k}" aria-pressed="${theme === k}">${l}</button>`).join("")}</div></li>
-    </ul></div>
     <div class="megroup"><h4>System</h4><ul>
       ${row("me-system", "pulse", bad ? "#e5484d" : "#16a34a", "System health", lvl ? (lvl === "ok" ? "Everything is working" : "Something needs a look") : "Board, collector, trackers, storage")}
-      ${row("me-settings", "gear", "#475569", "Settings", "Devices, GPS server, tracking, backups")}
-      <li><a href="/classic"><span class="mi" style="--mc:#8a97ab">${ui("classic")}</span><span class="mt"><b>Classic interface</b><span>The previous TagTrail screen, if you need it</span></span><span class="chev">›</span></a></li>
+      ${row("me-settings", "gear", "#475569", "Settings", "Alerts, devices, GPS server, theme, backup")}
     </ul></div>`;
   const go = (id, fn) => { const el = $("#" + id); if (el) el.onclick = fn; };
   go("me-places", () => switchTab("places"));
@@ -4967,15 +5001,12 @@ function renderMe(){
   go("me-reports", () => switchTab("reports"));
   go("me-cmd", () => openTracker(gpsDev));
   go("me-speed", editSpeedAlert);
-  go("me-alerts", () => switchTab("settings"));
   go("me-notify", () => switchTab("notify"));
-  go("me-loud", () => switchTab("notify"));
-  go("me-loc", () => { startMyLocation(); if (!mePoint()) switchTab("settings"); else toast("Distances are measured from " + (mePoint().src === "gps" ? "this phone's GPS" : "your phone's last Find Hub report")); });
+  $("#me-sound").onchange = async e => { await setTheftSound(e.target.checked); renderMe(); };
+  go("me-loc", () => { startMyLocation(); if (!mePoint()) openSettings("Devices"); else toast("Distances are measured from " + (mePoint().src === "gps" ? "this phone's GPS" : "your phone's last Find Hub report")); });
   go("me-alertlist", () => switchTab("alerts"));
   go("me-system", () => switchTab("system"));
   go("me-settings", () => switchTab("settings"));
-  pane.querySelectorAll("#me-base button").forEach(b => b.onclick = async () => { await setBase(b.dataset.b); renderMe(); toast(b.textContent + " map"); });
-  pane.querySelectorAll("#me-theme button").forEach(b => b.onclick = () => { try { localStorage.setItem("tt-theme", b.dataset.th); } catch(e) {} applyTheme(); renderMe(); });
 }
 function editSpeedAlert(){
   const dlg = $("#dlg"); dlg.classList.remove("daydlg");
@@ -5003,7 +5034,7 @@ function editSpeedAlert(){
    ====================================================================== */
 const NGROUPS = {
   // [title, what it means, icon, on by default]. On by default: the first six (alarms, went
-  // silent and TagTrail problems without sound - see DEFAULT_SILENT)
+  // silent and TagTrail problems
   theft:     ["Moved while parked", "The parked bike really moved, or was shaken again and again (also Watch)", "watch", true],
   engine:    ["Engine on while parked", "The key was turned on (ACC wire)", "ring", true],
   away:      ["Riding without you", "Bike moving while your phone is somewhere else", "watch", true],
@@ -5025,18 +5056,22 @@ const NGROUPS = {
   sysinfo:   ["TagTrail notes", "Short power or internet cuts, working again", "gear", false],
   system:    ["TagTrail problems", "Can't get locations from Google / Traccar, service trouble", "warn", true],
 };
-const DEFAULT_SILENT = Object.keys(NGROUPS);      // every kind vibrates, none makes a sound unless switched to it
-function soundOn(g){
-  let m = {}; try { m = JSON.parse(S.settings.notify_sound || "{}") || {}; } catch(e) {}
-  return m[g] != null ? !!m[g] : !DEFAULT_SILENT.includes(g);
+/* Theft sound: one switch, off by default. On: only these kinds make a sound (events.THEFT_SOUND
+   on the board decides); everything else always only vibrates. */
+const SOUND_GROUPS = ["theft", "engine", "away", "unusual"];
+const theftSound = () => S.settings.theft_sound === "1";
+async function setTheftSound(on){
+  try { await saveSettings({theft_sound: on ? "1" : "0"}); } catch(e) { toast(e.message); return; }
+  syncSound();
+  toast(on ? "Theft sound on. Other alerts still only vibrate" : "Theft sound off. Every alert only vibrates", 4000);
 }
-async function setSound(g, on){
-  let m = {}; try { m = JSON.parse(S.settings.notify_sound || "{}") || {}; } catch(e) {}
-  if (on === !DEFAULT_SILENT.includes(g)) delete m[g]; else m[g] = on;   // back to the default: forget it
-  try { await saveSettings({notify_sound: JSON.stringify(m)}); } catch(e) { return toast(e.message); }
-  if (on) appFlags(null, true, null);           // the app's own Sound switch would keep it quiet
-  toast(`${NGROUPS[g][0]}: ${on ? "with sound" : "vibrate only, no sound"}`);
+/* the app keeps a sound switch of its own (its notification channels): make it follow this one */
+function syncSound(){
+  const now = window.TagTrailApp?.appAlerts?.().split("|")[2];
+  if (now && (now[1] === "1") !== theftSound()) appFlags(null, theftSound(), null);
 }
+const theftSoundRow = id => `<li><span class="mi ${theftSound() ? "sec" : ""}">${ui("bell")}</span><span class="mt"><b>Theft sound</b><span>${theftSound() ? "On: a sound only when the bike is started, moved, or far from your phone" : "Off: every alert only vibrates"}</span></span>
+  <input type="checkbox" class="tgl" id="${id}" aria-label="Theft sound" ${theftSound() ? "checked" : ""}></li>`;
 /* the TagTrail app's own switches: pop-up, sound, vibrate (null = leave as it is) */
 function appFlags(...want){
   const A = window.TagTrailApp; if (!A?.setAlertFlags) return;
@@ -5045,9 +5080,7 @@ function appFlags(...want){
 }
 /* once: no sound, always vibrate (also in an app version from before that became the default) */
 try { if (window.TagTrailApp?.setAlertFlags && !localStorage.getItem("tt-nosound")) { appFlags(null, false, true); localStorage.setItem("tt-nosound", "1"); } } catch(e) { console.error(e); }
-/* small speaker button beside a switch: sound / silent for that kind (all devices) */
-const sndBtn = (g, on) => `<button class="sndbtn ${soundOn(g) ? "" : "mute"}" data-snd="${g}" ${on ? "" : "hidden"} title="Sound, or vibrate only" aria-label="${NGROUPS[g][0]}: ${soundOn(g) ? "with sound" : "vibrate only"}">
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H2v6h4l5 4z"/>${soundOn(g) ? '<path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/>' : '<path d="m22 9-6 6M16 9l6 6"/>'}</svg><small>${soundOn(g) ? "Sound" : "Vibrate"}</small></button>`;
+const sndChip = g => theftSound() && SOUND_GROUPS.includes(g) ? ` <small class="sndchip">Sound</small>` : "";
 const GPS_GROUPS = ["theft", "engine", "unusual", "alarm", "offline", "away", "care", "knock", "tripstart", "tripend", "engineoff", "places", "speed", "battery", "online"];
 const TAG_GROUPS = ["theft", "places", "silent"];
 const ALL_GROUPS = ["system", "reports", "guard", "sysinfo"];
@@ -5058,6 +5091,7 @@ function nPrefs(){
   return p;
 }
 function groupOn(P, dev, g){
+  if (g === "away" && S.settings.away_alert === "0") return false;      // the check behind it is off
   for (const k of [dev, "*"]) { const v = P[k]?.[g]; if (v != null) return !!v; }
   return !!NGROUPS[g]?.[3];
 }
@@ -5072,6 +5106,7 @@ async function needsSetup(g){
   // a switch must also wake up the check behind it, or "on" would ring nothing
   const behind = {away: ["away_alert", "1"], alarm: ["device_alarm_alert", "1"], engine: ["ignition_alert", "1"]}[g];
   if (behind && S.settings[behind[0]] === "0") await saveSettings({[behind[0]]: behind[1]});
+  if (g === "away" && !mePoint()) toast("Needs your phone's location: allow it in TagTrail, or mark your phone in Settings, Devices.", 7000);
   if (g === "theft" && S.settings.park_move_alert === "off") await saveSettings({park_move_alert: "loud"});
   return false;
 }
@@ -5097,22 +5132,21 @@ function renderBell(){
 function openQuickAlerts(){
   const dlg = $("#dlg"); dlg.classList.remove("daydlg");
   const draw = () => {
-    const P = nPrefs(), ref = quickRef(), on = anyPhoneAlerts(), loud = S.settings.loud_alarm === "1";
-    const row = g => `<li><span class="mi ${NGROUPS[g][3] ? "sec" : ""}">${ui(NGROUPS[g][2])}</span><span class="mt"><b>${NGROUPS[g][0]}</b><span>${NGROUPS[g][1]}</span></span>
-      ${sndBtn(g, on && groupOn(P, ref, g))}<input type="checkbox" class="tgl" data-qg="${g}" ${groupOn(P, ref, g) ? "checked" : ""} ${on ? "" : "disabled"}></li>`;
+    const P = nPrefs(), ref = quickRef(), on = anyPhoneAlerts();
+    const row = g => `<li><span class="mi ${NGROUPS[g][3] ? "sec" : ""}">${ui(NGROUPS[g][2])}</span><span class="mt"><b>${NGROUPS[g][0]}${sndChip(g)}</b><span>${NGROUPS[g][1]}</span></span>
+      <input type="checkbox" class="tgl" data-qg="${g}" ${groupOn(P, ref, g) ? "checked" : ""} ${on ? "" : "disabled"}></li>`;
     const extra = QUICK_MORE.filter(g => groupOn(P, ref, g)).length;
     dlg.innerHTML = `<div class="dlg-h"><h2>Notifications</h2><button class="close" id="qa-x" aria-label="Close">&times;</button></div>
       <div class="dlg-b quickalerts">
         <div class="ncard"><ul class="nlist" style="border-top:0">
           <li><span class="mi ${on ? "sec" : ""}">${ui("bell")}</span><span class="mt"><b>Phone alerts</b><span>${on ? "On - the switches below decide what comes" : "Off - nothing rings, alerts stay in the Alerts tab"}</span></span>
             <input type="checkbox" class="tgl" id="qa-master" ${on ? "checked" : ""}></li>
+          ${theftSoundRow("qa-sound")}
         </ul></div>
         <div class="nsec">On by default</div>
         <div class="ncard ${on ? "" : "off"}"><ul class="nlist" style="border-top:0">${QUICK_MAIN.map(row).join("")}</ul></div>
         <details class="nmore ncard ${on ? "" : "off"}" ${extra ? "open" : ""}><summary>More alerts <small>off by default · ${extra} on</small></summary>
-          <ul class="nlist">${QUICK_MORE.map(row).join("")}
-            <li><span class="mi ${loud ? "sec" : ""}">${ui("bell")}</span><span class="mt"><b>Alarm sound</b><span>Theft alerts ring loudly and repeat, even on silent</span></span>
-              <input type="checkbox" class="tgl" id="qa-loud" ${loud ? "checked" : ""} ${on ? "" : "disabled"}></li></ul></details>
+          <ul class="nlist">${QUICK_MORE.map(row).join("")}</ul></details>
         <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:12px">
           <button class="btn" id="qa-reset">Back to default</button>
           <button class="btn" id="qa-all">All notification settings</button></div>
@@ -5139,17 +5173,13 @@ function openQuickAlerts(){
       toast(`${NGROUPS[g][0]}: ${want ? "on" : "off (still saved in Alerts)"}`);
       draw(); renderBell();
     });
-    dlg.querySelectorAll("[data-snd]").forEach(b => b.onclick = async () => { await setSound(b.dataset.snd, !soundOn(b.dataset.snd)); draw(); });
-    $("#qa-loud").onchange = async e => {
-      if (e.target.checked && !(await ask("Turn on the alarm sound? Theft alerts will ring loudly and repeat, even when the phone is on silent.", "Turn on", false))) { e.target.checked = false; return; }
-      await saveSettings({loud_alarm: e.target.checked ? "1" : "0"}); draw();
-    };
+    $("#qa-sound").onchange = async e => { await setTheftSound(e.target.checked); draw(); };
     $("#qa-reset").onclick = async () => {
       await savePrefs({});
-      try { await saveSettings({notify_sound: "{}", away_alert: "1"}); } catch(e) {}
+      try { await saveSettings({away_alert: "1"}); } catch(e) {}
       for (const d of S.devices.filter(x => !x.hidden && isGps(x.id) && x.notify === "0"))
         S.devices = await api(`/api/devices/${encodeURIComponent(d.id)}`, {method:"PATCH", body:{notify: true}});
-      toast("Recommended kinds on. They vibrate, without a sound", 5000);
+      toast("Recommended kinds on", 4000);
       draw(); renderBell(); renderActions();
     };
   };
@@ -5160,16 +5190,10 @@ function renderNotify(){
   const pane = $("#tab-notify"), P = nPrefs();
   const devs = S.devices.filter(d => !d.hidden);
   const sw = (attrs, on, dis = false) => `<input type="checkbox" class="tgl" ${attrs} ${on ? "checked" : ""} ${dis ? "disabled" : ""}>`;
-  const row = (dev, g, dis) => `<li><span class="mi ${NGROUPS[g][3] ? "sec" : ""}">${ui(NGROUPS[g][2])}</span><span class="mt"><b>${NGROUPS[g][0]}</b><span>${NGROUPS[g][1]}${g === "tripstart" ? ` (after ${S.settings.trip_alert_m || 200} m)` : ""}${g === "speed" && +S.settings.speed_alert_kmh ? ` (above ${S.settings.speed_alert_kmh} km/h)` : ""}</span></span>${sndBtn(g, !dis && groupOn(P, dev, g))}${sw(`data-dev="${esc(dev)}" data-g="${g}"`, groupOn(P, dev, g), dis)}</li>`;
-  let h = `<p class="note" style="margin:12px 0 10px">Alerts <b>vibrate without a sound</b>. The recommended kinds are on; everything else is still saved in the Alerts tab - switch on what you want. The speaker button gives one kind a sound.</p>`;
+  const row = (dev, g, dis) => `<li><span class="mi ${NGROUPS[g][3] ? "sec" : ""}">${ui(NGROUPS[g][2])}</span><span class="mt"><b>${NGROUPS[g][0]}${sndChip(g)}</b><span>${NGROUPS[g][1]}${g === "tripstart" ? ` (after ${S.settings.trip_alert_m || 200} m)` : ""}${g === "speed" && +S.settings.speed_alert_kmh ? ` (above ${S.settings.speed_alert_kmh} km/h)` : ""}</span></span>${sw(`data-dev="${esc(dev)}" data-g="${g}"`, groupOn(P, dev, g), dis)}</li>`;
+  let h = `<p class="note" style="margin:12px 0 10px">Pick what reaches your phone. The rest is still saved in the Alerts tab.</p>`;
   if (S.health && !S.health.notify) h += `<div class="callout">Phone notifications are not set up yet. <a href="#" id="nt-setup">Set them up</a> first.</div>`;
-  const loud = S.settings.loud_alarm === "1", awayOn = S.settings.away_alert !== "0";
-  h += `<div class="ncard soundcard"><ul class="nlist" style="border-top:0">
-      <li><span class="mi ${loud ? "sec" : ""}">${ui("bell")}</span><span class="mt"><b>Alarm sound for theft</b><span>${loud ? "ON - theft alerts ring as a loud, repeating alarm, even in silent mode" : "OFF - alerts vibrate, without a sound"}</span></span>${sw(`id="nt-loud"`, loud)}</li>
-      <li><span class="mi sec">${ui("watch")}</span><span class="mt"><b>Riding without you</b><span>Bike moving while your phone is somewhere else = possible theft</span></span>${sw(`id="nt-away"`, awayOn)}</li>
-      <li><span class="mi">${ui("route")}</span><span class="mt"><b>"Somewhere else" means</b><span>Phone and bike further apart than</span></span>
-        <select id="nt-awaym" class="nsel">${[300, 500, 1000, 2000].map(v => `<option value="${v}" ${+(S.settings.away_m || 500) === v ? "selected" : ""}>${v >= 1000 ? v / 1000 + " km" : v + " m"}</option>`).join("")}</select></li>
-    </ul></div>`;
+  h += `<div class="ncard soundcard"><ul class="nlist" style="border-top:0">${theftSoundRow("nt-sound")}</ul></div>`;
   h += `<div class="npresets"><button class="btn primary" data-preset="security">${ui("watch")} Recommended</button><button class="btn" data-preset="all">${ui("bell")} Everything on</button><button class="btn" data-preset="none">${ui("moon")} All off</button></div>`;
   for (const d of devs) {
     const gps = isGps(d.id), on = d.notify !== "0", groups = gps ? GPS_GROUPS : TAG_GROUPS;
@@ -5186,13 +5210,15 @@ function renderNotify(){
   }
   h += `<div class="ncard"><div class="nhead"><span class="av" style="--c:#475569">${ui("cal")}</span><div class="nt"><b>All devices</b><span>Summaries and settings for everything</span></div></div>
     <ul class="nlist">${ALL_GROUPS.map(g => row("*", g, false)).join("")}
+      <li><span class="mi">${ui("route")}</span><span class="mt"><b>"Riding without you" from</b><span>Phone and bike further apart than</span></span>
+        <select id="nt-awaym" class="nsel">${[300, 500, 1000, 2000].map(v => `<option value="${v}" ${+(S.settings.away_m || 500) === v ? "selected" : ""}>${v >= 1000 ? v / 1000 + " km" : v + " m"}</option>`).join("")}</select></li>
       <li><span class="mi">${ui("route")}</span><span class="mt"><b>"Left its spot" after</b><span>How far the bike must move from where it stood</span></span>
         <select id="nt-tripm" class="nsel">${[100, 200, 300, 500, 1000].map(v => `<option value="${v}" ${+(S.settings.trip_alert_m || 200) === v ? "selected" : ""}>${v} m</option>`).join("")}</select></li>
     </ul></div>
-    <div class="row" style="margin:6px 0 20px;gap:8px;flex-wrap:wrap"><button class="btn" id="nt-more">Quiet hours, sounds & ntfy</button><button class="btn" id="nt-test">Send a test alert</button></div>`;
+    <div class="row" style="margin:6px 0 20px;gap:8px;flex-wrap:wrap"><button class="btn" id="nt-more">Quiet hours</button><button class="btn" id="nt-test">Send a test alert</button></div>`;
   pane.innerHTML = h;
   renderBell();
-  pane.querySelectorAll("[data-snd]").forEach(b => b.onclick = async () => { await setSound(b.dataset.snd, !soundOn(b.dataset.snd)); renderNotify(); });
+  $("#nt-sound").onchange = async e => { await setTheftSound(e.target.checked); renderNotify(); };
 
   pane.querySelectorAll("[data-master]").forEach(inp => inp.onchange = async () => {
     try { S.devices = await api(`/api/devices/${encodeURIComponent(inp.dataset.master)}`, {method:"PATCH", body:{notify: inp.checked}}); }
@@ -5217,7 +5243,7 @@ function renderNotify(){
       toast("All off - alerts are still saved in the Alerts tab", 4500);
     } else {
       for (const d of devs) if (d.notify === "0") S.devices = await api(`/api/devices/${encodeURIComponent(d.id)}`, {method:"PATCH", body:{notify: true}});
-      if (k === "security") { await savePrefs({}); await saveSettings({notify_sound: "{}"}); toast("Recommended kinds on. They vibrate, without a sound", 5000); }
+      if (k === "security") { await savePrefs({}); await saveSettings({away_alert: "1"}); toast("Recommended kinds on", 4000); }
       else {
         const P2 = {};
         for (const d of devs) { P2[d.id] = {}; for (const g of (isGps(d.id) ? GPS_GROUPS : TAG_GROUPS)) P2[d.id][g] = true; }
@@ -5230,21 +5256,10 @@ function renderNotify(){
     renderNotify(); renderActions();
   });
   $("#nt-tripm").onchange = async e => { await saveSettings({trip_alert_m: e.target.value}); renderNotify(); };
-  $("#nt-loud").onchange = async e => {
-    if (e.target.checked && !(await ask("Turn on the alarm sound? Theft alerts (moved while parked, riding without you, tracker alarms, Panic) will ring loudly and repeat, even when the phone is on silent.", "Turn on"))) { e.target.checked = false; return; }
-    await saveSettings({loud_alarm: e.target.checked ? "1" : "0"});
-    toast(e.target.checked ? "Alarm sound ON for theft alerts" : "Alarm sound OFF - alerts only vibrate", 4000); renderNotify();
-  };
-  $("#nt-away").onchange = async e => {
-    await saveSettings({away_alert: e.target.checked ? "1" : "0"});
-    if (e.target.checked && !mePoint()) toast("Needs your phone's location: keep TagTrail open with location allowed, or mark your phone in Settings as 'This is my phone'.", 7000);
-    else toast(e.target.checked ? "Riding-without-you alert on" : "Riding-without-you alert off");
-    renderNotify();
-  };
   $("#nt-awaym").onchange = async e => { await saveSettings({away_m: e.target.value}); renderNotify(); };
-  $("#nt-more").onclick = () => switchTab("settings");
+  $("#nt-more").onclick = () => openSettings("Quiet hours");
   $("#nt-test").onclick = async () => { try { await api("/api/alerts/test", {method:"POST"}); toast("Test alert sent - check the phone"); } catch(e) { toast(e.message); } };
-  const su = $("#nt-setup"); if (su) su.onclick = e => { e.preventDefault(); switchTab("settings"); };
+  const su = $("#nt-setup"); if (su) su.onclick = e => { e.preventDefault(); openSettings("Phone alerts"); };
 }
 
 /* ======================================================================
@@ -6236,25 +6251,67 @@ function theftBanner(){
   b.onclick = () => { open = !r.classList.contains("open"); r.classList.toggle("open", open); b.setAttribute("aria-expanded", open);
     try { localStorage.setItem("tt-ropen", open ? "1" : "0"); } catch(e) {} };
 })();
-/* Settings: a search box and jump chips over the long page */
-function addSettingsSearch(){
+/* Settings: every section is one row (icon, name, what is inside) that opens on a tap, and a search
+   box that shows only the matching settings */
+const SETROWS = {   // in this order: [icon, colour, what is inside]
+  "Phone alerts": ["bell", "#ea580c", "Alerts on this phone, test, backup"],
+  "Bike guard": ["watch", "#e5484d", "Parked guard, engine, battery, speed"],
+  "Alert limits": ["warn", "#e08a00", "Watch distance, silent tag, big move"],
+  "Night guard": ["moon", "#7c3aed", "Watch by itself at night"],
+  "Quiet hours": ["moon", "#64748b", "No buzzing at night, except theft"],
+  "Daily and weekly report": ["cal", "#0891b2", "Yesterday and last week, on your phone"],
+  "Devices": ["pin", "#1d64f2", "Names, colours, icons, archive, your phone"],
+  "GPS server": ["sim", "#16a34a", "Traccar login, port, maker's platform"],
+  "Checking and history": ["route", "#0891b2", "How often to check, how long to keep, clock"],
+  "Stops and path": ["route", "#64748b", "What counts as a stop, path cleaning"],
+  "Appearance": ["house", "#7c3aed", "Light or dark"],
+  "Backup": ["share", "#16a34a", "Daily copies, download everything"],
+  "Advanced": ["gear", "#64748b", "Password hint, addresses, app version"],
+};
+function foldSettings(){
   const pane = $("#tab-settings"); if (!pane || pane.querySelector(".setsearch")) return;
-  const cards = [...pane.querySelectorAll("section.card")];
-  const title = c => (c.querySelector("h3")?.childNodes[0]?.textContent || c.querySelector("h3")?.textContent || "").trim();
+  const all = [...pane.querySelectorAll("section.card:not(.keep)")].filter(c => c.querySelector(":scope > h3"));
+  const names = Object.keys(SETROWS), rank = c => (names.indexOf(c.dataset.name) + 99) % 99;
+  const spot = document.createElement("div"); spot.className = "setlist"; all[0].before(spot);
+  all.forEach(c => c.dataset.name = c.querySelector("h3").textContent.trim());
+  all.sort((a, b) => rank(a) - rank(b));
+  for (const c of all) {
+    const [icon, color, sub] = SETROWS[c.dataset.name] || ["gear", "#475569", ""];
+    const head = document.createElement("button"), body = document.createElement("div");
+    head.className = "seth"; body.className = "setb";
+    head.innerHTML = `<span class="mi" style="--mc:${color}">${ui(icon)}</span><span class="mt"><b>${esc(c.dataset.name)}</b><span>${sub}</span></span><i>›</i>`;
+    c.querySelector("h3").remove(); body.append(...c.childNodes); c.append(head, body);
+    head.onclick = () => { S.setOpen = c.classList.contains("open") ? "" : c.dataset.name; show(); };
+    spot.append(c);
+    if (c.dataset.name === "Devices") { const ar = $("#s-archived"); if (ar) spot.append(ar); }
+  }
   const box = document.createElement("div"); box.className = "setsearch";
-  box.innerHTML = `<input type="search" id="set-q" placeholder="Search settings - alerts, password, Traccar, theme..." value="${esc(S.setQ || "")}" autocomplete="off">
-    <div class="setjump">${cards.map((c, i) => title(c) ? `<button data-sj="${i}">${esc(title(c).slice(0, 26))}</button>` : "").join("")}</div>`;
-  pane.prepend(box);
-  const none = document.createElement("div"); none.className = "setnone"; none.hidden = true; none.textContent = "Nothing found. Try another word."; box.after(none);
-  const apply = () => { const q = (S.setQ || "").toLowerCase().trim(); let n = 0;
-    cards.forEach(c => { const hit = !q || c.textContent.toLowerCase().includes(q); c.hidden = !hit; if (hit) n++; });
-    none.hidden = n > 0; box.querySelector(".setjump").hidden = !!q; };
-  $("#set-q").oninput = e => { S.setQ = e.target.value; apply(); };
-  box.querySelectorAll("[data-sj]").forEach(b => b.onclick = () => { const c = cards[+b.dataset.sj];
-    $("#panel").scrollTo({top: c.offsetTop - box.offsetHeight - 8, behavior: "smooth"}); });
-  apply();
+  box.innerHTML = `<input type="search" id="set-q" placeholder="Search settings" aria-label="Search settings" value="${esc(S.setQ || "")}" autocomplete="off">`;
+  spot.before(box);
+  const none = document.createElement("div"); none.className = "setnone"; none.hidden = true; none.textContent = "Nothing found. Try another word."; spot.after(none);
+  const show = () => {
+    const q = (S.setQ || "").toLowerCase().trim(); let n = 0;
+    for (const c of all) {
+      const whole = !q || c.dataset.name.toLowerCase().includes(q), fields = [...c.querySelectorAll(".setb .field")];
+      const hits = fields.filter(f => whole || f.textContent.toLowerCase().includes(q));
+      const hit = whole || hits.length > 0;
+      fields.forEach(f => f.classList.toggle("nohit", !whole && !hits.includes(f)));
+      c.hidden = !hit; n += hit;
+      c.classList.toggle("open", q ? hit : c.dataset.name === S.setOpen);
+      c.classList.toggle("found", !!q && !whole);
+      c.querySelector(".seth").setAttribute("aria-expanded", c.classList.contains("open"));
+    }
+    none.hidden = n > 0;
+  };
+  $("#set-q").oninput = e => { S.setQ = e.target.value; show(); };
+  show();
 }
-{ const _rs = renderSettings; renderSettings = function(){ const r = _rs.apply(this, arguments); try { addSettingsSearch(); } catch(e) { console.error(e); } return r; }; }
+function openSettings(name){
+  S.setQ = ""; S.setOpen = name; switchTab("settings");
+  const c = [...document.querySelectorAll(".setlist section")].find(x => x.dataset.name === name);
+  if (c) setTimeout(() => $("#panel").scrollTo({top: c.offsetTop - 70, behavior: "smooth"}), 60);
+}
+{ const _rs = renderSettings; renderSettings = function(){ const r = _rs.apply(this, arguments); try { foldSettings(); } catch(e) { console.error(e); } return r; }; }
 
 const PAGES = new Set(["devices", "reports", "garage", "docs", "alerts", "me", "places", "settings", "system", "notify"]);
 const SUB = {play: ["trail", "Playback"], places: ["me", "Places & geofences"], settings: ["me", "Settings"], system: ["me", "System health"], notify: ["me", "Notifications"]};
@@ -6529,6 +6586,7 @@ setInterval(checkVersion, 60000);
   setTimeout(hideSplash, 8000);                  // never block the app on a slow server
   try { await loadAll(); hideSplash(); } catch(e) { hideSplash(); $("#tab-trail").innerHTML = `<div class="empty">${t("Could not load data: {0}. Is server.py running?", esc(e.message))}</div>`; }
   await tick(true);
+  syncSound(); appAlertsOnce();
   requestAnimationFrame(drawRing);
   try { if (localStorage.getItem("tt_myloc") !== "0") startMyLocation(); } catch(e) { startMyLocation(); }
   checkVersion();

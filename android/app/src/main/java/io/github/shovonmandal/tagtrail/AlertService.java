@@ -1,5 +1,6 @@
 package io.github.shovonmandal.tagtrail;
 
+import android.app.AlarmManager;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
@@ -15,28 +16,40 @@ import android.net.ConnectivityManager;
 import android.net.Network;
 import android.net.Uri;
 import android.os.Build;
+import android.os.Handler;
 import android.os.IBinder;
+import android.os.Looper;
+import android.os.PowerManager;
+import android.os.SystemClock;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.BufferedReader;
+import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
- * TagTrail's own phone alerts.
+ * TagTrail's own phone alerts - no other app needed.
  *
- * Keeps one connection open to the board's ntfy server (deploy/ntfy.sh) and shows every
- * alert as a TagTrail notification - no other app needed. ntfy sends a keepalive every
- * 45 s; a dropped connection is reopened with a short back-off, and "since=<last id>"
- * fetches whatever was sent while the phone was offline (the server keeps 48 h).
+ * Keeps a connection open to every place the board may send an alert to: the board's own ntfy
+ * server (deploy/ntfy.sh) and the ntfy.sh topic that is its backup, or ntfy.sh alone when the
+ * board has no server of its own. The board lists them in /api/notify/app. ntfy sends a
+ * keepalive every 45 s; a dropped connection is reopened with a short back-off, and
+ * "since=<last id>" fetches whatever was sent while the phone was offline (the board keeps
+ * 48 h, ntfy.sh 12 h).
  *
- * Runs as a foreground service (Android requires the small "TagTrail is listening"
- * notification for that), restarts after a reboot (BootReceiver).
+ * Runs as a foreground service (Android requires the small "TagTrail is on guard"
+ * notification for that). BootReceiver starts it after a reboot and looks in every 15 minutes,
+ * in case the phone stopped it or a connection died while the phone slept.
  */
 public class AlertService extends Service {
 
@@ -46,6 +59,8 @@ public class AlertService extends Service {
     static final String K_TOPIC = "alerts_topic";
     static final String K_TOKEN = "alerts_token";
     static final String K_SINCE = "alerts_since";
+    static final String K_SOURCES = "alerts_sources"; // JSON list of {server, topic, token}: board first, then backup
+    static final String K_CHECKED = "alerts_checked"; // when the board was last asked for that list
     static final String K_STATE = "alerts_state";     // what the Settings page shows
     // Three independent switches (default on). Pop-up = theft/urgent alerts show on top of the
     // screen (heads-up); Sound and Vibrate are separate, so "pop up but no sound, no vibration"
@@ -72,23 +87,57 @@ public class AlertService extends Service {
 
     private static final int RUN_ID = 1;
 
-    private volatile boolean running;
-    private volatile HttpURLConnection conn;
-    private Thread worker;
+    private static final long CHECK_MS = 15 * 60_000L;          // BootReceiver looks in this often
+    private static final long REFRESH_MS = 6 * 3600_000L;       // ask the board for its addresses again
+
+    private static final Handler MAIN = new Handler(Looper.getMainLooper());
+    private static volatile AlertService self;                  // the running service, if any
+
+    private final List<Listener> listeners = new CopyOnWriteArrayList<>();
     private ConnectivityManager.NetworkCallback netCallback;
+    private PowerManager.WakeLock wake;
     private int nextId = 100;
-    private volatile long lastLine = 0;
-    private final java.util.LinkedHashSet<String> shown = new java.util.LinkedHashSet<>();   // ids, against repeats
+    private final LinkedHashSet<String> shown = new LinkedHashSet<>();          // ids, against repeats
+    private final LinkedHashMap<String, Object[]> texts = new LinkedHashMap<>();  // text -> {time, listener}
     private long lateRang = 0;
 
     // ------------------------------------------------------------------ start / stop
+    static SharedPreferences prefs(Context ctx) {
+        return ctx.getSharedPreferences(PREFS, MODE_PRIVATE);
+    }
+
+    /** Where to listen. An app updated from 1.10 or older only has the single address saved. */
+    static JSONArray sources(Context ctx) {
+        SharedPreferences p = prefs(ctx);
+        try {
+            String list = p.getString(K_SOURCES, "");
+            if (!list.isEmpty()) return new JSONArray(list);
+            JSONArray one = new JSONArray();
+            if (!p.getString(K_SERVER, "").isEmpty()) {
+                one.put(new JSONObject().put("server", p.getString(K_SERVER, ""))
+                        .put("topic", p.getString(K_TOPIC, "")).put("token", p.getString(K_TOKEN, "")));
+            }
+            return one;
+        } catch (Exception e) {
+            return new JSONArray();
+        }
+    }
+
     static boolean enabled(Context ctx) {
-        SharedPreferences p = ctx.getSharedPreferences(PREFS, MODE_PRIVATE);
-        return p.getBoolean(K_ON, false) && !p.getString(K_SERVER, "").isEmpty();
+        return prefs(ctx).getBoolean(K_ON, false) && sources(ctx).length() > 0;
     }
 
     static void start(Context ctx) {
+        start(ctx, false);
+    }
+
+    private static void start(Context ctx, boolean reload) {
         if (!enabled(ctx)) return;
+        AlertService s = self;
+        if (s != null) {          // already running: Android may refuse a second start from the background
+            MAIN.post(() -> { if (self == s) s.look(reload); });
+            return;
+        }
         Intent i = new Intent(ctx, AlertService.class);
         try {
             if (Build.VERSION.SDK_INT >= 26) ctx.startForegroundService(i);
@@ -96,6 +145,59 @@ public class AlertService extends Service {
         } catch (Exception e) {
             setState(ctx, "Could not start: " + e.getMessage());
         }
+    }
+
+    /**
+     * Ask the board where it sends alerts, save it and listen there. Returns "" when fine, else
+     * what went wrong (the addresses already saved stay in use). Not on the main thread.
+     */
+    static String fetchSources(Context ctx) {
+        SharedPreferences p = prefs(ctx);
+        try {
+            String base = p.getString(MainActivity.KEY_URL, "").replaceAll("/+$", "");
+            HttpURLConnection c = (HttpURLConnection) new URL(base + "/api/notify/app").openConnection();
+            c.setConnectTimeout(10000);
+            c.setReadTimeout(15000);
+            String auth = MainActivity.authHeader(p);
+            if (auth != null) c.setRequestProperty("Authorization", auth);
+            int code = c.getResponseCode();
+            InputStream is = code < 400 ? c.getInputStream() : c.getErrorStream();
+            StringBuilder sb = new StringBuilder();
+            if (is != null) {
+                BufferedReader r = new BufferedReader(new InputStreamReader(is, StandardCharsets.UTF_8));
+                String line;
+                while ((line = r.readLine()) != null) sb.append(line);
+            }
+            c.disconnect();
+            if (code == 401) return "the board wants its password - open TagTrail once";
+            JSONObject j = new JSONObject(sb.length() > 0 ? sb.toString() : "{}");
+            if (code != 200 || !j.optBoolean("ok")) return j.optString("error", "HTTP " + code);
+            JSONArray list = j.optJSONArray("sources");
+            if (list == null) {                 // a board that has not updated yet
+                list = new JSONArray().put(new JSONObject().put("server", j.getString("server"))
+                        .put("topic", j.getString("topic")).put("token", j.optString("token", "")));
+            }
+            if (list.length() == 0) return "the board has no alert address yet";
+            boolean changed = !list.toString().equals(sources(ctx).toString());
+            p.edit().putString(K_SOURCES, list.toString()).putLong(K_CHECKED, System.currentTimeMillis()).apply();
+            if (changed) start(ctx, true);
+            return "";
+        } catch (Exception e) {
+            String m = e.getMessage();
+            return m == null ? e.getClass().getSimpleName() : m;
+        }
+    }
+
+    /** The next look-in by BootReceiver, also while the phone sleeps. */
+    static void scheduleCheck(Context ctx) {
+        AlarmManager am = (AlarmManager) ctx.getSystemService(ALARM_SERVICE);
+        if (am == null) return;
+        PendingIntent pi = PendingIntent.getBroadcast(ctx, 0,
+                new Intent(ctx, BootReceiver.class).setAction(BootReceiver.CHECK),
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        am.cancel(pi);
+        if (enabled(ctx)) am.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP,
+                SystemClock.elapsedRealtime() + CHECK_MS, pi);
     }
 
     static void stop(Context ctx) {
@@ -123,6 +225,11 @@ public class AlertService extends Service {
     public void onCreate() {
         super.onCreate();
         createChannels(this);
+        PowerManager pm = (PowerManager) getSystemService(POWER_SERVICE);
+        if (pm != null) {
+            wake = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "TagTrail:alert");
+            wake.setReferenceCounted(false);
+        }
     }
 
     @Override
@@ -143,21 +250,30 @@ public class AlertService extends Service {
             stopSelf();
             return START_NOT_STICKY;
         }
-        if (!running) {
-            running = true;
-            worker = new Thread(this::loop, "tagtrail-alerts");
-            worker.start();
-            watchNetwork();
-        }
+        self = this;
+        scheduleCheck(this);
+        look(false);
         return START_STICKY;
+    }
+
+    /** Make sure it listens at every address, and that no connection is dead. Main thread. */
+    private void look(boolean reload) {
+        if (listeners.isEmpty() || reload) {
+            listen();
+        } else {
+            for (Listener l : listeners) l.kickIfQuiet(120_000);     // a connection that died in its sleep
+        }
+        if (netCallback == null) watchNetwork();
+        if (System.currentTimeMillis() - prefs(this).getLong(K_CHECKED, 0) > REFRESH_MS) {
+            new Thread(() -> fetchSources(getApplicationContext()), "tagtrail-sources").start();
+        }
     }
 
     @Override
     public void onDestroy() {
-        running = false;
-        HttpURLConnection c = conn;
-        if (c != null) c.disconnect();
-        if (worker != null) worker.interrupt();
+        self = null;
+        for (Listener l : listeners) l.end();
+        listeners.clear();
         if (netCallback != null) {
             try {
                 ((ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE)).unregisterNetworkCallback(netCallback);
@@ -168,19 +284,28 @@ public class AlertService extends Service {
         super.onDestroy();
     }
 
-    /** A new network (WiFi <-> mobile): drop the old connection at once instead of waiting. */
+    /** One listener per address, replacing the ones that run now. */
+    private void listen() {
+        for (Listener l : listeners) l.end();
+        listeners.clear();
+        JSONArray list = sources(this);
+        for (int i = 0; i < list.length(); i++) {
+            JSONObject o = list.optJSONObject(i);
+            if (o != null && !o.optString("server").isEmpty()) listeners.add(new Listener(o, i == 0));
+        }
+        for (Listener l : listeners) l.start();
+    }
+
+    /** A new network (WiFi <-> mobile): reconnect at once instead of waiting. */
     private void watchNetwork() {
         try {
             ConnectivityManager cm = (ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE);
             netCallback = new ConnectivityManager.NetworkCallback() {
                 @Override
                 public void onAvailable(Network network) {
-                    // only drop the socket to reconnect if it has gone quiet (saves churn, and
-                    // therefore battery, on flaky networks that flip WiFi/mobile often)
-                    if (System.currentTimeMillis() - lastLine > 60000) {
-                        HttpURLConnection c = conn;
-                        if (c != null) c.disconnect();
-                    }
+                    // only drop a socket if it has gone quiet (saves churn, and therefore
+                    // battery, on flaky networks that flip WiFi/mobile often)
+                    MAIN.post(() -> { for (Listener l : listeners) l.kickIfQuiet(60_000); });
                 }
             };
             cm.registerDefaultNetworkCallback(netCallback);
@@ -188,57 +313,138 @@ public class AlertService extends Service {
         }
     }
 
-    // ------------------------------------------------------------------ the connection
-    private void loop() {
-        long backoff = 2000;
-        while (running) {
-            SharedPreferences p = getSharedPreferences(PREFS, MODE_PRIVATE);
-            String server = p.getString(K_SERVER, ""), topic = p.getString(K_TOPIC, ""), token = p.getString(K_TOKEN, "");
-            String since = p.getString(K_SINCE, "");
-            try {
-                String q = since.isEmpty() ? "10m" : URLEncoder.encode(since, "UTF-8");
-                URL url = new URL(server.replaceAll("/+$", "") + "/" + topic + "/json?since=" + q);
-                HttpURLConnection c = (HttpURLConnection) url.openConnection();
-                conn = c;
-                c.setConnectTimeout(15000);
-                c.setReadTimeout(100000);           // ntfy sends a keepalive every 45 s
-                if (!token.isEmpty()) c.setRequestProperty("Authorization", "Bearer " + token);
-                c.setRequestProperty("Connection", "keep-alive");
-                int code = c.getResponseCode();
-                if (code == 401 || code == 403) {
-                    setState(this, "Login refused (HTTP " + code + ") - switch it off and on again in Settings");
-                    sleep(300000);
-                    continue;
-                }
-                if (code != 200) throw new Exception("HTTP " + code);
-                setState(this, "Connected");
-                backoff = 2000;
-                BufferedReader in = new BufferedReader(new InputStreamReader(c.getInputStream(), StandardCharsets.UTF_8));
-                String line;
-                while (running && (line = in.readLine()) != null) {
-                    lastLine = System.currentTimeMillis();
-                    if (line.trim().isEmpty()) continue;
-                    JSONObject m = new JSONObject(line);
-                    if (!"message".equals(m.optString("event"))) continue;
-                    String id = m.optString("id", "");
-                    if (id.isEmpty() || shown.add(id)) show(m);
-                    if (shown.size() > 200) shown.remove(shown.iterator().next());
-                    if (!id.isEmpty()) p.edit().putString(K_SINCE, id).apply();
-                }
-                c.disconnect();
-            } catch (Exception e) {
-                if (!running) break;
-                setState(this, "Reconnecting (" + e.getClass().getSimpleName() + ")");
-            }
-            sleep(backoff);
-            backoff = Math.min(backoff * 2, 60000);
+    // ------------------------------------------------------------------ the connections
+    /** What Settings shows: "Connected" only when every address is. */
+    private void publishState() {
+        StringBuilder sb = new StringBuilder();
+        boolean all = true;
+        for (Listener l : listeners) {
+            all &= "Connected".equals(l.state);
+            sb.append(sb.length() > 0 ? ", " : "").append(l.first ? "main: " : "backup: ").append(l.state);
         }
+        setState(this, all ? "Connected" : sb.toString());
     }
 
-    private void sleep(long ms) {
-        try {
-            Thread.sleep(ms);
-        } catch (InterruptedException ignored) {
+    private class Listener extends Thread {
+        final String server, topic, token, sinceKey;
+        final boolean first;
+        volatile String state = "Connecting";
+        private volatile boolean ended, waiting;
+        private volatile HttpURLConnection conn;
+        private volatile long lastLine = System.currentTimeMillis();
+
+        Listener(JSONObject o, boolean first) {
+            super("tagtrail-alerts");
+            this.first = first;
+            server = o.optString("server").replaceAll("/+$", "");
+            topic = o.optString("topic");
+            token = o.optString("token");
+            sinceKey = K_SINCE + "_" + server + "/" + topic;
+        }
+
+        void end() {
+            ended = true;
+            kick();
+            interrupt();
+        }
+
+        /** Reconnect now: drop the socket, or cut the pause between two tries short. */
+        void kick() {
+            HttpURLConnection c = conn;
+            if (c != null) new Thread(c::disconnect).start();      // closes a socket: never on the main thread
+            if (waiting) interrupt();
+        }
+
+        void kickIfQuiet(long ms) {
+            if (waiting || System.currentTimeMillis() - lastLine > ms) kick();
+        }
+
+        private void state(String s) {
+            if (ended) return;
+            state = s;
+            publishState();
+        }
+
+        private void pause(long ms) {
+            waiting = true;
+            try {
+                if (!ended) Thread.sleep(ms);
+            } catch (InterruptedException ignored) {
+            }
+            waiting = false;
+        }
+
+        @Override
+        public void run() {
+            SharedPreferences p = prefs(AlertService.this);
+            // the address used by app 1.10 and older kept its place under the plain key
+            if (p.getString(sinceKey, "").isEmpty()) {
+                boolean old = server.equals(p.getString(K_SERVER, "").replaceAll("/+$", "")) && topic.equals(p.getString(K_TOPIC, ""));
+                String from = old ? p.getString(K_SINCE, "") : "";
+                // a fixed moment, not "10m": else hours offline before the first alert would lose it
+                if (from.isEmpty()) from = String.valueOf(System.currentTimeMillis() / 1000 - 600);
+                p.edit().putString(sinceKey, from).apply();
+            }
+            long backoff = 2000;
+            while (!ended) {
+                HttpURLConnection c = null;
+                try {
+                    URL url = new URL(server + "/" + topic + "/json?since=" + URLEncoder.encode(p.getString(sinceKey, ""), "UTF-8"));
+                    c = (HttpURLConnection) url.openConnection();
+                    conn = c;
+                    c.setConnectTimeout(15000);
+                    c.setReadTimeout(100000);           // ntfy sends a keepalive every 45 s
+                    if (!token.isEmpty()) c.setRequestProperty("Authorization", "Bearer " + token);
+                    c.setRequestProperty("Connection", "keep-alive");
+                    int code = c.getResponseCode();
+                    if (code == 401 || code == 403) {
+                        state("Login refused (HTTP " + code + ")");
+                        c.disconnect();
+                        fetchSources(getApplicationContext());       // the board may have a new login
+                        pause(300000);
+                        continue;
+                    }
+                    if (code != 200) throw new Exception("HTTP " + code);
+                    lastLine = System.currentTimeMillis();
+                    state("Connected");
+                    backoff = 2000;
+                    BufferedReader in = new BufferedReader(new InputStreamReader(c.getInputStream(), StandardCharsets.UTF_8));
+                    String line;
+                    while (!ended && (line = in.readLine()) != null) {
+                        if (ended) break;           // its successor fetches this one
+                        lastLine = System.currentTimeMillis();
+                        if (line.trim().isEmpty()) continue;
+                        JSONObject m = new JSONObject(line);
+                        if (!"message".equals(m.optString("event"))) continue;
+                        if (wake != null) wake.acquire(10_000);      // stay awake until it is on the screen
+                        String id = m.optString("id", "");
+                        if (isNew(m, id)) show(m);
+                        if (!id.isEmpty()) p.edit().putString(sinceKey, id).apply();
+                    }
+                } catch (Exception e) {
+                    if (ended) break;
+                    state("Reconnecting (" + e.getClass().getSimpleName() + ")");
+                } finally {
+                    if (c != null) c.disconnect();
+                }
+                if (ended) break;
+                pause(backoff);
+                backoff = Math.min(backoff * 2, 60000);
+            }
+        }
+
+        /** Not seen before - neither this id, nor the same alert through the other address
+         *  (the board uses the backup when its own server answers too late). */
+        private boolean isNew(JSONObject m, String id) {
+            synchronized (shown) {
+                if (!id.isEmpty() && !shown.add(id)) return false;
+                if (shown.size() > 200) shown.remove(shown.iterator().next());
+                String text = m.optString("title") + "\n" + m.optString("message");
+                long t = m.optLong("time", System.currentTimeMillis() / 1000);
+                Object[] last = texts.put(text, new Object[]{t, this});
+                if (texts.size() > 50) texts.remove(texts.keySet().iterator().next());
+                return last == null || last[1] == this || Math.abs(t - (Long) last[0]) > 120;
+            }
         }
     }
 
@@ -323,14 +529,14 @@ public class AlertService extends Service {
                 .setSmallIcon(R.drawable.ic_stat_tagtrail)
                 .setColor(0xFF4F46E5)
                 .setContentTitle("TagTrail is on guard")
-                .setContentText("Waiting for alerts from your board")
+                .setContentText("Waiting for alerts. No other app needed.")
                 .setOngoing(true)
                 .setContentIntent(openAlerts(0));
         if (Build.VERSION.SDK_INT < 26) b.setPriority(Notification.PRIORITY_MIN);
         return b.build();
     }
 
-    private void show(JSONObject m) {
+    private synchronized void show(JSONObject m) {
         String title = m.optString("title", "TagTrail");
         String msg = m.optString("message", "");
         int prio = m.optInt("priority", 3);
