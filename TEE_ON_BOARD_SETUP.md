@@ -35,8 +35,8 @@ journalctl -u gt06-tee -n 5 --no-pager   # tracker connected + mirror ok
 
 ### উপায় ক - ISP থেকে real IP (সবচেয়ে stable)
 1. ISP-কে বলুন "real IP / public IP" লাগবে (সাধারণত মাসিক অল্প চার্জ, bill-এর সাথে)
-2. Router-এ **Port Forwarding**: external TCP `5023` → `192.168.0.224:5023`
-3. Router-এ DHCP reservation দিয়ে board-এর IP `192.168.0.224` fix রাখুন
+2. Router-এ **Port Forwarding**: external TCP `5023` → `192.168.0.193:5023`
+3. Router-এ DHCP reservation দিয়ে board-এর IP `192.168.0.193` fix রাখুন
 4. Public address = `<real IP>,5023`
 
 ### উপায় খ - Portmap.io (free, card লাগে না)
@@ -47,7 +47,7 @@ Free plan-এ একটা mapping rule পাওয়া যায়, externa
    → address দেখাবে, যেমন `shovon-12345.portmap.host:38291` - লিখে রাখুন
 4. `.ovpn` file board-এ পাঠান (PC থেকে):
    ```bash
-   scp shovon-12345.ovpn shovon@192.168.0.224:~
+   scp shovon-12345.ovpn shovon@192.168.0.193:~
    ```
 5. Board-এ এক command-এ tunnel চালু:
    ```bash
