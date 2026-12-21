@@ -322,14 +322,13 @@ box refuses them too, by internet and by SMS. One wrong tap would wipe the serve
 and the tracker would go silent. The panel only shows the codes (`RESET#`, `FACTORY#`) for
 the rare case you need to type one yourself in Messages.
 
-**SMS answers in TagTrail (phone app 1.1+).** The TagTrail Android app can read the
-SMS answers of your trackers - only from the SIM numbers saved in the Tracker panel; every
-other message is left alone - and pass them to the board, where they are read like an
-internet reply: STATUS# fills in the voltage, power source, power mode and engine state
-(and raises the engine and power alerts), WHERE# adds a position. It can also send the SMS
-itself when you tap, without opening Messages. Android asks for SMS permission the first
-time. Each SMS costs the usual rate on both SIMs - your phone's for the command, the
-tracker's for its answer - so TagTrail never sends one on its own.
+**SMS commands and answers.** The SMS button opens Messages with the number and command
+filled in; you tap Send there. When the tracker answers, press and hold the SMS, Share >
+TagTrail, or use **Paste SMS answer** in the Tracker panel. It is read like an internet
+reply: STATUS# fills in the voltage, power source, power mode and engine state (and raises
+the engine and power alerts), WHERE# adds a position. Up to app 1.11 the app read and sent
+these SMS itself; 1.12 dropped that, because Google Play Protect blocks apps installed
+outside the Play Store that can read SMS. Each SMS costs the usual rate on both SIMs.
 
 **Where the answers show up.** A command sent with **Send** over the internet is answered
 the same way: TagTrail waits for the reply (up to about 45 seconds), shows it on screen,

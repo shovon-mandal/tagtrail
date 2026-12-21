@@ -2348,7 +2348,7 @@ async function loadTracks(fit){
 }
 async function loadAll(){
   [S.devices, S.places, S.settings] = await Promise.all([api("/api/devices"), api("/api/places"), api("/api/settings")]);
-  shareTrackerPhones();
+  setTimeout(takeShared);
   const shown = S.devices.filter(d => !d.hidden);
   if (!S.selected || !S.devices.some(d => d.id === S.selected)) {
     // open on the tracker chosen in Settings, so the bike is on screen before anything else
@@ -2634,13 +2634,14 @@ function askText(message, value = "", ok = "Save", type = "text"){
   return new Promise(resolve => {
     const d = $("#ask");
     d.innerHTML = `<form class="dlg-b" style="padding-top:20px"><p style="margin:0 0 12px;white-space:pre-line;font-size:15px">${esc(message)}</p>
-      <input type="${type}" value="${esc(value)}" ${type === "number" ? 'inputmode="numeric" min="1"' : ""} style="width:100%;height:44px;border:1px solid var(--line);border-radius:var(--r-sm);padding:0 12px;background:var(--surface)">
+      ${type === "area" ? `<textarea data-in rows="4" style="width:100%;border:1px solid var(--line);border-radius:var(--r-sm);padding:10px 12px;background:var(--surface);color:var(--ink);font:inherit">${esc(value)}</textarea>`
+        : `<input data-in type="${type}" value="${esc(value)}" ${type === "number" ? 'inputmode="numeric" min="1"' : ""} style="width:100%;height:44px;border:1px solid var(--line);border-radius:var(--r-sm);padding:0 12px;background:var(--surface)">`}
       <div class="row" style="justify-content:flex-end;margin-top:16px"><button type="button" class="btn" data-no>Cancel</button><button class="btn primary">${esc(ok)}</button></div></form>`;
     const done = v => { d.close(); resolve(v); };
     d.querySelector("[data-no]").onclick = () => done(null);
-    d.querySelector("form").onsubmit = e => { e.preventDefault(); done(d.querySelector("input").value.trim()); };
+    d.querySelector("form").onsubmit = e => { e.preventDefault(); done(d.querySelector("[data-in]").value.trim()); };
     d.oncancel = e => { e.preventDefault(); done(null); };
-    d.showModal(); d.querySelector("input").select();
+    d.showModal(); d.querySelector("[data-in]").select();
   });
 }
 function showText(title, text){
@@ -2692,7 +2693,7 @@ async function openTracker(d){
     };
     dlg.innerHTML = `<div class="dlg-h"><h2>${esc(d.name)} &mdash; tracker</h2><button class="close" data-x aria-label="Close">&times;</button></div>
       <div class="dlg-b">
-        <div class="field wide"><div class="lbl"><b>SIM number in the tracker</b><span>01XXXXXXXXX or +8801XXXXXXXXX, both work. In the TagTrail phone app, SMS commands go straight from the app and the tracker's SMS answers show up below. Nothing is ever sent unless you tap.</span></div>
+        <div class="field wide"><div class="lbl"><b>SIM number in the tracker</b><span>01XXXXXXXXX or +8801XXXXXXXXX, both work. An SMS command opens in Messages, ready to send. Nothing is ever sent unless you tap.</span></div>
           <div class="row" style="gap:6px"><input type="tel" id="trk-phone" value="${esc(phone)}" placeholder="01XXXXXXXXX" inputmode="tel" style="flex:1;min-width:0">
           <button class="btn small primary" id="trk-phone-save">Save</button></div></div>
         <p class="note" style="margin:0 0 10px">IMEI <code>${esc(imei)}</code> &middot; ${online
@@ -2714,16 +2715,20 @@ async function openTracker(d){
           <button class="btn small primary" id="trk-custom-send">Send</button>${phone ? `<button class="btn small" id="trk-custom-sms">SMS</button>` : ""}</div>
         <h3 style="margin:4px 0 6px;font-size:13px;text-transform:uppercase;letter-spacing:.04em;opacity:.65">Tracker's replies</h3>
         <ul class="list" id="trk-replies"><li class="empty">Loading ...</li></ul>
+        ${phone ? `<div class="row" style="gap:8px;margin:8px 0 0;align-items:center"><button class="btn small" id="trk-paste">Paste SMS answer</button>
+          <span class="note" style="margin:0;flex:1;min-width:0">Or share the SMS from Messages to TagTrail.</span></div>` : ""}
         ${groups.map(g => `<h3 style="margin:14px 0 6px;font-size:13px;text-transform:uppercase;letter-spacing:.04em;opacity:.65">${esc(g)}</h3>
           <ul class="list">${cmds.filter(x => x.group === g).map(btn).join("")}</ul>`).join("")}
         <h3 style="margin:16px 0 6px;font-size:13px;text-transform:uppercase;letter-spacing:.04em;opacity:.65">Restart and reset - by SMS only</h3>
         <p class="note" style="margin:0">TagTrail never sends these: one wrong tap would wipe the server address and the tracker would stop reporting. If you really need one, type it yourself in Messages to <b>${esc(phone || "the tracker's number")}</b>:</p>
         <ul class="list" style="margin:6px 0 0"><li><code>RESET#</code> &mdash; restart. Settings are kept, but power saving may go back to the factory mode.</li>
           <li><code>FACTORY#</code> &mdash; factory reset. Wipes the server, APN and every setting; you would then send <code>APN,internet,,#</code> and the server command again.</li></ul>
-        <p class="note" style="margin:14px 0 0"><b>Send</b> over the internet: the answer appears at the top of this panel within about a minute. <b>SMS</b>: the answer comes back by SMS, in your Messages app. <b>Factory reset</b> wipes everything, including the server address &mdash; you would have to set it up from the start.</p>
+        <p class="note" style="margin:14px 0 0"><b>Send</b> over the internet: the answer appears at the top of this panel within about a minute. <b>SMS</b>: the answer comes to your Messages app; share it to TagTrail or paste it above. <b>Factory reset</b> wipes everything, including the server address &mdash; you would have to set it up from the start.</p>
       </div>`;
     dlg.querySelector("[data-x]").onclick = () => dlg.close();
     drawReplies(d, $("#trk-replies"));
+    const ps = $("#trk-paste"); if (ps) ps.onclick = async () => {
+      const t = await askText(`Paste the SMS ${d.name}'s tracker sent you.`, "", "Add", "area"); if (t) smsAnswer(d, t); };
     const sendT2 = async (s) => {
       s = Math.round(s);
       // EC33 / GT06 manuals: T2 is 5 to 1800 s; a bigger value is silently refused by the tracker
@@ -2766,7 +2771,6 @@ async function openTracker(d){
       if (inp.value.trim() && digits.length < 10) return toast("That number looks too short. Use 01XXXXXXXXX.", 5000);
       S.devices = await api(`/api/devices/${encodeURIComponent(d.id)}`, {method:"PATCH", body:{phone: inp.value}});
       d = S.devices.find(x => x.id === d.id) || d;
-      shareTrackerPhones();
       toast(d.phone ? `Saved: ${d.phone}` : "Number cleared"); draw();
     };
   };
@@ -3521,22 +3525,11 @@ async function setPowerMode(d, mode){
   S.devices = await api(`/api/devices/${encodeURIComponent(d.id)}`, {method:"PATCH", body:{power_mode: mode}});
   renderHero();
 }
-/* Send one SMS command. In the TagTrail phone app (1.1+) it goes straight from the app and
-   the tracker's SMS answer is read back into TagTrail; elsewhere the Messages app opens with
-   the number and text filled in. Either way it is only ever sent because the owner tapped. */
+/* Send one SMS command: the Messages app opens with the number and text filled in, and the
+   owner taps Send there. The phone app has no SMS permission (Play Protect blocks apps that do). */
 function smsTo(d, text, label){
   if (isResetCmd(text)) { toast("Restart and reset are not sent from TagTrail. Type it yourself in Messages if you really need it.", 7000); return false; }
   if (!d.phone) { toast("Save the tracker's SIM number first (Tracker panel).", 5000); openTracker(d); return false; }
-  const app = window.TagTrailApp;
-  if (app && app.sendSms) {
-    const r = app.sendSms(d.phone, text);
-    if (r === "ok") {
-      toast(`${label}: SMS sent. The tracker's answer will show here.`, 5000);
-      waitForReply(d, Math.floor(Date.now() / 1000) - 5, true);
-      return true;
-    }
-    if (r === "permission") { toast("Allow SMS for TagTrail, then tap again. Opening Messages for now.", 6000); }
-  }
   // A PC has no SIM: an sms: link usually does nothing there. Show what to send instead.
   const phoneish = /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent);
   if (!phoneish) {
@@ -3544,19 +3537,34 @@ function smsTo(d, text, label){
     copyText(text).then(ok => ok && toast("Command copied. Send it from your phone to " + d.phone + ".", 6000));
     return false;
   }
+  toast(`${label}: tap Send in Messages. Share the tracker's answer to TagTrail to see it here.`, 7000);
   location.href = `sms:${encodeURIComponent(d.phone)}?body=${encodeURIComponent(text)}`;
   return true;
 }
-function shareTrackerPhones(){
-  const app = window.TagTrailApp;
-  if (app && app.setTrackerPhones) app.setTrackerPhones(S.devices.filter(x => isGps(x.id) && x.phone).map(x => x.phone).join(","));
+/* A tracker's SMS answer, pasted in the Tracker panel or shared from Messages: read like an internet reply. */
+async function smsAnswer(d, text){
+  try {
+    const r = await api("/api/sms-in", {method:"POST", body:{from: d.phone, text}});
+    if (!r.ok) return toast(r.error, 6000);
+    toast(`${d.name}: answer added.`);
+    S.devices = await api("/api/devices"); S.dayCache = {}; renderHero(); renderTags(); loadTracks(false);
+    const box = $("#trk-replies"); if (box) drawReplies(d, box);
+  } catch(e) { toast(e.message, 6000); }
+}
+/* Text shared to the phone app. Messages does not say who sent it, so ask before adding. */
+async function takeShared(){
+  const app = window.TagTrailApp, text = app && app.takeShared ? app.takeShared() : "";
+  if (!text) return;
+  const trk = S.devices.filter(x => isGps(x.id) && x.phone).sort((a, b) => (b.id === S.selected) - (a.id === S.selected));
+  if (!trk.length) return toast("Save the tracker's SIM number first (Tracker panel), then share the SMS again.", 7000);
+  for (const d of trk) if (await ask(`Add this as the SMS answer of ${d.name}?\n\n${text.slice(0, 600)}`, "Add", false)) return smsAnswer(d, text);
 }
 
 /* The tracker answers an internet command through Traccar a few seconds later. Fetch from
    Traccar until the answer is in (up to about 45 s), then show it - in a toast, and in the
    Tracker panel if it is open. */
-async function waitForReply(d, since, bySms){
-  for (let i = 0; i < (bySms ? 24 : 9); i++) {
+async function waitForReply(d, since){
+  for (let i = 0; i < 9; i++) {
     await new Promise(r => setTimeout(r, 5000));
     try {
       await api("/api/gps/sync", {method:"POST"});
@@ -3569,8 +3577,7 @@ async function waitForReply(d, since, bySms){
       }
     } catch(e) { /* keep waiting */ }
   }
-  toast(bySms ? "No SMS answer has reached TagTrail yet. Check Messages; the answer may still come."
-              : "No reply over the internet yet. The tracker may not answer this one online - use SMS instead.", 8000);
+  toast("No reply over the internet yet. The tracker may not answer this one online - use SMS instead.", 8000);
   return null;
 }
 async function drawReplies(d, box){
@@ -3579,7 +3586,7 @@ async function drawReplies(d, box){
   box.innerHTML = rows.length
     ? rows.slice(0, 8).map(r => `<li><div class="row" style="gap:10px;align-items:flex-start"><time style="flex:none;opacity:.7;font-size:12.5px;min-width:66px">${hmOr(r.ts)}<br><small>${r.via === "sms" ? "by SMS" : "internet"}</small></time>
         <code style="white-space:pre-wrap;word-break:break-word;font-size:12.5px">${esc(r.text)}</code></div></li>`).join("")
-    : `<li class="empty">No replies yet. Commands sent with <b>Send</b> while the tracker is connected are answered here; SMS replies arrive in your Messages app.</li>`;
+    : `<li class="empty">No replies yet. Commands sent with <b>Send</b> while the tracker is connected are answered here; SMS answers come to Messages; paste or share them here.</li>`;
 }
 
 /* Send an SMS-style command: over the internet if the tracker is connected (instant, free),

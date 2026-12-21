@@ -5,11 +5,8 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- only needed to save CSV/GPX exports on Android 9 and older -->
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
-    <!-- GPS trackers answer commands by SMS: read those answers (only from saved tracker numbers)
-         and send commands from the app when the owner taps Send -->
-    <uses-permission android:name="android.permission.RECEIVE_SMS" />
-    <uses-permission android:name="android.permission.SEND_SMS" />
-    <uses-feature android:name="android.hardware.telephony" android:required="false" />
+    <!-- No SMS permissions on purpose: Google Play Protect blocks an app installed outside the Play Store
+         that can read SMS. Commands open in Messages; the tracker's answer is shared or pasted back. -->
     <!-- TagTrail's own phone alerts (AlertService): listens to the board's ntfy and its ntfy.sh backup -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
@@ -53,6 +50,12 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="tagtrail" />
             </intent-filter>
+            <!-- Messages > the tracker's answer > Share > TagTrail -->
+            <intent-filter android:label="TagTrail tracker answer">
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
         </activity>
 
         <service
@@ -69,14 +72,6 @@
             </intent-filter>
         </receiver>
 
-        <receiver
-            android:name=".SmsReceiver"
-            android:exported="true"
-            android:permission="android.permission.BROADCAST_SMS">
-            <intent-filter>
-                <action android:name="android.provider.Telephony.SMS_RECEIVED" />
-            </intent-filter>
-        </receiver>
         <!-- Documents tab: hands a fetched PDF / photo to the phone's own viewer (read-only, app cache only) -->
         <provider
             android:name=".DocProvider"
