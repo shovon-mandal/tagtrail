@@ -1272,6 +1272,43 @@ button,nav,.qa,.round,.tag,.fchips,.rrange,.pbtop,#range,.appnav{-webkit-user-se
 .statusstrip .theftbar button{border:0;border-radius:999px;background:rgba(255,255,255,.22);color:#fff;font-weight:800;font-size:12.5px;padding:7px 10px;flex:none}
 .statusstrip .theftbar button + button{background:#fff;color:var(--signal)}
 @keyframes theftPulse{50%{box-shadow:0 0 0 6px color-mix(in srgb,var(--signal) 25%,transparent)}}
+.toast{border-radius:16px!important;width:max-content;max-width:min(440px,calc(100vw - 32px))!important}
+/* Alerts: title and time on one line, the sentence, then who and whether it reached the phone */
+.alist li{grid-template-columns:40px 1fr;gap:0 12px;padding:13px 10px;margin:0 -10px;cursor:pointer;align-items:start;border-radius:0}
+.alist li.unseen{margin:0 -10px;padding:13px 10px;border-radius:0}
+.alist li.open{background:var(--mist);border-radius:14px;border-bottom-color:transparent}
+.alist .ai{grid-row:auto;width:40px;height:40px;border-radius:12px}
+.alist .abody{min-width:0}
+.alist .atop{display:flex;align-items:center;gap:8px;line-height:1.3}
+.alist .atop b{font-size:15px;font-weight:700;min-width:0}
+.alist .atop .new{margin:0}
+.alist .atop time{margin-left:auto;flex:none;font-size:12.5px;font-weight:600;color:var(--ink-2);font-variant-numeric:tabular-nums}
+.alist .msg,.alist li.unseen .msg{font-weight:400;font-size:14px;color:var(--ink-2);margin-top:2px}
+.alist .meta{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;margin-top:6px;font-size:12px}
+.alist .adev{display:inline-flex;align-items:center;gap:5px;font-weight:600;color:var(--ink)}
+.alist .adev::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--c)}
+.alist .arang{display:inline-flex;align-items:center;gap:3px;color:var(--river);font-weight:600}
+.alist .arang svg{width:13px;height:13px}
+.alist .aact{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.alist .aact button{width:auto;height:36px;padding:0 12px;border-radius:10px;border:1px solid var(--line);background:var(--surface);color:var(--ink);display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600}
+.alist .aact button svg{width:16px;height:16px}
+.alist .aact [data-del]{color:var(--signal)}
+.alist .ai.parkmove,.alist .ai.away,.alist .ai.unusual,.alist .ai.offline,.alist .ai.panic,.alist .ai.theftmode{background:var(--signal);color:#fff}
+.alist .ai.ignition{background:color-mix(in srgb,var(--signal) 14%,var(--surface));color:var(--signal)}
+.mapfab .nofit{display:none}
+.gpschip{white-space:nowrap}
+/* phone: the replay bar is one line until its "..." is opened */
+@media (max-width:760px){
+  .replay:not(.open):not(.multi){flex-wrap:nowrap}
+  .replay:not(.open) .rstats{display:none}
+  .replay{gap:7px;padding:5px 7px 5px 5px}
+  .replay .play{width:38px;height:38px}
+  .replay .clock{max-width:38%}
+  .replay .clock b{font-size:16px}
+  .replay input[type=range]{min-width:48px}
+  .replay .speed{min-width:38px;height:32px}
+  .replay .rclip{flex-basis:auto;white-space:nowrap}
+}
 .soundcard{border-color:color-mix(in srgb,var(--signal) 30%,var(--line))}
 
 /* =====================================================================
@@ -1641,6 +1678,7 @@ function applyTheme(){
   document.querySelectorAll("#themeseg button").forEach(b => b.setAttribute("aria-pressed", b.dataset.theme === t));
   const m = document.querySelector('meta[name="theme-color"]');
   if (m) m.content = isDark() ? "#131b28" : "#ffffff";
+  try { window.TagTrailApp?.setDark?.(isDark()); } catch(e) {}      // the phone's status bar follows
 }
 document.querySelectorAll("#themeseg button").forEach(b => b.onclick = () => {
   try { localStorage.setItem("tt-theme", b.dataset.theme); } catch(e) {}
@@ -2359,7 +2397,7 @@ $("#zout").onclick = () => map.zoomOut();
 /* Panic: the bike is gone or something is wrong. Watch on, fresh position + status now,
    fast locating for 10 minutes, then the share sheet with the live location. */
 async function panic(d){
-  if (!confirm(`Panic for ${d.name}?\n\nWatch turns on, the tracker is asked where it is every 15 s for 10 minutes, and you can share its live location.`)) return;
+  if (!(await ask(`Panic for ${d.name}?\n\nWatch turns on, the tracker is asked where it is every 15 s for 10 minutes, and you can share its live location.`, "Start panic"))) return;
   const b = $("#act-panic"); if (b) { b.disabled = true; b.querySelector("b").textContent = "Locating..."; }
   try {
     const r = await api(`/api/devices/${encodeURIComponent(d.id)}/panic`, {method:"POST"});
@@ -2479,6 +2517,20 @@ function ask(message, ok = "Delete", danger = true){
     d.querySelector("[data-yes]").onclick = () => done(true);
     d.oncancel = e => { e.preventDefault(); done(false); };
     d.showModal();
+  });
+}
+/* one line of text, or null when cancelled */
+function askText(message, value = "", ok = "Save", type = "text"){
+  return new Promise(resolve => {
+    const d = $("#ask");
+    d.innerHTML = `<form class="dlg-b" style="padding-top:20px"><p style="margin:0 0 12px;white-space:pre-line;font-size:15px">${esc(message)}</p>
+      <input type="${type}" value="${esc(value)}" ${type === "number" ? 'inputmode="numeric" min="1"' : ""} style="width:100%;height:44px;border:1px solid var(--line);border-radius:var(--r-sm);padding:0 12px;background:var(--surface)">
+      <div class="row" style="justify-content:flex-end;margin-top:16px"><button type="button" class="btn" data-no>Cancel</button><button class="btn primary">${esc(ok)}</button></div></form>`;
+    const done = v => { d.close(); resolve(v); };
+    d.querySelector("[data-no]").onclick = () => done(null);
+    d.querySelector("form").onsubmit = e => { e.preventDefault(); done(d.querySelector("input").value.trim()); };
+    d.oncancel = e => { e.preventDefault(); done(null); };
+    d.showModal(); d.querySelector("input").select();
   });
 }
 function showText(title, text){
@@ -2864,7 +2916,7 @@ function renderFacts(){
 function bikeState(d){
   const st = d.state || {}, last = d.last || {}, x = last.extra || {};
   const day = (S.dayCache?.[d.id]?.data?.now) || {};
-  const acc = x.ignition ?? st.acc ?? day.ignition;
+  const acc = (st.ts || 0) >= (last.ts || 0) ? st.acc ?? x.ignition ?? day.ignition : x.ignition ?? st.acc ?? day.ignition;   // the newer word
   const speed = last.speed;
   const fixAge = last.ts ? Date.now() / 1000 - last.ts : Infinity;
   // moving while parked: a fresh fix with speed, or a moved-while-parked alert in the last 3 min
@@ -2880,7 +2932,7 @@ function bikeState(d){
       : { key: "idle", label: "Engine on", cls: "run", since };
   }
   if (acc === false) {
-    if (recentMove || (fixAge < 180 && speed > 2))
+    if (recentMove || (fixAge < 180 && speed >= 6))      // under 6 km/h is GPS jitter
       return { key: "move", label: "Moving while parked!", cls: "alert", since: null };
     if (S.settings.guard_enabled !== "0")
       return { key: "guard", label: "Guarding", cls: "guard", since };
@@ -2895,7 +2947,7 @@ function bikeStateBadge(d){
     g === "fixed" ? `<span class="gpschip on">GPS locked</span>` :
     g === "on" ? `<span class="gpschip searching">GPS searching</span>` :
     `<span class="gpschip sleep">GPS asleep</span>`;
-  return `<span class="bikestate ${s.cls}"><span class="bsdot"></span>${s.label}${s.since ? ` <b>since ${hm(s.since)}</b> <span class="bsago">(${ago(s.since)})</span>` : ""}</span>${gps}`;
+  return `<span class="bikestate ${s.cls}"><span class="bsdot"></span>${s.label}${s.since ? ` <b>since ${hm(s.since)}</b>` : ""}</span>${gps}`;
 }
 
 function renderHero(){
@@ -3895,32 +3947,42 @@ async function loadAlerts(){
 }
 const AL = {unusual:["warn","Unusual hour"], care:["gear","Bike care"], theftmode:["warn","Theft mode"], away:["warn","Riding without you"], tripstart:["follow","Left its spot"], tripend:["parking","Stopped"], enter:["house","Arrived"], exit:["walk","Left"], move:["arrow","Moved"], watch:["watch","Moved while parked"],
             watchmove:["watch","Still moving"], silent:["moon","No reports"], summary:["cal","Daily summary"],
-            system:["warn","TagTrail"], guard:["watch","Night guard"],
+            system:["warn","TagTrail problem"], guard:["watch","Night guard"],
             ignition:["warn","Engine started"], ignoff:["walk","Engine off"],
             lowvolt:["warn","Battery low"], voltok:["bell","Battery recovered"],
             alarm:["warn","Tracker alarm"], alarminfo:["warn","Tracker"], speed:["arrow","Speeding"],
             backup:["warn","Backup tag"], parkmove:["warn","Moved while parked"], parkmovelow:["warn","Moved while parked"],
+            knock:["pulse","Knock, did not move"], sysinfo:["gear","TagTrail"],
             offline:["warn","Tracker went silent"], panic:["warn","Panic pressed"], weekly:["cal","Weekly report"], offlinelow:["moon","Tracker offline"], online:["bell","Tracker back online"]};
+/* which notification switch an alert belongs to (same table as GROUPS in events.py) */
+const EV_GROUP = {parkmove:"theft", parkmovelow:"theft", watch:"theft", watchmove:"theft", move:"theft", ignition:"engine", away:"away", unusual:"unusual",
+  alarm:"alarm", backup:"alarm", offline:"offline", care:"care", knock:"knock", sysinfo:"sysinfo", tripstart:"tripstart", tripend:"tripend", ignoff:"engineoff",
+  enter:"places", exit:"places", speed:"speed", lowvolt:"battery", voltok:"battery", alarminfo:"battery", offlinelow:"online", online:"online",
+  silent:"silent", guard:"guard", summary:"reports", weekly:"reports", system:"system"};
+const alertRings = a => { const g = EV_GROUP[a.event], d = S.devices.find(x => x.id === a.device_id); return !g || (d?.notify !== "0" && groupOn(nPrefs(), a.device_id, g)); };
 function alertItem(a){
-  const [ic, lbl] = AL[a.event] || ["bell", "Alert"], isNew = S.freshAlerts?.has(a.id);
-  return `<li class="${isNew ? "unseen" : ""} ${a.pinned ? "pinned" : ""}" data-id="${a.id}" ${a.lat != null ? `data-lat="${a.lat}" data-lon="${a.lon}"` : ""}>
+  const [ic, lbl] = AL[a.event] || ["bell", "Alert"], isNew = S.freshAlerts?.has(a.id), open = S.alertOpen === a.id;
+  const dv = S.devices.find(x => x.id === a.device_id);
+  // The time is on the right and the device is a chip below, so take both out of the sentence
+  let msg = (a.message || "").replace(/\s*\(\d{1,2} [A-Z][a-z]{2} \d{1,2}:\d{2}(?: [AP]M)?\)\s*$/, "").replace(/^(GPS|TAG) \u00b7 /, "");
+  if (dv && msg.startsWith(dv.name + ": ")) { msg = msg.slice(dv.name.length + 2); msg = msg[0].toUpperCase() + msg.slice(1); }
+  const g = EV_GROUP[a.event], canMute = g && NGROUPS[g] && alertRings(a);
+  return `<li class="${isNew ? "unseen" : ""} ${a.pinned ? "pinned" : ""} ${open ? "open" : ""}" data-id="${a.id}" ${a.lat != null ? `data-lat="${a.lat}" data-lon="${a.lon}"` : ""}>
     <span class="ai ${a.event}">${ui(ic)}</span>
-    <span class="msg">${isNew ? '<span class="new">New</span>' : ""}${(() => {
-      // the time sits in the line below (and the day in the header), so drop "(01 Dec 14:41)" / "(1 Dec 2:41 PM)" from the text
-      const msg = (a.message || "").replace(/\s*\(\d{1,2} [A-Z][a-z]{2} \d{1,2}:\d{2}(?: [AP]M)?\)\s*$/, "");
-      const m = /^(GPS|TAG) \u00b7 /.exec(msg);
-      const dv = S.devices.find(x => x.id === a.device_id);
-      return m ? `<span class="kindchip ${m[1].toLowerCase()}" style="--c:${dv?.color || "#0c8599"};margin:0 5px 0 0">${m[1]}</span>${esc(msg.slice(m[0].length))}` : esc(msg);
-    })()}</span>
-    <span class="meta"><b class="atime">${hm(a.ts)}</b> · ${lbl}, ${ago(a.ts)}${a.lat != null ? " · tap for map" : ""}</span>
-    <span class="aact">
-      <button data-pin aria-pressed="${!!a.pinned}" title="${a.pinned ? "Kept. Tap to stop keeping it" : "Keep this alert"}" aria-label="${a.pinned ? "Stop keeping" : "Keep"}">${ui("pin")}</button>
-      <button data-del title="Delete" aria-label="Delete">${ui("trash")}</button>
-    </span></li>`;
+    <div class="abody">
+      <div class="atop"><b>${lbl}</b>${isNew ? '<span class="new">New</span>' : ""}<time>${hm(a.ts)}</time></div>
+      <div class="msg">${esc(msg)}</div>
+      <div class="meta">${dv ? `<span class="adev" style="--c:${dv.color}">${esc(dv.name)}</span>` : ""}<span>${ago(a.ts)}</span>${a.pushed ? `<span class="arang">${ui("bell")}Sent to phone</span>` : ""}</div>
+      ${open ? `<div class="aact">
+        ${a.lat != null ? `<button data-map>${ui("near")}Map</button>` : ""}
+        <button data-pin aria-pressed="${!!a.pinned}">${ui("pin")}${a.pinned ? "Kept" : "Keep"}</button>
+        ${canMute ? `<button data-mutekind="${g}">${ui("moon")}Mute</button>` : ""}
+        <button data-del>${ui("trash")}Delete</button></div>` : ""}
+    </div></li>`;
 }
 function alertKind(a){
   const e = a.event || "";
-  if (/^(parkmove|parkmovelow|watch|watchmove|move|alarm|backup|offline|tripstart|panic|guard|away|unusual|theftmode)$/.test(e)) return "security";
+  if (/^(parkmove|parkmovelow|watch|watchmove|move|alarm|backup|offline|tripstart|panic|guard|away|unusual|theftmode|knock)$/.test(e)) return "security";
   if (/^(ignition|ignoff)$/.test(e)) return "engine";
   if (/^(enter|exit|tripend|speed)$/.test(e)) return "places";
   if (/^(lowvolt|voltok|alarminfo)$/.test(e)) return "battery";
@@ -3936,12 +3998,12 @@ function renderAlerts(){
   const vis = S.alertKind === "all" ? all : all.filter(a => AK(a) === S.alertKind);
   const kept = vis.filter(a => a.pinned), rest = vis.filter(a => !a.pinned);
   const readCount = rest.filter(a => a.seen && !S.freshAlerts?.has(a.id)).length;
-  let html = `<div class="pghead"><h2>Alerts</h2><span>${all.length} kept${S.unseen ? ` · ${S.unseen} new` : ""}</span></div>`;
+  let html = `<div class="pghead"><h2>Alerts</h2><span>${all.length} saved${S.unseen ? ` · ${S.unseen} new` : ""}</span></div>`;
   if (S.health && !S.health.notify) html += `<div class="sugg" style="margin-top:12px"><b>Get alerts on your phone</b><span class="meta">Takes a minute with the free ntfy app.</span><div class="row"><button class="btn small primary" data-gonotify>Set up phone alerts</button></div></div>`;
   html += `<div class="row" style="margin:12px 0 4px;flex-wrap:wrap">
     ${readCount ? `<button class="btn small" id="clearread">Delete ${readCount} read</button>` : ""}
     ${canNotify && Notification.permission !== "granted" ? `<button class="btn small" id="bnotify">${t("Turn on browser alerts")}</button>` : ""}</div>
-    <p class="note" style="margin:4px 0 0">Alerts are marked read once you see them. Tap the bookmark to keep one; kept alerts are never deleted automatically.</p>`;
+    <p class="note" style="margin:4px 0 0">Tap an alert for the map, to keep or delete it, or to mute that kind on your phone.</p>`;
   if (!S.alerts.length) html += `<div class="empty">No alerts. You get one when a watched tag moves, a tag arrives at or leaves a place with alerts on, a tag goes silent, and every morning with yesterday's summary.</div>`;
   html += `<div class="fchips akinds">${kinds.map(([k, l]) => { const n = k === "all" ? all.length : all.filter(a => AK(a) === k).length; return n || k === "all" ? `<button data-ak="${k}" aria-pressed="${S.alertKind === k}">${l} <b>${n}</b></button>` : ""; }).join("")}</div>`;
   if (kept.length) html += `<div class="ahead">Kept</div><ul class="alist">${kept.map(alertItem).join("")}</ul>`;
@@ -3978,6 +4040,8 @@ function renderAlerts(){
   const gn = pane.querySelector("[data-gonotify]"); if (gn) gn.onclick = () => switchTab("settings");
   pane.querySelectorAll(".alist li").forEach(li => {
     const id = +li.dataset.id;
+    li.onclick = () => { S.alertOpen = S.alertOpen === id ? null : id; renderAlerts(); };
+    if (S.alertOpen !== id) return;
     li.querySelector("[data-pin]").onclick = async e => {
       e.stopPropagation();
       const a = S.alerts.find(x => x.id === id) || (S.older || []).find(x => x.id === id);
@@ -3987,10 +4051,21 @@ function renderAlerts(){
       renderAlerts(); toast(wasPinned ? "No longer kept" : "Kept");
     };
     li.querySelector("[data-del]").onclick = e => { e.stopPropagation(); deleteAlert(id); };
-    if (li.dataset.lat) li.onclick = () => {
+    const mk = li.querySelector("[data-mutekind]");
+    if (mk) mk.onclick = async e => {
+      e.stopPropagation();
+      const g = mk.dataset.mutekind, before = nPrefs(), P2 = nPrefs();
+      for (const k of Object.keys(P2)) { delete P2[k]?.[g]; if (!Object.keys(P2[k] || {}).length) delete P2[k]; }
+      if (NGROUPS[g][3]) (P2["*"] = P2["*"] || {})[g] = false;
+      await savePrefs(P2); renderAlerts(); renderBell();
+      toast(`"${NGROUPS[g][0]}" no longer notifies. Still listed here.`, 6000, {label: "Undo", fn: async () => { await savePrefs(before); renderAlerts(); renderBell(); }});
+    };
+    const mb = li.querySelector("[data-map]");
+    if (mb) mb.onclick = e => {
+      e.stopPropagation();
       const ll = [+li.dataset.lat, +li.dataset.lon];
       map.flyTo(ll, 17, {duration:.6});
-      L.popup().setLatLng(ll).setContent(`<b>${esc(li.querySelector(".msg").textContent.replace(/^New/, ""))}</b>`).openOn(map);
+      L.popup().setLatLng(ll).setContent(`<b>${esc(li.querySelector(".msg").textContent)}</b>`).openOn(map);
       closeSheetOnMobile();
     };
   });
@@ -4023,7 +4098,7 @@ function markAlertsSeen(){
   }, 1200);
 }
 function updateBadge(){
-  const n = S.alerts.filter(a => !a.seen).length;
+  const n = S.alerts.filter(a => !a.seen && alertRings(a)).length;      // kinds switched off do not nag either
   $("#badge").hidden = !n; $("#badge").textContent = n;
 }
 
@@ -4147,14 +4222,14 @@ function renderSettings(){
     <div class="field"><div class="lbl"><b>Auto arm</b><span>Parked 10 minutes and the shock alarm is not armed (the tracker forgets it after its battery runs flat or a reset): TagTrail arms it by itself. You are told only if that does not work.</span></div><input type="checkbox" class="tgl" data-s="auto_arm" ${s.auto_arm !== "0" ? "checked" : ""}></div>
     <div class="field"><div class="lbl"><b>Auto battery saver</b><span>Parked on its own battery, TagTrail makes the tracker wake less as the battery empties: report every 15 min above 60%, every 30 min below, GPS on 3 / 2 / 1 min after a knock, status checked every 30 min. The shock alarm stays on, so a knock is still reported at once. Off: your own choices stay as they are.</span></div><input type="checkbox" class="tgl" data-s="auto_saver" ${s.auto_saver !== "0" ? "checked" : ""}></div>
     ${num("offline_alert_min", "Tracker offline alert after", "Tell me when the tracker has been off the internet this long - urgent while the bike is parked (a pulled SIM or a smashed tracker looks like this). 0 switches it off.", "min", 'min="0" max="1440"')}
-    ${num("guard_move_m", "Counts as moving when it jumps", "A jump bigger than this between two fixes, or a knock the tracker reports, switches to the fast rate.", "m", 'min="10" max="1000"')}` : ""}
+    ${num("guard_move_m", "Counts as moving when it jumps", "A jump bigger than this from its parked spot, or a knock, makes TagTrail check every few seconds. The alert comes when a second fix confirms it.", "m", 'min="10" max="1000"')}` : ""}
     ${num("status_poll_minutes", "Check battery and power mode every", "TagTrail sends the tracker STATUS# over the internet (never SMS, no charge) and reads the voltage, power source and power saving mode from its reply. 0 switches it off.", "min", 'min="0" max="1440"')}
     <div class="field"><div class="lbl"><b>Backup tag</b><span>A Bluetooth tag hidden somewhere else on the same bike. The GPS stays the main tracker; the tag is shown under it, and if the GPS goes quiet while the tag is still seen, the bike's card says so in red. A thief who finds and cuts the wired tracker rarely finds the tag too.</span></div>
       <select data-s="backup_tag"><option value="">None</option>${S.devices.filter(d => !isGps(d.id)).map(d => `<option value="${esc(d.id)}" ${s.backup_tag === d.id ? "selected" : ""}>${esc(d.name)}</option>`).join("")}</select></div>
     <label class="field"><div class="lbl"><b>12 V wire is on the ignition</b><span>Tick this if the tracker's red wire is joined to the ignition (key) line instead of straight to the battery. Then running on its own battery with the key off is normal and does not raise the "power cut" alarm; with the key ON it still does.</span></div><input type="checkbox" data-s="red_on_ignition" ${s.red_on_ignition === "1" ? "checked" : ""}></label>
     <label class="field"><div class="lbl"><b>Engine alert</b><span>Tell me when the ignition is switched on or off. On a parked bike, the engine starting is the earliest sign of a theft - earlier than any movement.</span></div><input type="checkbox" data-s="ignition_alert" ${s.ignition_alert !== "0" ? "checked" : ""}></label>
     <label class="field"><div class="lbl"><b>Tracker's own alarms</b><span>Pass on what only the tracker can know: the power wire cut, the SOS button.</span></div><input type="checkbox" data-s="device_alarm_alert" ${s.device_alarm_alert !== "0" ? "checked" : ""}></label>
-    <div class="field"><div class="lbl"><b>Moved-while-parked alert</b><span>When the bike moves while the engine is off - the tracker feels a knock, or the guard sees it shift. <b>Loud</b>: urgent, rings through quiet hours. <b>Quiet</b>: a silent, low-priority notification. <b>Off</b>: no notification (the guard still speeds up). Needs Phone alerts set up.</span></div>
+    <div class="field"><div class="lbl"><b>Moved-while-parked alert</b><span>When the bike moves while the engine is off: two positions away from its parked spot, or shaken 3 times in 10 minutes. One knock alone is only listed in Alerts. <b>Loud</b>: urgent, rings through quiet hours. <b>Quiet</b>: a silent, low-priority notification. <b>Off</b>: no notification (the guard still speeds up). Needs Phone alerts set up.</span></div>
       <select data-s="park_move_alert"><option value="loud" ${(s.park_move_alert || "loud") === "loud" ? "selected" : ""}>On</option><option value="quiet" ${s.park_move_alert === "quiet" ? "selected" : ""}>Quiet (low priority)</option><option value="off" ${s.park_move_alert === "off" ? "selected" : ""}>Off</option></select></div>
     ${num("low_volt_alert", "Low battery alert", "Warn when the bike's battery drops below this. 0 switches it off; 11.8 is a sensible start for a 12 V battery.", "V", 'min="0" max="60" step="0.1"')}
     ${num("speed_alert_kmh", "Speed alert", "Warn above this speed. 0 switches it off. Useful when someone else is riding.", "km/h", 'min="0" max="300"')}
@@ -4444,7 +4519,7 @@ function healthChecks(){
       out.push({level:"warn", title:`Anti-theft: ${esc(d.name)}`, detail:"Parked, but the shock alarm is not armed (Defense:OFF). A knock or a push will not raise an alarm right away.",
         fix:"On the bike card, Commands, Anti-theft: send <code>DEFENSE,1#</code> and <code>SENALM,ON,0#</code>. STATUS# should then say Defense:ON."});
     else if (d.state.armed === true)
-      out.push({level:"ok", title:`Anti-theft: ${esc(d.name)}`, detail:"Shock alarm armed. A knock on the parked bike raises a loud alert."});
+      out.push({level:"ok", title:`Anti-theft: ${esc(d.name)}`, detail:"Shock alarm armed. A knock makes TagTrail check at once; you are alerted if the bike moves or is shaken 3 times in 10 minutes."});
   }
   // the board itself
   const b = h.board || {};
@@ -4929,13 +5004,14 @@ function editSpeedAlert(){
 const NGROUPS = {
   // [title, what it means, icon, on by default]. On by default: the first six (alarms, went
   // silent and TagTrail problems without sound - see DEFAULT_SILENT)
-  theft:     ["Moved while parked", "The parked bike was shaken, pushed or shifted (also Watch)", "watch", true],
+  theft:     ["Moved while parked", "The parked bike really moved, or was shaken again and again (also Watch)", "watch", true],
   engine:    ["Engine on while parked", "The key was turned on (ACC wire)", "ring", true],
   away:      ["Riding without you", "Bike moving while your phone is somewhere else", "watch", true],
   unusual:   ["Ridden at an unusual hour", "Engine started 1-5 AM, or at an hour the bike is never ridden", "moon", true],
   care:      ["Bike care reminders", "Oil change, servicing due, papers expiring (Garage)", "gear", true],
   alarm:     ["Tracker alarms", "Power wire cut, SOS, tracker removed, backup tag found it", "warn", true],
   offline:   ["Went silent while parked", "Tracker stopped reporting - could be cut", "moon", true],
+  knock:     ["Single knocks", "Something touched the parked bike, but it did not move", "pulse", false],
   tripstart: ["Left its spot", "Moved away from where it stood", "follow", false],
   tripend:   ["Stopped somewhere new", "Stood still 5 min at a new place", "parking", false],
   engineoff: ["Engine off", "The key was turned off", "ring", false],
@@ -4946,6 +5022,7 @@ const NGROUPS = {
   silent:    ["No reports", "A tag sent nothing for many hours", "moon", false],
   guard:     ["Night guard on / off", "Night guard switched itself on or off", "watch", false],
   reports:   ["Daily & weekly report", "Yesterday's and last week's summary", "cal", false],
+  sysinfo:   ["TagTrail notes", "Short power or internet cuts, working again", "gear", false],
   system:    ["TagTrail problems", "Can't get locations from Google / Traccar, service trouble", "warn", true],
 };
 const DEFAULT_SILENT = ["alarm", "offline", "system", "care"];      // on, vibrate only - no sound
@@ -4962,9 +5039,9 @@ async function setSound(g, on){
 /* small speaker button beside a switch: sound / silent for that kind (all devices) */
 const sndBtn = (g, on) => `<button class="sndbtn ${soundOn(g) ? "" : "mute"}" data-snd="${g}" ${on ? "" : "hidden"} title="Sound, or vibrate only" aria-label="${NGROUPS[g][0]}: ${soundOn(g) ? "with sound" : "vibrate only"}">
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H2v6h4l5 4z"/>${soundOn(g) ? '<path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/>' : '<path d="m22 9-6 6M16 9l6 6"/>'}</svg><small>${soundOn(g) ? "Sound" : "Vibrate"}</small></button>`;
-const GPS_GROUPS = ["theft", "engine", "unusual", "alarm", "offline", "away", "care", "tripstart", "tripend", "engineoff", "places", "speed", "battery", "online"];
+const GPS_GROUPS = ["theft", "engine", "unusual", "alarm", "offline", "away", "care", "knock", "tripstart", "tripend", "engineoff", "places", "speed", "battery", "online"];
 const TAG_GROUPS = ["theft", "places", "silent"];
-const ALL_GROUPS = ["reports", "guard", "system"];
+const ALL_GROUPS = ["system", "reports", "guard", "sysinfo"];
 function nPrefs(){
   let p = {};
   try { p = JSON.parse(S.settings.notify_prefs || "{}") || {}; } catch(e) {}
@@ -4995,7 +5072,7 @@ async function needsSetup(g){
    device at once. The full per-device page is one tap further (Me > Notifications).
    ====================================================================== */
 const QUICK_MAIN = ["theft", "engine", "away", "unusual", "alarm", "offline", "system", "care"];
-const QUICK_MORE = ["tripstart", "engineoff", "places", "speed", "battery", "reports"];
+const QUICK_MORE = ["knock", "tripstart", "engineoff", "places", "speed", "battery", "reports"];
 function quickRef(){       // whose switches the sheet shows: the bike's GPS, else "everything"
   return (S.devices.find(d => isGps(d.id) && !d.hidden && !d.archived) || {}).id || "*";
 }
@@ -5084,7 +5161,7 @@ function renderNotify(){
       <li><span class="mi">${ui("route")}</span><span class="mt"><b>"Somewhere else" means</b><span>Phone and bike further apart than</span></span>
         <select id="nt-awaym" class="nsel">${[300, 500, 1000, 2000].map(v => `<option value="${v}" ${+(S.settings.away_m || 500) === v ? "selected" : ""}>${v >= 1000 ? v / 1000 + " km" : v + " m"}</option>`).join("")}</select></li>
     </ul></div>`;
-  h += `<div class="npresets"><button class="btn primary" data-preset="security">${ui("watch")} Default (2 alerts)</button><button class="btn" data-preset="all">${ui("bell")} Everything on</button><button class="btn" data-preset="none">${ui("moon")} All silent</button></div>`;
+  h += `<div class="npresets"><button class="btn primary" data-preset="security">${ui("watch")} Recommended</button><button class="btn" data-preset="all">${ui("bell")} Everything on</button><button class="btn" data-preset="none">${ui("moon")} All silent</button></div>`;
   for (const d of devs) {
     const gps = isGps(d.id), on = d.notify !== "0", groups = gps ? GPS_GROUPS : TAG_GROUPS;
     const sec = groups.filter(g => NGROUPS[g][3]), other = groups.filter(g => !NGROUPS[g][3]);
@@ -5135,7 +5212,7 @@ function renderNotify(){
       else {
         const P2 = {};
         for (const d of devs) { P2[d.id] = {}; for (const g of (isGps(d.id) ? GPS_GROUPS : TAG_GROUPS)) P2[d.id][g] = true; }
-        P2["*"] = {reports: true, guard: true, system: true};
+        P2["*"] = {reports: true, guard: true, system: true, sysinfo: true};
         await savePrefs(P2);
         if (!(+S.settings.low_volt_alert)) await saveSettings({low_volt_alert: "11.8"});
         toast(+S.settings.speed_alert_kmh ? "Everything on" : "Everything on - set a speeding limit in Me > Speeding alert to get speed alerts", 5500);
@@ -5823,7 +5900,7 @@ async function gFiles(G){
   box.querySelectorAll("[data-fdel2]").forEach(b => b.onclick = async () => { if (!(await ask("Delete this file from the board?"))) return;
     S.gar.files = await api(`/api/garage/files/${b.dataset.fdel2}`, {method: "DELETE"}); gRefresh(); });
   box.querySelectorAll("[data-fren]").forEach(b => b.onclick = async () => { const f = files.find(x => x.id === +b.dataset.fren);
-    const n = prompt("File name", f.name); if (!n || n === f.name) return; S.gar.files = await api(`/api/garage/files/${f.id}`, {method: "PATCH", body: {name: n}}); gFiles(G); });
+    const n = await askText("File name", f.name); if (!n || n === f.name) return; S.gar.files = await api(`/api/garage/files/${f.id}`, {method: "PATCH", body: {name: n}}); gFiles(G); });
   $("#g-rsave").onclick = async () => { await saveSettings({gdrive_remote: $("#g-remote").value.trim()}); toast("Saved"); gRefresh(); };
   $("#g-rnow").onclick = async () => { const b = $("#g-rnow"); b.disabled = true; b.textContent = "Copying...";
     try { const r = await api("/api/garage/drive", {method: "POST"}); toast(r.ok ? "Copied to Google Drive" : (r.error || r.why || "Failed"), 7000); } catch(e) { toast(e.message); }
@@ -6100,7 +6177,7 @@ function theftState(){
   try { const t = JSON.parse(S.settings.theft_mode || "{}"); return t && t.until * 1000 > Date.now() ? t : null; } catch(e) { return null; }
 }
 async function startTheft(d){
-  const hours = prompt(`THEFT MODE for ${d.name}\n\nWatch turns on, the tracker is checked fast, a live link is made to share with family or the police, and EVERY movement / engine / tracker alert rings loudly.\n\nFor how many hours? (1-72)`, "12");
+  const hours = await askText(`THEFT MODE for ${d.name}\n\nWatch turns on, the tracker is checked fast, a live link is made to share with family or the police, and EVERY movement / engine / tracker alert rings loudly.\n\nFor how many hours? (1-72)`, "12", "Turn on", "number");
   if (hours == null) return;
   try {
     const r = await api("/api/theft", {method: "POST", body: {device: d.id, hours: +hours || 12}});
@@ -6116,7 +6193,7 @@ async function stopTheft(){
 }
 function shareTheftLink(){
   const t = theftState(); if (!t) return;
-  const url = `${location.origin}/s/${t.share}`;
+  const url = `${(S.settings.public_url || location.origin).replace(/\/$/, "")}/s/${t.share}`;     // must open outside the home network
   if (navigator.share) navigator.share({title: "Live location of my stolen bike", text: "Live location of my bike (stolen):", url}).catch(() => {});
   else { navigator.clipboard?.writeText(url); toast("Live link copied: " + url, 7000); }
 }
@@ -6219,12 +6296,25 @@ function goMap(){
   if (mobile()) sheet("mini");
 }
 
+/* the map buttons that do not fit above the sheet are left out whole, never cut in half */
+function fitFab(){
+  const fab = $("#mapfab"), all = [...fab.children]; all.forEach(b => b.classList.remove("nofit"));
+  if (!mobile() || document.body.classList.contains("panel-off")) return;
+  const limit = $("#panel").getBoundingClientRect().top - 6;
+  for (const id of ["mebtn", "followbtn", "locate", "layersbtn"]) {      // least needed first; Live track and Follow are the same
+    if (fab.getBoundingClientRect().bottom <= limit) break;
+    $("#" + id).classList.add("nofit");
+  }
+}
+addEventListener("resize", () => setTimeout(fitFab, 60));
+setTimeout(fitFab, 400);
+
 /* ---------- mobile sheet ---------- */
 const mobile = () => matchMedia("(max-width: 760px)").matches;
 function sheet(mode){
   const p = $("#panel"); p.classList.toggle("full", mode === "full"); p.classList.toggle("mini", mode === "mini");
   document.body.classList.toggle("sheet-full", mode === "full"); document.body.classList.toggle("sheet-mini", mode === "mini");
-  setTimeout(() => { map.invalidateSize(); document.body.style.setProperty("--mini", p.offsetHeight + "px"); }, 320);
+  setTimeout(() => { map.invalidateSize(); document.body.style.setProperty("--mini", p.offsetHeight + "px"); fitFab(); }, 320);
 }
 $("#handle").onclick = () => { const p = $("#panel"); sheet(p.classList.contains("mini") ? "half" : p.classList.contains("full") ? "mini" : "full"); };
 function closeSheetOnMobile(){ if (mobile()) goMap(); }
@@ -6318,7 +6408,7 @@ function setPanel(show){
   b.setAttribute("aria-label", show ? "Hide the panel" : "Show the panel");
   b.title = show ? "Hide the panel (full map)" : "Show the panel";
   try { localStorage.setItem("tt_panel", show ? "1" : "0"); } catch(e) {}
-  setTimeout(() => map.invalidateSize(), 50);
+  setTimeout(() => { map.invalidateSize(); fitFab(); }, 50);
 }
 $("#paneltoggle").onclick = () => setPanel(document.body.classList.contains("panel-off"));
 try { if (localStorage.getItem("tt_panel") === "0") setPanel(false); } catch(e) {}
@@ -6353,7 +6443,8 @@ async function poll(first){
     await loadAlerts();
     const fresh = S.alerts.filter(a => !a.seen).slice(0, st.unseen_alerts - S.unseen);
     if ("Notification" in window && Notification.permission === "granted")
-      fresh.forEach(a => new Notification("TagTrail", {body: a.message}));
+      // the same switches as on the phone, and nothing that is already old news
+      fresh.filter(a => alertRings(a) && Date.now() / 1000 - a.ts < 1800).forEach(a => new Notification((AL[a.event] || [])[1] || "TagTrail", {body: a.message, tag: `tt-${a.id}`}));
   }
   S.unseen = st.unseen_alerts;
   if (first || !S.healthAt || Date.now() - S.healthAt > 60000) { S.healthAt = Date.now(); loadHealth(); if (!first) { S.devices = await api("/api/devices"); renderTags(); refreshPage(); } }

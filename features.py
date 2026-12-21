@@ -582,6 +582,7 @@ def night_guard(c):
 
 
 # ---------------------------------------------------------------- health of the collector itself
+FAIL_MIN_S = 3600     # ... and for this long, unless it is a login problem only the owner can fix
 FAIL_LIMIT = 6        # this many failed checks in a row (about two rounds) -> tell the owner
 
 
@@ -592,17 +593,21 @@ def record_check(c, ok, why="", device_id=""):
     st = db.get_status(c)
     fails = 0 if ok else int(st.get("fail_streak", "0") or 0) + 1
     tags = set() if ok else set(filter(None, st.get("fail_tags", "").split(","))) | {device_id}
-    db.set_status(c, fail_streak=fails, fail_tags=",".join(sorted(tags)))
+    since = 0 if ok else int(float(st.get("fail_since") or 0)) or int(time.time())
+    db.set_status(c, fail_streak=fails, fail_tags=",".join(sorted(tags)), fail_since=since)
+    login = any(k in why.lower() for k in ("auth", "token", "401", "403", "login", "credential", "grant"))
+    if not login and time.time() - since < FAIL_MIN_S:
+        return                       # Google skips answers now and then; it comes back by itself
     tracked = c.execute("SELECT COUNT(*) FROM devices WHERE removed=0 AND archived=0").fetchone()[0]
     if not ok and fails >= FAIL_LIMIT and st.get("fail_alerted") != "1" and (len(tags) >= 2 or tracked <= 1):
         db.set_status(c, fail_alerted="1")
         hint = ("The Google login may have expired: log in again on the PC and copy the new secrets.json to the board."
-                if any(k in why.lower() for k in ("auth", "token", "401", "403", "login", "credential", "grant"))
+                if login
                 else "Check the board's internet. If it stays like this, open the System page.")
         events.emit(c, "*", None, "system", int(time.time()), f"TagTrail cannot get locations from Google ({why[:120]}). {hint}")
     elif ok and st.get("fail_alerted") == "1":
         db.set_status(c, fail_alerted="0")
-        events.emit(c, "*", None, "system", int(time.time()), "TagTrail is getting locations from Google again.")
+        events.emit(c, "*", None, "sysinfo", int(time.time()), "TagTrail is getting locations from Google again.")
 
 
 def offline_check(c):
@@ -611,7 +616,8 @@ def offline_check(c):
     gap = time.time() - last
     if last and gap > 10 * 60:
         since = analysis.ampm(last)
-        events.emit(c, "*", None, "system", int(time.time()),
+        # a short power cut or update is only noted; hours without tracking are worth a notification
+        events.emit(c, "*", None, "system" if gap > 3 * 3600 else "sysinfo", int(time.time()),
                     f"TagTrail was offline for {_fmt_dur(gap / 60)} (since {since}). Probably a power or internet cut. Tracking is back on.")
     db.set_status(c, alive=int(time.time()), started=int(time.time()))
 

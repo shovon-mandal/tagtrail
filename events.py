@@ -21,7 +21,7 @@ PRIORITY = {"watch": "urgent", "silent": "high", "move": "high", "exit": "defaul
             "alarm": "urgent", "alarminfo": "default", "speed": "high", "backup": "urgent",
             "parkmove": "urgent", "parkmovelow": "low", "offline": "urgent", "offlinelow": "high", "online": "low",
             "tripstart": "high", "tripend": "default", "away": "urgent", "unusual": "urgent", "care": "default",
-            "theftmode": "urgent"}
+            "theftmode": "urgent", "knock": "low", "sysinfo": "low"}
 TAGS = {"watch": "rotating_light", "watchmove": "rotating_light", "silent": "zzz", "move": "warning",
         "enter": "house", "exit": "walking", "summary": "spiral_calendar", "weekly": "bar_chart", "panic": "sos",
         "system": "warning", "guard": "shield",
@@ -29,8 +29,9 @@ TAGS = {"watch": "rotating_light", "watchmove": "rotating_light", "silent": "zzz
         "alarm": "rotating_light", "alarminfo": "warning", "speed": "racing_car", "backup": "mag",
         "parkmove": "rotating_light", "parkmovelow": "warning", "offline": "rotating_light", "offlinelow": "warning",
         "online": "white_check_mark", "tripstart": "motor_scooter", "tripend": "round_pushpin", "away": "rotating_light",
-        "unusual": "rotating_light", "care": "wrench", "theftmode": "rotating_light"}
-URGENT = {"watch", "watchmove", "system", "alarm", "ignition", "backup", "parkmove", "offline", "away", "unusual", "theftmode"}   # never silenced by quiet hours
+        "unusual": "rotating_light", "care": "wrench", "theftmode": "rotating_light",
+        "knock": "warning", "sysinfo": "information_source"}
+URGENT = {"watch", "watchmove", "alarm", "ignition", "backup", "parkmove", "offline", "away", "unusual", "theftmode"}   # never silenced by quiet hours
 
 
 # Phone alerts per device and per kind (Me > Notifications). Out of the box only the
@@ -41,12 +42,14 @@ GROUPS = {
     "theft": ("parkmove", "parkmovelow", "watch", "watchmove", "move"),   # moved while parked
     "engine": ("ignition",),                                             # engine started (it was parked)
     "away": ("away",),                                                   # riding without the owner's phone
-    "unusual": ("unusual",),                                             # ridden at an hour it never is                                                   # riding without the owner's phone
+    "unusual": ("unusual",),                                             # ridden at an hour it never is
     # on by default, WITHOUT sound (shown, no ring): needed for safety, not worth a ring
     "alarm": ("alarm", "backup"),
     "offline": ("offline",),
     "care": ("care",),                                                   # service due, papers expiring (Garage)
     # everything else - off by default, one switch each (Monitor > bell, or Me > Notifications)
+    "knock": ("knock",),                                                 # one knock, bike did not move
+    "sysinfo": ("sysinfo",),                                             # short outages, "working again"
     "tripstart": ("tripstart",),
     "tripend": ("tripend",),
     "engineoff": ("ignoff",),
@@ -101,6 +104,17 @@ def muted(settings, device_id, event):
 # loudly, even kinds that are switched off or set to vibrate. It ends by itself after its time.
 THEFT_LOUD = {"watch", "watchmove", "parkmove", "parkmovelow", "move", "ignition", "ignoff", "away", "unusual",
               "alarm", "backup", "offline", "offlinelow", "online", "tripstart", "tripend", "speed", "theftmode"}
+
+
+# News that is only worth a ring while it is news. The tracker (or a passing phone) can hand over
+# an event long after it happened; older than this it goes to the Alerts tab without a notification.
+STALE_AFTER_S = {"ignition": 1800, "ignoff": 1800, "parkmove": 1800, "parkmovelow": 1800, "unusual": 1800,
+                 "speed": 1800, "alarm": 3600, "alarminfo": 1800, "knock": 900, "tripstart": 1800, "tripend": 1800,
+                 "away": 1800, "enter": 7200, "exit": 7200, "move": 7200}
+
+
+def too_old(event, ts):
+    return time.time() - ts > STALE_AFTER_S.get(event, float("inf"))
 
 
 def theft_mode_on(settings):
@@ -224,7 +238,8 @@ def handle_new_points(c, device_id, device_name, new_points, notify=True):
     if places:
         state = {r["place_id"]: bool(r["inside"]) for r in
                  c.execute("SELECT place_id, inside FROM presence WHERE device_id=?", (device_id,))}
-        for place, event, ts in analysis.geofence_events(new_points, places, state):
+        for place, event, ts in analysis.geofence_events(
+                [p for p in new_points if (p.get("extra") or {}).get("valid") is not False], places, state):
             verb = "arrived at" if event == "enter" else "left"
             found.append((place["id"], event, ts, f"{device_name} {verb} {place['name']}", place["lat"], place["lon"]))
         for pid, inside in state.items():
@@ -236,7 +251,9 @@ def handle_new_points(c, device_id, device_name, new_points, notify=True):
         limit = float(settings.get("move_alert_m", "0") or 0)
     except ValueError:
         limit = 0
-    geo = sorted(analysis.geo_points(new_points), key=lambda p: p["ts"])
+    # a mobile-tower guess (valid=false) can be hundreds of metres off: never proof of movement
+    geo = sorted((p for p in analysis.geo_points(new_points) if (p.get("extra") or {}).get("valid") is not False),
+                 key=lambda p: p["ts"])
     if limit > 0 and geo:
         prev = c.execute("SELECT lat, lon, ts FROM points WHERE device_id=? AND ts<? AND lat IS NOT NULL "
                          "ORDER BY ts DESC LIMIT 1", (device_id, geo[0]["ts"])).fetchone()
@@ -381,6 +398,8 @@ def away_events(c, device_id, device_name, new_points, settings, places):
         me = owner_position(c, settings)
         if not me or me["ts"] < st["ride"] - 120 or abs(p["ts"] - me["ts"]) > 900:
             continue                                      # no fresh phone position for this ride
+        if me["acc"] > 300:
+            continue                                      # a rough tower/WiFi guess of the phone proves nothing
         # compare like with like: where the BIKE was at the moment the phone was located
         # (riding at 40 km/h the bike moves 700 m a minute - a phone on it would look "away")
         bk = c.execute("SELECT ts, lat, lon, speed FROM points WHERE device_id=? AND lat IS NOT NULL AND ts BETWEEN ? AND ? "
@@ -399,7 +418,7 @@ def away_events(c, device_id, device_name, new_points, settings, places):
     return out
 
 
-WHERE_EVENTS = {"ignition", "ignoff", "alarm", "backup", "watch", "speed", "lowvolt", "parkmove", "parkmovelow", "offline"}
+WHERE_EVENTS = {"ignition", "ignoff", "alarm", "backup", "watch", "speed", "lowvolt", "parkmove", "parkmovelow", "offline", "knock"}
 
 
 def emit(c, device_id, place_id, event, ts, text, lat=None, lon=None, url=None):
@@ -421,7 +440,7 @@ def emit(c, device_id, place_id, event, ts, text, lat=None, lon=None, url=None):
     kind = "GPS" if (device_id or "").startswith("gps:") else "TAG" if device_id and device_id != "*" else ""
     if kind and not msg.startswith(("GPS ", "TAG ")):
         msg = f"{kind} \u00b7 {msg}"
-    db.add_alert(c, device_id, place_id, event, ts, msg, lat, lon)
+    alert_id = db.add_alert(c, device_id, place_id, event, ts, msg, lat, lon)
     print(f"[alert] {msg}")
     settings = db.get_settings(c)
     if url is None:
@@ -430,6 +449,8 @@ def emit(c, device_id, place_id, event, ts, text, lat=None, lon=None, url=None):
     # Alerts tab only. (Panic always reaches the phone.)
     if url and event not in NEVER_MUTED and not (theft_mode_on(settings) and event in THEFT_LOUD) \
             and (not db.device_notifies(c, device_id) or muted(settings, device_id, event)):
+        url = ""
+    if url and too_old(event, ts) and not theft_mode_on(settings):
         url = ""
     if url:
         title = {"watch": "Moved while parked!", "watchmove": "Still moving", "silent": "Tag is silent",
@@ -440,11 +461,13 @@ def emit(c, device_id, place_id, event, ts, text, lat=None, lon=None, url=None):
                  "backup": "GPS silent - tag found the bike",
                  "parkmove": "Moving while parked!", "parkmovelow": "Moved while parked",
                  "offline": "Tracker went silent!", "offlinelow": "Tracker offline", "online": "Tracker back online",
-                 "unusual": "Ridden at an unusual hour!", "care": "Bike care", "theftmode": "Theft mode"}.get(event, "TagTrail")
+                 "unusual": "Ridden at an unusual hour!", "care": "Bike care", "theftmode": "Theft mode",
+                 "knock": "Knock on the bike", "sysinfo": "TagTrail"}.get(event, "TagTrail")
         if kind:
             title = f"{title} ({kind})"
         via = deliver(settings, title, msg, event, lat, lon, quiet=quiet_now(settings), url=url)
         if via:
+            db.set_alert_pushed(c, alert_id)
             db.set_status(c, notify_ok=int(ts), notify_via=via)
             if via == "backup" and MAIN_FAIL:      # the main one failed: show why on the System tab
                 db.set_status(c, notify_fail=json.dumps(MAIN_FAIL))
@@ -464,6 +487,16 @@ def ignition_events(c, device_id, device_name, new_points, settings, places):
         return []
     pts = [p for p in _gps_points(new_points) if p["extra"].get("ignition") is not None]
     if not pts:
+        return []
+    # A tracker that answers STATUS# has one true engine state: that answer. The ignition flag in
+    # its position packets is unreliable on many GT06 clones, and two sources that disagree
+    # would announce "engine started" / "engine off" over and over on a parked bike. So here the
+    # flag only prompts a STATUS# question; state_events() raises the alert from the reply.
+    known = tracker_state(c, device_id).get("acc")
+    if known is not None:
+        if bool(pts[-1]["extra"].get("ignition")) != known and time.time() - pts[-1]["ts"] < 600:
+            import gps
+            gps.ask_status_soon(c, device_id)
         return []
     key = f"ign_{device_id}"
     prev = db.get_status(c).get(key)
@@ -488,6 +521,7 @@ def ignition_events(c, device_id, device_name, new_points, settings, places):
         if ev[1] == "ignition" and time.time() - ev[2] < 1800:
             why = unusual_hour(c, device_id, ev[2], settings)
             if why:
+                out.remove(ev)            # one engine start is one alert
                 out.append((None, "unusual", ev[2], f"{device_name}: engine started at {analysis.ampm(ev[2], date=False)} - {why}",
                             ev[4], ev[5]))
     return out
@@ -551,6 +585,76 @@ DEVICE_ALARMS = {
 }
 
 
+# ---------------------------------------------------------------- is it a ride, or a theft?
+def tracker_state(c, device_id):
+    """The tracker's last STATUS# facts (see gps.save_status), {} when it never answered one."""
+    row = c.execute("SELECT state FROM devices WHERE id=?", (device_id,)).fetchone()
+    try:
+        return json.loads(row["state"]) if row and row["state"] else {}
+    except ValueError:
+        return {}
+
+
+STATE_FRESH_S = 10        # a STATUS# reply this recent is trusted as "now"
+HOLD_S = 60               # wait this long for a fresh reply, then decide without it
+
+
+def engine_fresh(c, device_id):
+    """(engine on / off / None, is that fact fresh?)"""
+    st = tracker_state(c, device_id)
+    return st.get("acc"), time.time() - (st.get("ts") or 0) <= STATE_FRESH_S
+
+
+def hold(c, device_id, kind, **facts):
+    """Keep a suspicious event back for a few seconds while STATUS# is asked. The engine state
+    comes every 10 minutes at best, so at the start of every normal ride TagTrail still believes
+    the bike is parked; alerting on that old fact is what cried theft on the owner's own rides."""
+    key = f"hold_{kind}_{device_id}"
+    if db.get_status(c).get(key):
+        return
+    db.set_status(c, **{key: json.dumps({**facts, "asked": int(time.time())})})
+    import gps
+    gps.ask_status_soon(c, device_id, force=True)
+
+
+def holding(c):
+    """True while any event waits for a reply (the collector then looks again within seconds)."""
+    return any(v and k.startswith("hold_") for k, v in db.get_status(c).items())
+
+
+def settle_holds(c, device_id, device_name, st=None):
+    """Decide the held events: with a fresh STATUS# reply `st`, or without one after HOLD_S.
+    No answer means the tracker may be out of reach, so a possible theft is then announced."""
+    status = db.get_status(c)
+    for kind in ("move", "power"):
+        key = f"hold_{kind}_{device_id}"
+        try:
+            h = json.loads(status.get(key) or "null")
+        except ValueError:
+            h = None
+        if not h:
+            continue
+        answered = st is not None and st.get("acc") is not None and st.get("ts", 0) >= h["asked"] - 5
+        if not answered and time.time() - h["asked"] < HOLD_S:
+            continue
+        db.set_status(c, **{key: ""})
+        if kind == "move":
+            if answered and st["acc"]:
+                print(f"[guard] {device_id}: movement was a normal ride (engine on)")
+                continue
+            _send_moved(c, device_id, device_name, h["ts"], h.get("lat"), h.get("lon"), h.get("words"))
+        else:
+            if key_wired(c, device_id) and not (answered and st["acc"]):
+                continue                  # the key was turned off, and the power with it
+            _send_alarm(c, device_id, device_name, h["alarm"], h["ts"], h.get("lat"), h.get("lon"))
+
+
+def key_wired(c, device_id, settings=None):
+    """Does the tracker get its 12 V through the key? Set by the owner, or learned (state_events)."""
+    settings = db.get_settings(c) if settings is None else settings
+    return settings.get("red_on_ignition", "0") == "1" or db.get_status(c).get(f"keywired_{device_id}") == "1"
+
+
 def alarm_events(c, device_id, device_name, new_points, settings):
     """Some things only the tracker itself can know - the power wire being cut, a knock
     on the bike, the SOS button. Traccar passes those through as an `alarm` attribute."""
@@ -565,6 +669,30 @@ def alarm_events(c, device_id, device_name, new_points, settings):
 
 
 MOVE_ALARMS = ("vibration", "movement", "tampering", "removing", "fallDown")
+KNOCKS, KNOCK_WINDOW_S = 3, 600      # this many separate knocks in this time = someone is at the bike
+
+
+def knock_alert(c, device_id, device_name, ts, lat=None, lon=None):
+    """One knock is a passing truck, the wind, a cat. It makes the guard look closely (fast
+    position checks) and is listed in Alerts, but it is not "moving". Only repeated knocks, or
+    a position that really changed (gps._park_check), raise the theft alert."""
+    if engine_fresh(c, device_id) == (True, True):
+        return False
+    key = f"knocks_{device_id}"
+    try:
+        seen = json.loads(db.get_status(c).get(key) or "[]")
+    except ValueError:
+        seen = []
+    if any(abs(ts - t) < 20 for t in seen):          # the same knock, reported twice
+        return False
+    seen = [t for t in seen if ts - t < KNOCK_WINDOW_S] + [int(ts)]
+    db.set_status(c, **{key: json.dumps(seen[-10:])})
+    if len(seen) >= KNOCKS:
+        return moved_alert(c, device_id, device_name, ts, lat, lon,
+                           words=f"shaken {len(seen)} times in {KNOCK_WINDOW_S // 60} minutes while parked")
+    if len(seen) == 1:
+        emit(c, device_id, None, "knock", ts, f"{device_name}: felt a knock while parked - checking if it moves", lat, lon)
+    return False
 
 
 def device_alarm(c, device_id, device_name, alarm, ts, lat=None, lon=None):
@@ -575,21 +703,28 @@ def device_alarm(c, device_id, device_name, alarm, ts, lat=None, lon=None):
     silences it. Everything else: one alert per alarm per 5 minutes."""
     if alarm in MOVE_ALARMS:
         import gps
-        gps.mark_moved(c, device_id, ts)
-        return moved_alert(c, device_id, device_name, ts, lat, lon)
+        if time.time() - ts < 600:
+            gps.mark_moved(c, device_id, ts)
+        if alarm == "vibration":
+            return knock_alert(c, device_id, device_name, int(ts), lat, lon)
+        return moved_alert(c, device_id, device_name, ts, lat, lon,
+                           words=None if alarm == "movement" else f"{DEVICE_ALARMS[alarm][0]} while parked")
     settings = db.get_settings(c)
     if settings.get("device_alarm_alert", "1") != "1":
         return False
-    if alarm in ("powerCut", "powerOff") and settings.get("red_on_ignition", "0") == "1":
-        # the 12 V wire is on the key: power goes every time the key is turned off. Only a
-        # cut with the engine known to be ON is a real cut.
-        row = c.execute("SELECT state FROM devices WHERE id=?", (device_id,)).fetchone()
-        try:
-            acc = (json.loads(row["state"]) if row and row["state"] else {}).get("acc")
-        except ValueError:
-            acc = None
-        if acc is not True:
+    if alarm in ("powerCut", "powerOff"):
+        # With the 12 V wire on the key, power goes every time the key is turned off - and at that
+        # moment the last known engine state still says "on". Ask, and decide on the answer.
+        acc, fresh = engine_fresh(c, device_id)
+        if key_wired(c, device_id, settings) and acc is not True:
             return False
+        if acc is not None and not fresh:
+            hold(c, device_id, "power", alarm=alarm, ts=int(ts), lat=lat, lon=lon)
+            return False
+    return _send_alarm(c, device_id, device_name, alarm, ts, lat, lon)
+
+
+def _send_alarm(c, device_id, device_name, alarm, ts, lat=None, lon=None):
     words, urgent = DEVICE_ALARMS.get(alarm, (f"alarm: {alarm}", True))
     key = f"alarm_{device_id}_{alarm}"
     if abs(int(ts) - int(db.get_status(c).get(key, "0") or 0)) < 300:
@@ -599,9 +734,23 @@ def device_alarm(c, device_id, device_name, alarm, ts, lat=None, lon=None):
     return True
 
 
-def moved_alert(c, device_id, device_name, ts, lat=None, lon=None):
-    """The bike moved while parked - the tracker felt a knock, or the guard saw it shift.
-    One of the most useful theft signals, so it notifies by default. The owner chooses:
+def moved_alert(c, device_id, device_name, ts, lat=None, lon=None, words=None):
+    """The bike moved while parked - the guard saw it shift, or it was shaken again and again.
+    First makes sure it is not simply the owner riding off (see hold)."""
+    if db.get_settings(c).get("park_move_alert", "loud") == "off":
+        return False
+    acc, fresh = engine_fresh(c, device_id)
+    if acc is not None:
+        if not fresh:
+            hold(c, device_id, "move", ts=int(ts), lat=lat, lon=lon, words=words)
+            return False
+        if acc:
+            return False
+    return _send_moved(c, device_id, device_name, ts, lat, lon, words)
+
+
+def _send_moved(c, device_id, device_name, ts, lat=None, lon=None, words=None):
+    """One of the most useful theft signals, so it notifies by default. The owner chooses:
       park_move_alert = loud  -> urgent, bypasses quiet hours (default)
                         quiet -> a low-priority notification, no sound
                         off   -> no notification (the guard still speeds up)
@@ -614,7 +763,7 @@ def moved_alert(c, device_id, device_name, ts, lat=None, lon=None):
         return False
     db.set_status(c, **{key: int(ts)})
     emit(c, device_id, None, "parkmove" if mode == "loud" else "parkmovelow", ts,
-         f"{device_name}: moving while parked", lat, lon)
+         f"{device_name}: {words or 'moving while parked'}", lat, lon)
     return True
 
 
@@ -630,7 +779,15 @@ def backup_events(c, device_id, device_name, geo, settings, places):
         return []
     g_last = c.execute("SELECT MAX(ts) FROM points WHERE device_id=?", (row["id"],)).fetchone()[0] or 0
     p = geo[-1]
-    if p["ts"] - g_last < 1800:            # the GPS is reporting fine; nothing to say
+    if not g_last or p["ts"] - g_last < 1800:  # the GPS is reporting fine; nothing to say
+        return []
+    # A parked tracker with its GPS asleep stores no new position for hours, yet it is fine as long
+    # as it is connected. And a tag seen where the bike was parked says nothing new either.
+    if c.execute("SELECT gps_status FROM devices WHERE id=?", (row["id"],)).fetchone()["gps_status"] == "online":
+        return []
+    spot = c.execute("SELECT lat, lon FROM points WHERE device_id=? AND lat IS NOT NULL ORDER BY ts DESC LIMIT 1",
+                     (row["id"],)).fetchone()
+    if not spot or analysis.haversine(spot["lat"], spot["lon"], p["lat"], p["lon"]) - (p.get("accuracy") or 50) < 200:
         return []
     key = f"backup_alert_{device_id}"
     if p["ts"] - int(db.get_status(c).get(key, "0") or 0) < 3600:
@@ -664,15 +821,30 @@ def state_events(c, device_id, device_name, prev, st):
         before = db.get_status(c).get(key)
         now_on = bool(st["acc"])
         if before in ("0", "1") and (before == "1") != now_on:
-            found.append(("ignition" if now_on else "ignoff",
-                          f"{device_name}: engine started" if now_on else f"{device_name}: engine switched off"))
+            odd = unusual_hour(c, device_id, ts, settings) if now_on else ""
+            if odd:
+                found.append(("unusual", f"{device_name}: engine started at {analysis.ampm(ts, date=False)} - {odd}"))
+            else:
+                found.append(("ignition" if now_on else "ignoff",
+                              f"{device_name}: engine started" if now_on else f"{device_name}: engine switched off"))
         db.set_status(c, **{key: "1" if now_on else "0"})
     # With the 12 V wire on the ignition line, the own battery takes over every time the key
     # is turned off. That is expected, not a cut - only the same change with the ignition ON is.
-    wired_to_key = settings.get("red_on_ignition", "0") == "1"
+    # Learned by itself too: key and 12 V going off together is that wiring (nobody cuts the wire
+    # in the same moment), and 12 V present with the key off is the opposite.
+    if st.get("acc") is False and st.get("source") == "bike":
+        db.set_status(c, **{f"keywired_{device_id}": "0"})
+    elif prev and prev.get("acc") is True and st.get("acc") is False \
+            and prev.get("source") == "bike" and st.get("source") == "battery":
+        db.set_status(c, **{f"keywired_{device_id}": "1"})
+    wired_to_key = key_wired(c, device_id, settings)
     expected = wired_to_key and st.get("acc") is False
     if prev and prev.get("source") and st.get("source") and prev["source"] != st["source"] and not expected:
-        if st["source"] == "battery":
+        cut_key = f"alarm_{device_id}_powerCut"          # the tracker's own alarm may have said it already
+        if st["source"] == "battery" and abs(ts - int(db.get_status(c).get(cut_key, "0") or 0)) < 300:
+            pass
+        elif st["source"] == "battery":
+            db.set_status(c, **{cut_key: int(ts)})
             found.append(("alarm", f"{device_name}: power from the bike lost - running on its own battery"
                                    + (f" ({st['volts']:.1f} V)" if st.get("volts") else "")))
         else:
@@ -733,6 +905,7 @@ def state_events(c, device_id, device_name, prev, st):
                                            + " - send DEFENSE,1# and SENALM,ON,0# (bike card, Commands, Anti-theft)"))
     elif st.get("armed") is True or st.get("acc") is True:
         db.set_status(c, **{key: "0", f"armtry_{device_id}": 0})
+    settle_holds(c, device_id, device_name, st)
     last = c.execute("SELECT lat, lon FROM points WHERE device_id=? AND lat IS NOT NULL ORDER BY ts DESC LIMIT 1",
                      (device_id,)).fetchone()
     for event, text in found:
@@ -803,12 +976,21 @@ def watch_events(c, device_id, device_name, geo, places):
         return []
     radius = d.get("watch_radius") or 150
     out = []
-    # a report is the finder phone's position; give it the benefit of its own accuracy (max 100 m)
+    # a report is the finder phone's position; give it the benefit of its own accuracy
     away = [p for p in geo if p["ts"] >= (d.get("watch_since") or 0) and
-            analysis.haversine(d["watch_lat"], d["watch_lon"], p["lat"], p["lon"]) - min(p.get("accuracy") or 0, 100) > radius]
-    if not away:
+            analysis.haversine(d["watch_lat"], d["watch_lon"], p["lat"], p["lon"]) - (p.get("accuracy") or 0) > radius]
+    far_key = f"watch_far_{device_id}"
+    if not away or away[-1] is not geo[-1]:        # its newest report is at the parked spot: not gone
+        db.set_status(c, **{far_key: 0})
         return []
     p = away[-1]
+    # One stray report is not a move. A precise tag report is enough by itself (the next one may be
+    # an hour away); a rough one, or a GPS tracker that reports again in seconds, needs a second.
+    first = int(float(db.get_status(c).get(far_key) or 0)) >= (d.get("watch_since") or 1)
+    if not d.get("watch_alerted") and len(away) < 2 and not first \
+            and (device_id.startswith("gps:") or (p.get("accuracy") or 999) > 60):
+        db.set_status(c, **{far_key: p["ts"]})
+        return []
     dist = round(analysis.haversine(d["watch_lat"], d["watch_lon"], p["lat"], p["lon"]))
     where = analysis.label_place(p["lat"], p["lon"], places)
     near = f", now near {where}" if where else ""
