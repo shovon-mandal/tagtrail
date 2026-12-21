@@ -38,12 +38,12 @@ URGENT = {"watch", "watchmove", "alarm", "ignition", "backup", "parkmove", "offl
 # security alerts ring the phone; everything else is kept quietly in the Alerts tab until
 # the owner switches it on. A switched-off alert is still stored and listed in Alerts.
 GROUPS = {
-    # on by default, with sound: the theft signals
+    # on by default: the theft signals
     "theft": ("parkmove", "parkmovelow", "watch", "watchmove", "move"),   # moved while parked
     "engine": ("ignition",),                                             # engine started (it was parked)
     "away": ("away",),                                                   # riding without the owner's phone
     "unusual": ("unusual",),                                             # ridden at an hour it never is
-    # on by default, WITHOUT sound (shown, no ring): needed for safety, not worth a ring
+    # also on by default: needed for safety
     "alarm": ("alarm", "backup"),
     "offline": ("offline",),
     "care": ("care",),                                                   # service due, papers expiring (Garage)
@@ -60,10 +60,12 @@ GROUPS = {
     "silent": ("silent",),
     "guard": ("guard",),
     "reports": ("summary", "weekly"),
-    "system": ("system",),                                               # on, silent
+    "system": ("system",),                                               # on by default
 }
 DEFAULT_ON = {"theft", "engine", "away", "unusual", "alarm", "offline", "system", "care"}
-DEFAULT_SILENT = set(GROUPS)               # the owner wants no sound at all: every kind vibrates only
+# "Theft sound" in Settings (off by default) gives only these a sound: the bike moved from where it
+# was parked, was started, or rides away from the phone. Everything else always only vibrates.
+THEFT_SOUND = {"watch", "watchmove", "parkmove", "move", "ignition", "away", "unusual"}
 GROUP_OF = {ev: g for g, evs in GROUPS.items() for ev in evs}
 NEVER_MUTED = {"panic"}                    # you pressed it yourself
 
@@ -101,8 +103,8 @@ def muted(settings, device_id, event):
 
 
 # Theft mode (one tap when the bike is stolen): every movement / engine / tracker alert reaches
-# the phone, even kinds that are switched off - with sound only where the owner chose sound. It ends by itself after its time.
-THEFT_LOUD = {"watch", "watchmove", "parkmove", "parkmovelow", "move", "ignition", "ignoff", "away", "unusual",
+# the phone, even kinds that are switched off. It ends by itself after its time.
+THEFT_KINDS = {"watch", "watchmove", "parkmove", "parkmovelow", "move", "ignition", "ignoff", "away", "unusual",
               "alarm", "backup", "offline", "offlinelow", "online", "tripstart", "tripend", "speed", "theftmode"}
 
 
@@ -125,17 +127,10 @@ def theft_mode_on(settings):
     return bool(t) and (t.get("until") or 0) > time.time()
 
 
-def group_silent(settings, event):
-    """True when this kind of alert should appear without sound (ntfy 'low'). The owner's
-    choice per kind is in notify_sound {group: true = sound / false = silent}."""
-    g = GROUP_OF.get(event)
-    if not g:                              # Panic, the test alert
-        return True
-    try:
-        v = (json.loads(settings.get("notify_sound") or "{}") or {}).get(g)
-    except ValueError:
-        v = None
-    return (not v) if v is not None else g in DEFAULT_SILENT
+def silent_kind(settings, event):
+    """True when this alert only vibrates: every kind, except the theft ones once the owner has
+    switched on Theft sound."""
+    return settings.get("theft_sound", "0") != "1" or event not in THEFT_SOUND
 
 
 def in_hours(hour, start, end):
@@ -150,43 +145,39 @@ def quiet_now(settings):
     return in_hours(datetime.datetime.now().hour, settings.get("quiet_start", 23), settings.get("quiet_end", 7))
 
 
-def deliver(settings, title, message, event=None, lat=None, lon=None, quiet=False, url=None):
-    """Push one alert. First the main address (TagTrail's own ntfy on the board, or ntfy.sh),
+def deliver(settings, title, message, event=None, lat=None, lon=None, quiet=False, url=None, calm=False):
+    """Push one alert (calm: without a sound, whatever its kind). First the main address (TagTrail's own ntfy on the board, or ntfy.sh),
     then - only if that fails - the backup address, so an alert is never lost because one
     server is down or over its limit. Returns which one took it: "main", "backup" or ""."""
     main = url or settings.get("notify_url", "")
     token = settings.get("notify_token", "") if main == settings.get("notify_url", "") else ""
     global MAIN_FAIL
-    loud = settings.get("loud_alarm", "0") == "1"
-    silent = group_silent(settings, event)
-    if loud and theft_mode_on(settings) and event in THEFT_LOUD:
-        silent = False                     # the alarm sound is on and the bike is stolen
-    if main and send_notification(main, title, message, event, lat, lon, quiet, token=token, loud=loud, silent=silent):
+    silent = calm or silent_kind(settings, event)
+    if main and send_notification(main, title, message, event, lat, lon, quiet, token=token, silent=silent):
         MAIN_FAIL = None
         return "main"
     MAIN_FAIL = LAST_FAIL                  # why the main one failed (the backup's success resets LAST_FAIL)
     backup = settings.get("notify_url2", "")
     if backup and backup != main and settings.get("notify_backup", "1") == "1":
         if send_notification(backup, title, message, event, lat, lon, quiet,
-                             token=settings.get("notify_token2", ""), loud=loud, silent=silent):
+                             token=settings.get("notify_token2", ""), silent=silent):
             return "backup"
     return ""
 
 
-def priority_for(event, quiet, loud, silent=False):
-    """ntfy priority. 'urgent' is the loud, repeating alarm that rings through silent mode: only
-    when the owner switched on the loud alarm (Me > Notifications). Otherwise a normal notification.
-    A kind set to silent comes as 'low' (no sound) and tagged tt_vibrate, so the TagTrail app
-    vibrates for it without a sound."""
+def priority_for(event, quiet, silent=False):
+    """ntfy priority. An alert without a sound comes as 'low' and tagged tt_vibrate, so the TagTrail
+    app vibrates for it. 'urgent', ntfy's repeating alarm, is never used: a theft alert with its
+    sound on is 'high', the normal tone on top of the screen."""
+    if quiet and event not in URGENT:
+        return "min"
     if silent:
-        return "min" if quiet else "low"
-    p = "min" if quiet and event not in URGENT else PRIORITY.get(event, "default")
-    if p == "urgent" and not loud:
-        p = "high"                         # normal sound, shown on top - not the alarm
-    return p
+        return "low"
+    p = PRIORITY.get(event, "default")
+    return "high" if p == "urgent" else p
 
 
-def send_notification(url, title, message, event=None, lat=None, lon=None, quiet=False, token="", loud=False, silent=False):
+def send_notification(url, title, message, event=None, lat=None, lon=None, quiet=False, token="", silent=False):
     """POST to ntfy.sh (or any webhook). ntfy reads the headers: priority, emoji tag,
     and a tap action that opens the location in Google Maps."""
     if not url:
@@ -196,9 +187,9 @@ def send_notification(url, title, message, event=None, lat=None, lon=None, quiet
     headers = {"Title": ascii_header(title) or "TagTrail",
                # tt_urgent: the app pops it up on the screen and vibrates longer, still without a sound
                # tt_vibrate: the TagTrail app shows it on its "vibrate, no sound" channel (other apps: just silent)
-               "Tags": TAGS.get(event, "round_pushpin") + (",tt_vibrate" if silent else "")
+               "Tags": TAGS.get(event, "round_pushpin") + (",tt_vibrate" if silent and not (quiet and event not in URGENT) else "")
                        + (",tt_urgent" if event in URGENT or event in NEVER_MUTED else ""),
-               "Priority": priority_for(event, quiet, loud, silent)}
+               "Priority": priority_for(event, quiet, silent)}
     # Tapping the notification opens TagTrail itself at its Alerts page (the phone app catches
     # the tagtrail:// deep link; on anything else it harmlessly does nothing). Google Maps is a
     # separate "Open map" button, so a tap never jumps straight to the map.
@@ -367,6 +358,13 @@ def owner_position(c, settings):
     return best
 
 
+def owner_is_at(c, settings, lat, lon):
+    """The owner's phone was right here in the last 10 minutes: it is the owner starting the bike."""
+    me = owner_position(c, settings) if lat is not None and lon is not None else None
+    return bool(me) and time.time() - me["ts"] < 600 and me["acc"] <= 100 \
+        and analysis.haversine(me["lat"], me["lon"], lat, lon) <= 100 + me["acc"]
+
+
 def away_events(c, device_id, device_name, new_points, settings, places):
     """Possible theft: the bike is riding (real GPS fix, 8 km/h or more) and the owner's phone,
     located AFTER the ride started, is further than away_m from it. Once per ride. No phone
@@ -449,7 +447,7 @@ def emit(c, device_id, place_id, event, ts, text, lat=None, lon=None, url=None):
         url = settings.get("notify_url", "")
     # this device's phone alerts switched off, or this kind muted for it: keep it in the
     # Alerts tab only. (Panic always reaches the phone.)
-    if url and event not in NEVER_MUTED and not (theft_mode_on(settings) and event in THEFT_LOUD) \
+    if url and event not in NEVER_MUTED and not (theft_mode_on(settings) and event in THEFT_KINDS) \
             and (not db.device_notifies(c, device_id) or muted(settings, device_id, event)):
         url = ""
     if url and too_old(event, ts) and not theft_mode_on(settings):
@@ -467,7 +465,8 @@ def emit(c, device_id, place_id, event, ts, text, lat=None, lon=None, url=None):
                  "knock": "Knock on the bike", "sysinfo": "TagTrail"}.get(event, "TagTrail")
         if kind:
             title = f"{title} ({kind})"
-        via = deliver(settings, title, msg, event, lat, lon, quiet=quiet_now(settings), url=url)
+        via = deliver(settings, title, msg, event, lat, lon, quiet=quiet_now(settings), url=url,
+                      calm=event == "ignition" and owner_is_at(c, settings, lat, lon))
         if via:
             db.set_alert_pushed(c, alert_id)
             db.set_status(c, notify_ok=int(ts), notify_via=via)

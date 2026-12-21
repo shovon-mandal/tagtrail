@@ -10,11 +10,12 @@
     <uses-permission android:name="android.permission.RECEIVE_SMS" />
     <uses-permission android:name="android.permission.SEND_SMS" />
     <uses-feature android:name="android.hardware.telephony" android:required="false" />
-    <!-- TagTrail's own phone alerts (AlertService): one connection to the board's ntfy -->
+    <!-- TagTrail's own phone alerts (AlertService): listens to the board's ntfy and its ntfy.sh backup -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_REMOTE_MESSAGING" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <!-- "You" on the map, and the riding-without-you alert: only while the app is open -->
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
@@ -22,6 +23,11 @@
     <uses-feature android:name="android.hardware.location.gps" android:required="false" />
     <!-- the app updates itself: downloads the new APK from GitHub and opens Android's installer -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+
+    <!-- to tell the owner that the separate ntfy app is no longer needed -->
+    <queries>
+        <package android:name="io.heckel.ntfy" />
+    </queries>
 
     <application
         android:label="TagTrail"

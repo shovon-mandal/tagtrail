@@ -518,12 +518,12 @@ def api_alerts_test():
         return jsonify({"ok": False, "error": "Add a notification URL first"}), 400
     msg = "Phone alerts are set up. You will get a message here when a tag needs attention."
     ok = events.send_notification(url, "TagTrail works", msg, token=s.get("notify_token", ""),
-                                  silent=events.group_silent(s, None))
+                                  silent=True)
     why = (events.LAST_FAIL or {}).get("why", "") if not ok else ""
     out = {"ok": ok, "main": ok, "error": "" if ok else f"Main address failed: {why or 'no answer'}"}
     if s.get("notify_url2") and s.get("notify_url2") != url:
         ok2 = events.send_notification(s["notify_url2"], "TagTrail works (backup)", msg, token=s.get("notify_token2", ""),
-                                       silent=events.group_silent(s, None))
+                                       silent=True)
         out["backup"] = ok2
         out["ok"] = ok or ok2
     return jsonify(out)
@@ -1002,15 +1002,27 @@ def api_notify_setup():
 @app.get("/api/notify/app")
 @protected
 def api_notify_app():
-    """For the TagTrail phone app's own alerts: where the board's ntfy is and the token to
-    read it. Only behind the TagTrail login; the app keeps it on the phone."""
+    """For the TagTrail phone app's own alerts: every address an alert may go to, in the order
+    events.deliver() tries them, with the token to read it. The app listens to all of them, so no
+    ntfy app is needed. Only behind the TagTrail login; the app keeps it on the phone."""
     with db.session() as c:
         s = db.get_settings(c)
-    pub = (s.get("notify_public") or "").rstrip("/")
-    if not pub or "/" not in pub.split("://", 1)[-1] or not s.get("notify_token"):
-        return jsonify({"ok": False, "error": "The board has no own alert server yet - run: bash deploy/ntfy.sh"}), 400
-    server, topic = pub.rsplit("/", 1)
-    return jsonify({"ok": True, "server": server, "topic": topic, "token": s["notify_token"]})
+    found = []
+    if s.get("notify_token") and s.get("notify_public"):          # the board's own ntfy, by its internet address
+        found.append((s["notify_public"], s["notify_token"]))
+    elif (s.get("notify_url") or "").startswith("https://ntfy.sh/"):
+        found.append((s["notify_url"], s.get("notify_token") or ""))
+    if s.get("notify_backup", "1") == "1" and (s.get("notify_url2") or "").startswith("https://ntfy.sh/"):
+        found.append((s["notify_url2"], s.get("notify_token2") or ""))
+    sources = []
+    for url, token in found:
+        server, _, topic = url.rstrip("/").rpartition("/")
+        src = {"server": server, "topic": topic, "token": token}
+        if server.count("/") == 2 and topic and src not in sources:
+            sources.append(src)
+    if not sources:
+        return jsonify({"ok": False, "error": "the board has no alert address yet - Settings, Phone alerts"}), 400
+    return jsonify({"ok": True, "sources": sources, **sources[0]})   # the first one also flat, for app 1.10 and older
 
 
 @app.post("/api/summary/send")

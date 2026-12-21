@@ -12,7 +12,8 @@
 #   4. creates the login "tagtrail" for your phone and an access token for TagTrail
 #   5. sets TagTrail to send there first, and to ntfy.sh only if that ever fails
 #
-# On the phone (ntfy app): Settings > Manage users > add the server address and the login
+# The TagTrail Android app (1.11+) listens to both by itself: nothing to do there.
+# On a phone without it (ntfy app): Settings > Manage users > add the server address and the login
 # this script prints; then "+" > use another server > the same address > topic it prints.
 set -e
 cd "$(dirname "$0")/.."
@@ -142,7 +143,8 @@ Done. TagTrail now sends phone alerts through the board's own ntfy:
   Login    : $USER_NAME / $PASS
 Backup    : ${OLD_URL:-none} (used only if the board's server fails)
 
-On the phone, in the ntfy app:
+The TagTrail Android app (1.11+) needs nothing more: Me > Settings > Phone alerts.
+On a phone without it, in the ntfy app:
   1. Settings > Manage users > Add user: server $BASE, user $USER_NAME, the password above.
   2. "+" (subscribe) > Use another server > $BASE > topic $TOPIC.
   3. Keep the old ntfy.sh topic subscribed too - that is the backup path.
