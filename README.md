@@ -37,7 +37,7 @@ GPS trackers are read through a [Traccar](https://www.traccar.org/) server - the
 - **Silent tag alert** when a tag sends nothing for a set number of hours.
 - **Geofence alerts** when a tag arrives at or leaves a named place, and a **big move** alert.
 - **Alert inbox**: alerts are marked read once seen; keep the important ones (never auto-deleted), delete the rest one by one with undo, or clear everything read.
-- **Quiet hours**: ordinary alerts arrive without sound at night; theft and system alerts always ring.
+- **Quiet hours**: ordinary alerts arrive quietly at night; theft alerts always vibrate.
 - **Phone alerts in one tap** through the free ntfy app (private random topic, tap opens the map).
 
 **Understand it**
@@ -65,7 +65,7 @@ GPS trackers are read through a [Traccar](https://www.traccar.org/) server - the
 - Km ridden on every day of the month, with week totals and the month's km, riding days and engine time. Tap a day for its rides (and play the day or one ride); press and hold, or "Select days", to pick several days and **play them one after another** on the map, nights and parking skipped. On the Monitor (Calendar button) and in Playback.
 
 **When it is stolen**
-- **Theft mode**: one tap - Watch on, the tracker checked fast, a live link to share with family or the police, and every movement / engine / tracker alert rings loudly for the hours you choose.
+- **Theft mode**: one tap - Watch on, the tracker checked fast, a live link to share with family or the police, and every movement / engine / tracker alert sent to the phone for the hours you choose.
 - **Unusual hour alert**: the engine started between 1 and 5 AM, or at an hour the bike was almost never started in the last 60 days.
 
 **Runs by itself**
@@ -204,7 +204,8 @@ pace that follows what is happening, so the tracker's own battery lasts when the
   caught; either switches to a fast check (default every 15 s) until it settles again.
 - **Locate now** is always instant, whatever the guard is doing.
 
-What rings the phone, and what does not (`python -m unittest discover tests` checks all of it):
+Alerts vibrate without a sound, unless you give a kind its sound in Me > Notifications.
+What reaches the phone, and what does not (`python -m unittest discover tests` checks all of it):
 
 - **Moved while parked** needs proof: a second GPS fix away from the parked spot, or three knocks
   within 10 minutes. One knock or one stray fix is only listed in Alerts.

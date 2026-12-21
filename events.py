@@ -63,7 +63,7 @@ GROUPS = {
     "system": ("system",),                                               # on, silent
 }
 DEFAULT_ON = {"theft", "engine", "away", "unusual", "alarm", "offline", "system", "care"}
-DEFAULT_SILENT = {"alarm", "offline", "system", "care"}       # shown on the phone without sound or vibration
+DEFAULT_SILENT = set(GROUPS)               # the owner wants no sound at all: every kind vibrates only
 GROUP_OF = {ev: g for g, evs in GROUPS.items() for ev in evs}
 NEVER_MUTED = {"panic"}                    # you pressed it yourself
 
@@ -100,8 +100,8 @@ def muted(settings, device_id, event):
     return bool(g) and not group_on(settings, device_id, g)
 
 
-# Theft mode (one tap when the bike is stolen): every movement / engine / tracker alert rings
-# loudly, even kinds that are switched off or set to vibrate. It ends by itself after its time.
+# Theft mode (one tap when the bike is stolen): every movement / engine / tracker alert reaches
+# the phone, even kinds that are switched off - with sound only where the owner chose sound. It ends by itself after its time.
 THEFT_LOUD = {"watch", "watchmove", "parkmove", "parkmovelow", "move", "ignition", "ignoff", "away", "unusual",
               "alarm", "backup", "offline", "offlinelow", "online", "tripstart", "tripend", "speed", "theftmode"}
 
@@ -129,8 +129,8 @@ def group_silent(settings, event):
     """True when this kind of alert should appear without sound (ntfy 'low'). The owner's
     choice per kind is in notify_sound {group: true = sound / false = silent}."""
     g = GROUP_OF.get(event)
-    if not g:
-        return False
+    if not g:                              # Panic, the test alert
+        return True
     try:
         v = (json.loads(settings.get("notify_sound") or "{}") or {}).get(g)
     except ValueError:
@@ -159,8 +159,8 @@ def deliver(settings, title, message, event=None, lat=None, lon=None, quiet=Fals
     global MAIN_FAIL
     loud = settings.get("loud_alarm", "0") == "1"
     silent = group_silent(settings, event)
-    if theft_mode_on(settings) and event in THEFT_LOUD:
-        loud, silent = True, False
+    if loud and theft_mode_on(settings) and event in THEFT_LOUD:
+        silent = False                     # the alarm sound is on and the bike is stolen
     if main and send_notification(main, title, message, event, lat, lon, quiet, token=token, loud=loud, silent=silent):
         MAIN_FAIL = None
         return "main"
@@ -194,8 +194,10 @@ def send_notification(url, title, message, event=None, lat=None, lon=None, quiet
     def ascii_header(s):   # ntfy headers must be ASCII; a stray non-ASCII char gives 400
         return str(s).encode("ascii", "ignore").decode()
     headers = {"Title": ascii_header(title) or "TagTrail",
+               # tt_urgent: the app pops it up on the screen and vibrates longer, still without a sound
                # tt_vibrate: the TagTrail app shows it on its "vibrate, no sound" channel (other apps: just silent)
-               "Tags": TAGS.get(event, "round_pushpin") + (",tt_vibrate" if silent else ""),
+               "Tags": TAGS.get(event, "round_pushpin") + (",tt_vibrate" if silent else "")
+                       + (",tt_urgent" if event in URGENT or event in NEVER_MUTED else ""),
                "Priority": priority_for(event, quiet, loud, silent)}
     # Tapping the notification opens TagTrail itself at its Alerts page (the phone app catches
     # the tagtrail:// deep link; on anything else it harmlessly does nothing). Google Maps is a

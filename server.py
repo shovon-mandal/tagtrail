@@ -517,11 +517,13 @@ def api_alerts_test():
     if not url:
         return jsonify({"ok": False, "error": "Add a notification URL first"}), 400
     msg = "Phone alerts are set up. You will get a message here when a tag needs attention."
-    ok = events.send_notification(url, "TagTrail works", msg, token=s.get("notify_token", ""))
+    ok = events.send_notification(url, "TagTrail works", msg, token=s.get("notify_token", ""),
+                                  silent=events.group_silent(s, None))
     why = (events.LAST_FAIL or {}).get("why", "") if not ok else ""
     out = {"ok": ok, "main": ok, "error": "" if ok else f"Main address failed: {why or 'no answer'}"}
     if s.get("notify_url2") and s.get("notify_url2") != url:
-        ok2 = events.send_notification(s["notify_url2"], "TagTrail works (backup)", msg, token=s.get("notify_token2", ""))
+        ok2 = events.send_notification(s["notify_url2"], "TagTrail works (backup)", msg, token=s.get("notify_token2", ""),
+                                       silent=events.group_silent(s, None))
         out["backup"] = ok2
         out["ok"] = ok or ok2
     return jsonify(out)
