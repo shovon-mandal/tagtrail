@@ -21,7 +21,6 @@ import android.os.Bundle;
 import android.os.Environment;
 import android.os.Handler;
 import android.os.Looper;
-import android.telephony.SmsManager;
 import android.text.InputType;
 import android.util.Base64;
 import android.view.Gravity;
@@ -73,7 +72,6 @@ public class MainActivity extends Activity {
     private static final String KEY_USER = "auth_user";
     private static final String KEY_PASS = "auth_pass";
     private static final int REQ_STORAGE = 7;
-    private static final int REQ_SMS = 8;
     private static final int REQ_NOTIFY = 9;
     private static final String NTFY = "io.heckel.ntfy";
     private static final int REQ_FILE = 10;
@@ -96,6 +94,7 @@ public class MainActivity extends Activity {
     private SharedPreferences prefs;
     private WebView webView;
     private String pendingHash = "";
+    private volatile String sharedText = "";              // a tracker's SMS answer shared from Messages
     private int authTries = 0;
     private String[] pendingDownload; // url, contentDisposition, mimeType
 
@@ -106,6 +105,7 @@ public class MainActivity extends Activity {
         AlertService.start(this);                    // own phone alerts, if switched on
         String url = prefs.getString(KEY_URL, "");
         pendingHash = hashFromIntent(getIntent());   // opened from a notification?
+        if (savedInstanceState == null) keepShared(getIntent());
         if (url.isEmpty()) {
             showSetup(null);
         } else {
@@ -123,10 +123,22 @@ public class MainActivity extends Activity {
         return "";
     }
 
+    /** Text shared to TagTrail waits here until the page takes it (Bridge.takeShared). */
+    private boolean keepShared(Intent intent) {
+        if (intent == null || !Intent.ACTION_SEND.equals(intent.getAction())
+                || (intent.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return false;
+        CharSequence t = intent.getCharSequenceExtra(Intent.EXTRA_TEXT);
+        sharedText = t == null ? "" : t.toString().trim();
+        return !sharedText.isEmpty();
+    }
+
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         setIntent(intent);
+        if (keepShared(intent) && webView != null) {
+            webView.evaluateJavascript("window.takeShared&&takeShared()", null);
+        }
         String hash = hashFromIntent(intent);
         if (!hash.isEmpty() && webView != null) {    // already open: just switch to Alerts
             webView.evaluateJavascript(
@@ -754,52 +766,12 @@ public class MainActivity extends Activity {
             runOnUiThread(() -> { if (webView != null) webView.evaluateJavascript(js, null); });
         }
 
-        /**
-         * The page tells the app which numbers belong to trackers (the SIM numbers saved in the
-         * Tracker panel). SMS from those numbers - and only those - are forwarded to TagTrail
-         * by SmsReceiver. The first time a number is saved, Android asks for SMS permission.
-         */
+        /** A tracker's SMS answer shared from Messages; handed over once. */
         @JavascriptInterface
-        public void setTrackerPhones(String csv) {
-            StringBuilder out = new StringBuilder();
-            for (String n : (csv == null ? "" : csv).split(",")) {
-                String d = SmsReceiver.last10(n);
-                if (d.length() >= 8) out.append(out.length() > 0 ? "," : "").append(d);
-            }
-            prefs.edit().putString(SmsReceiver.KEY_PHONES, out.toString()).apply();
-            if (out.length() > 0) runOnUiThread(() -> askSmsPermission());
-        }
-
-        /** True once the app may read the trackers' SMS replies and send commands itself. */
-        @JavascriptInterface
-        public boolean smsReady() {
-            return Build.VERSION.SDK_INT < 23 || (
-                    checkSelfPermission(Manifest.permission.RECEIVE_SMS) == PackageManager.PERMISSION_GRANTED
-                    && checkSelfPermission(Manifest.permission.SEND_SMS) == PackageManager.PERMISSION_GRANTED);
-        }
-
-        /**
-         * Send one SMS command straight from the app, without opening the Messages app.
-         * Only ever called when the owner taps a button. Returns "ok", or "permission" when
-         * Android has not allowed it yet (the page then opens Messages instead).
-         */
-        @JavascriptInterface
-        public String sendSms(String number, String text) {
-            if (Build.VERSION.SDK_INT >= 23
-                    && checkSelfPermission(Manifest.permission.SEND_SMS) != PackageManager.PERMISSION_GRANTED) {
-                // tapping Send is a clear request: ask Android directly, even if "Not now" was chosen before
-                runOnUiThread(() -> requestPermissions(new String[]{
-                        Manifest.permission.RECEIVE_SMS, Manifest.permission.SEND_SMS}, REQ_SMS));
-                return "permission";
-            }
-            try {
-                SmsManager sms = Build.VERSION.SDK_INT >= 31
-                        ? getSystemService(SmsManager.class) : SmsManager.getDefault();
-                sms.sendTextMessage(number, null, text, null, null);
-                return "ok";
-            } catch (Exception e) {
-                return "error: " + e.getMessage();
-            }
+        public String takeShared() {
+            String t = sharedText;
+            sharedText = "";
+            return t;
         }
     }
 
@@ -814,23 +786,6 @@ public class MainActivity extends Activity {
             startActivity(i);
         } catch (Exception ignored) {
         }
-    }
-
-    private void askSmsPermission() {
-        if (Build.VERSION.SDK_INT < 23) return;
-        if (checkSelfPermission(Manifest.permission.RECEIVE_SMS) == PackageManager.PERMISSION_GRANTED
-                && checkSelfPermission(Manifest.permission.SEND_SMS) == PackageManager.PERMISSION_GRANTED) return;
-        if (prefs.getBoolean("sms_asked", false)) return;          // asked once; Settings can change it later
-        prefs.edit().putBoolean("sms_asked", true).apply();
-        new AlertDialog.Builder(this)
-                .setTitle("Read your tracker's SMS replies?")
-                .setMessage("Your GPS tracker answers commands by SMS. TagTrail can read those answers - only "
-                        + "from the tracker numbers you saved - to show the battery voltage and power source, "
-                        + "and send commands without opening Messages. No other SMS is read.")
-                .setPositiveButton("Allow", (d, w) -> requestPermissions(new String[]{
-                        Manifest.permission.RECEIVE_SMS, Manifest.permission.SEND_SMS}, REQ_SMS))
-                .setNegativeButton("Not now", null)
-                .show();
     }
 
     // ------------------------------------------------------------------ lifecycle

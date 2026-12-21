@@ -40,15 +40,16 @@ jobs:
           if [ -n "$KS" ]; then echo "$KS" | base64 -d > android/tagtrail.keystore; echo "signing with the TagTrail key";
           else echo "::warning::ANDROID_KEYSTORE_B64 secret not set - this APK is signed with a throw-away debug key and will not install over the old app"; fi
 
+      # the release build: a debuggable APK is open to other tools on the phone and looks suspicious to scanners
       - name: Build APK
         working-directory: android
         env:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-        run: gradle assembleDebug --no-daemon --stacktrace
+        run: gradle assembleRelease --no-daemon --stacktrace
 
       - name: Rename APK and write version.json (read by the app's self-update)
         run: |
-          cp android/app/build/outputs/apk/debug/app-debug.apk TagTrail.apk
+          cp android/app/build/outputs/apk/release/app-release.apk TagTrail.apk
           NAME=$(grep -oP "versionName '\K[0-9.]+" android/app/build.gradle)     # the one place it is set
           echo "{\"versionCode\": $VERSION_CODE, \"versionName\": \"$NAME.$VERSION_CODE\", \"commit\": \"$GITHUB_SHA\"}" > version.json
           cat version.json
