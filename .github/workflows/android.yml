@@ -49,7 +49,8 @@ jobs:
       - name: Rename APK and write version.json (read by the app's self-update)
         run: |
           cp android/app/build/outputs/apk/debug/app-debug.apk TagTrail.apk
-          echo "{\"versionCode\": $VERSION_CODE, \"versionName\": \"1.10.$VERSION_CODE\", \"commit\": \"$GITHUB_SHA\"}" > version.json
+          NAME=$(grep -oP "versionName '\K[0-9.]+" android/app/build.gradle)     # the one place it is set
+          echo "{\"versionCode\": $VERSION_CODE, \"versionName\": \"$NAME.$VERSION_CODE\", \"commit\": \"$GITHUB_SHA\"}" > version.json
           cat version.json
 
       - uses: actions/upload-artifact@v4
