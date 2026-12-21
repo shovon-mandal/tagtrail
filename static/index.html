@@ -2916,7 +2916,7 @@ function renderFacts(){
 function bikeState(d){
   const st = d.state || {}, last = d.last || {}, x = last.extra || {};
   const day = (S.dayCache?.[d.id]?.data?.now) || {};
-  const acc = x.ignition ?? st.acc ?? day.ignition;
+  const acc = (st.ts || 0) >= (last.ts || 0) ? st.acc ?? x.ignition ?? day.ignition : x.ignition ?? st.acc ?? day.ignition;   // the newer word
   const speed = last.speed;
   const fixAge = last.ts ? Date.now() / 1000 - last.ts : Infinity;
   // moving while parked: a fresh fix with speed, or a moved-while-parked alert in the last 3 min
@@ -2932,7 +2932,7 @@ function bikeState(d){
       : { key: "idle", label: "Engine on", cls: "run", since };
   }
   if (acc === false) {
-    if (recentMove || (fixAge < 180 && speed > 2))
+    if (recentMove || (fixAge < 180 && speed >= 6))      // under 6 km/h is GPS jitter
       return { key: "move", label: "Moving while parked!", cls: "alert", since: null };
     if (S.settings.guard_enabled !== "0")
       return { key: "guard", label: "Guarding", cls: "guard", since };
