@@ -3426,7 +3426,7 @@ async function poll(first){
     await loadAlerts();
     const fresh = S.alerts.filter(a => !a.seen).slice(0, st.unseen_alerts - S.unseen);
     if ("Notification" in window && Notification.permission === "granted")
-      fresh.forEach(a => new Notification("TagTrail", {body: a.message}));
+      fresh.filter(a => a.pushed).forEach(a => new Notification("TagTrail", {body: a.message}));
   }
   S.unseen = st.unseen_alerts;
   if (first || !S.healthAt || Date.now() - S.healthAt > 60000) { S.healthAt = Date.now(); loadHealth(); if (!first) { S.devices = await api("/api/devices"); renderTags(); } }

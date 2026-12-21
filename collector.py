@@ -481,6 +481,8 @@ def gps_round():
                           gps_devices=checked, gps_last_new=new)
             if new:
                 print(f"[gps] {checked} tracker(s), {new} new position(s)")
+            if events.holding(c):       # a possible theft waits for the tracker's answer: look again at once
+                wait = min(wait, 5.0)
         except gps.TraccarError as e:
             db.set_status(c, gps_last_run=int(time.time()), gps_last_error=str(e))
             print(f"[gps] {e}")
@@ -578,6 +580,8 @@ def main():
             gps_round()
             break
         if not devices:
+            with db.session() as c:
+                db.set_status(c, alive=int(time.time()))   # wait_until_due does this when there are tags
             time.sleep(5)        # GPS-only: nothing to schedule, let the gps thread do the work
             continue
         wait_until_due(next_due)

@@ -158,7 +158,7 @@ that work for every device:
 
 - **Engine alert** - the ignition was switched on or off. On a parked bike the engine
   starting is the earliest sign of a theft, before anything has moved.
-- **The tracker's own alarms** - the power wire cut, a knock on the bike, the SOS button,
+- **The tracker's own alarms** - the power wire cut, repeated knocks on the bike, the SOS button,
   it being pulled off. Things only the device itself can know.
 - **Low battery alert** - the vehicle's battery dropped below a voltage you set
   (11.8 V is a sensible start for a 12 V battery). A flat battery is the usual reason
@@ -201,9 +201,17 @@ pace that follows what is happening, so the tracker's own battery lasts when the
 - **Parked and still** - a check every hour (Settings > GPS trackers).
 - **Still for hours** - it backs off to a slower rate (default every 3 hours).
 - **Moving** - the tracker wakes on a knock and reports it, and a jump between fixes is also
-  caught; either switches to a fast check (default every 15 s) until it settles again, and
-  raises the **moved-while-parked alert**.
+  caught; either switches to a fast check (default every 15 s) until it settles again.
 - **Locate now** is always instant, whatever the guard is doing.
+
+What rings the phone, and what does not (`python -m unittest discover tests` checks all of it):
+
+- **Moved while parked** needs proof: a second GPS fix away from the parked spot, or three knocks
+  within 10 minutes. One knock or one stray fix is only listed in Alerts.
+- The engine state is asked again before that alert, so riding off yourself is not a theft. If the
+  tracker does not answer within a minute, the alert goes out anyway.
+- Anything that reaches TagTrail long after it happened is listed, not rung.
+- Each alert in the list says whether it was sent to the phone, and can be muted by kind.
 
 The moved-while-parked alert (Settings > GPS trackers) is **Loud** by default - urgent, and
 it rings through quiet hours. Set it to **Quiet** for a silent, low-priority notification,

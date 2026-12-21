@@ -76,6 +76,8 @@ public class AlertService extends Service {
     private ConnectivityManager.NetworkCallback netCallback;
     private int nextId = 100;
     private volatile long lastLine = 0;
+    private final java.util.LinkedHashSet<String> shown = new java.util.LinkedHashSet<>();   // ids, against repeats
+    private long lateRang = 0;
 
     // ------------------------------------------------------------------ start / stop
     static boolean enabled(Context ctx) {
@@ -216,8 +218,9 @@ public class AlertService extends Service {
                     if (line.trim().isEmpty()) continue;
                     JSONObject m = new JSONObject(line);
                     if (!"message".equals(m.optString("event"))) continue;
-                    show(m);
                     String id = m.optString("id", "");
+                    if (id.isEmpty() || shown.add(id)) show(m);
+                    if (shown.size() > 200) shown.remove(shown.iterator().next());
                     if (!id.isEmpty()) p.edit().putString(K_SINCE, id).apply();
                 }
                 c.disconnect();
@@ -305,9 +308,10 @@ public class AlertService extends Service {
 
     private Notification runningNotification() {
         Notification.Builder b = builder(CH_RUN)
-                .setSmallIcon(android.R.drawable.ic_lock_idle_lock)
-                .setContentTitle("TagTrail is watching")
-                .setContentText("Alerts arrive here, straight from your board")
+                .setSmallIcon(R.drawable.ic_stat_tagtrail)
+                .setColor(0xFF4F46E5)
+                .setContentTitle("TagTrail is on guard")
+                .setContentText("Waiting for alerts from your board")
                 .setOngoing(true)
                 .setContentIntent(openAlerts(0));
         if (Build.VERSION.SDK_INT < 26) b.setPriority(Notification.PRIORITY_MIN);
@@ -321,10 +325,21 @@ public class AlertService extends Service {
         boolean vibrateOnly = false;             // TagTrail marks "silent" safety alerts with this tag
         JSONArray tags = m.optJSONArray("tags");
         if (tags != null) for (int i = 0; i < tags.length(); i++) if ("tt_vibrate".equals(tags.optString(i))) vibrateOnly = true;
-        String ch = vibrateOnly ? chQuiet(this) : prio >= 4 ? chTheft(this) : prio <= 2 ? chInfo(this) : chAlert(this);
+        // Catching up after the phone was offline: a theft alert from the last 2 hours still rings, but
+        // only the first of the pile; everything else older than 10 minutes arrives without a sound.
+        long now = System.currentTimeMillis(), age = now - m.optLong("time", now / 1000) * 1000;
+        boolean hush = false;
+        if (age > 600_000L) {
+            boolean urgent = prio >= 4 && !vibrateOnly && age < 7_200_000L;
+            hush = !urgent || now - lateRang < 60_000L;
+            if (!hush) lateRang = now;
+        }
+        String ch = hush ? chInfo(this) : vibrateOnly ? chQuiet(this) : prio >= 4 ? chTheft(this) : prio <= 2 ? chInfo(this) : chAlert(this);
         int id = nextId++;
         Notification.Builder b = builder(ch)
-                .setSmallIcon(prio >= 4 ? android.R.drawable.ic_dialog_alert : android.R.drawable.ic_dialog_info)
+                .setSmallIcon(R.drawable.ic_stat_tagtrail)
+                .setColor(prio >= 4 && !vibrateOnly ? 0xFFDC2626 : 0xFF4F46E5)
+                .setCategory(prio >= 4 ? Notification.CATEGORY_ALARM : Notification.CATEGORY_STATUS)
                 .setContentTitle(title)
                 .setContentText(msg)
                 .setStyle(new Notification.BigTextStyle().bigText(msg))
@@ -334,12 +349,12 @@ public class AlertService extends Service {
                 .setContentIntent(openAlerts(id));
         if (Build.VERSION.SDK_INT < 26) {        // channels do this on newer Android
             boolean popup = flag(this, K_POPUP);
-            b.setPriority(prio >= 4 ? (popup ? Notification.PRIORITY_HIGH : Notification.PRIORITY_DEFAULT)
+            b.setPriority(hush ? Notification.PRIORITY_LOW : prio >= 4 ? (popup ? Notification.PRIORITY_HIGH : Notification.PRIORITY_DEFAULT)
                     : vibrateOnly ? Notification.PRIORITY_DEFAULT
                     : prio <= 2 ? Notification.PRIORITY_LOW : Notification.PRIORITY_DEFAULT);
             int d = 0;
-            if (flag(this, K_SOUND) && !vibrateOnly) d |= Notification.DEFAULT_SOUND;
-            if (flag(this, K_VIBE)) d |= Notification.DEFAULT_VIBRATE;
+            if (flag(this, K_SOUND) && !vibrateOnly && !hush) d |= Notification.DEFAULT_SOUND;
+            if (flag(this, K_VIBE) && !hush) d |= Notification.DEFAULT_VIBRATE;
             b.setDefaults(d);
         }
         // "Open map" button (sent by TagTrail as an ntfy view action)

@@ -148,7 +148,8 @@ CREATE TABLE IF NOT EXISTS alerts (
     event       TEXT NOT NULL,              -- 'enter' | 'exit'
     ts          INTEGER NOT NULL,
     message     TEXT NOT NULL,
-    seen        INTEGER NOT NULL DEFAULT 0
+    seen        INTEGER NOT NULL DEFAULT 0,
+    pushed      INTEGER NOT NULL DEFAULT 0   -- 1 = also sent to the phone
 );
 CREATE TABLE IF NOT EXISTS settings (
     key   TEXT PRIMARY KEY,
@@ -254,6 +255,8 @@ def init():
             c.execute("ALTER TABLE shares ADD COLUMN paused INTEGER NOT NULL DEFAULT 0")
         if "pinned" not in acols:
             c.execute("ALTER TABLE alerts ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0")
+        if "pushed" not in acols:
+            c.execute("ALTER TABLE alerts ADD COLUMN pushed INTEGER NOT NULL DEFAULT 0")
         if "last_result" not in cols:
             c.execute("ALTER TABLE devices ADD COLUMN last_result TEXT NOT NULL DEFAULT ''")
         if "last_check" not in cols:
@@ -598,8 +601,12 @@ def delete_place(c, place_id):
 
 # ---------------------------------------------------------------- alerts
 def add_alert(c, device_id, place_id, event, ts, message, lat=None, lon=None):
-    c.execute("INSERT INTO alerts(device_id, place_id, event, ts, message, lat, lon) VALUES (?,?,?,?,?,?,?)",
-              (device_id, place_id, event, ts, message, lat, lon))
+    return c.execute("INSERT INTO alerts(device_id, place_id, event, ts, message, lat, lon) VALUES (?,?,?,?,?,?,?)",
+                     (device_id, place_id, event, ts, message, lat, lon)).lastrowid
+
+
+def set_alert_pushed(c, alert_id):
+    c.execute("UPDATE alerts SET pushed=1 WHERE id=?", (alert_id,))
 
 
 def list_alerts(c, limit=300, before_id=None):

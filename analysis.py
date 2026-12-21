@@ -96,14 +96,19 @@ def summarize(points, stops):
 def geofence_events(points, places, state):
     """Walk new points in time order and yield (place, event, ts) whenever the
     device crosses a place boundary. `state` is {place_id: inside_bool} and is
-    updated in place. Places without alert=1 are ignored."""
+    updated in place. Places without alert=1 are ignored.
+
+    Leaving needs more than arriving: a device parked near the edge of a place wobbles in
+    and out by a few metres, which used to send left / arrived pairs all night."""
     events = []
     for p in geo_points(sorted(points, key=lambda x: x["ts"])):
         for pl in places:
             if not pl.get("alert"):
                 continue
-            inside = haversine(p["lat"], p["lon"], pl["lat"], pl["lon"]) <= pl["radius_m"]
+            dist = haversine(p["lat"], p["lon"], pl["lat"], pl["lon"])
             prev = state.get(pl["id"])
+            margin = max(30.0, min(p.get("accuracy") or 0, 200)) if prev else 0
+            inside = dist <= pl["radius_m"] + margin
             if prev is None:
                 state[pl["id"]] = inside          # first time: just learn the state
             elif prev != inside:

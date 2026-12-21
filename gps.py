@@ -338,6 +338,12 @@ def poll(c, tc=None, on_new=None):
         total_new += len(new)
         if new and on_new:
             on_new(did, name, new)
+    import events
+    for d in devices:                      # held events nobody answered in time
+        did = PREFIX + str(d.get("uniqueId") or "")
+        row = c.execute("SELECT name FROM devices WHERE id=? AND removed=0", (did,)).fetchone()
+        if row:
+            events.settle_holds(c, did, row["name"])
     _watch_connection(c, devices, now)
     # separately, so a failed STATUS# round never stops the parked guard
     for job in (lambda: ask_status(c), lambda: guard_poll(c, tc)):
@@ -358,6 +364,10 @@ def _watch_connection(c, devices, now):
     s = db.get_settings(c)
     st = db.get_status(c)
     limit = _num(s.get("offline_alert_min"), 30) * 60
+    # after a gap of our own (board off, Traccar down) the clock starts again: nobody looked, so
+    # nobody knows how long the tracker was silent
+    blind = now - int(float(st.get("conn_checked") or 0)) > 300
+    db.set_status(c, conn_checked=now)
     seen = set()
     for d in devices:
         did = PREFIX + str(d.get("uniqueId") or "")
@@ -376,26 +386,40 @@ def _watch_connection(c, devices, now):
             db.set_status(c, **{key: 0, f"offline_told_{did}": "0"})
             continue
         since = int(float(st.get(key) or 0))
-        if not since:
+        if not since or blind:
             db.set_status(c, **{key: now})
             continue
-        # a tracker reporting only every T2 may drop its link in between: wait at least T2 + 15 min
+        # Traccar says "unknown"/"offline" as soon as the link drops, but it may still hear a report
+        heard = _iso_ts(d.get("lastUpdate")) or 0
+        if since < heard <= now:
+            since = heard
+            db.set_status(c, **{key: since})
         try:
-            t2 = int((json.loads(row["config"] or "{}") if "config" in row.keys() else {}).get("t2") or 0)
+            state = json.loads(row["state"]) if row["state"] else {}
+        except ValueError:
+            state = {}
+        # Parked on its own cell it reports only every T2 and drops its link in between. One missed
+        # report is normal there, two are not - unless it was moved just before it went silent.
+        try:
+            t2 = int(json.loads(row["config"] or "{}").get("t2") or 0)
         except (ValueError, TypeError):
             t2 = 0
-        need = max(limit, t2 + 900) if limit > 0 else 0
+        moved = int(float(st.get(f"moved_{did}") or 0))
+        touched = 0 <= since - moved < 1800
+        quiet_for = 0 if touched else 2 * t2 + 300 if state.get("source") == "battery" else t2 + 900
+        need = max(limit, quiet_for) if limit > 0 else 0
         if need > 0 and now - since >= need and st.get(f"offline_told_{did}") != "1":
             db.set_status(c, **{f"offline_told_{did}": "1"})
-            try:
-                parked = (json.loads(row["state"]) if row["state"] else {}).get("acc") is False
-            except ValueError:
-                parked = False
+            parked = state.get("acc") is False
+            # its own small cell was nearly empty: it switched itself off, nobody took it
+            flat = parked and not touched and state.get("source") == "battery" and (state.get("volts") or 9) < 3.65
             last = c.execute("SELECT lat, lon FROM points WHERE device_id=? AND lat IS NOT NULL ORDER BY ts DESC LIMIT 1",
                              (did,)).fetchone()
-            events.emit(c, did, None, "offline" if parked else "offlinelow", now,
+            events.emit(c, did, None, "offline" if parked and not flat else "offlinelow", now,
                         f"{row['name']}: tracker offline for {round((now - since) / 60)} min"
-                        + (" while parked - check the bike" if parked else ""),
+                        + (f" - its own battery was nearly empty ({state['volts']:.2f} V), it charges on the next ride" if flat
+                           else " right after the bike was touched - check it now" if parked and touched
+                           else " while parked - check the bike" if parked else ""),
                         last["lat"] if last else None, last["lon"] if last else None)
     # known trackers the Traccar account no longer lists
     for r in c.execute("SELECT id, name FROM devices WHERE source='gps' AND removed=0 AND archived=0").fetchall():
@@ -484,15 +508,29 @@ def _device_alarms(c, tc, traccar_id, did, name, now):
     return len(found)
 
 
-def _ask_status_now(c, tc, traccar_id, did):
+def ask_status_soon(c, did, force=False):
+    """STATUS# for a tracker known only by its TagTrail id. Never raises: the caller is an alert
+    check. `force` skips the once-a-minute limit (a possible theft is waiting for the answer)."""
+    key = f"status_ask_{did}"
+    if not force and time.time() - float(db.get_status(c).get(key, "0") or 0) < 60:
+        return False
+    try:
+        tc = client(c)
+        match = next((d for d in tc.devices() if str(d.get("uniqueId")) == unique_id(did)), None) if tc else None
+        return bool(match) and _ask_status_now(c, tc, match.get("id"), did, force)
+    except TraccarError:
+        return False
+
+
+def _ask_status_now(c, tc, traccar_id, did, force=False):
     """Send STATUS# right away (at most once a minute per tracker)."""
     key = f"status_ask_{did}"
-    if time.time() - float(db.get_status(c).get(key, "0") or 0) < 60:
+    if not force and time.time() - float(db.get_status(c).get(key, "0") or 0) < 60:
         return False
     db.set_status(c, **{key: int(time.time())})
     try:
         tc.send_command(traccar_id, "custom", {"data": "STATUS#"})
-        print(f"[gps] {did}: ignition changed - asked STATUS#")
+        print(f"[gps] {did}: asked STATUS# to check the engine")
         return True
     except TraccarError:
         return False
@@ -890,6 +928,8 @@ def _fix_worth_storing(c, device_id, wp):
         return True
     if abs(wp["ts"] - last["ts"]) > 600:
         return True
+    if '"cand"' in (db.get_status(c).get(f"park_spot_{device_id}") or ""):
+        return True                              # a suspicious jump is waiting for this second fix
     return analysis.haversine(wp["lat"], wp["lon"], last["lat"], last["lon"]) > 12
 
 
@@ -925,7 +965,11 @@ def _park_check(c, device_id, st, move_m, move_window, now):
     The parked spot is the newest good fix when the guard first sees this engine-off
     period (STATUS# acc_since). A good fix farther than `move_m` from it, or one with
     speed, raises the moved-while-parked alert; the spot then moves along with the bike,
-    so a bike that keeps going raises a new alert every `move_m` (at most one per 2 min)."""
+    so a bike that keeps going raises a new alert every `move_m` (at most one per 2 min).
+
+    A single fix is not proof: a GPS that has just woken up is easily 50-100 m off. The first
+    far fix is only a candidate (and makes the guard ask every few seconds); the next one has
+    to confirm it."""
     fixes = _good_fixes(c, device_id)
     if not fixes:
         return False
@@ -936,17 +980,36 @@ def _park_check(c, device_id, st, move_m, move_window, now):
         spot = json.loads(db.get_status(c).get(key) or "{}")
     except ValueError:
         spot = {}
-    if spot.get("period") != period:                  # a new engine-off period: remember the spot
+    settling = spot.get("ts", 0) < newest["ts"] <= int(period) + 120     # the last metres of the ride
+    if spot.get("period") != period or settling:      # a new engine-off period: remember the spot
         db.set_status(c, **{key: json.dumps({"period": period, "lat": newest["lat"], "lon": newest["lon"],
                                              "ts": newest["ts"]}, separators=(",", ":"))})
         return False
-    if newest["ts"] <= spot.get("ts", 0):           # nothing new since the last look
-        return False
+    cand = spot.get("cand")
+    if newest["ts"] <= max(spot.get("ts", 0), cand or 0):           # nothing new since the last look
+        online = c.execute("SELECT gps_status FROM devices WHERE id=?", (device_id,)).fetchone()["gps_status"] == "online"
+        if not cand or now - spot.get("cand_at", now) < 240:
+            return False
+        if online:                                 # asked again and again, no second far fix: a stray
+            del spot["cand"]
+            spot["ts"] = newest["ts"]
+            db.set_status(c, **{key: json.dumps(spot, separators=(",", ":"))})
+            return False
+        # it jumped and then went dark: do not wait for a confirmation that may never come
+    confirmed = bool(cand)
     dist = analysis.haversine(spot["lat"], spot["lon"], newest["lat"], newest["lon"])
     fast = (newest["speed"] or 0) >= PARK_MOVE_KMH and now - newest["ts"] < move_window
     if dist <= move_m and not fast:
+        if cand:                                   # back at its spot: the far fix was a stray
+            del spot["cand"]
+            db.set_status(c, **{key: json.dumps(spot, separators=(",", ":"))})
         return False
-    mark_moved(c, device_id, newest["ts"])
+    if now - newest["ts"] < 600:
+        mark_moved(c, device_id, newest["ts"])
+    if not confirmed:
+        spot.update(cand=newest["ts"], cand_at=int(now))
+        db.set_status(c, **{key: json.dumps(spot, separators=(",", ":"))})
+        return False
     db.set_status(c, **{key: json.dumps({"period": period, "lat": newest["lat"], "lon": newest["lon"],
                                          "ts": newest["ts"]}, separators=(",", ":"))})
     nm = c.execute("SELECT name FROM devices WHERE id=?", (device_id,)).fetchone()

@@ -8,8 +8,13 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
+import android.content.res.ColorStateList;
+import android.content.res.Configuration;
 import android.graphics.Color;
 import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.RippleDrawable;
+import android.net.ConnectivityManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -23,18 +28,22 @@ import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.webkit.CookieManager;
+import android.webkit.GeolocationPermissions;
 import android.webkit.HttpAuthHandler;
 import android.webkit.JavascriptInterface;
+import android.webkit.RenderProcessGoneDetail;
 import android.webkit.URLUtil;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.Button;
 import android.widget.EditText;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.ScrollView;
@@ -69,9 +78,19 @@ public class MainActivity extends Activity {
     private static final int REQ_FILE = 10;
     private ValueCallback<Uri[]> fileCallback;      // a page's <input type=file> waiting for the picker
 
-    private static final int INK = Color.parseColor("#17262E");
-    private static final int MUTED = Color.parseColor("#5B6B72");
-    private static final int RED = Color.parseColor("#D9383A");
+    private static final int REQ_LOCATION = 11;
+    private static final String KEY_DARK = "page_dark";     // "1" / "0": the theme the page last used
+
+    // the same colours as the web page (Clean Pro theme)
+    private static final int ACCENT = 0xFF4F46E5, RED = 0xFFDC2626;
+    private static final int INK = 0xFF0F172A, MUTED = 0xFF64748B, LINE = 0xFFE2E8F0;
+    private static final int PAGE_DARK = 0xFF0F172A, CARD_DARK = 0xFF1E293B, LINE_DARK = 0xFF334155,
+            INK_DARK = 0xFFF1F5F9, MUTED_DARK = 0xFF94A3B8;
+
+    private final Handler ui = new Handler(Looper.getMainLooper());
+    private Runnable retry;                                 // the offline screen's next attempt
+    private GeolocationPermissions.Callback geoCallback;    // the page waiting for the location permission
+    private String geoOrigin;
 
     private SharedPreferences prefs;
     private WebView webView;
@@ -124,60 +143,46 @@ public class MainActivity extends Activity {
             webView.destroy();
             webView = null;
         }
+        stopRetry();
+        boolean dark = isDark();
+        setBars(dark);
         ScrollView scroll = new ScrollView(this);
-        scroll.setBackgroundColor(Color.WHITE);
-        LinearLayout box = new LinearLayout(this);
-        box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding(dp(24), dp(48), dp(24), dp(24));
+        scroll.setFillViewport(true);
+        scroll.setBackgroundColor(dark ? PAGE_DARK : Color.WHITE);
+        LinearLayout box = column(dp(24), dp(56));
         scroll.addView(box);
 
-        TextView title = new TextView(this);
-        title.setText("TagTrail");
-        title.setTextSize(30);
-        title.setTypeface(Typeface.DEFAULT_BOLD);
-        title.setTextColor(INK);
-        box.addView(title);
+        box.addView(logo(), new LinearLayout.LayoutParams(dp(72), dp(72)));
+        box.addView(text("Connect to TagTrail", 26, dark ? INK_DARK : INK, true, 20));
+        box.addView(text("Type the address of the board or computer that runs TagTrail.", 15, dark ? MUTED_DARK : MUTED, false, 6));
 
-        TextView help = new TextView(this);
-        help.setText("Enter the address of the computer where TagTrail is running.\n\n"
-                + "On a PC in the same WiFi: http://<PC IP>:8080\n"
-                + "Find the PC IP with the command ipconfig (IPv4 Address).\n\n"
-                + "On a VPS: http://your-server:8080 or your https address.");
-        help.setTextSize(15);
-        help.setTextColor(MUTED);
-        help.setPadding(0, dp(12), 0, dp(20));
-        box.addView(help);
-
+        box.addView(text("Server address", 13, dark ? INK_DARK : INK, true, 28));
         EditText input = new EditText(this);
-        input.setHint("http://192.168.0.105:8080");
+        input.setHint("https://your-board.ts.net");
         input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
         input.setSingleLine(true);
-        String saved = prefs.getString(KEY_URL, "");
-        input.setText(saved.isEmpty() ? "http://" : saved);
+        input.setTextSize(16);
+        input.setTextColor(dark ? INK_DARK : INK);
+        input.setHintTextColor(MUTED_DARK);
+        input.setPadding(dp(16), 0, dp(16), 0);
+        input.setBackground(rounded(dark ? CARD_DARK : Color.WHITE, 12, dark ? LINE_DARK : LINE));
+        input.setText(prefs.getString(KEY_URL, ""));
         input.setSelection(input.getText().length());
-        box.addView(input, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        LinearLayout.LayoutParams field = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(52));
+        field.topMargin = dp(8);
+        box.addView(input, field);
 
-        TextView err = new TextView(this);
-        err.setTextColor(RED);
-        err.setTextSize(14);
-        err.setPadding(0, dp(8), 0, dp(8));
-        if (error != null) err.setText(error);
+        TextView err = text(error == null ? "" : error, 14, RED, false, 10);
         box.addView(err);
 
+        Button connect = primary("Connect");
+        box.addView(connect, buttonParams(12));
         ProgressBar spinner = new ProgressBar(this);
         spinner.setVisibility(View.GONE);
         box.addView(spinner);
 
-        Button connect = new Button(this);
-        connect.setText("Connect");
-        box.addView(connect, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-
-        TextView note = new TextView(this);
-        note.setText("\nKeep TagTrail running on that computer. The phone app only shows the map; "
-                + "the computer collects the locations.\n\nFor phone alerts, use ntfy in TagTrail > Settings.");
-        note.setTextSize(13);
-        note.setTextColor(MUTED);
-        box.addView(note);
+        box.addView(text("At home you can use the board's own address, for example http://192.168.0.10:8080. "
+                + "Its internet address works everywhere, with your password.", 13, dark ? MUTED_DARK : MUTED, false, 20));
 
         connect.setOnClickListener(v -> {
             String url = normalize(input.getText().toString());
@@ -204,6 +209,152 @@ public class MainActivity extends Activity {
         });
 
         setContentView(scroll);
+    }
+
+    // ------------------------------------------------------------------ shared look of the native screens
+    private boolean isDark() {
+        String t = prefs.getString(KEY_DARK, "");           // what the page last used
+        if (!t.isEmpty()) return t.equals("1");
+        return (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
+    }
+
+    /** Status and navigation bar in the colours of the page, with readable icons. */
+    private void setBars(boolean dark) {
+        int light = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+        if (Build.VERSION.SDK_INT >= 26) {
+            light |= View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+            getWindow().setNavigationBarColor(dark ? PAGE_DARK : Color.WHITE);
+        }
+        getWindow().setStatusBarColor(dark ? PAGE_DARK : Color.WHITE);
+        View v = getWindow().getDecorView();
+        v.setSystemUiVisibility(dark ? v.getSystemUiVisibility() & ~light : v.getSystemUiVisibility() | light);
+    }
+
+    private LinearLayout column(int side, int top) {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(side, top, side, dp(24));
+        return box;
+    }
+
+    private TextView text(String s, int size, int color, boolean bold, int top) {
+        TextView t = new TextView(this);
+        t.setText(s);
+        t.setTextSize(size);
+        t.setTextColor(color);
+        t.setLineSpacing(0, 1.15f);
+        if (bold) t.setTypeface(Typeface.DEFAULT_BOLD);
+        t.setPadding(0, dp(top), 0, 0);
+        return t;
+    }
+
+    private ImageView logo() {
+        ImageView i = new ImageView(this);
+        i.setImageResource(R.mipmap.ic_launcher);
+        return i;
+    }
+
+    private GradientDrawable rounded(int fill, int radius, int stroke) {
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(fill);
+        g.setCornerRadius(dp(radius));
+        if (stroke != 0) g.setStroke(dp(1), stroke);
+        return g;
+    }
+
+    private Button primary(String label) {
+        Button b = new Button(this);
+        b.setText(label);
+        b.setAllCaps(false);
+        b.setTextSize(16);
+        b.setTypeface(Typeface.DEFAULT_BOLD);
+        b.setTextColor(Color.WHITE);
+        b.setStateListAnimator(null);
+        b.setBackground(new RippleDrawable(ColorStateList.valueOf(0x40FFFFFF), rounded(ACCENT, 12, 0), null));
+        return b;
+    }
+
+    private LinearLayout.LayoutParams buttonParams(int top) {
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(52));
+        p.topMargin = dp(top);
+        return p;
+    }
+
+    // ------------------------------------------------------------------ server not reachable
+    /** The board restarts, the power goes, the phone loses its signal: say which one it is and keep
+     *  trying, instead of asking for the address again. Opens the map by itself once it answers. */
+    private void showOffline(String base) {
+        if (webView != null) {
+            webView.destroy();
+            webView = null;
+        }
+        stopRetry();
+        boolean dark = isDark();
+        setBars(dark);
+        LinearLayout box = column(dp(32), dp(24));
+        box.setGravity(Gravity.CENTER);
+        box.setBackgroundColor(dark ? PAGE_DARK : Color.WHITE);
+        box.addView(logo(), new LinearLayout.LayoutParams(dp(72), dp(72)));
+        TextView title = text("", 22, dark ? INK_DARK : INK, true, 20);
+        TextView why = text("", 15, dark ? MUTED_DARK : MUTED, false, 8);
+        title.setGravity(Gravity.CENTER);
+        why.setGravity(Gravity.CENTER);
+        box.addView(title);
+        box.addView(why);
+        Button again = primary("Try again");
+        box.addView(again, buttonParams(28));
+        TextView change = text("Change server address", 15, dark ? 0xFFA5B4FC : ACCENT, true, 0);
+        change.setGravity(Gravity.CENTER);
+        change.setOnClickListener(v -> showSetup(null));
+        box.addView(change, buttonParams(4));
+        setContentView(box);
+
+        final Runnable attempt = new Runnable() {
+            @Override
+            public void run() {
+                boolean net = hasInternet();
+                title.setText(net ? "Can't reach your board" : "No internet on this phone");
+                why.setText(net ? "It may be restarting, or its power or internet is out. TagTrail opens by itself as soon as it answers."
+                        : "Turn on Wi-Fi or mobile data. TagTrail opens by itself when you are back online.");
+                again.setEnabled(false);
+                again.setText("Trying...");
+                Runnable self = this;
+                new Thread(() -> {
+                    String problem = check(base);
+                    ui.post(() -> {
+                        if (retry != self) return;             // left this screen meanwhile
+                        if (problem == null) {
+                            stopRetry();
+                            showWeb(base);
+                            return;
+                        }
+                        again.setEnabled(true);
+                        again.setText("Try again");
+                        ui.postDelayed(self, 10000);
+                    });
+                }).start();
+            }
+        };
+        retry = attempt;
+        again.setOnClickListener(v -> {
+            ui.removeCallbacks(attempt);
+            attempt.run();
+        });
+        attempt.run();
+    }
+
+    private void stopRetry() {
+        if (retry != null) ui.removeCallbacks(retry);
+        retry = null;
+    }
+
+    private boolean hasInternet() {
+        try {
+            ConnectivityManager cm = (ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE);
+            return cm.getActiveNetwork() != null;
+        } catch (Exception e) {
+            return true;
+        }
     }
 
     private static String normalize(String raw) {
@@ -285,10 +436,14 @@ public class MainActivity extends Activity {
 
     // ------------------------------------------------------------------ map screen
     private void showWeb(String base) {
+        stopRetry();
+        setBars(isDark());
         webView = new WebView(this);
+        webView.setBackgroundColor(isDark() ? PAGE_DARK : Color.WHITE);     // no white flash in the dark theme
         WebSettings s = webView.getSettings();
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
+        s.setGeolocationEnabled(true);
         s.setLoadWithOverviewMode(true);
         s.setUseWideViewPort(true);
         s.setMixedContentMode(WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE);
@@ -311,10 +466,21 @@ public class MainActivity extends Activity {
 
             @Override
             public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
-                if (request.isForMainFrame()) {
-                    showSetup("Could not open " + base + ".\n" + error.getDescription()
-                            + "\n\nIs TagTrail running on the computer?");
-                }
+                if (request.isForMainFrame()) ui.post(() -> showOffline(base));
+            }
+
+            @Override
+            public void onReceivedHttpError(WebView view, WebResourceRequest request, WebResourceResponse response) {
+                // Tailscale / a proxy answers for a board that is down or restarting
+                int code = response.getStatusCode();
+                if (request.isForMainFrame() && code >= 502 && code <= 504) ui.post(() -> showOffline(base));
+            }
+
+            /** Android stopped the page's process to free memory: load it again instead of crashing. */
+            @Override
+            public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
+                if (view == webView) ui.post(() -> showOffline(base));
+                return true;
             }
 
             @Override
@@ -336,6 +502,20 @@ public class MainActivity extends Activity {
 
         // <input type="file"> (Documents: Add from PDF, Add file; Garage receipts): open the phone's picker
         webView.setWebChromeClient(new WebChromeClient() {
+            /** "You" on the map and the riding-without-you alert need this phone's position. */
+            @Override
+            public void onGeolocationPermissionsShowPrompt(String origin, GeolocationPermissions.Callback callback) {
+                if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+                        || checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED) {
+                    callback.invoke(origin, true, false);
+                    return;
+                }
+                geoCallback = callback;
+                geoOrigin = origin;
+                requestPermissions(new String[]{Manifest.permission.ACCESS_FINE_LOCATION,
+                        Manifest.permission.ACCESS_COARSE_LOCATION}, REQ_LOCATION);
+            }
+
             @Override
             public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback, FileChooserParams params) {
                 if (fileCallback != null) fileCallback.onReceiveValue(null);
@@ -422,6 +602,12 @@ public class MainActivity extends Activity {
     @Override
     public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] results) {
         super.onRequestPermissionsResult(requestCode, permissions, results);
+        if (requestCode == REQ_LOCATION && geoCallback != null) {
+            boolean ok = false;
+            for (int x : results) ok |= x == PackageManager.PERMISSION_GRANTED;
+            geoCallback.invoke(geoOrigin, ok, false);
+            geoCallback = null;
+        }
         if (requestCode == REQ_STORAGE) {
             if (results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) {
                 startDownload();
@@ -434,6 +620,13 @@ public class MainActivity extends Activity {
 
     /** Called from the web page (Settings tab shows "Change server" inside the app). */
     private class Bridge {
+        /** The page tells its theme, so the phone's bars and the native screens match it. */
+        @JavascriptInterface
+        public void setDark(boolean dark) {
+            prefs.edit().putString(KEY_DARK, dark ? "1" : "0").apply();
+            runOnUiThread(() -> setBars(dark));
+        }
+
         @JavascriptInterface
         public void changeServer() {
             runOnUiThread(() -> showSetup(null));
@@ -530,6 +723,7 @@ public class MainActivity extends Activity {
                             .putString(AlertService.K_TOPIC, j.getString("topic"))
                             .putString(AlertService.K_TOKEN, j.optString("token", ""))
                             .putBoolean(AlertService.K_ON, true)
+                            .remove(AlertService.K_SINCE)      // start from now, not with everything missed while off
                             .apply();
                     AlertService.start(MainActivity.this);
                     runOnUiThread(() -> askBatteryExemption());
@@ -670,6 +864,7 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        stopRetry();
         if (webView != null) webView.destroy();
         super.onDestroy();
     }
