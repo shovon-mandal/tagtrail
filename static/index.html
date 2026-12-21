@@ -1411,7 +1411,8 @@ body.replaying .nowicon.mine{opacity:.35}
   body.sheet-mini .mapfab,body.panel-off .mapfab,.mapfab{top:calc(122px + env(safe-area-inset-top))!important}
   #fabmore[aria-expanded="true"]{background:var(--river);color:#fff} #fabmore[aria-expanded="true"] small{color:#fff}
   body.sheet-peek{--navh:0px}
-  .replay:not(.open) .rclip{width:32px;padding-left:9px;padding-right:0;overflow:hidden;white-space:nowrap;flex:none}      /* only its cross: the clock needs the room */
+  .replay:not(.open) .rclip:not([hidden]){width:32px;padding:0;font-size:0;flex:none}      /* only a cross: the clock needs the room */
+  .replay:not(.open) .rclip::before{content:"\2715";font-size:13px}
   body.sheet-peek nav.tabs.appnav{transform:translateY(110%);visibility:hidden;pointer-events:none}
   #panel.peek{height:calc(46px + env(safe-area-inset-bottom));overflow:hidden!important}
   #panel.peek > :not(.handle){display:none!important}
@@ -1559,7 +1560,7 @@ body.replaying .nowicon.mine{opacity:.35}
   <button class="rskip" id="rskip" aria-pressed="false" title="Replay only the moving parts and jump over parked time"><span class="sw"></span>Skip parking</button>
   <span class="rpath" id="rpath" role="group" aria-label="Path"><button data-rps="road" title="Most likely route along roads">Probable</button><button data-rps="line" title="Straight lines between the real reports">Exact</button></span>
   <button class="rlong" id="rlong" aria-pressed="true" title="Show or hide the long straight lines across big gaps"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-dasharray="2 4"><path d="M4 20 20 4"/></svg>Long lines</button>
-  <button class="rclip" id="rclip" hidden data-t="Whole range">&#10005; Whole range</button>
+  <button class="rclip" id="rclip" aria-label="Whole range" hidden data-t="Whole range">&#10005; Whole range</button>
 </div>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
