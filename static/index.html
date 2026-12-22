@@ -797,7 +797,7 @@ body.panel-off nav.tabs.appnav{border-radius:var(--r-lg)}
 .followchip::before{content:"";width:8px;height:8px;border-radius:50%;background:#fff;animation:bspulse 1.2s infinite}
 .compass{position:fixed;z-index:755;top:122px;left:calc(50% + 208px);transform:translateX(-50%);width:148px;padding:10px 8px 9px;border:0;border-radius:20px;background:color-mix(in srgb,var(--surface) 94%,transparent);color:var(--ink);box-shadow:var(--shadow);display:grid;justify-items:center;gap:1px;font:inherit;text-align:center}
 .compass[hidden]{display:none}
-.compass>svg{width:124px;height:124px;margin:-4px 0 2px}
+.compass>svg{width:124px;height:124px;margin:0 0 2px}
 .compass .ring circle{fill:var(--mist);stroke:var(--line);stroke-width:1.5} .compass .ring path{stroke:var(--ink-2);stroke-width:1.5;opacity:.55}
 .compass text{font-size:12px;font-weight:700;text-anchor:middle;fill:var(--ink-2)} .compass text.N{fill:#e5484d}
 .compass .arrow{fill:var(--river);stroke:var(--surface);stroke-width:2;stroke-linejoin:round} .compass .at{fill:var(--surface);stroke:var(--river);stroke-width:2}
@@ -806,7 +806,11 @@ body.panel-off nav.tabs.appnav{border-radius:var(--r-lg)}
 .compass .you circle{fill:#1d64f2;stroke:#fff;stroke-width:2.5} .compass .you text{fill:var(--ink);font-size:11px;font-weight:800;paint-order:stroke;stroke:var(--mist);stroke-width:4px} .compass.near .you{display:none}
 .compass b{font-size:20px;line-height:1.15;font-variant-numeric:tabular-nums} .compass span{font-size:13px;font-weight:600} .compass small{font-size:11.5px;color:var(--ink-2)}
 .compass.old small,.compass.unsure small{color:var(--amber);font-weight:600}
-.compass.big{width:min(272px,72vw)} .compass.big>svg{width:min(236px,62vw);height:min(236px,62vw)} .compass.big b{font-size:30px} .compass.big span{font-size:16px} .compass.big small{font-size:13px}
+.compass{cursor:pointer} .compass .cx,.compass .cz{position:absolute;top:0;width:40px;height:40px;padding:9px;border:0;background:none;color:var(--ink-2)} .compass .cx{right:0} .compass .cz{left:0} .compass button svg{width:18px;height:18px;display:block}
+.compass>svg{margin-top:16px}
+.compass.tiny{width:64px;padding:4px 2px 6px;border-radius:18px;gap:0} .compass.tiny>svg{width:56px;height:56px;margin:0} .compass.tiny b{font-size:12px;white-space:nowrap}
+.compass.tiny :is(span,small,button,text){display:none} .compass.tiny .arrow,.compass.tiny .stem{stroke-width:7}
+.compass.big{width:min(236px,62vw)} .compass.big>svg{width:min(176px,48vw);height:min(176px,48vw)} .compass.big b{font-size:30px} .compass.big span{font-size:16px} .compass.big small{font-size:13px}
 .followchip button{border:0;background:rgba(255,255,255,.22);color:#fff;border-radius:999px;padding:4px 11px;font-weight:700;font-size:12.5px}
 
 /* ---------- top bar ---------- */
@@ -1568,7 +1572,7 @@ body.replaying .nowicon.mine{opacity:.35}
   <div class="zoomgrp"><button id="zin" aria-label="Zoom in">+</button><button id="zout" aria-label="Zoom out">&minus;</button></div>
 </div>
 <div class="followchip" id="followchip" hidden></div>
-<button class="compass" id="compass" title="Points from this phone to the device. Tap to make it bigger or smaller." hidden></button>
+<div class="compass" id="compass" hidden></div>
 <div class="replay" id="replay" hidden>
   <button class="play" id="play" aria-label="Replay the trail"></button>
   <div class="clock" id="clock"><b>--:--</b><span>&nbsp;</span></div>
@@ -2506,7 +2510,7 @@ function setFollow(id){
     // an old spot: ask the tracker once where it is now (over the internet, free, never by SMS)
     if (isGps(id) && Date.now() / 1000 - (d.last_fix || 0) > 120) api(`/api/devices/${encodeURIComponent(id)}/locate`, {method:"POST"}).catch(() => {});
   } else chip.hidden = true;
-  setCompass(!!(S.follow && d));
+  syncCompass();
   renderActions();
 }
 function followNow(zoom){
@@ -3142,7 +3146,7 @@ function bikeStateBadge(d){
 
 function renderHero(){
   if (typeof drawPeek === "function") setTimeout(drawPeek, 0);
-  renderFacts(); renderActions();
+  renderFacts(); renderActions(); syncCompass();
   const h = $("#hero"), d = S.devices.find(x => x.id === S.selected);
   if (!d) { h.innerHTML = `<div class="who"><h1>${t("No tags yet.")}</h1></div>`; $("#herodetail").innerHTML = ""; renderStatusStrip(); return; }
   const age = d.last_ts ? Date.now()/1000 - d.last_ts : Infinity;
@@ -5486,10 +5490,15 @@ function updateDistances(){
   drawCompass(); followLine();
 }
 
-/* ---------- compass: while Live track is on, an arrow that points from this phone to the device ----------
+/* ---------- compass: an arrow that points from this phone to the selected device ----------
+   Always on the Monitor map of a phone (on a PC only with Live track). It can be made bigger or shrunk to
+   a small dial, or switched off under Show on screen. It only reads the phone's own compass and GPS: it
+   never asks the tracker for anything.
    The phone's own compass turns it (deviceorientationabsolute). Without one, the direction you are
    moving in is used, and standing still north is at the top. */
-const COMPASS = {on: false, to: null, x: 0, y: 0};
+const COMPASS = {on: false, to: null, x: 0, y: 0, size: "open"};
+try { COMPASS.size = localStorage.getItem("tt_compass") || "open"; } catch(e) {}
+const compassDev = () => S.devices?.find(x => x.id === (S.follow || S.selected));
 function turnTo(x, y){                               // the direction the phone faces: east, north
   COMPASS.to = [x, y];
   if (!COMPASS.x && !COMPASS.y) [COMPASS.x, COMPASS.y] = [x, y];
@@ -5522,24 +5531,38 @@ function setCompass(on){
     Object.assign(COMPASS, {on, to: null, x: 0, y: 0});
     window[on ? "addEventListener" : "removeEventListener"]("deviceorientationabsolute", onTurn);
   }
-  if (on) startMyLocation();
+  if (S.follow) startMyLocation();
   drawCompass(); followLine();
 }
+/* on or off for what is on screen now: another page, a hidden part or no device needs no sensor */
+function syncCompass(){
+  setCompass(!!compassDev() && !S.hide.compass && !document.body.classList.contains("page-mode") && (!!S.follow || mobile()));
+}
+function sizeCompass(size){
+  COMPASS.size = size;
+  try { localStorage.setItem("tt_compass", size); } catch(e) {}
+  drawCompass();
+}
+const COMPASS_ICON = p => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="${p}"/></svg>`;
 function compassFace(d){
   const ic = devIcon(d.id), art = ic === "motorbike" ? BIKE_PIC.replace("<svg ", '<svg x="-15" y="-10.5" width="30" height="21" ')
     : ic === "dot" ? `<circle r="6" fill="${devColor(d.id)}"/>` : iconSvg(ic, devColor(d.id)).replace("<svg ", '<svg x="-9" y="-9" width="18" height="18" ');
   return `<svg viewBox="-12 -12 144 144" style="--c:${devColor(d.id)}" aria-hidden="true"><g class="ring"><circle cx="60" cy="60" r="55"/>${
       [...Array(24)].map((_, i) => `<path d="M60 7v${i % 6 ? 4 : 7}" transform="rotate(${i * 15} 60 60)"/>`).join("")}${
       ["N", "E", "S", "W"].map((c, i) => `<text x="60" y="26" class="${c}" transform="rotate(${i * 90} 60 60)">${c}</text>`).join("")}</g>
-    <g class="ptr"><path class="stem" d="M60 60V36"/><path class="arrow" d="M60 23 74 48 60 42 46 48z"/><g class="dev"><circle class="at" r="18"/>${art}</g></g><g class="you"><circle cx="60" cy="60" r="7"/><text x="60" y="80">You</text></g></svg><b></b><span></span><small></small>`;
+    <g class="ptr"><path class="stem" d="M60 60V36"/><path class="arrow" d="M60 23 74 48 60 42 46 48z"/><g class="dev"><circle class="at" r="18"/>${art}</g></g><g class="you"><circle cx="60" cy="60" r="7"/><text x="60" y="80">You</text></g></svg>
+    <button class="cx" aria-label="Hide the compass">${COMPASS_ICON("M5 12h14")}</button><button class="cz" aria-label="Bigger or smaller">${COMPASS_ICON("M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7")}</button><b></b><span></span><small></small>`;
 }
 function drawCompass(){
-  const box = $("#compass"), d = COMPASS.on && S.devices.find(x => x.id === S.follow);
-  box.hidden = !d; if (!d) return;
+  const box = $("#compass"), d = COMPASS.on && compassDev();
+  // only this phone's own GPS will do: the arrow from an old Find Hub report would point anywhere
+  const x = d && mePoint()?.src === "gps" ? distFromMe(d) : null;
+  box.hidden = !d || (!x && !S.follow); if (box.hidden) return;
+  const tiny = COMPASS.size === "mini" || (mobile() && sheetMode() === "half");     // half a sheet leaves no room for more
+  box.classList.toggle("tiny", tiny); box.classList.toggle("big", !tiny && COMPASS.size === "big");
   const face = `${d.id} ${devIcon(d.id)} ${devColor(d.id)}`;
   if (box.dataset.face !== face) { box.innerHTML = compassFace(d); box.dataset.face = face; }
-  // only this phone's own GPS will do: the arrow from an old Find Hub report would point anywhere
-  const x = mePoint()?.src === "gps" ? distFromMe(d) : null, h = heading(), [dist, way, note] = box.querySelectorAll("b,span,small");
+  const h = heading(), [dist, way, note] = box.querySelectorAll("b,span,small");
   box.querySelector(".ring").setAttribute("transform", `rotate(${-h.deg} 60 60)`);
   box.classList.toggle("near", !!x?.near); box.classList.toggle("wait", !x);
   const put = (el, s) => { if (el.textContent !== s) el.textContent = s; };       // runs on every turn of the phone
@@ -5555,7 +5578,12 @@ function drawCompass(){
   put(note, `${doubt ? doubt + " · " : ""}±${km(x.err)} · ${old > 120 ? span(old) + " old" : "live"}`);
   box.classList.toggle("unsure", !!doubt); box.classList.toggle("old", old > 600);
 }
-$("#compass").onclick = () => $("#compass").classList.toggle("big");
+$("#compass").onclick = e => {
+  if (e.target.closest(".cx")) return sizeCompass("mini");
+  if (!$("#compass").classList.contains("tiny")) return sizeCompass(COMPASS.size === "big" ? "open" : "big");
+  if (mobile() && sheetMode() === "half") sheet("mini");
+  sizeCompass("open");
+};
 let meLayer = null;
 function drawMe(){
   if (!S.me || S.me.src !== "gps") return;
@@ -5582,13 +5610,13 @@ $("#mebtn").onclick = () => {
 const HIDE_KEYS = [["chips", "Device chips & status", "top of the map"], ["fab", "Map buttons", "layers, follow, center, zoom"],
   ["card", "Info card", "device details / page"], ["nav", "Bottom tabs", "Monitor, Devices, Reports..."],
   ["replay", "Replay bar", "play, time and speed"], ["places", "Places & geofences", "circles and names"],
-  ["stops", "Stop numbers & times", "red numbers on the path"]];
+  ["stops", "Stop numbers & times", "red numbers on the path"], ["compass", "Compass", "arrow from you to the device"]];
 try { S.hide = JSON.parse(localStorage.getItem("tt_hide") || "{}") || {}; } catch(e) { S.hide = {}; }
 function applyHide(save = true){
   for (const [k] of HIDE_KEYS) document.body.classList.toggle("h-" + k, !!S.hide[k]);
   if (typeof placeLayer !== "undefined") { if (S.hide.places) map.removeLayer(placeLayer); else if (!map.hasLayer(placeLayer)) placeLayer.addTo(map); }
   if (save) try { localStorage.setItem("tt_hide", JSON.stringify(S.hide)); } catch(e) {}
-  renderViewPop();
+  renderViewPop(); syncCompass();
   setTimeout(() => map.invalidateSize(), 360);
 }
 function renderViewPop(){
@@ -6574,7 +6602,7 @@ function switchTab(name){
     $("#subhead").innerHTML = `<button id="subback">${BACK_ICON}${SUB[name][0] === "trail" ? "Monitor" : "Me"}</button><h2>${SUB[name][1]}</h2>`;
     $("#subback").onclick = () => { switchTab(SUB[name][0]); if (SUB[name][0] === "trail") openSheetOnMobile(); };
   } else { delete P.dataset.sub; $("#subhead").innerHTML = ""; }
-  document.body.classList.toggle("page-mode", PAGES.has(name));
+  document.body.classList.toggle("page-mode", PAGES.has(name)); syncCompass();
   if (PAGES.has(name)) {          // a full page: forget a pulled-down map sheet, or its content stays hidden
     P.classList.remove("peek", "mini", "full"); document.body.classList.remove("sheet-peek", "sheet-mini", "sheet-full");
   }
@@ -6629,7 +6657,7 @@ function sheet(mode, keep){      // keep: the owner chose this height, open like
   const p = $("#panel");
   for (const m of ["peek", "mini", "full"]) { p.classList.toggle(m, mode === m); document.body.classList.toggle("sheet-" + m, mode === m); }
   if (keep && mode !== "full") try { localStorage.setItem("tt_sheet", mode); } catch(e) {}
-  drawPeek();
+  drawPeek(); syncCompass();
   setTimeout(() => { map.invalidateSize(); if (mode === "mini") document.body.style.setProperty("--mini", p.offsetHeight + "px"); fitFab(); }, 320);
 }
 function savedSheet(){ try { return localStorage.getItem("tt_sheet") || "mini"; } catch(e) { return "mini"; } }
