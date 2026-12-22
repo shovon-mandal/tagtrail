@@ -797,14 +797,16 @@ body.panel-off nav.tabs.appnav{border-radius:var(--r-lg)}
 .followchip::before{content:"";width:8px;height:8px;border-radius:50%;background:#fff;animation:bspulse 1.2s infinite}
 .compass{position:fixed;z-index:755;top:122px;left:calc(50% + 208px);transform:translateX(-50%);width:148px;padding:10px 8px 9px;border:0;border-radius:20px;background:color-mix(in srgb,var(--surface) 94%,transparent);color:var(--ink);box-shadow:var(--shadow);display:grid;justify-items:center;gap:1px;font:inherit;text-align:center}
 .compass[hidden]{display:none}
-.compass svg{width:112px;height:112px;margin-bottom:3px}
+.compass>svg{width:124px;height:124px;margin:-4px 0 2px}
 .compass .ring circle{fill:var(--mist);stroke:var(--line);stroke-width:1.5} .compass .ring path{stroke:var(--ink-2);stroke-width:1.5;opacity:.55}
 .compass text{font-size:12px;font-weight:700;text-anchor:middle;fill:var(--ink-2)} .compass text.N{fill:#e5484d}
-.compass .ptr{fill:var(--river);stroke:var(--surface);stroke-width:2;stroke-linejoin:round} .compass .here{display:none;fill:var(--river)}
-.compass.near .ptr,.compass.wait .ptr{display:none} .compass.near .here{display:block}
+.compass .arrow{fill:var(--river);stroke:var(--surface);stroke-width:2;stroke-linejoin:round} .compass .at{fill:var(--surface);stroke:var(--river);stroke-width:2}
+.compass .bikepic{width:auto;height:auto;margin:0} .compass.wait .ptr,.compass.near .arrow{display:none}
+.compass .stem{stroke:var(--river);stroke-width:5;stroke-linecap:round} .compass.near .stem{display:none} .compass.unsure :is(.arrow,.stem){opacity:.6}
+.compass .you circle{fill:#1d64f2;stroke:#fff;stroke-width:2.5} .compass .you text{fill:var(--ink);font-size:11px;font-weight:800;paint-order:stroke;stroke:var(--mist);stroke-width:4px} .compass.near .you{display:none}
 .compass b{font-size:20px;line-height:1.15;font-variant-numeric:tabular-nums} .compass span{font-size:13px;font-weight:600} .compass small{font-size:11.5px;color:var(--ink-2)}
-.compass.old small{color:var(--amber);font-weight:600}
-.compass.big{width:min(272px,72vw)} .compass.big svg{width:min(236px,62vw);height:min(236px,62vw)} .compass.big b{font-size:30px} .compass.big span{font-size:16px} .compass.big small{font-size:13px}
+.compass.old small,.compass.unsure small{color:var(--amber);font-weight:600}
+.compass.big{width:min(272px,72vw)} .compass.big>svg{width:min(236px,62vw);height:min(236px,62vw)} .compass.big b{font-size:30px} .compass.big span{font-size:16px} .compass.big small{font-size:13px}
 .followchip button{border:0;background:rgba(255,255,255,.22);color:#fff;border-radius:999px;padding:4px 11px;font-weight:700;font-size:12.5px}
 
 /* ---------- top bar ---------- */
@@ -1029,7 +1031,8 @@ body.following .legend-map{display:none!important}
 .darrow{width:13px;height:13px;transition:transform .4s}
 .devlist [data-dist]:empty,.who [data-dist]:empty{display:none}
 .devlist [data-dist]{margin-top:4px}
-.medot{width:18px;height:18px;border-radius:50%;background:#1d64f2;border:3px solid #fff;box-shadow:0 0 0 2px rgba(29,100,242,.35),0 2px 6px rgba(0,0,0,.3)}
+.medot i{position:absolute;left:50%;top:100%;transform:translate(-50%,5px);font:800 10px/1 "Figtree",sans-serif;color:#fff;background:#1d64f2;border-radius:99px;padding:3px 7px}
+.medot{position:relative;width:18px;height:18px;border-radius:50%;background:#1d64f2;border:3px solid #fff;box-shadow:0 0 0 2px rgba(29,100,242,.35),0 2px 6px rgba(0,0,0,.3)}
 /* notifications page */
 .ncard{border:1px solid var(--line);border-radius:16px;background:var(--surface);margin:0 0 12px;overflow:hidden}
 .ncard .nhead{display:flex;align-items:center;gap:11px;padding:12px 14px}
@@ -1889,7 +1892,11 @@ const LONG_M = 1500;      // a straight jump longer than this counts as a "long 
 function drawTrail(id, main){
   const tr = S.tracks[id], color = devColor(id);
   const pts = trackPts(tr);
-  if (!pts.length) return;
+  if (!pts.length) {                      // nothing reported in this range (parked since yesterday): it still stands somewhere
+    const p = bestPoint(S.devices.find(x => x.id === id) || {});
+    if (p && p.ts < tr.from && tr.to > Date.now() / 1000 - 60) nowMarker(id, main, p);
+    return;
+  }
   const t0 = pts[0].ts, t1 = pts[pts.length-1].ts, span = Math.max(1, t1 - t0);
   // how to draw: road route (selected tag only), straight lines, or only points
   const style = S.raw ? "line" : S.pathStyle;
@@ -1975,7 +1982,11 @@ function drawTrail(id, main){
   }
   // the path is smoothed; the bike itself stands on its newest real GPS fix, which is also what distances use
   const fix = isGps(id) && !S.raw ? tr.points.findLast(p => p.lat != null && p.extra?.valid !== false) : null, end = pts[pts.length-1];
-  const last = fix && fix.ts >= end.ts ? fix : end;
+  nowMarker(id, main, fix && fix.ts >= end.ts ? fix : end);
+}
+/* where a device is now: the motorbike picture or its icon, with GPS / TAG under it */
+function nowMarker(id, main, last){
+  const color = devColor(id);
   const ic = devIcon(id);
   const kind = isGps(id) ? "GPS" : "TAG";
   const hdg = last.course != null && (last.speed || 0) > 3 ? '<span class="hdg"></span>' : "";
@@ -2312,6 +2323,7 @@ function keepInView(pos, now){
   map.panBy([dx, dy], jump ? {animate: false} : {animate: true, duration: .4, easeLinearity: .6});
   if (!jump) panTill = at + 420;
 }
+map.on("dragstart", () => { followHands = Date.now() + 15000; });
 map.on("dragstart zoomstart", () => { if (playing) handsOff = performance.now() + 5000; });
 $("#play").onclick = () => {
   if (playing) return stopPlay();
@@ -2489,8 +2501,8 @@ function setFollow(id){
     chip.hidden = false;
     chip.innerHTML = `Live: ${esc(d.name)} <button id="followstop">Stop</button>`;
     $("#followstop").onclick = () => setFollow(null);
-    followNow(true);
     goMap();
+    followHands = 0; followNow(true); setTimeout(() => followNow(true), 400);      // again once the sheet has moved
     // an old spot: ask the tracker once where it is now (over the internet, free, never by SMS)
     if (isGps(id) && Date.now() / 1000 - (d.last_fix || 0) > 120) api(`/api/devices/${encodeURIComponent(id)}/locate`, {method:"POST"}).catch(() => {});
   } else chip.hidden = true;
@@ -2501,10 +2513,28 @@ function followNow(zoom){
   if (!S.follow) return;
   const d = S.devices.find(x => x.id === S.follow), p = d && (isGps(d.id) || d.last?.lat == null ? bestPoint(d) : d.last);
   if (!p) return;
-  if (zoom) map.flyTo([p.lat, p.lon], Math.max(map.getZoom(), 17), {duration:.7});
+  if (followLine(zoom)) {}                                  // you and the device, both in view
+  else if (zoom) map.flyTo([p.lat, p.lon], Math.max(map.getZoom(), 17), {duration:.7});
   else map.panTo([p.lat, p.lon], {animate:true, duration:.6});
   const c = $("#followchip");
   if (c && !c.hidden && d) c.firstChild.textContent = `Live: ${d.name}${p.ts === d.last?.ts && d.last.speed != null ? ` · ${Math.round(d.last.speed)} km/h` : ""} · ${hm(p.ts)} `;
+}
+/* the straight line from this phone to the followed device. It needs no compass, so it is right even
+   when the arrow is not. Keeps both ends on screen unless the owner has just moved the map. */
+let followHands = 0, meLine = null;
+function followLine(fit){
+  const d = S.follow && S.devices.find(x => x.id === S.follow), me = d && mePoint(), p = me?.src === "gps" && bestPoint(d);
+  if (!p) { if (meLine) { meLine.remove(); meLine = null; } return false; }
+  const ll = [[me.lat, me.lon], [p.lat, p.lon]];
+  if (meLine) meLine.setLatLngs(ll);
+  else meLine = L.polyline(ll, {color: "#1d64f2", weight: 3, dashArray: "3 8", lineCap: "round", interactive: false}).addTo(map);
+  if (hav(me, p) > 20000 || document.body.classList.contains("replaying")) return false;
+  const b = openMap(), c = $("#compass").getBoundingClientRect(), m = $("#map").getBoundingClientRect();
+  const l = mobile() && c.width && c.width < 200 ? c.right : b.l;
+  const out = ll.some(q => { const z = map.latLngToContainerPoint(q), x = z.x + m.left, y = z.y + m.top; return x < l + 8 || x > b.r - 8 || y < b.t + 8 || y > b.b - 8; });
+  if (fit || (out && Date.now() > followHands))
+    map.fitBounds(ll, {paddingTopLeft: [l - m.left + 34, b.t - m.top + 34], paddingBottomRight: [m.right - b.r + 34, m.bottom - b.b + 44], maxZoom: 20, animate: true, duration: .5});
+  return true;
 }
 $("#followbtn").onclick = () => setFollow(S.follow ? null : S.selected);
 $("#zin").onclick = () => map.zoomIn();
@@ -5407,7 +5437,7 @@ function startMyLocation(){
       // a rough Wi-Fi / mobile-tower position in between good GPS ones would make the distance jump
       if (!first && now - S.me.ts < 15 && pos.coords.accuracy > 3 * Math.max(S.me.acc, 10)) return;
       S.me = {lat: pos.coords.latitude, lon: pos.coords.longitude, acc: pos.coords.accuracy, ts: now, src: "gps",
-              course: pos.coords.speed > 1 ? pos.coords.heading : null};
+              course: pos.coords.speed > .7 ? pos.coords.heading : null};
       if (!S.meSent || Date.now() - S.meSent > 45000) {      // at most every 45 s
         S.meSent = Date.now();
         api("/api/me/location", {method: "POST", body: {lat: S.me.lat, lon: S.me.lon, acc: S.me.acc}}).catch(() => {});
@@ -5441,7 +5471,7 @@ function distFromMe(d){
   const p = bestPoint(d); if (!p || p.lat == null) return null;
   const m = hav(me, p), deg = bearing(me, p);
   // both positions have an error; closer than that, the direction would only be a guess
-  const err = Math.hypot(me.acc || 20, p.radius || p.accuracy || 15), near = m <= Math.min(err, 100);
+  const err = Math.hypot(me.acc || 20, p.radius || p.accuracy || 15), near = m <= Math.min(err, 25);
   return {m, deg, err, near, ts: p.ts, txt: near ? `within ${km(Math.max(10, Math.ceil(err / 5) * 5))}` : km(m), dir: near ? "" : DIRS[Math.round(deg / 45) % 8], src: me.src};
 }
 const ARROW = deg => `<svg class="darrow" viewBox="0 0 24 24" style="transform:rotate(${Math.round(deg)}deg)"><path d="M12 3 19 20 12 16 5 20z" fill="currentColor"/></svg>`;
@@ -5453,13 +5483,25 @@ function updateDistances(){
   document.querySelectorAll("[data-dist]").forEach(el => {
     const d = S.devices.find(x => x.id === el.dataset.dist); el.innerHTML = d ? distBadge(d) : "";
   });
-  drawCompass();
+  drawCompass(); followLine();
 }
 
 /* ---------- compass: while Live track is on, an arrow that points from this phone to the device ----------
    The phone's own compass turns it (deviceorientationabsolute). Without one, the direction you are
    moving in is used, and standing still north is at the top. */
-const COMPASS = {on: false, x: 0, y: 0, at: 0, big: false};
+const COMPASS = {on: false, to: null, x: 0, y: 0};
+function turnTo(x, y){                               // the direction the phone faces: east, north
+  COMPASS.to = [x, y];
+  if (!COMPASS.x && !COMPASS.y) [COMPASS.x, COMPASS.y] = [x, y];
+  if (!COMPASS.raf) COMPASS.raf = requestAnimationFrame(easeCompass);
+}
+/* Glide to the newest reading. A phone held still sends no more readings, so this has to finish by itself. */
+function easeCompass(){
+  const [x, y] = COMPASS.to || [COMPASS.x, COMPASS.y], dx = x - COMPASS.x, dy = y - COMPASS.y, more = Math.hypot(dx, dy) > .004;
+  COMPASS.x += dx * (more ? .18 : 1); COMPASS.y += dy * (more ? .18 : 1);
+  drawCompass();
+  COMPASS.raf = more && COMPASS.on ? requestAnimationFrame(easeCompass) : 0;
+}
 function onTurn(e){
   if (e.alpha == null || !(e.absolute || e.type === "deviceorientationabsolute")) return;
   const r = Math.PI / 180, [sa, ca, sb, cb, sg, cg] = [e.alpha, e.beta || 0, e.gamma || 0].flatMap(v => [Math.sin(v * r), Math.cos(v * r)]);
@@ -5468,43 +5510,50 @@ function onTurn(e){
   const turn = screen.orientation?.angle ?? 0, up = turn === 90 ? X : turn === 270 ? X.map(v => -v) : turn === 180 ? Y.map(v => -v) : Y;
   // held flat the top of the screen points the way, held upright the back does; the sum covers both
   const hx = up[0] + B[0], hy = up[1] + B[1], n = Math.hypot(hx, hy);
-  if (n < .15) return;                                                 // screen facing down: no direction
-  const k = COMPASS.at ? .2 : 1;                                       // smooth out the sensor's trembling
-  COMPASS.x += (hx / n - COMPASS.x) * k; COMPASS.y += (hy / n - COMPASS.y) * k; COMPASS.at = Date.now();
-  if (!COMPASS.raf) COMPASS.raf = requestAnimationFrame(() => { COMPASS.raf = 0; drawCompass(); });
+  if (n >= .15) turnTo(hx / n, hy / n);                                // less: screen facing down, no direction
 }
 function heading(){
-  if (Date.now() - COMPASS.at < 5000) return {deg: (Math.atan2(COMPASS.x, COMPASS.y) * 180 / Math.PI + 360) % 360, src: "compass"};
-  if (S.me?.course != null && Date.now() / 1000 - S.me.ts < 10) return {deg: S.me.course, src: "moving"};
+  if (COMPASS.to) return {deg: (Math.atan2(COMPASS.x, COMPASS.y) * 180 / Math.PI + 360) % 360, src: "compass"};
+  if (S.me?.course != null && Date.now() / 1000 - S.me.ts < 20) return {deg: S.me.course, src: "moving"};
   return {deg: 0, src: ""};
 }
 function setCompass(on){
   if (on !== COMPASS.on) {
-    COMPASS.on = on; COMPASS.at = 0;
+    Object.assign(COMPASS, {on, to: null, x: 0, y: 0});
     window[on ? "addEventListener" : "removeEventListener"]("deviceorientationabsolute", onTurn);
   }
   if (on) startMyLocation();
-  drawCompass();
+  drawCompass(); followLine();
+}
+function compassFace(d){
+  const ic = devIcon(d.id), art = ic === "motorbike" ? BIKE_PIC.replace("<svg ", '<svg x="-15" y="-10.5" width="30" height="21" ')
+    : ic === "dot" ? `<circle r="6" fill="${devColor(d.id)}"/>` : iconSvg(ic, devColor(d.id)).replace("<svg ", '<svg x="-9" y="-9" width="18" height="18" ');
+  return `<svg viewBox="-12 -12 144 144" style="--c:${devColor(d.id)}" aria-hidden="true"><g class="ring"><circle cx="60" cy="60" r="55"/>${
+      [...Array(24)].map((_, i) => `<path d="M60 7v${i % 6 ? 4 : 7}" transform="rotate(${i * 15} 60 60)"/>`).join("")}${
+      ["N", "E", "S", "W"].map((c, i) => `<text x="60" y="26" class="${c}" transform="rotate(${i * 90} 60 60)">${c}</text>`).join("")}</g>
+    <g class="ptr"><path class="stem" d="M60 60V36"/><path class="arrow" d="M60 23 74 48 60 42 46 48z"/><g class="dev"><circle class="at" r="18"/>${art}</g></g><g class="you"><circle cx="60" cy="60" r="7"/><text x="60" y="80">You</text></g></svg><b></b><span></span><small></small>`;
 }
 function drawCompass(){
   const box = $("#compass"), d = COMPASS.on && S.devices.find(x => x.id === S.follow);
   box.hidden = !d; if (!d) return;
-  if (!box.firstChild) box.innerHTML = `<svg viewBox="0 0 120 120" aria-hidden="true"><g class="ring"><circle cx="60" cy="60" r="55"/>${
-      [...Array(24)].map((_, i) => `<path d="M60 7v${i % 6 ? 4 : 8}" transform="rotate(${i * 15} 60 60)"/>`).join("")}${
-      ["N", "E", "S", "W"].map((c, i) => `<text x="60" y="27" class="${c}" transform="rotate(${i * 90} 60 60)">${c}</text>`).join("")}</g>
-    <path class="ptr" d="M60 26 78 82 60 71 42 82z"/><circle class="here" cx="60" cy="60" r="16"/></svg><b></b><span></span><small></small>`;
-  const x = distFromMe(d), h = heading(), [dist, way, note] = box.querySelectorAll("b,span,small");
+  const face = `${d.id} ${devIcon(d.id)} ${devColor(d.id)}`;
+  if (box.dataset.face !== face) { box.innerHTML = compassFace(d); box.dataset.face = face; }
+  // only this phone's own GPS will do: the arrow from an old Find Hub report would point anywhere
+  const x = mePoint()?.src === "gps" ? distFromMe(d) : null, h = heading(), [dist, way, note] = box.querySelectorAll("b,span,small");
   box.querySelector(".ring").setAttribute("transform", `rotate(${-h.deg} 60 60)`);
   box.classList.toggle("near", !!x?.near); box.classList.toggle("wait", !x);
   const put = (el, s) => { if (el.textContent !== s) el.textContent = s; };       // runs on every turn of the phone
   if (!x) { put(dist, "Finding you"); put(way, S.meErr ? "Allow location for TagTrail" : "Waiting for this phone's GPS"); put(note, ""); return; }
   const rel = (x.deg - h.deg + 360) % 360, off = rel > 180 ? 360 - rel : rel;
   box.querySelector(".ptr").setAttribute("transform", `rotate(${rel} 60 60)`);
+  // the bike's picture sits at the tip of the arrow and stays upright; right beside you it is in the middle
+  box.querySelector(".dev").setAttribute("transform", `translate(60 ${x.near ? 60 : 6}) rotate(${-rel})`);
   put(dist, x.near ? `Within ${km(Math.max(10, Math.ceil(x.err / 5) * 5))}` : km(x.m));
-  put(way, x.near ? "Look around you" : !h.src ? `${x.dir} · north is up` : off < 20 ? "Straight ahead" : off > 150 ? "Behind you" : rel < 180 ? "To your right" : "To your left");
+  put(way, x.near ? "Look around you" : `${devIcon(d.id) === "motorbike" ? "Bike" : "It"} is ${!h.src ? `${x.dir} of you` : off < 20 ? "ahead" : off > 150 ? "behind you" : rel < 180 ? "to your right" : "to your left"}`);
   const old = Date.now() / 1000 - x.ts;
-  put(note, `±${km(x.err)} · ${old > 120 ? span(old) + " old" : "live"}`);
-  box.classList.toggle("old", old > 600);
+  const doubt = x.near ? "" : !h.src ? "No compass signal, north is up" : x.err > x.m * .6 ? "Rough direction" : "";
+  put(note, `${doubt ? doubt + " · " : ""}±${km(x.err)} · ${old > 120 ? span(old) + " old" : "live"}`);
+  box.classList.toggle("unsure", !!doubt); box.classList.toggle("old", old > 600);
 }
 $("#compass").onclick = () => $("#compass").classList.toggle("big");
 let meLayer = null;
@@ -5514,7 +5563,7 @@ function drawMe(){
   if (!meLayer) {
     meLayer = L.layerGroup().addTo(map);
     meLayer.circle = L.circle(ll, {radius: S.me.acc || 20, color: "#1d64f2", weight: 1, fillOpacity: .08, interactive: false}).addTo(meLayer);
-    meLayer.dot = L.marker(ll, {icon: L.divIcon({className: "", html: '<div class="medot"></div>', iconSize: [18, 18]}), interactive: false, zIndexOffset: 900}).addTo(meLayer);
+    meLayer.dot = L.marker(ll, {icon: L.divIcon({className: "", html: '<div class="medot"><i>You</i></div>', iconSize: [18, 18]}), interactive: false, zIndexOffset: 900}).addTo(meLayer);
   } else { meLayer.circle.setLatLng(ll).setRadius(S.me.acc || 20); meLayer.dot.setLatLng(ll); }
 }
 $("#mebtn").onclick = () => {
