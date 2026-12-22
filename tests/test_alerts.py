@@ -81,7 +81,7 @@ class Tracker:
         self.replies = getattr(self, "replies", []) + [{"eventTime": self.iso(self.clock[0] + 2), "attributes": {"result": out}}]
 
 
-class AlertCase(unittest.TestCase):
+class BikeCase(unittest.TestCase):
     def setUp(self):
         self.clock = [1_797_840_000.0]           # 21 Dec 2026, midday in Dhaka
         self.sent = []
@@ -122,6 +122,8 @@ class AlertCase(unittest.TestCase):
         with db.session() as c:
             return [r["event"] for r in db.list_alerts(c)]
 
+
+class AlertCase(BikeCase):
     # -------------------------------------------------- must stay quiet
     def test_parked_all_day(self):
         self.t.asleep = True
@@ -360,6 +362,59 @@ class AppAlertAddresses(unittest.TestCase):
     def test_nothing_or_a_webhook(self):
         self.assertEqual(self.ask()[0], 400)
         self.assertEqual(self.ask(notify_url="https://example.com/hook")[0], 400)
+
+class PositionCase(BikeCase):
+    """Where the app says the bike is, and so how far away."""
+
+    def off_by(self):
+        with db.session() as c:
+            d = next(x for x in db.list_devices(c) if x["id"] == BIKE)
+        return (d["estimate"]["lat"] - HOME[0]) / M
+
+    def test_just_ridden_is_not_pulled_back_along_the_road(self):
+        for m in (100, 200, 300):
+            self.t.fix(m, speed=30)
+            self.run_for(30)
+        self.assertAlmostEqual(self.off_by(), 300, delta=1)
+
+    def test_connection_is_kept_up_to_date(self):
+        def dev():
+            with db.session() as c:
+                return next(x for x in db.list_devices(c) if x["id"] == BIKE)
+        self.run_for(60)
+        d = dev()
+        self.assertEqual((d["gps_status"], d["net_checked"], d["gps_heard"]), ("online", int(self.clock[0]), int(self.clock[0])))
+        self.t.online, went = False, int(self.clock[0])
+        self.run_for(600)
+        d = dev()
+        self.assertEqual((d["gps_status"], d["net_checked"], d["gps_heard"]), ("offline", int(self.clock[0]), went))
+
+    def test_the_path_ends_where_the_bike_is(self):
+        import analysis
+        for m in range(0, 601, 60):
+            self.t.fix(m, speed=8)
+            self.run_for(30)
+        with db.session() as c:
+            pts = db.get_points(c, BIKE, 0)
+        pts = [p for p in pts if (p["extra"] or {}).get("src") != "where"]
+        path = analysis.clean_track(pts, [])
+        self.assertAlmostEqual((path[-1]["lat"] - HOME[0]) / M, 600, delta=1)
+        self.assertAlmostEqual(analysis.path_distance(path), 600, delta=100)
+        self.assertEqual([p["ts"] for p in path], sorted(p["ts"] for p in path))
+
+    def test_tower_guess_is_ignored_and_a_long_park_keeps_its_fix(self):
+        self.t.lat += 300 * M
+        self.t.fix()
+        self.run_for(30)
+        self.t.answers = False
+        self.t.fix(400)
+        self.t.route_q[-1]["valid"] = False
+        self.run_for(30)
+        self.assertAlmostEqual(self.off_by(), 300, delta=1)
+        self.t.online = False
+        self.clock[0] += 10 * 3600
+        self.assertAlmostEqual(self.off_by(), 300, delta=1)
+
 
 if __name__ == "__main__":
     unittest.main()

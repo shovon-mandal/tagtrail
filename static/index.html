@@ -374,6 +374,9 @@ body.panel-off #paneltoggle svg{transform:rotate(180deg)}
 .gpschip::before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor}
 .gpschip.on{color:#2f9e44;background:color-mix(in srgb,#2f9e44 11%,var(--surface))}
 .gpschip.searching{color:var(--amber);background:color-mix(in srgb,var(--amber) 13%,var(--surface))}
+.netchip{display:inline-flex;align-items:center;gap:6px;border:0;border-radius:999px;padding:4px 12px;font-family:inherit;font-size:12.5px;font-weight:600;line-height:1.25;text-align:left;color:var(--nc);background:color-mix(in srgb,var(--nc) 13%,var(--surface));--nc:var(--muted)}
+.netchip::before{content:"";width:9px;height:9px;border-radius:50%;background:currentColor;flex:none} .netchip b{font-weight:800}
+.netchip.online{--nc:#2f9e44} .netchip.quiet{--nc:var(--amber)} .netchip.silent{--nc:var(--signal)}
 .gpschip.sleep{color:var(--muted);background:var(--mist)}
 .bikestate{display:inline-flex;align-items:center;gap:7px;font-size:14px;font-weight:700;border-radius:999px;padding:4px 13px;line-height:1.2}
 .bikestate b{font-weight:700}
@@ -792,6 +795,16 @@ body.panel-off nav.tabs.appnav{border-radius:var(--r-lg)}
   padding:5px 6px 5px 14px;display:flex;gap:10px;align-items:center;box-shadow:var(--shadow);font-weight:600;font-size:13.5px;white-space:nowrap}
 .followchip[hidden]{display:none}
 .followchip::before{content:"";width:8px;height:8px;border-radius:50%;background:#fff;animation:bspulse 1.2s infinite}
+.compass{position:fixed;z-index:755;top:122px;left:calc(50% + 208px);transform:translateX(-50%);width:148px;padding:10px 8px 9px;border:0;border-radius:20px;background:color-mix(in srgb,var(--surface) 94%,transparent);color:var(--ink);box-shadow:var(--shadow);display:grid;justify-items:center;gap:1px;font:inherit;text-align:center}
+.compass[hidden]{display:none}
+.compass svg{width:112px;height:112px;margin-bottom:3px}
+.compass .ring circle{fill:var(--mist);stroke:var(--line);stroke-width:1.5} .compass .ring path{stroke:var(--ink-2);stroke-width:1.5;opacity:.55}
+.compass text{font-size:12px;font-weight:700;text-anchor:middle;fill:var(--ink-2)} .compass text.N{fill:#e5484d}
+.compass .ptr{fill:var(--river);stroke:var(--surface);stroke-width:2;stroke-linejoin:round} .compass .here{display:none;fill:var(--river)}
+.compass.near .ptr,.compass.wait .ptr{display:none} .compass.near .here{display:block}
+.compass b{font-size:20px;line-height:1.15;font-variant-numeric:tabular-nums} .compass span{font-size:13px;font-weight:600} .compass small{font-size:11.5px;color:var(--ink-2)}
+.compass.old small{color:var(--amber);font-weight:600}
+.compass.big{width:min(272px,72vw)} .compass.big svg{width:min(236px,62vw);height:min(236px,62vw)} .compass.big b{font-size:30px} .compass.big span{font-size:16px} .compass.big small{font-size:13px}
 .followchip button{border:0;background:rgba(255,255,255,.22);color:#fff;border-radius:999px;padding:4px 11px;font-weight:700;font-size:12.5px}
 
 /* ---------- top bar ---------- */
@@ -957,6 +970,8 @@ body.panel-off nav.tabs.appnav{border-radius:var(--r-lg)}
   .zoomgrp button{width:46px;height:38px}
   .layers-pop{right:66px;top:calc(122px + env(safe-area-inset-top))}
   .followchip{top:calc(122px + env(safe-area-inset-top));left:50%}
+  .compass{top:calc(166px + env(safe-area-inset-top));left:10px;transform:none}
+  body.sheet-full .compass,body.replaying .compass{display:none}
   .replay{bottom:calc(52vh + var(--navh) + 10px)}
   body.sheet-mini .replay{bottom:calc(var(--mini,170px) + var(--navh) + 10px)}
   body.panel-off .replay{bottom:calc(var(--navh) + 12px)}
@@ -964,7 +979,7 @@ body.panel-off nav.tabs.appnav{border-radius:var(--r-lg)}
   body.page-mode #panel{top:0!important;height:auto!important;transform:none!important;border-radius:0;display:block!important;
     padding-top:env(safe-area-inset-top);overflow-y:auto!important}
   body.page-mode #topbar,body.page-mode .mapfab,body.page-mode .replay,body.page-mode .legend-map,body.page-mode .routenote,
-  body.page-mode .followchip,body.page-mode .layers-pop,body.page-mode .handle,body.page-mode .mapnote{display:none!important}
+  body.page-mode .followchip,body.page-mode .compass,body.page-mode .layers-pop,body.page-mode .handle,body.page-mode .mapnote{display:none!important}
   .tabpane.page{padding:0 14px 24px}
   .actions{margin:0 10px 12px}
   .trailhead{margin:4px 16px 8px}
@@ -1085,7 +1100,7 @@ body.h-fab .mapfab,body.clean .mapfab{opacity:0;transform:translateX(18px);visib
 body.h-nav nav.tabs.appnav,body.clean nav.tabs.appnav{opacity:0;transform:translateY(110%);visibility:hidden;pointer-events:none}
 body.h-replay .replay,body.clean .replay{opacity:0;transform:translateY(14px);visibility:hidden;pointer-events:none}
 body.h-card #panel,body.clean #panel{opacity:0;transform:translateX(calc(-100% - 30px));visibility:hidden;pointer-events:none}
-body.clean .viewfab,body.clean .followchip,body.clean .routenote,body.clean .legend-map,body.clean .layers-pop{opacity:0;visibility:hidden;pointer-events:none}
+body.clean .viewfab,body.clean .followchip,body.clean .compass,body.clean .routenote,body.clean .legend-map,body.clean .layers-pop{opacity:0;visibility:hidden;pointer-events:none}
 body.h-stops .stopicon,body.h-stops .stoplabel,body.h-stops .timelabel{display:none}
 body.h-nav{--navh:0px}
 body.h-nav #panel{bottom:16px;border-radius:var(--r-lg)}
@@ -1550,6 +1565,7 @@ body.replaying .nowicon.mine{opacity:.35}
   <div class="zoomgrp"><button id="zin" aria-label="Zoom in">+</button><button id="zout" aria-label="Zoom out">&minus;</button></div>
 </div>
 <div class="followchip" id="followchip" hidden></div>
+<button class="compass" id="compass" title="Points from this phone to the device. Tap to make it bigger or smaller." hidden></button>
 <div class="replay" id="replay" hidden>
   <button class="play" id="play" aria-label="Replay the trail"></button>
   <div class="clock" id="clock"><b>--:--</b><span>&nbsp;</span></div>
@@ -1957,7 +1973,9 @@ function drawTrail(id, main){
         {permanent: true, direction: "right", offset: [14, 0], className: "stoplabel"});
     });
   }
-  const last = pts[pts.length-1];
+  // the path is smoothed; the bike itself stands on its newest real GPS fix, which is also what distances use
+  const fix = isGps(id) && !S.raw ? tr.points.findLast(p => p.lat != null && p.extra?.valid !== false) : null, end = pts[pts.length-1];
+  const last = fix && fix.ts >= end.ts ? fix : end;
   const ic = devIcon(id);
   const kind = isGps(id) ? "GPS" : "TAG";
   const hdg = last.course != null && (last.speed || 0) > 3 ? '<span class="hdg"></span>' : "";
@@ -2473,18 +2491,20 @@ function setFollow(id){
     $("#followstop").onclick = () => setFollow(null);
     followNow(true);
     goMap();
-    toast(isGps(id) ? "Live track on: the map follows the tracker and asks for new positions every 10 s." : "Live track on: the map follows the tag's newest report.", 4500);
+    // an old spot: ask the tracker once where it is now (over the internet, free, never by SMS)
+    if (isGps(id) && Date.now() / 1000 - (d.last_fix || 0) > 120) api(`/api/devices/${encodeURIComponent(id)}/locate`, {method:"POST"}).catch(() => {});
   } else chip.hidden = true;
+  setCompass(!!(S.follow && d));
   renderActions();
 }
 function followNow(zoom){
   if (!S.follow) return;
-  const d = S.devices.find(x => x.id === S.follow), p = d && (d.last?.lat != null ? d.last : bestPoint(d));
+  const d = S.devices.find(x => x.id === S.follow), p = d && (isGps(d.id) || d.last?.lat == null ? bestPoint(d) : d.last);
   if (!p) return;
   if (zoom) map.flyTo([p.lat, p.lon], Math.max(map.getZoom(), 17), {duration:.7});
   else map.panTo([p.lat, p.lon], {animate:true, duration:.6});
   const c = $("#followchip");
-  if (c && !c.hidden && d) c.firstChild.textContent = `Live: ${d.name}${p.speed != null ? ` · ${Math.round(p.speed)} km/h` : ""} · ${hm(p.ts)} `;
+  if (c && !c.hidden && d) c.firstChild.textContent = `Live: ${d.name}${p.ts === d.last?.ts && d.last.speed != null ? ` · ${Math.round(d.last.speed)} km/h` : ""} · ${hm(p.ts)} `;
 }
 $("#followbtn").onclick = () => setFollow(S.follow ? null : S.selected);
 $("#zin").onclick = () => map.zoomIn();
@@ -3054,6 +3074,32 @@ function bikeState(d){
   }
   return { key: "unknown", label: "No report yet", cls: "park", since: null };
 }
+/* Is the tracker connected to the internet right now? What is known: Traccar's own word, checked every
+   round, and when anything last came from it. Not known: why it is silent (switched off, flat battery or
+   no network), so it never says "off". Parked on its own battery the tracker drops the link between two
+   timed reports; that is normal and not shown as a fault (same limits as _watch_connection in gps.py). */
+const gpsHeard = d => Math.max(d.last_ts || 0, d.state?.ts || 0, d.security?.last_reply || 0, d.gps_heard || 0);
+function netState(d){
+  const now = Date.now() / 1000, heard = gpsHeard(d), t2 = +(d.config || {}).t2 || 0, was = heard ? `heard ${ago(heard)}` : "never heard";
+  if (now - (d.net_checked || 0) > 300) return {key: "unknown", label: "Can't check the tracker", sub: was,
+    why: "TagTrail's board is not getting an answer from the tracking server, so it can't tell if the tracker is connected."};
+  if (d.gps_status === "online") return {key: "online", label: "Tracker online", sub: was,
+    why: "The tracker is on and connected to the internet. The GPS can be asleep at the same time: that only saves battery while parked."};
+  if (heard && now - heard < (d.state?.source === "battery" ? 2 * t2 + 300 : t2 + 900)) return {key: "quiet", label: "Not connected now", sub: was,
+    why: `The tracker last reported ${ago(heard)}. ${t2 ? `Parked, it reports about every ${span(t2)} and may drop the internet in between, so this is normal.` : "A short break is normal."}`};
+  return {key: "silent", label: "Tracker not connected", sub: was,
+    why: "Nothing has come from the tracker for longer than normal. It may be switched off, out of battery, or have no network. TagTrail can't tell which."};
+}
+function netChip(d){
+  const n = netState(d);
+  return `<button type="button" class="netchip ${n.key}" data-net="${esc(d.id)}"><b>${n.label}</b> ${n.sub}</button>`;
+}
+document.addEventListener("click", e => {
+  const b = e.target.closest?.("[data-net]"), d = b && S.devices.find(x => x.id === b.dataset.net);
+  if (d) toast(netState(d).why, 9000);
+});
+setInterval(() => document.querySelectorAll("[data-net]").forEach(b => {        // "heard 5 min ago" keeps counting
+  const d = S.devices.find(x => x.id === b.dataset.net); if (d) b.outerHTML = netChip(d); }), 15000);
 function bikeStateBadge(d){
   const s = bikeState(d), g = (d.state || {}).gps;
   // a small GPS chip beside it: is the satellite receiver awake or asleep right now
@@ -3061,7 +3107,7 @@ function bikeStateBadge(d){
     g === "fixed" ? `<span class="gpschip on">GPS locked</span>` :
     g === "on" ? `<span class="gpschip searching">GPS searching</span>` :
     `<span class="gpschip sleep">GPS asleep</span>`;
-  return `<span class="bikestate ${s.cls}"><span class="bsdot"></span>${s.label}${s.since ? ` <b>since ${hm(s.since)}</b>` : ""}</span>${gps}`;
+  return `${netChip(d)}<span class="bikestate ${s.cls}"><span class="bsdot"></span>${s.label}${s.since ? ` <b>since ${hm(s.since)}</b>` : ""}</span>${gps}`;
 }
 
 function renderHero(){
@@ -3072,9 +3118,8 @@ function renderHero(){
   const age = d.last_ts ? Date.now()/1000 - d.last_ts : Infinity;
   const fresh = age <= 900 ? 1 : Math.max(0, 1 - Math.log(age/900) / Math.log(172800/900));
   const C = 2 * Math.PI * 29, place = d.last ? (d.last.semantic || placeAt(d.last)) : null;
-  const heard = Math.max(d.last_ts || 0, d.state?.ts || 0);
-  const line = isGps(d.id) && (d.last_fix || heard)
-    ? `${place ? `At <b>${esc(place)}</b> &middot; ` : ""}Located <b>${d.last_fix ? ago(d.last_fix) : "never"}</b> &middot; heard ${heard ? ago(heard) : "never"}`
+  const line = isGps(d.id) && (d.last_fix || gpsHeard(d))
+    ? `${place ? `At <b>${esc(place)}</b> &middot; ` : ""}Located <b>${d.last_fix ? ago(d.last_fix) : "never"}</b>`
     : d.last_ts
     ? (place ? t("At {0}, {1}", `<b>${esc(place)}</b>`, ago(d.last_ts)) : t("Last seen {0}", ago(d.last_ts)))
     : t("Waiting for the first report.") + (d.last_result ? " " + lastAnswer(d) + "." : "");
@@ -3125,9 +3170,8 @@ async function loadToday(d){
     // the engine change was seen in a STATUS# reply, after the last position that said otherwise
     if (stt0.acc != null && !!stt0.acc === bikeOn && (!bikeSince || (bikeOn ? n.last_off : n.last_on) > bikeSince)) bikeSince = stt0.ts;
     const age = d.last_ts ? Date.now()/1000 - d.last_ts : Infinity;
-    const devOn = d.gps_status === "online" || (d.gps_status !== "offline" && age < 600);
+    const net = netState(d);
     const stt = t.state || d.state || {};
-    const cut = stt.source === "battery";
     rows = `<div class="onoff">
       <div><span class="lamp ${bikeOn ? "on" : ""}"></span><b>Bike ${bikeOn ? "ON" : n.ignition === false ? "OFF" : "?"}</b>
         <span>${bikeSince ? `${bikeOn ? "since" : "off since"} ${hmOr(bikeSince)} (${ago(bikeSince)})` : "no change recorded yet"}</span></div>
@@ -3141,9 +3185,7 @@ async function loadToday(d){
                       : `${stt.volts != null ? stt.volts.toFixed(1) + " V" : ""}`} &middot; checked ${hm(stt.ts)}
             <button class="btn small" id="today-status" style="margin-left:4px">Check</button></span></div>`;
       })()}
-      <div><span class="lamp ${devOn ? "on" : "bad"}"></span><b>Device ${devOn ? "ON" : "OFF"}</b>
-        <span>${devOn ? `connected, heard ${ago(Math.max(d.last_ts || 0, stt.ts || 0))}`
-                       : d.last_ts ? `off since ${hmOr(d.last_ts)} (${ago(d.last_ts)})${cut ? ", power from the bike was lost" : ""}` : "never reported"}</span></div>
+      <div><span class="lamp ${{online: "on", silent: "bad"}[net.key] || ""}"></span><b>${net.label}</b><span>${net.sub}</span></div>
     </div>`;
   }
   box.hidden = false;
@@ -3443,8 +3485,7 @@ async function openDay(d, date){
    Connected?  Engine?  Bike battery?  Power to the tracker?  Plus the power-saving switch,
    because whether the GPS sleeps when parked decides what you will see after a theft. */
 function gpsStatus(d){
-  const p = d.last || {}, x = p.extra || {}, st = d.state || null, age = d.last_ts ? Date.now()/1000 - d.last_ts : Infinity;
-  const online = d.gps_status === "online" || (d.gps_status !== "offline" && age < 600);
+  const p = d.last || {}, x = p.extra || {}, st = d.state || null, net = netState(d);
   // Voltage and power source come from the tracker's STATUS# reply (it does not send them with
   // positions). A position-packet voltage is used only when a tracker happens to send one.
   const v = st?.volts ?? (typeof x.power === "number" ? x.power : null);
@@ -3452,7 +3493,7 @@ function gpsStatus(d){
   const src = st?.source || (typeof x.power === "number" ? (x.power > 9 ? "bike" : "battery") : null);
   const ign = x.ignition ?? (S.dayCache?.[d.id]?.data?.now?.ignition) ?? st?.acc;
   const chips = [
-    `<span class="${online ? "ok" : "bad"}">${online ? "Online" : "Offline"}</span>`,
+    `<span class="${{online: "ok", silent: "bad"}[net.key] || "off"}">${net.label}</span>`,
     ign === true ? `<span class="ok">Engine on</span>` : ign === false ? `<span class="off">Engine off</span>` : "",
     v != null && st?.source !== "battery" ? `<span class="${vCls}" title="Bike battery${st?.ts ? ", measured " + hm(st.ts) : ""}">${Number(v).toFixed(1)} V</span>` : "",
     src ? (() => {
@@ -4742,7 +4783,7 @@ $("#locate").onclick = () => {
 function devStatus(d){
   const now = Date.now() / 1000;
   if (isGps(d.id)) {
-    const heard = Math.max(d.last_ts || 0, d.state?.ts || 0, d.security?.last_reply || 0);
+    const heard = gpsHeard(d);
     const b = bikeState(d);
     if (b.cls === "alert") return {key: "alarm", label: "Moving while parked", c: "var(--signal)"};
     if (!heard) return {key: "offline", label: "No data yet", c: "var(--off)"};
@@ -4790,7 +4831,7 @@ function renderDevices(){
   if (!list.length) h += `<li class="empty" style="border:0;box-shadow:none;background:none">${all.length ? "No device in this group." : "No devices yet. Add a tag or a GPS tracker in Settings."}</li>`;
   for (const d of list) {
     const s = st[d.id], p = d.last, gps = isGps(d.id), x = p?.extra || {};
-    const heard = gps ? Math.max(d.last_ts || 0, d.state?.ts || 0) : d.last_ts;
+    const heard = gps ? gpsHeard(d) : d.last_ts;
     const place = p ? (p.semantic || placeAt(p)) : null;
     const kpi = gps
       ? `<b>${p?.speed != null ? Math.round(p.speed) : "-"}</b>km/h${x.power != null ? `<span>${Number(x.power).toFixed(1)} V</span>` : ""}`
@@ -5362,17 +5403,26 @@ function startMyLocation(){
   if (!("geolocation" in navigator) || S.meWatch != null) return;
   try {
     S.meWatch = navigator.geolocation.watchPosition(pos => {
-      const first = !S.me || S.me.src !== "gps";
-      S.me = {lat: pos.coords.latitude, lon: pos.coords.longitude, acc: pos.coords.accuracy, ts: Date.now() / 1000, src: "gps"};
+      const first = !S.me || S.me.src !== "gps", now = Date.now() / 1000;
+      // a rough Wi-Fi / mobile-tower position in between good GPS ones would make the distance jump
+      if (!first && now - S.me.ts < 15 && pos.coords.accuracy > 3 * Math.max(S.me.acc, 10)) return;
+      S.me = {lat: pos.coords.latitude, lon: pos.coords.longitude, acc: pos.coords.accuracy, ts: now, src: "gps",
+              course: pos.coords.speed > 1 ? pos.coords.heading : null};
       if (!S.meSent || Date.now() - S.meSent > 45000) {      // at most every 45 s
         S.meSent = Date.now();
         api("/api/me/location", {method: "POST", body: {lat: S.me.lat, lon: S.me.lon, acc: S.me.acc}}).catch(() => {});
       }
       S.meErr = null; drawMe(); updateDistances(first);
-    }, err => { S.meErr = err.message || "not allowed"; S.meWatch = null; updateDistances(); },
-    {enableHighAccuracy: true, maximumAge: 30000, timeout: 30000});
+    }, err => {                                                  // no GPS signal yet: the watch goes on by itself
+      S.meErr = err.message || "not allowed"; if (err.code === 1) S.meWatch = null; updateDistances(); },
+    {enableHighAccuracy: true, maximumAge: 5000, timeout: 30000});
   } catch(e) { S.meErr = e.message; }
 }
+/* back from another app: the phone may have moved, so measure again */
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden || S.meWatch == null) return;
+  navigator.geolocation.clearWatch(S.meWatch); S.meWatch = null; startMyLocation();
+});
 function mePoint(){
   if (S.me && S.me.src === "gps" && Date.now() / 1000 - S.me.ts < 900) return S.me;
   const id = S.settings.my_phone, d = id && S.devices.find(x => x.id === id && x.last?.lat != null);
@@ -5390,18 +5440,73 @@ function distFromMe(d){
   const me = mePoint(); if (!me || (me.src === "phone" && me.id === d.id)) return null;
   const p = bestPoint(d); if (!p || p.lat == null) return null;
   const m = hav(me, p), deg = bearing(me, p);
-  return {m, deg, txt: m < 30 ? "right here" : km(m), dir: m < 30 ? "" : DIRS[Math.round(deg / 45) % 8], src: me.src};
+  // both positions have an error; closer than that, the direction would only be a guess
+  const err = Math.hypot(me.acc || 20, p.radius || p.accuracy || 15), near = m <= Math.min(err, 100);
+  return {m, deg, err, near, ts: p.ts, txt: near ? `within ${km(Math.max(10, Math.ceil(err / 5) * 5))}` : km(m), dir: near ? "" : DIRS[Math.round(deg / 45) % 8], src: me.src};
 }
 const ARROW = deg => `<svg class="darrow" viewBox="0 0 24 24" style="transform:rotate(${Math.round(deg)}deg)"><path d="M12 3 19 20 12 16 5 20z" fill="currentColor"/></svg>`;
 function distBadge(d){
   const x = distFromMe(d); if (!x) return "";
-  return `<span class="medist" title="${x.src === "gps" ? "From this phone's GPS" : "From your phone's last Find Hub report"}">${x.dir ? ARROW(x.deg) : ""}<b>${x.txt}</b>${x.dir ? " " + x.dir : ""} from you</span>`;
+  return `<span class="medist" title="${x.src === "gps" ? "From this phone's GPS" : "From your phone's last Find Hub report"}">${x.dir ? ARROW(x.deg) : ""}<b>${x.txt}</b>${x.dir ? " " + x.dir : ""} ${x.near ? "of" : "from"} you${x.near ? "" : ` <small>&plusmn;${km(x.err)}</small>`}</span>`;
 }
 function updateDistances(){
   document.querySelectorAll("[data-dist]").forEach(el => {
     const d = S.devices.find(x => x.id === el.dataset.dist); el.innerHTML = d ? distBadge(d) : "";
   });
+  drawCompass();
 }
+
+/* ---------- compass: while Live track is on, an arrow that points from this phone to the device ----------
+   The phone's own compass turns it (deviceorientationabsolute). Without one, the direction you are
+   moving in is used, and standing still north is at the top. */
+const COMPASS = {on: false, x: 0, y: 0, at: 0, big: false};
+function onTurn(e){
+  if (e.alpha == null || !(e.absolute || e.type === "deviceorientationabsolute")) return;
+  const r = Math.PI / 180, [sa, ca, sb, cb, sg, cg] = [e.alpha, e.beta || 0, e.gamma || 0].flatMap(v => [Math.sin(v * r), Math.cos(v * r)]);
+  // the phone's axes on the ground (east, north): its right side, its top, and away from the back
+  const X = [ca * cg - sa * sb * sg, sa * cg + ca * sb * sg], Y = [-sa * cb, ca * cb], B = [-(ca * sg + sa * sb * cg), -(sa * sg - ca * sb * cg)];
+  const turn = screen.orientation?.angle ?? 0, up = turn === 90 ? X : turn === 270 ? X.map(v => -v) : turn === 180 ? Y.map(v => -v) : Y;
+  // held flat the top of the screen points the way, held upright the back does; the sum covers both
+  const hx = up[0] + B[0], hy = up[1] + B[1], n = Math.hypot(hx, hy);
+  if (n < .15) return;                                                 // screen facing down: no direction
+  const k = COMPASS.at ? .2 : 1;                                       // smooth out the sensor's trembling
+  COMPASS.x += (hx / n - COMPASS.x) * k; COMPASS.y += (hy / n - COMPASS.y) * k; COMPASS.at = Date.now();
+  if (!COMPASS.raf) COMPASS.raf = requestAnimationFrame(() => { COMPASS.raf = 0; drawCompass(); });
+}
+function heading(){
+  if (Date.now() - COMPASS.at < 5000) return {deg: (Math.atan2(COMPASS.x, COMPASS.y) * 180 / Math.PI + 360) % 360, src: "compass"};
+  if (S.me?.course != null && Date.now() / 1000 - S.me.ts < 10) return {deg: S.me.course, src: "moving"};
+  return {deg: 0, src: ""};
+}
+function setCompass(on){
+  if (on !== COMPASS.on) {
+    COMPASS.on = on; COMPASS.at = 0;
+    window[on ? "addEventListener" : "removeEventListener"]("deviceorientationabsolute", onTurn);
+  }
+  if (on) startMyLocation();
+  drawCompass();
+}
+function drawCompass(){
+  const box = $("#compass"), d = COMPASS.on && S.devices.find(x => x.id === S.follow);
+  box.hidden = !d; if (!d) return;
+  if (!box.firstChild) box.innerHTML = `<svg viewBox="0 0 120 120" aria-hidden="true"><g class="ring"><circle cx="60" cy="60" r="55"/>${
+      [...Array(24)].map((_, i) => `<path d="M60 7v${i % 6 ? 4 : 8}" transform="rotate(${i * 15} 60 60)"/>`).join("")}${
+      ["N", "E", "S", "W"].map((c, i) => `<text x="60" y="27" class="${c}" transform="rotate(${i * 90} 60 60)">${c}</text>`).join("")}</g>
+    <path class="ptr" d="M60 26 78 82 60 71 42 82z"/><circle class="here" cx="60" cy="60" r="16"/></svg><b></b><span></span><small></small>`;
+  const x = distFromMe(d), h = heading(), [dist, way, note] = box.querySelectorAll("b,span,small");
+  box.querySelector(".ring").setAttribute("transform", `rotate(${-h.deg} 60 60)`);
+  box.classList.toggle("near", !!x?.near); box.classList.toggle("wait", !x);
+  const put = (el, s) => { if (el.textContent !== s) el.textContent = s; };       // runs on every turn of the phone
+  if (!x) { put(dist, "Finding you"); put(way, S.meErr ? "Allow location for TagTrail" : "Waiting for this phone's GPS"); put(note, ""); return; }
+  const rel = (x.deg - h.deg + 360) % 360, off = rel > 180 ? 360 - rel : rel;
+  box.querySelector(".ptr").setAttribute("transform", `rotate(${rel} 60 60)`);
+  put(dist, x.near ? `Within ${km(Math.max(10, Math.ceil(x.err / 5) * 5))}` : km(x.m));
+  put(way, x.near ? "Look around you" : !h.src ? `${x.dir} · north is up` : off < 20 ? "Straight ahead" : off > 150 ? "Behind you" : rel < 180 ? "To your right" : "To your left");
+  const old = Date.now() / 1000 - x.ts;
+  put(note, `±${km(x.err)} · ${old > 120 ? span(old) + " old" : "live"}`);
+  box.classList.toggle("old", old > 600);
+}
+$("#compass").onclick = () => $("#compass").classList.toggle("big");
 let meLayer = null;
 function drawMe(){
   if (!S.me || S.me.src !== "gps") return;

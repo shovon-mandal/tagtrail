@@ -42,6 +42,8 @@ GPS trackers are read through a [Traccar](https://www.traccar.org/) server - the
 
 **Understand it**
 - Trail map for a day, 24 h, 3, 7 or 30 days or any range, with **replay** at 1x-16x.
+- **Compass**: while Live track is on, an arrow points from your phone to the device and turns as you turn, with the distance, its possible error, and how old the device's position is. Tap it to make it bigger. Without a compass in the phone, north is up.
+- **Tracker online or not**: a chip on the Monitor page says if the GPS tracker is connected to the internet and when it was last heard. Green: on and connected (the GPS itself may be asleep). Amber: not connected between two timed reports, normal while parked. Red: silent for longer than normal - switched off, flat or no network, TagTrail cannot tell which. Tap it for the reason.
 - **Insights**: distance per day for 30 days (tap a day to open it), weekly and monthly totals, and where the tag spends its time.
 - **Three ways to draw the path** (map layers button): **Road** shows a possible route along roads between reports, in its own half-transparent colour because it is a prediction. A route is only drawn when it passes strict checks (at most 1.6x the straight distance, both reports close to the road, a speed the tag could really have, reports less than 3 km apart); otherwise that step is shown as "path unknown" (OpenStreetMap routing, cached on the board), **Line** draws straight lines, **Points** draws no lines, only where the tag was with times, and every stop labelled with from - to and how long. During a replay only the travelled part is drawn.
 - **Trips** ("Home → KUET, 8.4 km in 38 min"), tap one to see only that trip, and a **heatmap** of where a tag spent the last 30 days.
