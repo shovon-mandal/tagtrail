@@ -334,7 +334,8 @@ def poll(c, tc=None, on_new=None):
         # Traccar's own status is more reliable than "did we just get a point":
         # a parked tracker with the engine off still reports, just rarely.
         if d.get("status"):
-            c.execute("UPDATE devices SET gps_status=? WHERE id=?", (d.get("status"), did))
+            c.execute("UPDATE devices SET gps_status=?, gps_heard=? WHERE id=?",
+                      (d.get("status"), min(_iso_ts(d.get("lastUpdate")) or 0, now) or None, did))
         total_new += len(new)
         if new and on_new:
             on_new(did, name, new)

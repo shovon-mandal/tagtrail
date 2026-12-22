@@ -268,6 +268,7 @@ def init():
         # GPS trackers (Traccar) live in the same tables as the tags
         for col, ddl in (("source", "TEXT NOT NULL DEFAULT 'tag'"),      # 'tag' | 'gps'
                          ("gps_status", "TEXT NOT NULL DEFAULT ''"),     # Traccar's own online/offline
+                         ("gps_heard", "INTEGER"),                       # when Traccar last got anything from it
                          ("phone", "TEXT NOT NULL DEFAULT ''"),          # the SIM in the tracker, for SMS commands
                          ("power_mode", "TEXT NOT NULL DEFAULT ''"),     # 'awake' | 'save' - last mode sent from TagTrail
                          ("state", "TEXT NOT NULL DEFAULT ''"),          # JSON: the tracker's last STATUS# reply, parsed
@@ -349,6 +350,10 @@ def list_devices(c):
         ORDER BY (d.source='gps') DESC, d.created_at          -- live trackers first, then the tags
     """).fetchall()
     out = []
+    try:                                         # when Traccar last told us who is connected
+        net_checked = int(float(get_status(c).get("conn_checked") or 0))
+    except ValueError:
+        net_checked = 0
     for r in rows:
         d = dict(r)
         last = c.execute("SELECT ts, lat, lon, accuracy, semantic, own_report, received_at, speed, course, extra "
@@ -356,10 +361,10 @@ def list_devices(c):
         d["last"] = _point(last) if last else None
         # the newest position the GPS itself marked as a fix (not an old spot or a tower guess)
         # newest first and stop at the first good one (MAX() read every point the device ever sent)
-        fix = c.execute("SELECT ts FROM points WHERE device_id=? AND lat IS NOT NULL "
+        fix = c.execute("SELECT ts, lat, lon, accuracy, extra FROM points WHERE device_id=? AND lat IS NOT NULL "
                         "AND (extra IS NULL OR extra NOT LIKE '%\"valid\":false%') ORDER BY ts DESC LIMIT 1",
                         (r["id"],)).fetchone()
-        d["last_fix"] = fix[0] if fix else None
+        d["last_fix"] = fix["ts"] if fix else None
         for k in ("state", "config"):
             try:
                 d[k] = json.loads(d[k]) if d.get(k) else None
@@ -367,9 +372,13 @@ def list_devices(c):
                 d[k] = None
         # best estimate from the latest reports (same rule as the UI); None when nothing in 6 h
         import analysis
-        d["estimate"] = analysis.best_estimate(get_points(c, r["id"], int(time.time()) - 6 * 3600)) if last else None
+        if d.get("source") == "gps" and fix:         # its last real fix, however old: a parked bike stays put
+            d["estimate"] = analysis.best_estimate([_point(fix)])
+        else:
+            d["estimate"] = analysis.best_estimate(get_points(c, r["id"], int(time.time()) - 6 * 3600)) if last else None
         if d.get("source") == "gps":
             d["security"] = _security(c, r["id"])
+            d["net_checked"] = net_checked
         out.append(d)
     return out
 

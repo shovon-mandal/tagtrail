@@ -149,7 +149,7 @@ def clean_track(points, stops, max_speed_kmh=120, max_accuracy_m=200, merge_m=15
     for p in pts:
         for st in stops:
             if st["start"] <= p["ts"] <= st["end"]:
-                p["lat"], p["lon"] = st["lat"], st["lon"]
+                p["lat"], p["lon"], p["_stop"] = st["lat"], st["lon"], True
                 break
 
     # 3. spikes, repeated until nothing changes (handles several outliers in a row)
@@ -187,8 +187,14 @@ def clean_track(points, stops, max_speed_kmh=120, max_accuracy_m=200, merge_m=15
             continue
         cl = dict(p, _n=1, ts_end=p["ts"])
         out.append(cl)
+    # a GPS tracker's path ends exactly where the bike is, not at the average of its last 150 m
+    end = pts[-1] if pts else None
+    if end and not end.get("_stop") and (end.get("extra") or {}).get("valid") and _dist(cl, end) > 10:
+        cl["ts_end"] = max(cl["ts"], min(cl["ts_end"], end["ts"] - 1))
+        out.append(dict(end, ts_end=end["ts"]))
     for c in out:
         c.pop("_n", None)
+        c.pop("_stop", None)
 
     # 5. gaps
     gap_s = gap_minutes * 60
@@ -209,10 +215,16 @@ BURST_S, BURST_M, BLE_M = 20 * 60, 400, 15
 def best_estimate(points):
     """A report is the finder phone's own GPS position (no Bluetooth distance is sent).
     Combine the latest burst of nearby reports, weighted by 1/accuracy^2.
-    Same rule as the web UI. Returns dict(lat, lon, radius, n, ts) or None."""
+    A GPS tracker is different: each fix is the bike's own position, so the newest real fix is
+    the answer. Averaging would pull a bike that has just been ridden back along its road.
+    Returns dict(lat, lon, radius, n, ts) or None."""
     pts = sorted(geo_points(points), key=lambda p: p["ts"])
     if not pts:
         return None
+    fixes = [p for p in pts if "valid" in (p.get("extra") or {})]
+    if fixes:
+        p = next((x for x in reversed(fixes) if x["extra"]["valid"] is not False), fixes[-1])
+        return {"lat": p["lat"], "lon": p["lon"], "radius": max(BLE_M, p.get("accuracy") or BLE_M), "n": 1, "ts": p["ts"]}
     last = pts[-1]
     burst = [p for p in pts if last["ts"] - p["ts"] <= BURST_S and _dist(p, last) <= BURST_M]
     sw = la = lo = 0.0
