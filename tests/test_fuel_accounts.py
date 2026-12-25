@@ -70,8 +70,30 @@ class Fuel(Base):
                 self.fill(c, days, odo, 10)
             self.fill(c, 5, 1900, 2)                              # after 100 km only 2 L more
             r = self.range(c, 1900)
-        self.assertTrue(r["topup"])
-        self.assertGreater(r["left_km"], 250)
+        self.assertEqual((r["carried_l"], r["kmpl"]), (7.5, 40.0))
+        self.assertEqual(r["left_km"], 380)
+
+    def test_any_amount_each_time(self):
+        """Random fills of 1-8 L at random levels: the km left must stay close to the truth."""
+        import random
+        rnd, off = random.Random(3), []
+        for _ in range(300):
+            tank, odo, log = 1.0, 1000, []
+            for i in range(20):
+                burn = rnd.uniform(.3, 1) * (tank - 1.0)              # refuels with 1 L or more in it
+                odo += round(burn * 42)
+                tank -= burn
+                put = round(rnd.uniform(1, min(8, 11 - tank)), 2)
+                log.append({"id": i, "cats": ["Fuel"], "date": f"2026-01-{i + 1:02d}", "at": i, "odo": odo,
+                            "litres": put, "cost": 0, "rate": None})
+                tank += put
+            with db.session() as c:
+                r = garage.fuel_range(c, log, {"now": odo, "has_gps": False})
+            off.append(r["left_km"] - (tank - 1.0) * 42)
+        off.sort(key=abs)
+        print("km off: half within", round(abs(off[150])), "| 90% within", round(abs(off[270])))
+        self.assertLess(abs(off[150]), 30)
+        self.assertLess(abs(off[270]), 70)
 
     def test_one_fill_says_what_is_missing(self):
         with db.session() as c:

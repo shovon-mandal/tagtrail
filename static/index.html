@@ -5817,7 +5817,7 @@ function fuelCard(R){
     <div class="fbig"><b>${kmf(Math.abs(R.left_km))}</b><span>${over ? "past the usual refuel point" : "left to ride"}</span></div>
     <div class="fbar" role="img" aria-label="${R.pct}% of this refuel left"><i style="width:${R.pct}%"></i></div>
     <p class="gsmall">${over ? "Refuel as soon as you can." : when ? `Refuel ${when}.` : ""}</p>
-    <div class="fcells">${since}${mil}${cell(`${R.left_l} <i>L</i>`, `left of this refuel<br>(about ${kmf(R.total_km)})`)}</div>
+    <div class="fcells">${since}${mil}${cell(`${R.left_l} <i>L</i>`, `fuel left${R.carried_l >= .3 ? `<br>(${R.carried_l} L was in the tank)` : ""}`)}</div>
     ${R.has_gps ? "" : `<p class="gsmall">No GPS tracker: update the odometer to keep this current.</p>`}
     ${add}</div>`;
 }
@@ -6006,7 +6006,7 @@ function openEntry(e, preset){
   const ALL = sm.categories.filter(c => c !== "Odometer");
   const label = c => c === "Paid - Hero - Servicing Center" ? "Hero (paid)" : c === "Hero - Servicing Center" ? "Hero (free)" : c === "JoyRide Card-Service" ? "JoyRide service" : c;
   const val = {date: e?.date || todayIso(), cost: e?.cost ?? "", odo: e?.odo ?? (isNew && sm.odo.now ? sm.odo.now : ""),
-               rate: e?.rate ?? (isNew ? sm.fuel.rate ?? "" : ""), litres: e?.litres ?? "", full: e ? !!e.full : true,
+               rate: e?.rate ?? (isNew ? sm.fuel.rate ?? "" : ""), litres: e?.litres ?? "", full: e ? !!e.full : false,
                next: e?.next_date || "", note: e?.note || "", link: e?.link || ""};
   const oilRule = G.rules.find(r => r.match === "Engine Oil");
   val.oilkm = oilRule?.every_km || ""; val.oildays = oilRule?.every_days || "";
@@ -6030,7 +6030,7 @@ function openEntry(e, preset){
       <div class="gprev" id="ge-prev"></div>
       ${fuel ? `<div class="g2"><label>Price per litre<input type="number" id="ge-rate" inputmode="decimal" step="any" value="${esc(val.rate)}"></label>
         <label>Litres <span id="ge-lhint"></span><input type="number" id="ge-lit" inputmode="decimal" step="any" value="${esc(val.litres)}" placeholder="cost / price"></label></div>
-        <label class="chk"><input type="checkbox" class="tgl" id="ge-full" ${val.full ? "checked" : ""}> Filled to full (gives the most exact mileage)</label>` : ""}
+        <label class="chk"><input type="checkbox" class="tgl" id="ge-full" ${val.full ? "checked" : ""}> Filled to full (only if the tank is really full)</label>` : ""}
       ${cats.has("Engine Oil") ? `<div class="goil"><b>${gi("oil")} Change the oil every</b>
         <div class="g2"><label><span>km</span><input type="number" id="ge-oilkm" inputmode="numeric" min="0" step="100" value="${esc(val.oilkm)}" placeholder="2000"></label>
           <label><span>or days (optional)</span><input type="number" id="ge-oildays" inputmode="numeric" min="0" value="${esc(val.oildays)}" placeholder="-"></label></div>

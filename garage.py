@@ -645,58 +645,70 @@ def odometer(c):
 
 
 # ---------------------------------------------------------------- fuel: how far to the next refuel
-def fuel_range(c, log, odo):
-    """Km driven since the last refuel and km left until the next one.
+def _fuel_line(run):
+    """(km/L, litres in the tank just before the last fill) from fills of any size.
 
-    km/L  = distance over the last few fills / the fuel burnt on it (steadier than one fill)
-    range = fuel put in last time x km/L - the owner refuels at about the same level each time, so
-            that is where the next refuel falls. A top-up (less than half of the previous fill used)
-            adds what was still left of that one.
+    How full the tank was at each fill is unknown, but the fuel burnt up to a fill can never be more
+    than what went in before it. So the straight line 'litres burnt by km' must stay under the points
+    (odometer, litres put in before this fill), and it touches them where the tank was lowest. That
+    line is one edge of the lower hull; its slope is the mileage and the gap above it is the fuel that
+    was still there, counted from the lowest level the owner refuels at."""
+    pts, put = [], 0.0
+    for e in run:
+        pts.append((e["odo"], put))
+        put += e["litres"] or 0
+    hull = []
+    for p in pts:
+        while len(hull) >= 2 and (hull[-1][0] - hull[-2][0]) * (p[1] - hull[-2][1]) <= \
+                (hull[-1][1] - hull[-2][1]) * (p[0] - hull[-2][0]):
+            hull.pop()
+        hull.append(p)
+    mid = sum(x for x, _ in pts) / len(pts)
+    (x1, y1), (x2, y2) = next((q for q in zip(hull, hull[1:]) if q[0][0] <= mid <= q[1][0]), (hull[0], hull[-1]))
+    if x2 <= x1 or y2 <= y1:
+        return None, 0.0
+    slope = (y2 - y1) / (x2 - x1)
+    return 1 / slope, max(0.0, pts[-1][1] - (y1 + slope * (pts[-1][0] - x1)))
+
+
+def fuel_range(c, log, odo):
+    """Km driven since the last refuel and km left until the next one, whatever amount is put in.
+
+    fuel now = what was still in the tank at the last refuel + what was added - km since / (km/L),
+    counted from the lowest level the owner usually refuels at (_fuel_line).
     `log` is oldest first. None when there is no fuel entry at all; `need` says what is missing."""
     fills = [e for e in log if "Fuel" in e["cats"]]
     if not fills:
         return None
     last = max(fills, key=lambda e: (e["date"], e["at"] or 0, e["id"]))
-    with_odo = sorted((e for e in fills if e["odo"]), key=lambda e: (e["odo"], e["date"], e["id"]))
     out = {"date": last["date"], "odo": last["odo"], "used_km": None, "left_km": None, "total_km": None, "kmpl": None,
            "left_l": None, "pct": None, "next_odo": None, "next_date": None, "status": "unknown", "need": None,
-           "has_gps": odo["has_gps"], "topup": False}
+           "has_gps": odo["has_gps"], "carried_l": 0.0}
     if last["odo"] and odo["now"] is not None:
         out["used_km"] = max(0, round(odo["now"] - last["odo"]))
     elif odo["has_gps"]:                      # the odometer was not written at the pump: GPS km since then
         out["used_km"] = round(_gps_km_since(c, gps_device(c), last["at"] or _at_for(last["date"])))
+        if odo["now"] is not None:
+            last = {**last, "odo": odo["now"] - out["used_km"]}
+    rate = next((e["rate"] for e in reversed(fills) if e.get("rate")), None)
+    litres = last["litres"] or (last["cost"] / rate if last["cost"] and rate else None)
 
-    # the newest run of fills that all have litres
-    run = []
-    for e in reversed(with_odo):
-        if e is not with_odo[-1] and not e["litres"]:
+    # the newest fills in a row that have both odometer and litres, the last one at the end
+    run = [last] if last["odo"] else []
+    for e in sorted((e for e in fills if e["id"] != last["id"]), key=lambda e: (e["date"], e["at"] or 0, e["id"]), reverse=True):
+        if not run or not e["odo"] or not e["litres"] or e["odo"] > run[0]["odo"] or len(run) == 20:
             break
         run.insert(0, e)
-        if len(run) == 7:
-            break
-    if len(run) >= 2:
-        burnt = sum(e["litres"] for e in run[:-1])
-        v = (run[-1]["odo"] - run[0]["odo"]) / burnt if burnt else 0
-        if 10 <= v <= 120:
-            out["kmpl"] = round(v, 1)
-    if out["kmpl"] is None:
+    kmpl, left = _fuel_line(run) if len(run) >= 2 else (None, 0.0)
+    if not kmpl or not 10 <= kmpl <= 120:
         out["need"] = "mileage"               # needs two fills with odometer and litres
         return out
-    kmpl = out["kmpl"]
-    rate = next((e["rate"] for e in reversed(with_odo) if e.get("rate")), None)
-    litres = last["litres"] or (last["cost"] / rate if last["cost"] and rate else None)
+    out["kmpl"] = round(kmpl, 1)
     if not litres:
         out["need"] = "litres"
         return out
-    tank, prev = 0.0, None                    # litres "to use" right after each fill
-    for e in run if last in run else []:
-        put = litres if e is last else e["litres"]
-        left = tank - (e["odo"] - prev["odo"]) / kmpl if prev else 0.0
-        out["topup"] = bool(prev) and left > tank / 2
-        tank = put + (left if out["topup"] else 0.0)
-        prev = e
-    tank = tank or litres
-    out["total_km"] = round(tank * kmpl)
+    out["carried_l"] = round(left, 1)
+    out["total_km"] = round((left + litres) * kmpl)
     if out["used_km"] is None:
         out["need"] = "odometer"
         return out
@@ -706,7 +718,7 @@ def fuel_range(c, log, odo):
     if odo["now"] is not None:
         out["next_odo"] = odo["now"] + out["left_km"]
     out["status"] = ("due" if out["left_km"] <= 10 else
-                     "soon" if out["left_km"] <= max(40, out["total_km"] * 0.2) else "ok")
+                     "soon" if out["left_km"] <= max(40, min(80, out["total_km"] * 0.2)) else "ok")
     # at the pace of the last two weeks, on which day?
     since = (_today() - datetime.timedelta(days=14)).isoformat()
     n, km = c.execute("SELECT COUNT(*), COALESCE(SUM(km),0) FROM garage_km WHERE day >= ?", (since,)).fetchone()
