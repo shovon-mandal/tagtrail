@@ -330,6 +330,13 @@ def api_account_tool():
                     headers={"Content-Disposition": "attachment; filename=tagtrail-login.zip"})
 
 
+@app.get("/api/manual")
+@protected
+def api_manual():
+    """The owner's manual (pictures of every page), opened from Me > Help and how to."""
+    return send_from_directory(os.path.join(HERE, "docs"), "TagTrail-manual.pdf", mimetype="application/pdf", max_age=0)
+
+
 @app.get("/api/glance")
 @protected
 def api_glance():

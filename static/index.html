@@ -431,7 +431,7 @@ input.tgl::after{content:"";position:absolute;top:3px;left:3px;width:20px;height
 input.tgl:checked{background:var(--river)} input.tgl:checked::after{left:21px}
 
 /* ---------- glance, emergency, offline ---------- */
-body:not(.navall) .appnav .navx{display:none!important}
+body:not(.navall) .appnav .navx,.appnav [data-tab="docs"]{display:none!important}
 body:not(.navall) nav.tabs.appnav button span{font-size:11.5px}
 #panel[data-sub="reports"] #tab-reports .pghead h2,#panel[data-sub="docs"] #tab-docs .pghead h2{display:none}
 .glsay{display:flex;align-items:center;gap:7px;font-size:15px;font-weight:600;color:var(--ink);line-height:1.3} .glsay i{flex:none;width:9px;height:9px;border-radius:50%;background:var(--park)}
@@ -439,6 +439,9 @@ body:not(.navall) nav.tabs.appnav button span{font-size:11.5px}
 .glsub{display:block;font-size:13px;color:var(--ink-2);margin:0 0 3px 16px} .glsub:empty{display:none}
 .gltiles{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:8px 16px 10px}
 #hero #bikestate:has(.glsay){display:flex;flex-direction:column;align-items:flex-start;gap:2px} .gltiles[hidden]{display:none}
+.docbtn{display:flex;align-items:center;gap:11px;width:calc(100% - 32px);margin:0 16px 10px;padding:8px 12px 8px 9px;border:1.5px solid color-mix(in srgb,var(--river) 45%,transparent);border-radius:13px;background:color-mix(in srgb,var(--river) 11%,var(--surface));color:var(--ink);font:inherit;text-align:left;cursor:pointer}
+.docbtn .di{flex:none;width:34px;height:34px;border-radius:10px;display:grid;place-items:center;background:var(--river);color:#fff} .docbtn .di svg{width:19px;height:19px} .docbtn .dt{flex:1;min-width:0} .docbtn b{display:block;font-size:15px} .docbtn small{font-size:12px;color:var(--ink-2)} .docbtn .chev{font-size:22px;line-height:1;color:var(--river)}
+#panel:not([data-tab="trail"]) .docbtn{display:none}
 .gltiles button{border:1px solid var(--line);background:var(--surface);border-radius:12px;padding:8px 6px;min-width:0;text-align:center;font:inherit;color:var(--ink);cursor:pointer}
 .gltiles b{display:block;font-size:15px;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis} .gltiles span{font-size:11.5px;color:var(--ink-2)}
 #panel:not([data-tab="trail"]) .gltiles{display:none}
@@ -457,12 +460,12 @@ body.is-off #topbar,body.is-off #mapfab,body.is-off #compass{margin-top:var(--of
 .gform .g2{align-items:end}
 .fcard .frefuel{width:100%;justify-content:center;min-height:46px;font-weight:700} .frefuel small{font-weight:500;opacity:.85}
 .jcl{list-style:none;margin:10px 0 0;padding:0} .jcl li{display:flex;gap:12px;padding:12px 0;border-top:1px solid var(--line)}
-.jcp{flex:none;width:92px;height:70px;border-radius:10px;overflow:hidden;border:1px solid var(--line);background:var(--mist);padding:0;display:grid;place-items:center;cursor:pointer;color:var(--ink-2);font:inherit} .jcp img{width:100%;height:100%;object-fit:cover} .jcp.none{border-style:dashed;align-content:center;gap:2px}
+.jcp.none svg{width:22px;height:22px;object-fit:none} .jcp{flex:none;width:92px;height:70px;border-radius:10px;overflow:hidden;border:1px solid var(--line);background:var(--mist);padding:0;display:grid;place-items:center;cursor:pointer;color:var(--ink-2);font:inherit} .jcp img{width:100%;height:100%;object-fit:cover} .jcp.none{border-style:dashed;align-content:center;gap:2px}
 .jct{flex:1;min-width:0} .jct b{display:block} .jct small,.jcp small{display:block;font-size:12px;color:var(--ink-2)}
-.gtop h3{display:flex;justify-content:flex-start!important;align-items:center;gap:8px;margin:0 0 6px;font-size:16px} .gtop h3 svg{width:20px;height:20px} .gtop.ok h3{color:#15803d} .gtop.soon h3{color:#b45309} .gtop.due h3{color:var(--signal)}
-.gtop ul{list-style:none;margin:0;padding:0} .gtop li{border-top:1px solid var(--line)} .gtop button{display:flex;align-items:center;gap:9px;width:100%;min-height:42px;padding:6px 0;border:0;background:none;font:inherit;color:var(--ink);text-align:left;cursor:pointer}
-.gtop .mi{flex:none;width:20px;color:var(--ink-2)} .gtop .mi svg{width:18px;height:18px;display:block} .gtop b{flex:none;max-width:45%;font-size:14px} .gtx{flex:1;min-width:0;text-align:right;font-size:13px;color:var(--ink-2)}
-.gtop i{flex:none;min-width:42px;text-align:center;font-style:normal;font-size:11.5px;font-weight:700;border-radius:99px;padding:3px 8px;background:var(--mist);color:var(--ink-2)} .gtop i.ok{background:color-mix(in srgb,#16a34a 14%,transparent);color:#15803d} .gtop i.soon{background:color-mix(in srgb,#e08a00 16%,transparent);color:#b45309} .gtop i.due{background:color-mix(in srgb,var(--signal) 14%,transparent);color:var(--signal)}
+.duec h3{display:flex;justify-content:flex-start!important;align-items:center;gap:8px;margin:0 0 6px;font-size:16px} .duec h3 svg{width:20px;height:20px} .duec.ok h3{color:#15803d} .duec.soon h3{color:#b45309} .duec.due h3{color:var(--signal)}
+.duec ul{list-style:none;margin:0;padding:0} .duec li{border-top:1px solid var(--line)} .duec button{display:flex;align-items:center;gap:9px;width:100%;min-height:42px;padding:6px 0;border:0;background:none;font:inherit;color:var(--ink);text-align:left;cursor:pointer}
+.duec .mi{flex:none;width:20px;color:var(--ink-2)} .duec .mi svg{width:18px;height:18px;display:block} .duec b{flex:none;max-width:45%;font-size:14px} .gtx{flex:1;min-width:0;text-align:right;font-size:13px;color:var(--ink-2)}
+.duec i{flex:none;min-width:42px;text-align:center;font-style:normal;font-size:11.5px;font-weight:700;border-radius:99px;padding:3px 8px;background:var(--mist);color:var(--ink-2)} .duec i.ok{background:color-mix(in srgb,#16a34a 14%,transparent);color:#15803d} .duec i.soon{background:color-mix(in srgb,#e08a00 16%,transparent);color:#b45309} .duec i.due{background:color-mix(in srgb,var(--signal) 14%,transparent);color:var(--signal)}
 .ffacts{list-style:none;margin:10px 0 12px;padding:0} .ffacts li{display:flex;align-items:center;gap:11px;padding:9px 0;border-top:1px solid var(--line)}
 .ffacts .mi{flex:none;width:34px;height:34px;border-radius:10px;display:grid;place-items:center;color:var(--mc);background:color-mix(in srgb,var(--mc) 13%,transparent)} .ffacts .mi svg{width:19px;height:19px}
 .ffacts .mt{flex:1;min-width:0} .ffacts .mt b{display:block;font-size:14px;font-weight:600} .ffacts .mt span{font-size:12px;color:var(--ink-2)} .ffacts .fv{flex:none;font-family:var(--display);font-size:17px;font-variant-numeric:tabular-nums}
@@ -534,6 +537,12 @@ body.is-off #topbar,body.is-off #mapfab,body.is-off #compass{margin-top:var(--of
 .gfcard .row{gap:4px;flex-wrap:wrap} .gfcard .btn{padding:3px 8px;font-size:11.5px;display:inline-flex;align-items:center} .gfcard .btn svg{width:13px;height:13px}
 .gthumb{display:flex;align-items:center;justify-content:center;height:96px;border-radius:10px;background:var(--mist);overflow:hidden;color:var(--ink-2)}
 .gthumb img{width:100%;height:100%;object-fit:cover} .gthumb svg{width:34px;height:34px}
+.howbtn{display:inline-flex;align-items:center;gap:5px;flex:none;border:0;background:color-mix(in srgb,var(--river) 10%,transparent);color:var(--river);font-family:inherit;font-weight:600;font-size:12.5px;line-height:1;padding:7px 11px 7px 8px;border-radius:99px;cursor:pointer} .howbtn svg{width:16px;height:16px}
+.dlg-h .howbtn{margin-left:auto;margin-right:8px} .ftop .howbtn{margin-left:10px;margin-right:auto} .emhead .howbtn{float:right} .howrow{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+.howwhere{display:flex;align-items:center;gap:7px;margin:0 0 8px;font-size:13.5px;color:var(--ink-2)} .howwhere svg{width:16px;height:16px} .howneed{margin:0 0 14px;padding:10px 12px;border-radius:12px;background:var(--mist);font-size:13.5px;line-height:1.5}
+.howsteps{list-style:none;margin:0;padding:0} .howsteps li{display:flex;gap:12px;padding-bottom:16px} .howsteps li>div{flex:1;min-width:0;padding-top:4px} .howsteps li>div>b{font-size:15px} .howsteps p{margin:3px 0 0;font-size:13.5px;line-height:1.5;color:var(--ink-2)} .howsteps p b{color:var(--ink)} .howsteps code,.howq code{background:var(--mist);padding:1px 5px;border-radius:5px;font-size:12px;overflow-wrap:anywhere;color:var(--ink)}
+.hown{flex:none;width:30px;height:30px;border-radius:50%;border:2px solid var(--river);background:none;color:var(--river);display:grid;place-items:center;cursor:pointer;font:700 14px/1 var(--display);padding:0} .hown svg{width:16px;height:16px;display:none} .hown[aria-pressed=true]{background:var(--ok);border-color:var(--ok);color:#fff} .hown[aria-pressed=true] b{display:none} .hown[aria-pressed=true] svg{display:block}
+.howh{margin:4px 0 6px;font-size:15px} .howq{margin:0 0 10px;font-size:13.5px;line-height:1.5}
 .gsteps{font-size:12.5px;color:var(--ink-2);padding-left:18px;margin:6px 0} .gsteps li{margin:3px 0} .gsteps code{background:var(--mist);padding:1px 5px;border-radius:5px;font-size:12px}
 .gempty{text-align:center;padding:26px 16px} .gempty>svg{width:44px;height:44px;color:var(--river)} .gempty h3{font-family:var(--display);margin:8px 0 4px} .gempty p{color:var(--ink-2);font-size:13.5px}
 .gempty .btn{display:inline-flex;align-items:center;gap:6px}
@@ -1542,7 +1551,7 @@ body.replaying .nowicon.mine{opacity:.35}
 .godobox{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;background:var(--mist);border-radius:14px;padding:10px}
 .godobox div{display:flex;flex-direction:column;gap:1px;min-width:0} .godobox small{font-size:11px;color:var(--ink-2);font-weight:600}
 .godobox b{font-size:16px;font-weight:750} .godobox span{font-size:11px;color:var(--ink-2)}
-.glinkbtn{border:0;background:none;color:var(--river);font:600 12px/1 inherit;padding:6px 0 0;cursor:pointer}
+.glinkbtn{border:0;background:none;color:var(--river);font-family:inherit;font-weight:600;font-size:12.5px;line-height:1;padding:8px 0 4px;cursor:pointer}
 
 /* ---- calendar: weeks with totals, selection, play bar ---- */
 .cal.calw{grid-template-columns:repeat(7,minmax(0,1fr)) 40px}
@@ -1642,6 +1651,7 @@ body.replaying .nowicon.mine{opacity:.35}
 <dialog class="sheet" id="dlg"></dialog>
 <dialog class="sheet" id="ask" style="width:min(400px,92vw)"></dialog>
 <dialog id="viewer" aria-label="Document"></dialog>
+<dialog class="sheet" id="howto"></dialog>
 <aside id="panel" aria-label="TagTrail" data-tab="trail">
   <button class="handle" id="handle" aria-label="Resize panel"><span id="peekline"></span></button>
   <div class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M5 25 C11 25 9 9 17 9 S23 21 27 7" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-dasharray="1 5.5"/><circle cx="27" cy="7" r="4" fill="#d1495b"/><circle cx="5" cy="25" r="3" fill="currentColor"/></svg>TagTrail</div>
@@ -1669,6 +1679,7 @@ body.replaying .nowicon.mine{opacity:.35}
 
   <div class="head hero" id="hero"></div>
   <div class="gltiles" id="gltiles" hidden></div>
+  <button type="button" class="docbtn" id="docbtn"><span class="di"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/></svg></span><span class="dt"><b>Documents</b><small>Tax token, registration, licence</small></span><span class="chev">&rsaquo;</span></button>
   <div class="addrline" id="addrline"></div>
   <div class="statusstrip" id="statusstrip"></div>
   <div class="facts" id="facts"></div>
@@ -2795,7 +2806,7 @@ async function openTracker(d){
       const href = phone ? `sms:${encodeURIComponent(phone)}?body=${encodeURIComponent(x.text)}` : null;
       return `<li><div class="row" style="gap:8px;align-items:flex-start">
         <div style="flex:1;min-width:0"><b>${esc(x.label)}</b>
-          <div class="note" style="margin:1px 0 0"><code>${esc(x.text)}</code>${x.note ? " &middot; " + esc(x.note) : ""}</div></div>
+          <div class="note" style="margin:1px 0 0"><code style="overflow-wrap:anywhere">${esc(x.text)}</code>${x.note ? " &middot; " + esc(x.note) : ""}</div></div>
         <span class="row" style="gap:5px;flex:none">
           <button class="btn small primary" data-send="${esc(x.text)}" data-label="${esc(x.label)}">Send</button>
           ${href ? `<button class="btn small" data-sms="${esc(x.text)}" data-label="${esc(x.label)}" title="Send by SMS">SMS</button>` : `<button class="btn small" data-copy="${esc(x.text)}">Copy</button>`}
@@ -4383,7 +4394,7 @@ function renderSettings(){
 
   <section class="card"><h3>Extra items</h3>
     <p class="note" style="margin:0 0 10px">Hidden because another screen already shows the same. Nothing is deleted; switch on what you want back.</p>
-    ${[["nav_all", "Reports and Documents in the bottom menu", "Otherwise they are in Me."],
+    ${[["nav_all", "Reports in the bottom menu", "Otherwise it is in Me."],
        ["me_links", "Playback in Me", "Also on Monitor and the Devices page."],
        ["me_alerts", "Alert history in Me", "The same as the Alerts tab."],
        ["last_fuel", "Last fuel box in Garage", "The Fuel card shows it."],
@@ -4456,6 +4467,7 @@ function renderSettings(){
   </section>
 
   <section class="card"><h3>Devices</h3>
+    <div class="howrow">${howBtn("tag", "Add a tag")}${howBtn("gps", "Add a GPS tracker")}</div>
     <ul class="list">${S.devices.map(d => `<li data-id="${esc(d.id)}"><div class="row">
         <input type="color" value="${d.color}" data-d="color" aria-label="Color" style="width:38px;height:32px;padding:0;border:0;background:none;flex:none">
         <input type="text" value="${esc(d.name)}" data-d="name" aria-label="Tag name">
@@ -4472,6 +4484,7 @@ function renderSettings(){
   <section class="card" id="s-archived" hidden></section>
 
   <section class="card"><h3>GPS server</h3>
+    <div class="howrow">${howBtn("gps", "How to add a GPS tracker")}</div>
     <p class="note" style="margin:0 0 10px">Where TagTrail reads your GPS tracker from: a <a href="https://www.traccar.org/" target="_blank" rel="noopener">Traccar</a> server that the tracker sends to.</p>
     <label class="field"><div class="lbl"><b>Collect GPS trackers</b><span>Ask Traccar for new positions in the background.</span></div><input type="checkbox" class="tgl" data-s="traccar_enabled" ${s.traccar_enabled === "1" ? "checked" : ""}></label>
     <div class="field wide"><div class="lbl"><b>Server address</b><span>The same address you log in to in a browser.</span></div><input type="url" data-s="traccar_url" value="${esc(s.traccar_url || "")}" placeholder="https://demo.traccar.org"></div>
@@ -4774,9 +4787,9 @@ function healthChecks(){
   // GPS trackers (Traccar)
   const gp = h.gps || {};
   if (gp.enabled) {
-    if (!gp.configured) out.push({level:"warn", title:"GPS trackers", detail:"Switched on, but the Traccar email is missing.", fix:"Settings, GPS trackers: fill in the server address and your Traccar email, then press Test connection."});
-    else if (gp.last_error) out.push({level:"bad", title:"GPS trackers", detail:"Traccar: " + esc(gp.last_error), fix:"Settings, GPS trackers: press Test connection to see what the server says."});
-    else if (!gp.last_run) out.push({level:"warn", title:"GPS trackers", detail:"Switched on, but nothing has been fetched yet.", fix:"Settings, GPS trackers: press Fetch now. If it stays like this, press \"Restart tracking\" below."});
+    if (!gp.configured) out.push({level:"warn", title:"GPS trackers", detail:"Switched on, but the Traccar email is missing.", fix:"Settings, GPS server: fill in the server address and your Traccar email, then press Test connection."});
+    else if (gp.last_error) out.push({level:"bad", title:"GPS trackers", detail:"Traccar: " + esc(gp.last_error), fix:"Settings, GPS server: press Test connection to see what the server says."});
+    else if (!gp.last_run) out.push({level:"warn", title:"GPS trackers", detail:"Switched on, but nothing has been fetched yet.", fix:"Settings, GPS server: press Fetch now. If it stays like this, press \"Restart tracking\" below."});
     else out.push({level:"ok", title:"GPS trackers", detail:`${gp.devices} tracker(s) from ${esc(gp.url)}, last fetched ${ago(gp.last_run)}.`});
   }
   // tags
@@ -4967,6 +4980,7 @@ function renderDevices(){
       </div></li>`;
   }
   h += `</ul><div class="addrow"><button class="btn" id="dv-manage">${t("Add / manage devices")}</button><button class="btn" id="dv-accounts">Google accounts</button><button class="btn" id="dv-refresh">Refresh all</button></div>
+    <div class="howrow">${howBtn("tag", "Add a tag")}${howBtn("gps", "Add a GPS tracker")}${howBtn("account", "Another Google account")}</div>
     ${S.devices.some(d => d.hidden) ? `<p class="note">${S.devices.filter(d => d.hidden).length} hidden device(s) - show them in Settings.</p>` : ""}`;
   pane.innerHTML = h;
   const dq = $("#dq"); if (dq) dq.oninput = () => { S.devQuery = dq.value; const pos = dq.selectionStart; renderDevices(); const n = $("#dq"); n.focus(); n.setSelectionRange(pos, pos); };
@@ -5009,7 +5023,7 @@ async function openAccounts(){
   let login = null;
   const state = a => a.error ? `<b style="color:var(--signal)">${esc(a.error)}</b>` : a.last_run ? `Last check ${ago(a.last_run)}` : "Starting, this takes about a minute";
   const draw = () => {
-    dlg.innerHTML = `<div class="dlg-h"><h2>Google accounts</h2><button class="close" id="ac-x" aria-label="Close">&times;</button></div>
+    dlg.innerHTML = `<div class="dlg-h"><h2>Google accounts</h2>${howBtn("account")}<button class="close" id="ac-x" aria-label="Close">&times;</button></div>
       <div class="dlg-b">
         <ul class="list">${list.map(a => `<li><div class="row" style="justify-content:space-between;gap:10px;align-items:flex-start">
           <span style="min-width:0"><b>${esc(a.label || a.email || "Main account")}</b>${a.main ? ` <span class="kindchip tag" style="--c:var(--river)">MAIN</span>` : ""}
@@ -5281,10 +5295,10 @@ function renderMe(){
       <div><h2>TagTrail</h2><p>Your own tracking server${S.version?.commit ? ` · version ${esc(S.version.commit)}` : ""}</p></div></div>
     <div class="mestats"><div><b>${devs.length}</b><span>devices</span></div><div><b>${online}</b><span>online</span></div><div><b>${S.unseen || 0}</b><span>new alerts</span></div></div>
     ${gpsDev ? `<button class="emrow" id="me-emerg"><span class="mi">${ui("warn")}</span><span class="mt"><b>Emergency</b><span>Bike stolen or missing? Everything you need in one place</span></span><span class="chev">›</span></button>` : ""}
-    ${document.body.classList.contains("navall") ? "" : `<div class="megroup"><h4>Records</h4><ul>
-      ${row("me-reports", "chart", "#0891b2", "Reports", "Distance, trips, speed, parking, battery")}
+    <div class="megroup"><h4>Records</h4><ul>
+      ${document.body.classList.contains("navall") ? "" : row("me-reports", "chart", "#0891b2", "Reports", "Distance, trips, speed, parking, battery")}
       ${row("me-docs", "list", "#16a34a", "Documents", "Tax token, registration, licence")}
-    </ul></div>`}
+    </ul></div>
     <div class="megroup"><h4>Tracking</h4><ul>
       ${row("me-places", "fence", "#1d64f2", "Places & geofences", `${S.places.length} place${S.places.length === 1 ? "" : "s"}${alertsOn ? `, ${alertsOn} with enter / exit alert` : ""}`)}
       ${extraOn("me_links") ? row("me-play", "play", "#7c3aed", "Playback", "Replay any trip or time on the map") : ""}
@@ -5302,6 +5316,7 @@ function renderMe(){
                   : `Off${S.meErr ? " - location not allowed here" : ""}. Allow location, or mark your phone in Settings`; })(), mePoint() ? "On" : "Set up")}
     </ul></div>
     <div class="megroup"><h4>System</h4><ul>
+      ${row("me-help", "info", "#1d64f2", "Help and how to", "New tag, GPS tracker, Google account, Drive, manual")}
       ${row("me-system", "pulse", bad ? "#e5484d" : "#16a34a", "System health", lvl ? (lvl === "ok" ? "Everything is working" : "Something needs a look") : "Board, trackers, storage")}
       ${row("me-settings", "gear", "#475569", "Settings", "Alerts, devices, GPS server, theme, backup")}
     </ul></div>`;
@@ -5317,6 +5332,7 @@ function renderMe(){
   $("#me-sound").onchange = async e => { await setTheftSound(e.target.checked); renderMe(); };
   go("me-loc", () => { startMyLocation(); if (!mePoint()) openSettings("Devices"); else toast("Distances are measured from " + (mePoint().src === "gps" ? "this phone's GPS" : "your phone's last Find Hub report")); });
   go("me-alertlist", () => switchTab("alerts"));
+  go("me-help", openHelp);
   go("me-system", () => switchTab("system"));
   go("me-settings", () => switchTab("settings"));
 }
@@ -5892,7 +5908,7 @@ function dueCard(G){
   if (bad.length) bad.forEach(x => rows.push({k: `doc:${x.id}`, icon: "doc", name: x.name, status: x.status, text: left(x)}));
   else rows.push(docs.length ? {k: "papers:", icon: "doc", name: "Papers", status: "ok", text: `next: ${docs[0].name}, ${docs[0].days_left} days`} : {k: "papers:", icon: "doc", name: "Papers", status: "unknown", text: "no expiry dates yet"});
   const n = rows.filter(r => r.status === "due" || r.status === "soon").length, worst = rows.some(r => r.status === "due") ? "due" : n ? "soon" : "ok";
-  return `<div class="rcard gtop ${worst}"><h3>${worst === "ok" ? `${gi("star")} Nothing is due` : `${gi("wrench")} ${n} thing${n > 1 ? "s" : ""} to take care of`}</h3>
+  return `<div class="rcard duec ${worst}"><h3>${worst === "ok" ? `${gi("star")} Nothing is due` : `${gi("wrench")} ${n} thing${n > 1 ? "s" : ""} to take care of`}</h3>
     <ul>${rows.map(r => `<li><button data-gduei="${r.k}"><span class="mi">${gi(r.icon)}</span><b>${esc(r.name)}</b><span class="gtx">${esc(r.text)}</span><i class="${r.status}">${{ok: "OK", soon: "Soon", due: "Due", unknown: "?"}[r.status] || "?"}</i></button></li>`).join("")}</ul></div>`;
 }
 
@@ -5927,7 +5943,7 @@ function fuelCard(R, sm){
   const when = [R.next_odo != null ? `at about ${kmf(R.next_odo)}` : "", R.next_date ? `around ${gDate(R.next_date)}` : ""].filter(Boolean).join(", ");
   const big = on ? R.reserve.left_km : R.left_km, pct = on ? (R.reserve_km ? Math.round(100 * big / R.reserve_km) : 0) : R.pct;
   return `<div class="rcard fcard" style="--fc:${col}">
-    <div class="ftop"><h3 class="gh">${gi("fuel")} Fuel</h3><span class="fst">${word}</span></div>
+    <div class="ftop"><h3 class="gh">${gi("fuel")} Fuel</h3>${howBtn("fuel")}<span class="fst">${word}</span></div>
     <div class="fbig"><b>${kmf(big)}</b><span>${on ? "left on reserve" : "until reserve"}</span></div>
     <div class="fbar" role="img" aria-label="${pct}%"><i style="width:${pct}%"></i></div>
     ${on ? `<p class="gsmall">${resText} Refuel as soon as you can.</p>` : ""}
@@ -6140,11 +6156,129 @@ function wireSheetCard(G){
       catch(e) { const r = document.createRange(); r.selectNodeContents(dlg.querySelector(".gcode")); getSelection().removeAllRanges(); getSelection().addRange(r); toast("Selected - copy it"); } };
   };
 }
+/* ======================================================================
+   How-to guides: the jobs that are done once and forgotten (new tag, new GPS tracker, another
+   Google account, Google Drive), step by step. An "i How to" button sits where each job is done;
+   Me > Help lists them all with the full manual. Ticks stay on this phone / PC.
+   ====================================================================== */
+const atPc = () => {
+  const a = (S.settings.public_url || location.origin).replace(/\/$/, "");
+  return `In Chrome on the PC open <code>${esc(a)}</code>${!S.settings.public_url && privateHost(location.hostname) && !/^(localhost|127\.)/.test(location.hostname) ? " (the PC must be on your home Wi-Fi)" : ""} and enter your TagTrail password if it asks.`;
+};
+const GUIDES = {
+  tag: {t: "Add a new tag", ic: "pin", c: "#ea580c", s: "A Bluetooth tag on the Google account you already use", where: "On your Android phone",
+    need: "The tag charged, Bluetooth and Location on, and the phone signed in to the same Google account as your other tags.",
+    steps: [["Open Google's Find Hub app", "Not the phone's Bluetooth settings: a tag paired there does not get a location."],
+      ["Pair the tag", "Hold the tag next to the phone and press its button until it beeps. Tap <b>Connect</b> on the card that pops up and follow the screen."],
+      ["Choose the account", "If the phone has several Google accounts, pick the one TagTrail already uses. For any other account, use the guide <b>Add another Google account</b>."],
+      ["Check it in Find Hub", "The tag must show a place on the map there. A new tag can take some minutes."],
+      ["Find it in TagTrail", "<b>Settings &gt; Devices &gt; Check Google for new tags</b>. It appears in a minute or two."],
+      ["Name it", "In the same place give it a name, a colour and an icon. Tap <b>Watch</b> on Monitor when it should be guarded."]],
+    help: [["The tag does not appear in TagTrail", "Look in Find Hub first. If it is not there, it is not on this account. If it is there, wait 5 minutes and check again."],
+      ["The pairing card does not pop up", "Turn Bluetooth off and on, hold the tag closer, press its button again. A tag still paired to another phone must be removed there first."]],
+    go: ["Open Settings > Devices", () => openSettings("Devices")]},
+  gps: {t: "Add a new GPS tracker", ic: "sat", c: "#1d64f2", s: "A wired tracker with a SIM card", where: "At the bike, then on any screen",
+    need: "The tracker, a SIM with mobile data and SMS, the tracker's 15-digit IMEI (on its label), and your Traccar login.",
+    steps: [["Put in the SIM and connect the wires", "Usually red = battery +, black = battery -, orange = ignition (ACC). Check the tracker's own paper. If you are not sure, let a mechanic do it."],
+      ["Set the internet (APN) by SMS", "Send to the tracker's number: Robi / Airtel <code>APN,internet,,#</code>, Grameenphone <code>APN,gpinternet,,#</code>, Banglalink <code>APN,blweb,,#</code>, Teletalk <code>APN,gprsunlimited,,#</code>"],
+      ["Point it at your server by SMS", () => `Send <code>${esc(gpsServerCmd())}</code>. It should answer <b>SERVER_OK</b>.`],
+      ["Check it", "Send <code>STATUS#</code>. You want to see <b>GPRS: Link Up</b>. For a first position the ignition must be on and the sky open."],
+      ["Add it in Traccar", () => `Open <code>${esc(S.settings.traccar_url || "https://demo.traccar.org")}</code>, sign in, tap <b>+</b>, type a name and put the <b>IMEI</b> in <b>Identifier</b>. Save.`],
+      ["Fetch it in TagTrail", "<b>Settings &gt; GPS server</b>: address, email and password, <b>Collect GPS trackers</b> on. Tap <b>Test connection</b>, then <b>Fetch now</b>. A second tracker on the same Traccar login needs only Fetch now."],
+      ["Name it and save its SIM number", "Name and icon: <b>Settings &gt; Devices</b>. SIM number: <b>Monitor &gt; Command</b>, so SMS commands work later."]],
+    help: [["No answer to the SMS", "Check the SIM has balance and no PIN lock, and that the tracker has power. Some trackers want a password in the command: see its paper."],
+      ["Test connection finds no tracker", "The IMEI in Traccar is missing or has a wrong digit."],
+      ["It is in the list but has no position", "Turn the ignition on under the open sky for 2-3 minutes. These commands are for GT06 trackers such as the EC33; another make has its own commands and port."]],
+    go: ["Open Settings > GPS server", () => openSettings("GPS server")]},
+  account: {t: "Add another Google account", ic: "share", c: "#7c3aed", s: "For tags that are on a different Google account", where: "On a PC with Google Chrome, about 10 minutes",
+    need: "A Windows PC with Chrome, the other account's password, and the screen lock (PIN or pattern) of that account's Android phone. The tag must already be paired to that account in Find Hub.",
+    steps: [["Open TagTrail on the PC", atPc],
+      ["Download the login tool", "<b>Devices &gt; Google accounts &gt; Download login tool</b>. Right-click the zip, <b>Extract All</b>."],
+      ["Start it", "Open the folder and double-click <b>start-login</b>. If Windows warns: <b>More info &gt; Run anyway</b>. If it says Python was not found, install it from python.org, tick <b>Add Python to PATH</b>, and start again. The first start takes a few minutes."],
+      ["Sign-in 1 of 2", "A Chrome window opens. Sign in with the account whose tags you want to add."],
+      ["Sign-in 2 of 2", "Sign in with the <b>same</b> account again. Google then asks for the screen lock of that account's phone: it unlocks the locations."],
+      ["Take the login file", "The folder opens with a file named <b>tagtrail-login-...json</b>."],
+      ["Add it here", "Back in <b>Devices &gt; Google accounts</b>: <b>Choose login file</b>, type a name (for example Wife's tag), tick the box, <b>Add account</b>. The tags come in a minute or two."],
+      ["Delete the file from the PC", "It opens that whole Google account. Also empty the Recycle Bin. Send it to nobody."]],
+    help: [["The window closes or says the login did not finish", "Close Chrome completely and start start-login again."],
+      ["The account is added but has no tags", "The tag is not paired to that account. Look in Find Hub on that phone."],
+      ["Later a red error shows under the account", "Google may have ended the login, for example after a password change. Do these steps again with the same account; it replaces the old login."]],
+    go: ["Open Google accounts", () => openAccounts()]},
+  drive: {t: "Google Drive backup", ic: "cloud", c: "#16a34a", s: "Everything copied to your Drive every day", where: "Once, on a PC, about 5 minutes",
+    need: "A PC, signed in to the Google account that should keep the backup. Use a normal Gmail: a university or office account may not allow this.",
+    steps: [["Open TagTrail on the PC", atPc],
+      ["Copy the script", "<b>Garage &gt; Files &gt; Connect Google Drive &gt; Copy script</b>. Leave this tab open."],
+      ["Paste it at Google", 'Open <a href="https://script.google.com/home/projects/create" target="_blank" rel="noopener">script.google.com</a> in a new tab. Click in the code, <b>Ctrl+A</b>, <b>Ctrl+V</b>, then <b>Ctrl+S</b> to save.'],
+      ["Deploy", "Top right <b>Deploy &gt; New deployment</b>. Click the gear next to Select type and choose <b>Web app</b>. Execute as: <b>Me</b>. Who has access: <b>Anyone</b>. Click <b>Deploy</b>."],
+      ["Allow it", "<b>Authorize access</b>, choose your account. If Google says it has not verified the app: <b>Advanced &gt; Go to ... (unsafe)</b>, then <b>Allow</b>. It is your own script, nobody else's."],
+      ["Copy the Web app URL", "It ends in <code>/exec</code>. Copy that one, not the address in the browser's bar."],
+      ["Connect", "Back in the TagTrail tab paste it in <b>Web app URL</b> and tap <b>Connect</b>."],
+      ["Make the first copy", "Tap <b>Back up now</b>. Then look in Google Drive for the folder <b>TagTrail backup</b>. From now on it runs every day by itself."]],
+    help: [["\"Google did not run the script\"", "Who has access is not Anyone. In the script: Deploy &gt; Manage deployments &gt; pencil, set Anyone, Version: New version, Deploy."],
+      ["\"wrong key\"", "Copy the script from TagTrail again, paste it over the old one, save, and deploy a New version."],
+      ["Anyone is not in the list", "A university or office account blocks it. Use a normal Gmail."]],
+    go: ["Open Garage > Files", () => { S.gar = S.gar || {}; S.gar.view = "files"; switchTab("garage"); }]},
+  fuel: {t: "Fuel, mileage and reserve", ic: "fuel", c: "#e08a00", s: "How the numbers are worked out and what you do", where: "On the phone, at the pump",
+    need: "",
+    steps: [["Refuel", "<b>Garage &gt; Refuel now</b>. Type the cost. Litres = cost / price, by itself; you can change them."],
+      ["Check the odometer", "Type what the bike's meter shows if it differs. Everything depends on this number."],
+      ["Full tank or not", "Turn <b>Full tank</b> on only when it was filled to the top."],
+      ["Mileage", "Counted from full tank to full tank: the km ridden divided by all litres put in since. A part refuel in between is added, so it does not spoil it."],
+      ["Going on reserve", "Switch <b>On reserve</b> on when the bike goes on reserve. The app also does it by itself. Pressing early does not change the mileage."],
+      ["Something wrong?", "<b>Edit</b> next to Last refuel, or <b>All refuels and mileage</b> for an older one."]],
+    help: [], go: ["Open Garage", () => { S.gar = S.gar || {}; S.gar.view = "overview"; switchTab("garage"); }]},
+  stolen: {t: "If the bike is stolen", ic: "warn", c: "#e5484d", s: "What to press, in this order", where: "On the phone",
+    need: "",
+    steps: [["Open Emergency", "<b>Me &gt; Emergency</b>."],
+      ["Start theft mode", "The tracker is asked for its place fast, every alert reaches you, and a live link is made."],
+      ["Send the live link", "<b>Share live link</b> to family and the police. It opens without a password."],
+      ["Call 999", "Give them the bike details from the same page: <b>Copy</b> or <b>WhatsApp</b>."],
+      ["Do not follow the thief alone", "Take the police with you."],
+      ["When it is over", "<b>Stop theft mode</b>. The live link stops working."]],
+    help: [["Do this today", "Fill in Bike details on that page, and try theft mode once so you know it."]],
+    go: ["Open Emergency", () => switchTab("emergency")]},
+};
+function gpsServerCmd(){
+  const h = (S.settings.traccar_url || "https://demo.traccar.org").replace(/^https?:\/\//, "").split(/[/:]/)[0], tee = (S.settings.tee_public_server || "").replace(":", ",").split(",");
+  const [host, port] = tee[1] ? tee : [h, S.settings.traccar_port || "5023"];
+  return `SERVER,${/^[\d.]+$/.test(host) ? 0 : 1},${host.trim()},${String(port).trim()},0#`;
+}
+const howBtn = (k, label = "How to") => `<button type="button" class="howbtn" data-how="${k}">${ui("info")}${label}</button>`;
+document.addEventListener("click", e => { const b = e.target.closest("[data-how]"); if (b) { e.preventDefault(); e.stopPropagation(); b.dataset.how === "all" ? openHelp() : openGuide(b.dataset.how); } }, true);
+function openGuide(k){
+  const g = GUIDES[k], d = $("#howto"), key = "tt-how-" + k; let done = [];
+  try { done = JSON.parse(localStorage.getItem(key) || "[]"); } catch(e) {}
+  const val = x => typeof x === "function" ? x() : x;
+  d.innerHTML = `<div class="dlg-h"><h2>${g.t}</h2><button class="close" data-x aria-label="Close">&times;</button></div>
+    <div class="dlg-b"><p class="howwhere">${gi("clock")} ${g.where}</p>
+      ${g.need ? `<p class="howneed"><b>You need:</b> ${g.need}</p>` : ""}
+      <ol class="howsteps">${g.steps.map(([t, x], i) => `<li><button type="button" class="hown" data-st="${i}" aria-pressed="${done.includes(i)}" aria-label="Step ${i + 1} done"><b>${i + 1}</b>${CHECK}</button><div><b>${t}</b><p>${val(x)}</p></div></li>`).join("")}</ol>
+      ${g.help.length ? `<h3 class="howh">If something goes wrong</h3>${g.help.map(([q, a]) => `<p class="howq"><b>${q}</b><br>${a}</p>`).join("")}` : ""}
+      <div class="row" style="flex-wrap:wrap;margin-top:14px"><button class="btn primary" data-go>${g.go[0]}</button><button class="btn" data-all>All guides</button></div>
+      <p class="gsmall">Tap a number when that step is done.</p></div>`;
+  d.querySelector("[data-x]").onclick = () => d.close();
+  d.querySelector("[data-all]").onclick = openHelp;
+  d.querySelector("[data-go]").onclick = () => { d.close(); $("#dlg").close(); g.go[1](); };
+  d.querySelectorAll("[data-st]").forEach(b => b.onclick = () => { const i = +b.dataset.st, on = !done.includes(i);
+    done = on ? [...done, i] : done.filter(x => x !== i); b.setAttribute("aria-pressed", on); try { localStorage.setItem(key, JSON.stringify(done)); } catch(e) {} });
+  if (!d.open) d.showModal(); d.querySelector(".dlg-b").scrollTop = 0; d.scrollTop = 0;
+}
+function openHelp(){
+  const d = $("#howto");
+  d.innerHTML = `<div class="dlg-h"><h2>Help and how to</h2><button class="close" data-x aria-label="Close">&times;</button></div>
+    <div class="dlg-b"><div class="megroup"><ul>${Object.entries(GUIDES).map(([k, g]) => `<li><button type="button" data-g1="${k}"><span class="mi" style="--mc:${g.c}">${gi(g.ic)}</span><span class="mt"><b>${g.t}</b><span>${g.s}</span></span><span class="chev">›</span></button></li>`).join("")}</ul></div>
+      <div class="megroup"><ul><li><button type="button" data-man><span class="mi" style="--mc:#475569">${gi("doc")}</span><span class="mt"><b>Full manual (PDF)</b><span>Every page with pictures, in Bangla and English</span></span><span class="chev">›</span></button></li></ul></div></div>`;
+  d.querySelector("[data-x]").onclick = () => d.close();
+  d.querySelectorAll("[data-g1]").forEach(b => b.onclick = () => openGuide(b.dataset.g1));
+  d.querySelector("[data-man]").onclick = () => { const A = window.TagTrailApp, u = location.origin + "/api/manual";
+    if (A && typeof A.openFile === "function") { A.openFile(u, "TagTrail-manual.pdf", "application/pdf"); toast("Opening the manual..."); } else window.open(u, "_blank", "noopener"); };
+  if (!d.open) d.showModal();
+}
 /* Google Drive: the owner's own small script receives the backup, so no password or Drive access is given away */
 async function driveSetup(){
   const code = await (await fetch("/api/drive/script")).text(), dlg = $("#dlg"), D = S.gar.data.drive;
   dlg.classList.remove("daydlg");
-  dlg.innerHTML = `<div class="dlg-h"><h2>Google Drive backup</h2><button class="close" id="dr-x" aria-label="Close">&times;</button></div>
+  dlg.innerHTML = `<div class="dlg-h"><h2>Google Drive backup</h2>${howBtn("drive")}<button class="close" id="dr-x" aria-label="Close">&times;</button></div>
     <div class="dlg-b form"><p class="gsmall">Do this once, best on a PC, signed in to the Google account that should keep the backup.</p>
       <ol class="gsteps" style="padding-left:18px;font-size:13px;color:var(--ink)">
         <li>Tap <b>Copy script</b>. Then open <a href="https://script.google.com/home/projects/create" target="_blank" rel="noopener">script.google.com</a>, delete what is there, paste, and save.</li>
@@ -6209,7 +6343,7 @@ function openEntry(e, preset){
       ${fuel ? `<div class="g2"><label>Price per litre<input type="number" id="ge-rate" inputmode="decimal" step="any" value="${esc(val.rate)}"></label>
         <label>Litres <span id="ge-lhint"></span><input type="number" id="ge-lit" inputmode="decimal" step="any" value="${esc(val.litres)}"></label></div>
         <div class="gprev" id="ge-run"></div>
-        <label class="chk"><input type="checkbox" class="tgl" id="ge-full" ${val.full ? "checked" : ""}> Full tank <small>the mileage is counted from full tank to full tank</small></label>` : ""}
+        <label class="chk"><input type="checkbox" class="tgl" id="ge-full" ${val.full ? "checked" : ""}> <span><b>Full tank</b><br><small>the mileage is counted from full tank to full tank</small></span></label>` : ""}
       ${cats.has("Engine Oil") ? `<div class="goil"><b>${gi("oil")} Change the oil every</b>
         <div class="g2"><label><span>km</span><input type="number" id="ge-oilkm" inputmode="numeric" min="0" step="100" value="${esc(val.oilkm)}" placeholder="2000"></label>
           <label><span>or days (optional)</span><input type="number" id="ge-oildays" inputmode="numeric" min="0" value="${esc(val.oildays)}" placeholder="-"></label></div>
@@ -6510,7 +6644,7 @@ async function gFiles(G){
       <b title="${esc(f.name)}">${esc(f.name)}</b><span>${where(f)} · ${(f.size / 1048576).toFixed(f.size > 1048576 ? 1 : 2)} MB</span>
       <div class="row"><a class="btn small" href="/api/garage/files/${f.id}?download=1">${gi("download")}</a><button class="btn small" data-fren="${f.id}">Rename</button><button class="btn small danger" data-fdel2="${f.id}">${ui("trash")}</button></div></div>`).join("")}</div>`
       : `<div class="empty">No files yet.</div>`}</div>
-    <div class="rcard"><h3 class="gh">${gi("cloud")} Google Drive backup</h3>
+    <div class="rcard"><div class="row" style="justify-content:space-between"><h3 class="gh" style="margin:0">${gi("cloud")} Google Drive backup</h3>${howBtn("drive")}</div>
       <p class="gsmall">Every day all locations, the garage, papers and settings are copied to the folder "TagTrail backup" in your Google Drive, so nothing is lost if the board's SD card dies.</p>
       ${D.script || D.remote ? `<div class="okline">${D.at ? `Last copy ${ago(D.at)}${D.mb ? `, ${D.mb} MB` : ""}` : "Connected. No copy yet"}${D.account ? `<br><small>${esc(D.account)}</small>` : ""}</div>` : ""}
       ${D.error ? `<div class="problem">${esc(D.error)}</div>` : ""}
@@ -6822,7 +6956,7 @@ function shareTheftLink(){
 function theftBanner(){
   const t = theftState(); if (!t) return "";
   const until = new Date(t.until * 1000).toLocaleTimeString([], {hour: "numeric", minute: "2-digit"});
-  return `<div class="theftbar">${ui("warn")}<span><b>THEFT MODE ON</b><small>every alert rings · checking fast · until ${until}</small></span>
+  return `<div class="theftbar">${ui("warn")}<span><b>THEFT MODE ON</b><small>every alert comes · checking fast · until ${until}</small></span>
     <button id="th-share">Share link</button><button id="th-stop">Stop</button></div>`;
 }
 
@@ -6917,11 +7051,12 @@ function openSettings(name){
 
 const PAGES = new Set(["devices", "reports", "garage", "docs", "alerts", "me", "places", "settings", "system", "notify", "emergency"]);
 const SUB = {play: ["trail", "Playback"], places: ["me", "Places & geofences"], settings: ["me", "Settings"], system: ["me", "System health"], notify: ["me", "Notifications"], emergency: ["me", "Emergency"]};
-/* five buttons in the bottom menu; Reports and Documents are in Me (Settings > Extra items puts them back) */
+/* five buttons in the bottom menu; Reports is in Me (Settings > Extra items puts it back), Documents is a button on Monitor and a row in Me */
 function applyNav(){
   const all = S.settings.show_nav_all === "1";
   document.body.classList.toggle("navall", all);
-  if (all) { delete SUB.reports; delete SUB.docs; } else { SUB.reports = ["me", "Reports"]; SUB.docs = ["me", "Documents"]; }
+  SUB.docs = ["trail", "Documents"];      // opened from Monitor
+  if (all) delete SUB.reports; else SUB.reports = ["me", "Reports"];
 }
 const BACK_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m15 5-7 7 7 7"/></svg>';
 function switchTab(name){
@@ -7216,6 +7351,7 @@ function drawGlance(){
   box.hidden = false;
   if (box.dataset.h !== html) { box.dataset.h = html; box.innerHTML = html; }
 }
+$("#docbtn").onclick = () => switchTab("docs");
 $("#gltiles").onclick = e => {
   const b = e.target.closest("[data-gl]"), d = S.devices.find(x => x.id === S.selected); if (!b || !d) return;
   if (b.dataset.gl === "fuel") { S.gar = Object.assign(S.gar || {}, {view: "overview"}); switchTab("garage"); }
@@ -7289,7 +7425,7 @@ async function renderEmergency(){
     const th = theftState(), p = d.last?.lat != null ? d.last : bestPoint(d), f = bikeFacts(), stops = S.emStops || [], text = policeText(d, stops);
     const papers = (S.docs?.data?.docs || []).filter(x => x.files.some(y => !y.replaced));
     pane.innerHTML = `
-      <div class="emhead"><b>${esc(d.name)}</b><span>${p ? `Last seen ${ago(p.ts)}${placeAt(p) ? ` at ${esc(placeAt(p))}` : ""}` : "No location yet"}</span></div>
+      <div class="emhead">${howBtn("stolen", "What to do")}<b>${esc(d.name)}</b><span>${p ? `Last seen ${ago(p.ts)}${placeAt(p) ? ` at ${esc(placeAt(p))}` : ""}` : "No location yet"}</span></div>
       <div class="embtns">
         ${th ? `<button class="btn emred" id="em-share">${ui("share")} Share live link</button><button class="btn" id="em-stop">Stop theft mode</button>`
              : `<button class="btn emred" id="em-start">${ui("warn")} Start theft mode</button>`}
