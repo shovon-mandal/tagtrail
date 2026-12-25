@@ -82,6 +82,10 @@ DEFAULT_SETTINGS = {
     "tee_public_server": "",      # public "host,port" of gt06-tee on the board (feeds Traccar + maker together)
     "default_device": "",         # which tracker the app opens on
     "dash_tiles": "today_km,top_speed,rides,updated",   # Today card tiles, in order
+    "show_me_links": "0",        # double entries hidden to keep the screens short; Settings > Extra items shows them again
+    "show_me_alerts": "0",
+    "show_last_fuel": "0",
+    "show_fleet_chart": "0",
     "show_address": "1",
     "auto_power_mode": "0",       # 1 = re-send the chosen power saving mode by itself when the tracker drops it
     "park_move_alert": "loud",    # bike moved while parked: loud (urgent) | quiet (low priority) | off

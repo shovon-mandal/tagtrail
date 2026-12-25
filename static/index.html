@@ -4331,6 +4331,15 @@ function renderSettings(){
     <div class="field wide"><div class="lbl"><b>Theme</b><span>Auto follows the phone. Dark also darkens the street map (satellite stays as it is).</span></div>
       <div class="themeseg" id="s-theme" style="min-width:210px">${["auto","light","dark"].map(x => `<button data-theme="${x}" aria-pressed="${themeChoice() === x}">${x[0].toUpperCase() + x.slice(1)}</button>`).join("")}</div></div></section>
 
+  <section class="card"><h3>Extra items</h3>
+    <p class="note" style="margin:0 0 10px">Hidden because another screen already shows the same. Nothing is deleted; switch on what you want back.</p>
+    ${[["me_links", "Playback and Reports in Me", "Also on the Devices page and in the menu below."],
+       ["me_alerts", "Alert history in Me", "The same as the Alerts tab."],
+       ["last_fuel", "Last fuel box in Garage", "The Next refuel card shows it."],
+       ["fleet_chart", "Round chart on Devices", "The filter buttons show the same numbers."]].map(([k, l, d]) =>
+      `<label class="field"><div class="lbl"><b>${l}</b><span>${d}</span></div><input type="checkbox" class="tgl" data-s="show_${k}" ${extraOn(k) ? "checked" : ""}></label>`).join("")}
+  </section>
+
   <section class="card"><h3>Phone alerts</h3>
     ${s.notify_token ? (() => {
       const pub = s.notify_public || "", pt = pub.match(/^https:\/\/([^/]+)\/([\w-]+)$/), b2 = (s.notify_url2 || "").match(/^https:\/\/ntfy\.sh\/([\w-]+)$/)?.[1];
@@ -4867,7 +4876,7 @@ function renderDevices(){
   const q = (S.devQuery || "").toLowerCase();
   const list = all.filter(d => (S.devFilter === "all" || st[d.id].key === S.devFilter) && (!q || d.name.toLowerCase().includes(q)));
   const count = k => k === "all" ? all.length : all.filter(d => st[d.id].key === k).length;
-  let h = `<div class="pghead"><h2>Devices</h2><span>${all.length} device${all.length === 1 ? "" : "s"}</span></div>${fleetDonut(all, st)}
+  let h = `<div class="pghead"><h2>Devices</h2><span>${all.length} device${all.length === 1 ? "" : "s"}</span></div>${extraOn("fleet_chart") ? fleetDonut(all, st) : ""}
     ${all.length > 3 ? `<input class="dsearch" id="dq" placeholder="Search devices" value="${esc(S.devQuery || "")}">` : ""}
     <div class="fchips" role="group" aria-label="Filter">${F.map(([k, l, c]) => `<button data-f="${k}" aria-pressed="${S.devFilter === k}" style="--sc:${c}">${k === "all" ? "" : '<span class="dotc"></span>'}${l} <b>${count(k)}</b></button>`).join("")}</div>
     <ul class="devlist">`;
@@ -5201,6 +5210,8 @@ async function saveSettings(values){
 /* ======================================================================
    Me page: the app, its health and every setting, one tap away
    ====================================================================== */
+/* items that repeat what another screen already shows: hidden, and back with one switch in Settings */
+const extraOn = k => S.settings["show_" + k] === "1";
 function renderMe(){
   const pane = $("#tab-me");
   const devs = S.devices.filter(d => !d.hidden), st = devs.map(devStatus);
@@ -5215,15 +5226,15 @@ function renderMe(){
     <div class="mestats"><div><b>${devs.length}</b><span>devices</span></div><div><b>${online}</b><span>online</span></div><div><b>${S.unseen || 0}</b><span>new alerts</span></div></div>
     <div class="megroup"><h4>Tracking</h4><ul>
       ${row("me-places", "fence", "#1d64f2", "Places & geofences", `${S.places.length} place${S.places.length === 1 ? "" : "s"}${alertsOn ? `, ${alertsOn} with enter / exit alert` : ""}`)}
-      ${row("me-play", "play", "#7c3aed", "Playback", "Replay any trip or time on the map")}
-      ${row("me-reports", "chart", "#0891b2", "Reports", "Distance, trips, speed, parking, battery")}
+      ${extraOn("me_links") ? row("me-play", "play", "#7c3aed", "Playback", "Replay any trip or time on the map")
+        + row("me-reports", "chart", "#0891b2", "Reports", "Distance, trips, speed, parking, battery") : ""}
       ${gpsDev ? row("me-cmd", "sim", "#475569", "Tracker commands", `${esc(gpsDev.name)} - SMS / internet commands, power mode, server`) : ""}
     </ul></div>
     <div class="megroup"><h4>Alerts & safety</h4><ul>
       <li><label class="merow"><span class="mi" style="--mc:#e5484d">${ui("bell")}</span><span class="mt"><b>Theft sound</b><span>${theftSound() ? "Only theft alerts make a sound" : "Every alert only vibrates"}</span></span><input type="checkbox" class="tgl" id="me-sound" ${theftSound() ? "checked" : ""}></label></li>
       ${row("me-notify", "watch", "#ea580c", "Notifications", "Choose what reaches your phone")}
       ${row("me-speed", "speed", "#e5484d", "Speeding alert", "When a GPS tracker goes faster", sp ? sp + " km/h" : "Off")}
-      ${row("me-alertlist", "warn", "#e08a00", "Alert history", `${S.alerts.length} alerts kept`)}
+      ${extraOn("me_alerts") ? row("me-alertlist", "warn", "#e08a00", "Alert history", `${S.alerts.length} alerts kept`) : ""}
     </ul></div>
     <div class="megroup"><h4>My location</h4><ul>
       ${row("me-loc", "near", "#1d64f2", "Distance from me", (() => { const me = mePoint();
@@ -5849,7 +5860,7 @@ function gOverview(G){
     <div class="kpigrid">
       <div class="kpi gtap" data-kact="odo"><small>Odometer now <em>edit</em></small><b>${kmf(sm.odo.now)}</b><span class="gk">${sm.odo.logged ? `${kmf(sm.odo.logged)} on ${gDate(sm.odo.logged_date)}${sm.odo.has_gps ? ` + ${sm.odo.gps_km} km GPS` : ""}` : "write it with your next entry"}</span></div>
       <div class="kpi"><small>Mileage now</small><b>${F.mileage_now ?? "-"}<i> km/L</i></b><span class="gk">${F.mileage_full ? `full-to-full ${F.mileage_full} · ` : ""}average ${F.mileage_avg ?? "-"} km/L</span></div>
-      <div class="kpi gtap" data-kact="Fuel"><small>Last fuel <em>+ add</em></small><b>${last ? gDate(last.date) : "-"}</b><span class="gk">${last ? `${tk(last.cost)}${last.litres ? ` · ${last.litres} L` : ""}${F.km_since_fill != null ? ` · ${kmf(F.km_since_fill)} since` : ""}` : ""}</span></div>
+      ${!extraOn("last_fuel") ? "" : `<div class="kpi gtap" data-kact="Fuel"><small>Last fuel <em>+ add</em></small><b>${last ? gDate(last.date) : "-"}</b><span class="gk">${last ? `${tk(last.cost)}${last.litres ? ` · ${last.litres} L` : ""}${F.km_since_fill != null ? ` · ${kmf(F.km_since_fill)} since` : ""}` : ""}</span></div>`}
       <div class="kpi gtap" data-kact="Engine Oil"><small>Engine oil <em>+ change</em></small><b>${oil.km_since != null ? kmf(oil.km_since) : "-"}<i> on it</i></b>
         ${oilPct != null ? `<div class="gbar"><i style="width:${oilPct}%;background:${oilPct >= 100 ? "var(--signal)" : oilPct >= 85 ? "#e08a00" : "var(--river)"}"></i></div>` : ""}
         <span class="gk">${oilRule ? `every ${[oilRule.every_km ? kmf(oilRule.every_km) : "", oilRule.every_days ? oilRule.every_days + " days" : ""].filter(Boolean).join(" or ")}` : "no interval set"}${oilDue?.due_km ? ` · next at ${kmf(oilDue.due_km)}` : ""}${oilDue?.due_date ? ` · by ${gDate(oilDue.due_date)}` : ""}</span>
