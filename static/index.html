@@ -439,9 +439,11 @@ body:not(.navall) nav.tabs.appnav button span{font-size:11.5px}
 .glsub{display:block;font-size:13px;color:var(--ink-2);margin:0 0 3px 16px} .glsub:empty{display:none}
 .gltiles{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:8px 16px 10px}
 #hero #bikestate:has(.glsay){display:flex;flex-direction:column;align-items:flex-start;gap:2px} .gltiles[hidden]{display:none}
-.docbtn{display:flex;align-items:center;gap:11px;width:calc(100% - 32px);margin:0 16px 10px;padding:8px 12px 8px 9px;border:1.5px solid color-mix(in srgb,var(--river) 45%,transparent);border-radius:13px;background:color-mix(in srgb,var(--river) 11%,var(--surface));color:var(--ink);font:inherit;text-align:left;cursor:pointer}
-.docbtn .di{flex:none;width:34px;height:34px;border-radius:10px;display:grid;place-items:center;background:var(--river);color:#fff} .docbtn .di svg{width:19px;height:19px} .docbtn .dt{flex:1;min-width:0} .docbtn b{display:block;font-size:15px} .docbtn small{font-size:12px;color:var(--ink-2)} .docbtn .chev{font-size:22px;line-height:1;color:var(--river)}
-#panel:not([data-tab="trail"]) .docbtn{display:none}
+.docbtn{display:flex;align-items:center;gap:12px;width:calc(100% - 32px);margin:2px 16px 12px;padding:12px 14px 12px 12px;border:0;border-radius:15px;background:#4338ca;color:#fff;font:inherit;text-align:left;cursor:pointer;box-shadow:0 6px 16px -6px rgba(67,56,202,.65)}
+.docbtn .di{flex:none;width:42px;height:42px;border-radius:12px;display:grid;place-items:center;background:#fff;color:#4338ca} .docbtn .di svg{width:24px;height:24px} .docbtn .dt{flex:1;min-width:0} .docbtn b{display:block;font-size:17px;font-weight:700;color:#fff} .docbtn small{display:block;font-size:13px;color:#e0e7ff} .docbtn .chev{font-size:26px;line-height:1;color:#fff}
+.paperbox{margin:0 0 14px} .paperbox .docbtn{width:100%;margin:0} .paperq{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:8px} .paperq button{border:1.5px solid #4338ca;background:var(--surface);color:var(--ink);border-radius:12px;padding:9px 6px;font:inherit;text-align:center;cursor:pointer;min-width:0} .paperq b{display:block;font-size:13.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap} .paperq small{font-size:11.5px;color:var(--ink-2)} .paperq small.bad{color:var(--signal);font-weight:700}
+.sic{display:inline-flex;vertical-align:-4px;margin-right:7px;color:var(--river)} .sic svg{width:18px;height:18px} .gcat svg{width:13px;height:13px;vertical-align:-2px;margin-right:4px}
+#panel:not([data-tab="trail"]) #docbtn{display:none}
 .gltiles button{border:1px solid var(--line);background:var(--surface);border-radius:12px;padding:8px 6px;min-width:0;text-align:center;font:inherit;color:var(--ink);cursor:pointer}
 .gltiles b{display:block;font-size:15px;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis} .gltiles span{font-size:11.5px;color:var(--ink-2)}
 #panel:not([data-tab="trail"]) .gltiles{display:none}
@@ -455,7 +457,7 @@ body:not(.navall) nav.tabs.appnav button span{font-size:11.5px}
 .setgroup{margin:16px 4px 6px;font-size:12.5px;color:var(--ink-2);font-weight:700}
 #offbar{position:fixed;z-index:9000;top:0;left:0;right:0;padding:calc(6px + env(safe-area-inset-top)) 14px 7px;background:#7c2d12;color:#fff;font-size:13px;display:flex;gap:8px;flex-wrap:wrap;justify-content:center;text-align:center}
 body.is-off #topbar,body.is-off #mapfab,body.is-off #compass{margin-top:var(--off,34px)} body.is-off.page-mode #panel{padding-top:var(--off,34px)}
-.flink{display:block;border:0;background:none;padding:10px 0 0;font:inherit;font-size:12px;color:var(--ink-2);text-decoration:underline;cursor:pointer}
+.flink svg{width:14px;height:14px;vertical-align:-3px} .flink{display:block;border:0;background:none;padding:10px 0 0;font:inherit;font-size:12px;color:var(--ink-2);text-decoration:underline;cursor:pointer}
 .frow{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 0;margin-bottom:10px;border-top:1px solid var(--line);border-bottom:1px solid var(--line)} .frow b{display:block;font-size:14.5px} .frow small{color:var(--ink-2);font-size:12px}
 .gform .g2{align-items:end}
 .fcard .frefuel{width:100%;justify-content:center;min-height:46px;font-weight:700} .frefuel small{font-weight:500;opacity:.85}
@@ -1679,7 +1681,7 @@ body.replaying .nowicon.mine{opacity:.35}
 
   <div class="head hero" id="hero"></div>
   <div class="gltiles" id="gltiles" hidden></div>
-  <button type="button" class="docbtn" id="docbtn"><span class="di"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/></svg></span><span class="dt"><b>Documents</b><small>Tax token, registration, licence</small></span><span class="chev">&rsaquo;</span></button>
+  <button type="button" class="docbtn" id="docbtn"><span class="di"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/></svg></span><span class="dt"><b>Bike papers</b><small>Tax token, registration, licence</small></span><span class="chev">&rsaquo;</span></button>
   <div class="addrline" id="addrline"></div>
   <div class="statusstrip" id="statusstrip"></div>
   <div class="facts" id="facts"></div>
@@ -3831,8 +3833,8 @@ function renderTrail(){
   }
   const q = `device=${encodeURIComponent(S.selected)}&${windowQuery()}`;
   html += `<div class="exports"><div class="row">
-      <a class="btn small" href="/api/export?${q}&format=csv" download>${t("Download CSV")}</a>
-      <a class="btn small" href="/api/export?${q}&format=gpx" download>${t("Download GPX")}</a></div>
+      <a class="btn small" href="/api/export?${q}&format=csv" download>${ui("download")} ${t("Download CSV")}</a>
+      <a class="btn small" href="/api/export?${q}&format=gpx" download>${ui("download")} ${t("Download GPX")}</a></div>
       <p class="note">${t("Stops are places where the tag stayed within {0} m for at least {1} min. Change this in Settings.", tr.params.radius_m, tr.params.min_minutes)}</p></div>`;
   pane.innerHTML = html;
   pane.querySelectorAll("[data-gosys]").forEach(b => b.onclick = () => switchTab("system"));
@@ -5857,7 +5859,8 @@ const CAT_COLOR = {"Fuel": "#ea580c", "Engine Oil": "#ca8a04", "Servicing": "#1d
   "Papers & tax": "#64748b", "Insurance": "#64748b", "Buy": "#16a34a", "Bike Registration": "#64748b", "EMI": "#16a34a",
   "Police Case": "#e5484d", "Odometer": "#64748b", "Other": "#64748b"};
 const SERVICE_CATS = ["Servicing", "JoyRide Card-Service", "Hero - Servicing Center", "Paid - Hero - Servicing Center"];
-const catChip = c => `<span class="gcat" style="--cc:${CAT_COLOR[c] || "#64748b"}">${esc(c === "Paid - Hero - Servicing Center" ? "Hero (paid)" : c === "Hero - Servicing Center" ? "Hero (free)" : c === "JoyRide Card-Service" ? "JoyRide" : c)}</span>`;
+const CAT_ICON = {"Fuel": "fuel", "Engine Oil": "oil", "Papers & tax": "doc", "Insurance": "doc", "Bike Registration": "doc", "Police Case": "warn", "Battery": "batt", "Buy": "tk", "EMI": "tk", "Accessories": "star", "Odometer": "gauge", "Other": "list", "Wash": "oil", "Flemingo": "oil"};
+const catChip = c => `<span class="gcat" style="--cc:${CAT_COLOR[c] || "#64748b"}">${gi(CAT_ICON[c] || "wrench")}${esc(c === "Paid - Hero - Servicing Center" ? "Hero (paid)" : c === "Hero - Servicing Center" ? "Hero (free)" : c === "JoyRide Card-Service" ? "JoyRide" : c)}</span>`;
 
 async function loadGarage(force){
   // km since the last refuel changes while riding: anything older than a minute is asked again
@@ -5912,12 +5915,24 @@ function dueCard(G){
     <ul>${rows.map(r => `<li><button data-gduei="${r.k}"><span class="mi">${gi(r.icon)}</span><b>${esc(r.name)}</b><span class="gtx">${esc(r.text)}</span><i class="${r.status}">${{ok: "OK", soon: "Soon", due: "Due", unknown: "?"}[r.status] || "?"}</i></button></li>`).join("")}</ul></div>`;
 }
 
+/* the bike's papers, one tap from the Garage's first page: all of them, or one straight away */
+function papersBox(G){
+  const pick = [["Tax token", /tax/i], ["Registration", /regist/i], ["Licence", /licen[cs]e/i]].map(([n, re]) => [n, G.docs.filter(d => re.test(d.kind)).sort((a, b) => (b.expiry || "").localeCompare(a.expiry || ""))[0]]);
+  const sub = d => !d ? "add it" : !(d.files || []).some(f => !f.replaced) ? "add a picture" : d.days_left == null ? "open" : d.days_left < 0 ? "expired" : `${d.days_left} days left`;
+  return `<div class="paperbox"><button type="button" class="docbtn" data-papers="all"><span class="di">${gi("doc")}</span><span class="dt"><b>Bike papers</b><small>All documents, one tap to show them</small></span><span class="chev">&rsaquo;</span></button>
+    <div class="paperq">${pick.map(([n, d]) => `<button type="button" data-papers="${d ? d.id : ""}"><b>${n}</b><small class="${d?.days_left != null && d.days_left <= (d.remind_days || 30) ? "bad" : ""}">${sub(d)}</small></button>`).join("")}</div></div>`;
+}
+document.addEventListener("click", async e => { const b = e.target.closest("[data-papers]"); if (!b) return;
+  const d = S.gar?.data?.docs.find(x => x.id === +b.dataset.papers), f = d?.files?.find(x => !x.replaced);
+  if (f) return openFile(f, d);
+  switchTab("docs"); });
+
 /* ---------- next refuel: km driven since the last one, km still to go (garage.fuel_range) ---------- */
 function fuelCard(R, sm){
   const add = `<button class="btn primary frefuel" id="g-fuel">${gi("fuel")} Refuel now${sm.fuel.rate ? ` <small>${tk(sm.fuel.rate)} per litre</small>` : ""}</button>`;
   const fills = R?.fills || [], full3 = fills.filter(e => e.km), A = R?.avg;
   const avg = A?.kmpl ? `<div class="favg"><span>Average so far<small>${kmf(A.km)} ÷ ${A.l} L, since ${gDate(A.since)}</small></span><b>${A.kmpl} <i>km/L</i></b></div>` : "";
-  const list = !fills.length ? "" : `<details class="frec" ${S.gar.recOpen ? "open" : ""}><summary>All refuels and mileage (${fills.length})</summary>
+  const list = !fills.length ? "" : `<details class="frec" ${S.gar.recOpen ? "open" : ""}><summary><i class="sic">${gi("list")}</i>All refuels and mileage (${fills.length})</summary>
     ${A ? `<p class="gsmall">In all: ${A.n} refuels, ${A.all_l} L${A.cost ? `, ${tk(A.cost)}` : ""}.</p>` : ""}
     <ul>${fills.map(e => `<li><span><b>${gDate(e.date)} <i class="ftag ${e.full ? "full" : ""}">${e.full ? "Full tank" : "Part"}</i></b><small>${[e.cost ? tk(e.cost) : "", e.litres ? `${e.litres} L` : "no litres", e.odo ? kmf(e.odo) : "no odometer"].join(" · ").replace(/^ · /, "")}</small></span>
       <span class="fk">${e.kmpl ? `<b>${e.kmpl} km/L</b><small>${kmf(e.km)} ÷ ${e.l} L</small>` : e.approx ? `<b class="ap">~${e.approx} km/L</b><small>${e.gap ? `after ${kmf(e.gap)}` : e.full ? "first full tank" : "approx"}</small>` : `<small>${e.gap ? `after ${kmf(e.gap)}` : "-"}</small>`}</span>
@@ -5926,10 +5941,10 @@ function fuelCard(R, sm){
   if (!R) return `<div class="rcard fcard"><h3 class="gh">${gi("fuel")} Fuel</h3><p class="gsmall">Add your first refuel to see how far you can still ride.</p>${add}</div>`;
   const cell = (v, l) => `<div><b>${v}</b><span>${l}</span></div>`;
   const since = cell(R.used_km != null ? kmf(R.used_km) : "-", `driven since refuel<br>${gDate(R.date)}`);
-  const tank = `<button class="flink" id="g-tank">Edit: ${R.reserve_l ? `${R.reserve_l} L reserve is not counted` : "Reserve is not counted"} · reserve to full ${R.tank_l} L${R.tank_typed ? "" : R.tank_presses ? ` (learnt from ${R.tank_presses} reserve press${R.tank_presses > 1 ? "es" : ""})` : " (learns by itself)"} · mileage ${R.kmpl_own ? "yours" : "automatic"}</button>`;
+  const tank = `<button class="flink" id="g-tank">${gi("gear")} Edit: ${R.reserve_l ? `${R.reserve_l} L reserve is not counted` : "Reserve is not counted"} · reserve to full ${R.tank_l} L${R.tank_typed ? "" : R.tank_presses ? ` (learnt from ${R.tank_presses} reserve press${R.tank_presses > 1 ? "es" : ""})` : " (learns by itself)"} · mileage ${R.kmpl_own ? "yours" : "automatic"}</button>`;
   const mil = cell(R.kmpl ? `${R.kmpl} <i>km/L</i>` : "-", R.kmpl_own ? "mileage,<br>typed by you" : R.method === "full" ? "mileage,<br>last refuel" : "mileage,<br>approx, no full tank yet");
   const on = R.reserve.on;
-  const sw = `<label class="frow"><span><b>On reserve</b><small>${on ? (R.reserve.manual ? "switched on by you" : "by itself: the fuel above reserve is used up") : "switches on by itself, or tap when the bike goes on reserve"}</small></span><input type="checkbox" class="tgl" id="g-res" ${on ? "checked" : ""}></label>${on ? `<button class="flink" id="g-resodo">Edit where it went on reserve</button>` : ""}`;
+  const sw = `<label class="frow"><span><b><i class="sic">${gi("warn")}</i>On reserve</b><small>${on ? (R.reserve.manual ? "switched on by you" : "by itself: the fuel above reserve is used up") : "switches on by itself, or tap when the bike goes on reserve"}</small></span><input type="checkbox" class="tgl" id="g-res" ${on ? "checked" : ""}></label>${on ? `<button class="flink" id="g-resodo">Edit where it went on reserve</button>` : ""}`;
   const resText = `On reserve${R.reserve.since_odo ? ` since ${kmf(R.reserve.since_odo)}` : ""}, ${kmf(R.reserve.used_km)} driven on it.`;
   if (R.left_km == null) {
     const why = {mileage: "Needs two refuels with the odometer and litres written down.",
@@ -6006,6 +6021,7 @@ function gOverview(G){
   const oilDue = oilRule && sm.due.find(x => x.type === "service" && x.id === oilRule.id);
   const oilPct = oil.km_since != null && oilRule?.every_km ? Math.min(100, Math.round(100 * oil.km_since / oilRule.every_km)) : null;
   box.innerHTML = `
+    ${papersBox(G)}
     ${fuelCard(F.range, sm)}
     <div class="row gquick gadd"><button class="btn" data-qadd="Fuel">${gi("fuel")} Fuel</button><button class="btn" data-qadd="Engine Oil">${gi("oil")} Oil</button>
       <button class="btn" data-qadd="Servicing">${gi("wrench")} Service</button><button class="btn" data-qadd="">${gi("plus")} Other</button></div>
@@ -6966,14 +6982,14 @@ function theftBanner(){
   const P = $("#panel"), hd = $("#herodetail"); if (!P || !hd) return;
   const tog = document.createElement("button");
   tog.id = "hdtoggle"; tog.className = "hdtoggle"; tog.type = "button";
-  tog.innerHTML = `<span><b>Details</b><small>power, security, today's trips</small></span><i>&#8964;</i>`;
+  tog.innerHTML = `<span><b><i class="sic">${ui("info")}</i>Details</b><small>power, security, today's trips</small></span><i>&#8964;</i>`;
   hd.before(tog);
   let open = false; try { open = localStorage.getItem("tt-hdopen") === "1"; } catch(e) {}
   const set = v => { P.classList.toggle("hd-open", v); tog.setAttribute("aria-expanded", v); try { localStorage.setItem("tt-hdopen", v ? "1" : "0"); } catch(e) {} };
   set(open); tog.onclick = () => set(!P.classList.contains("hd-open"));
   const anchor = $("#tab-trail");
   for (const id of ["trailhead", "range", "daypick", "custom"]) { const el = $("#" + id); if (el) anchor.before(el); }
-  const th = $("#trailhead"); if (th) th.innerHTML = `<b>Path on the map</b><span>how far back to show</span>`;
+  const th = $("#trailhead"); if (th) th.innerHTML = `<b><i class="sic">${ui("route")}</i>Path on the map</b><span>how far back to show</span>`;
 })();
 /* replay bar: Skip parking / path style / long lines fold behind "..." (remembered) */
 (() => {
