@@ -202,6 +202,40 @@ class Fuel(Base):
                          {10597: 14.06, 10846: 6.4, 11562: 14.69, 12513: 17.69, 13000: 8.16, 48317: 6.9, 45664: 23.29})
         self.assertEqual((got[13000][1], got[48317][1:]), (1, (0, True)))
 
+    def press(self, c, days, odo):
+        c.execute("INSERT INTO garage_reserve(at, odo, is_on) VALUES (?,?,1)", (int(time.time() - days * 86400), odo))
+
+    def test_the_reserve_button_never_changes_the_mileage(self):
+        """640 km with reserve, 15 L to full: 42.7, whether reserve was pressed early, late or not at all."""
+        for pressed in (None, 1300, 1500, 1590, 1639):
+            self.tearDown()
+            self.setUp()
+            with db.session() as c:
+                self.fill(c, 60, 400, 14)
+                self.fill(c, 40, 1000, 14.2)
+                self.fill(c, 10, 1640, 15)
+                if pressed:
+                    self.press(c, 12, pressed)
+                r = self.range(c, 1640)
+            self.assertEqual((r["kmpl"], r["fills"][0]["km"], r["fills"][0]["l"], r["avg"]["kmpl"]), (42.7, 640, 15, 42.5), pressed)
+
+    def test_the_tank_is_learnt(self):
+        with db.session() as c:
+            for i in range(5):                                       # goes on reserve after 14.5 L at 40 km/L
+                self.fill(c, 90 - 15 * i, 1000 + 600 * i, 15)
+            self.assertEqual(self.range(c, 3400)["tank_l"], 13.8)
+            self.press(c, 88, 1580)
+            r = garage.summary(c)["fuel"]["range"]
+            self.assertEqual((r["tank_l"], r["tank_presses"]), (14.2, 1))              # one press: half way
+            self.press(c, 70, 2180)
+            self.press(c, 50, 2700)                                  # pressed far too early once
+            r = garage.summary(c)["fuel"]["range"]
+            self.assertEqual((r["tank_l"], r["tank_presses"], r["total_km"], r["kmpl"]), (14.5, 3, 580, 40.0))
+            self.fill(c, 0, 4050, 17.2)                              # more than it was thought to hold
+            self.assertEqual(garage.summary(c)["fuel"]["range"]["tank_l"], 15.0)
+            db.set_settings(c, {"tank_l": "13"})
+            self.assertEqual(garage.summary(c)["fuel"]["range"]["tank_l"], 13)
+
     def test_a_wrong_full_mark_is_not_believed(self):
         with db.session() as c:
             for days, odo in ((40, 1000), (30, 1560), (20, 2120)):
@@ -222,7 +256,7 @@ class Fuel(Base):
             self.assertEqual([(x["km"], x["kmpl"]) for x in r["range"]["fills"]], [(550, 40.0), (550, 40.0), (None, None)])
             db.set_settings(c, {"fuel_kmpl": "45"})
             r = garage.summary(c)["fuel"]["range"]
-            self.assertEqual((r["kmpl"], r["kmpl_own"], r["total_km"]), (45, True, 621))
+            self.assertEqual((r["kmpl"], r["kmpl_own"], r["total_km"]), (45, True, 639))          # the press at 2680 also taught it 14.2 L
 
     def test_the_button_makes_the_mileage_exact(self):
         with db.session() as c:

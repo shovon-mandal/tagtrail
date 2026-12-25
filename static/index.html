@@ -5872,7 +5872,7 @@ function fuelCard(R, sm){
   if (!R) return `<div class="rcard fcard"><h3 class="gh">${gi("fuel")} Fuel</h3><p class="gsmall">Add your first refuel to see how far you can still ride.</p>${add}</div>`;
   const cell = (v, l) => `<div><b>${v}</b><span>${l}</span></div>`;
   const since = cell(R.used_km != null ? kmf(R.used_km) : "-", `driven since refuel<br>${gDate(R.date)}`);
-  const tank = `<button class="flink" id="g-tank">Edit: ${R.reserve_l ? `${R.reserve_l} L reserve is not counted` : "Reserve is not counted"} · tank ${R.tank_l} L · mileage ${R.kmpl_own ? "yours" : "automatic"}</button>`;
+  const tank = `<button class="flink" id="g-tank">Edit: ${R.reserve_l ? `${R.reserve_l} L reserve is not counted` : "Reserve is not counted"} · reserve to full ${R.tank_l} L${R.tank_typed ? "" : R.tank_presses ? ` (learnt from ${R.tank_presses} reserve press${R.tank_presses > 1 ? "es" : ""})` : " (learns by itself)"} · mileage ${R.kmpl_own ? "yours" : "automatic"}</button>`;
   const mil = cell(R.kmpl ? `${R.kmpl} <i>km/L</i>` : "-", R.kmpl_own ? "mileage,<br>typed by you" : R.method === "full" ? "mileage,<br>last refuel" : "mileage,<br>approx, no full tank yet");
   const on = R.reserve.on;
   const sw = `<label class="frow"><span><b>On reserve</b><small>${on ? (R.reserve.manual ? "switched on by you" : "by itself: the fuel above reserve is used up") : "switches on by itself, or tap when the bike goes on reserve"}</small></span><input type="checkbox" class="tgl" id="g-res" ${on ? "checked" : ""}></label>${on ? `<button class="flink" id="g-resodo">Edit where it went on reserve</button>` : ""}`;
@@ -5918,7 +5918,7 @@ async function editFill(id){
 function editTank(){
   const dlg = $("#dlg"), s = S.settings; dlg.classList.remove("daydlg");
   dlg.innerHTML = `<div class="dlg-h"><h2>Fuel settings</h2><button class="close" id="tk-x" aria-label="Close">&times;</button></div>
-    <form class="dlg-b form gform" id="tkf"><label>Litres from reserve to full <span>what goes in when it is on reserve</span><input type="number" name="tank_l" inputmode="decimal" step="any" min="1" max="100" required value="${esc(s.tank_l || 13.8)}"></label>
+    <form class="dlg-b form gform" id="tkf"><label>Litres from reserve to full <span>leave empty: learnt from your refuels and the reserve button</span><input type="number" name="tank_l" inputmode="decimal" step="any" min="1" max="100" value="${esc(s.tank_l || "")}" placeholder="automatic, now ${S.gar.data.summary.fuel.range?.tank_l || 13.8}"></label>
       <label>Reserve (litres) <span>never counted in the km left</span><input type="number" name="reserve_l" inputmode="decimal" step="any" min="0" max="20" value="${esc(s.reserve_l || 2.2)}"></label>
       <label>Mileage (km/L) <span>leave empty: worked out from your refuels</span><input type="number" name="fuel_kmpl" inputmode="decimal" step="any" min="5" max="150" value="${esc(s.fuel_kmpl || "")}" placeholder="automatic"></label>
       <div class="row"><button class="btn primary">Save</button></div></form>`;

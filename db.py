@@ -82,7 +82,7 @@ DEFAULT_SETTINGS = {
     "tee_public_server": "",      # public "host,port" of gt06-tee on the board (feeds Traccar + maker together)
     "default_device": "",         # which tracker the app opens on
     "dash_tiles": "today_km,top_speed,rides,updated",   # Today card tiles, in order
-    "tank_l": "13.8",            # litres from reserve to full (the bike takes 13.5-14 L when it goes on reserve)
+    "tank_l": "",                # litres from reserve to full; empty = learnt from the refuels (starts at 13.8)
     "fuel_kmpl": "",             # km/L typed by the owner; empty = worked out from the refuels
     "reserve_l": "2.2",            # what the reserve holds; never counted in the km left
     "bike_facts": "{}",          # JSON {reg, chassis, engine, model, owner, phone}: Emergency page, wins over the papers
@@ -265,6 +265,10 @@ def init():
             c.execute("UPDATE settings SET value=? WHERE key='notify_prefs'",
                       (json.dumps({d: gs for d, gs in prefs.items() if gs}),))
             c.execute("INSERT INTO settings(key, value) VALUES ('notify_defaults_v4', '1')")
+        # the tank size was a fixed 13.8 for a day: now it is learnt unless another number was typed
+        if not c.execute("SELECT 1 FROM settings WHERE key='tank_auto_v1'").fetchone():
+            c.execute("UPDATE settings SET value='' WHERE key='tank_l' AND value='13.8'")
+            c.execute("INSERT INTO settings(key, value) VALUES ('tank_auto_v1', '1')")
         cols = [r[1] for r in c.execute("PRAGMA table_info(devices)")]
         if "removed" not in cols:
             c.execute("ALTER TABLE devices ADD COLUMN removed INTEGER NOT NULL DEFAULT 0")

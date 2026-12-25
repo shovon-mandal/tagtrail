@@ -800,7 +800,8 @@ def _tank_history(fills, marks, cap, reserve):
         segs = [x for x in segs if 15 <= x[0] / x[1] <= 100]
         if not segs:
             return None, own
-        ks = sorted(km / l for km, l in segs[-9:])
+        # what is normal: from full tanks when there are any - a reserve button pressed early must not sway it
+        ks = sorted([v["km"] / v["l"] for v in own.values() if 15 <= v["kmpl"] <= 100][-9:] or [km / l for km, l in segs[-9:]])
         usual = ks[len(ks) // 2] if len(ks) % 2 else (ks[len(ks) // 2 - 1] + ks[len(ks) // 2]) / 2
         ok = lambda k: abs(k / usual - 1) <= 0.25              # far off = a refuel not written down
         tanks = [v["km"] / v["l"] for v in own.values() if 15 <= v["kmpl"] <= 100 and ok(v["km"] / v["l"])]
@@ -822,6 +823,33 @@ def _tank_history(fills, marks, cap, reserve):
         follow(full, maybe, kmpl)
     kmpl, own = follow(full)
     return kmpl, size, own, full, own.pop("last3", kmpl)
+
+
+TANK_L = 13.8          # reserve to full, until the refuels have shown it
+
+
+def learn_tank(fills, marks, kmpl, own, full):
+    """Litres from reserve to full, learnt from the reserve button: from a full tank to the press exactly that
+    much was burnt (plus what was added on the way). The middle of the last five, so one early or late press
+    does not count for much; a single press only moves it half way. -> (litres or None, presses used)"""
+    f = sorted((e for e in fills if e["odo"]), key=lambda e: e["odo"])
+    got = []
+    for m in marks:
+        start = next((i for i in range(len(f) - 1, -1, -1) if f[i]["odo"] <= m and f[i]["id"] in full), None)
+        if start is None:
+            continue
+        later = [e for e in f[start + 1:] if e["odo"] <= m]
+        end = next((e for e in f[start + 1:] if e["id"] in full), None)
+        k = own[end["id"]]["kmpl"] if end and end["id"] in own and 15 <= own[end["id"]]["kmpl"] <= 100 else kmpl
+        litres = (m - f[start]["odo"]) / k - sum(e["litres"] or 0 for e in later)
+        if TANK_L * 0.7 <= litres <= TANK_L * 1.3:
+            got.append(litres)
+    got = sorted(got[-5:])
+    if not got:
+        return None, 0
+    n = len(got)
+    mid = got[n // 2] if n % 2 else (got[n // 2 - 1] + got[n // 2]) / 2
+    return round((mid + TANK_L) / 2 if n == 1 else mid, 1), n
 
 
 def _level_after(fills, marks, last, kmpl, size, reserve, full):
@@ -888,11 +916,12 @@ def fuel_range(c, log, odo):
     if not fills:
         return None
     s = db.get_settings(c)
-    cap = max(1.0, _num(s.get("tank_l")) or 13.8)          # reserve to full
+    typed = _num(s.get("tank_l"))
+    cap = max(1.0, typed or TANK_L)                        # reserve to full: typed by the owner, else learnt below
     last = max(fills, key=lambda e: (e["date"], e["at"] or 0, e["id"]))
     out = {"date": last["date"], "odo": last["odo"], "cost": last["cost"], "used_km": None, "left_km": None, "total_km": None,
            "kmpl": None, "left_l": None, "pct": None, "next_odo": None, "next_date": None, "status": "unknown", "need": None,
-           "has_gps": odo["has_gps"], "carried_l": 0.0, "tank_l": cap, "reserve_l": _num(s.get("reserve_l")) or 0, "litres": None, "kmpl_own": False, "kmpl_left": None,
+           "has_gps": odo["has_gps"], "carried_l": 0.0, "tank_l": cap, "reserve_l": _num(s.get("reserve_l")) or 0, "litres": None, "kmpl_own": False, "kmpl_left": None, "tank_presses": 0,
            "reserve_km": None, "reserve": {"on": False, "manual": False, "used_km": 0, "since_odo": None, "left_km": None}}
     if last["odo"] and odo["now"] is not None:
         out["used_km"] = max(0, round(odo["now"] - last["odo"]))
@@ -912,6 +941,16 @@ def fuel_range(c, log, odo):
     marks = c.execute("SELECT at, odo, is_on FROM garage_reserve ORDER BY at").fetchall()
     presses = [m["odo"] for m in marks if m["is_on"] and m["odo"]]
     exact, size, own_seg, full, steady = _tank_history(fills, presses, cap, reserve)
+    if exact and not typed:
+        learnt, n = learn_tank(fills, presses, steady, own_seg, full)
+        if learnt:
+            cap, out["tank_presses"] = learnt, n
+    # the most the owner ever got into it in one refuel written in the app: the tank is at least that big
+    most = max([e["litres"] or 0 for e in fills if e["id"] in full and e.get("src") == "app" and (e["litres"] or 0) <= 1.2 * size] or [0])
+    if not typed and most > cap + reserve:
+        cap = round(most - reserve, 1)
+    size = cap + reserve
+    out["tank_l"], out["tank_typed"] = cap, bool(typed)
     out["fills"] = recent_fills(fills, own_seg, full, None)
     out["method"] = "full" if exact else "usual"
     out["avg"] = fuel_average(fills, full)
