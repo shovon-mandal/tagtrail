@@ -163,6 +163,8 @@ def _cats(c_):
 def _row(r):
     e = dict(r)
     e["cats"] = _cats(e["cats"])
+    e["no_full"] = e.get("full") == -1
+    e["full"] = 1 if e.get("full") == 1 else 0
     return e
 
 
@@ -267,7 +269,7 @@ def _clean_entry(b, old=None):
         if k in b:
             e[k] = str(b.get(k) or "")[:2000]
     if "full" in b:
-        e["full"] = 1 if b.get("full") else 0
+        e["full"] = -1 if b["full"] == "no" else 1 if b.get("full") else 0       # -1: the owner says it was not full
     if "next_date" in b:
         e["next_date"] = _d(b.get("next_date")).isoformat() if _d(b.get("next_date")) else None
     if "at" in b or "date" in b:
@@ -707,23 +709,6 @@ def _fuel_level(run, cap):
     return kmpl, left
 
 
-def _fuel_marks(run, marks, kmpl, left, cap):
-    """The same two numbers from the reserve button, where it was used: there the tank was exactly at zero,
-    so it beats the estimate. Below zero = the refuel came some km after the bike went on reserve."""
-    marks = [m for m in marks if run[0]["odo"] <= m <= run[-1]["odo"]][-6:]
-    if not marks:
-        return kmpl, left
-    put = lambda a, b: sum(e["litres"] for e in run if a <= e["odo"] < b)
-    litres = put(marks[0], marks[-1])
-    if litres and marks[-1] - marks[0] >= 80:
-        k = (marks[-1] - marks[0]) / litres
-        if 15 <= k <= 100 and (not kmpl or abs(k / kmpl - 1) < 0.4):
-            kmpl = k
-    if not kmpl:
-        return kmpl, left
-    return kmpl, min(cap, put(marks[-1], run[-1]["odo"]) - (run[-1]["odo"] - marks[-1]) / kmpl)
-
-
 def set_reserve(c, on, odo=None):
     """The reserve button; `odo` corrects the reading at which it went on reserve. Only marks since the last refuel count; a new refuel ends the reserve by itself."""
     fills = [e for e in list_log(c) if "Fuel" in e["cats"]]
@@ -737,15 +722,117 @@ def set_reserve(c, on, odo=None):
     c.execute("INSERT INTO garage_reserve(at, odo, is_on) VALUES (?,?,?)", (int(time.time()), now if odo is None else odo, 1 if on else 0))
 
 
-def recent_fills(log, n=6):
-    """The last refuels, newest first, each with the km it ran until the next one and the km/L of that."""
-    fills = sorted((e for e in log if "Fuel" in e["cats"]), key=lambda e: (e["date"], e["at"] or 0, e["id"]))
-    out = []
-    for e, nxt in zip(fills, fills[1:] + [None]):
-        km = round(nxt["odo"] - e["odo"]) if nxt and nxt["odo"] and e["odo"] and nxt["odo"] > e["odo"] else None
-        out.append({**{k: e[k] for k in ("id", "date", "odo", "cost", "litres", "rate")}, "km": km,
-                    "kmpl": round(km / e["litres"], 1) if km and e["litres"] else None})
-    return out[::-1][:n]
+FULL_PART = 0.9        # this much of (reserve to full) in one go can only be a full tank, marked or not
+
+
+def _tank_history(fills, marks, cap, reserve):
+    """Follow the tank through all refuels. Two moments are known exactly: a full tank, and the moment the
+    owner pressed the reserve button. Between two of them
+        km/L = km ridden / (litres at the first + litres put in between - litres at the second)
+    which for full tank to full tank is simply km / litres put in - also when part of it ran on reserve,
+    because that refuel filled the reserve up again.
+    -> (km/L, litres in the whole tank right after the last refuel, {fill id: its own full-to-full}, {ids of full tanks})"""
+    size = max([cap + reserve] + [e["litres"] or 0 for e in fills])
+    big = lambda e: (e["litres"] or 0) >= FULL_PART * cap and not e.get("no_full")
+
+    def follow(full_ids):
+        events = sorted([(e["odo"] or 0, 1, e) for e in fills if e["odo"]] + [(m, 0, None) for m in marks], key=lambda x: x[:2])
+        level, at, put, segs, own, litres, since = None, None, 0.0, [], {}, 0.0, None
+        for odo, _, e in events:
+            if e is not None and not e["litres"]:
+                level = since = None                      # amount unknown: nothing can be counted across it
+                continue
+            if e is None:
+                known = reserve
+            else:
+                put += e["litres"]
+                litres += e["litres"]
+                known = size if e["id"] in full_ids else None
+            if known is None:
+                continue
+            if level is not None and odo - at >= 60 and level + put - known > 1:
+                segs.append((odo - at, level + put - known))
+            if e is not None:
+                if since is not None and odo - since >= 30:
+                    own[e["id"]] = {"km": round(odo - since), "l": round(litres, 2), "kmpl": round((odo - since) / litres, 1)}
+                since, litres = odo, 0.0
+            level, at, put = known, odo, 0.0
+        segs = [x for x in segs if 15 <= x[0] / x[1] <= 100]
+        if not segs:
+            return None, own
+        ks = sorted(km / l for km, l in segs[-9:])
+        usual = ks[len(ks) // 2] if len(ks) % 2 else (ks[len(ks) // 2 - 1] + ks[len(ks) // 2]) / 2
+        ok = lambda k: abs(k / usual - 1) <= 0.25              # far off = a refuel not written down
+        tanks = [v["km"] / v["l"] for v in own.values() if 15 <= v["kmpl"] <= 100 and ok(v["km"] / v["l"])]
+        if tanks:
+            return tanks[-1], own                             # always the newest full tank to full tank
+        good = [x for x in segs if ok(x[0] / x[1])][-3:] or segs[-1:]
+        return sum(x[0] for x in good) / sum(x[1] for x in good), own
+
+    full = {e["id"] for e in fills if big(e)}
+    kmpl, _ = follow(full)
+    marked = {e["id"] for e in fills if e["full"]} - full
+    if kmpl and marked:       # a small refuel marked full: believed only when the km since the last full tank agree
+        k2, own = follow(full | marked)
+        full |= {i for i in marked if i in own and abs(own[i]["kmpl"] / kmpl - 1) <= 0.25}
+    elif marked:
+        full |= marked
+    kmpl, own = follow(full)
+    return kmpl, size, own, full
+
+
+def _level_after(fills, marks, last, kmpl, size, reserve, full):
+    """Litres in the whole tank right after the refuel `last`; None when no full tank or reserve press is known."""
+    events = sorted([(e["odo"], 1, e) for e in fills if e["odo"] and e["odo"] <= last["odo"]]
+                    + [(m, 0, None) for m in marks if m <= last["odo"]], key=lambda x: x[:2])
+    level = at = None
+    for odo, _, e in events:
+        if level is not None:
+            level = max(0.0, level - (odo - at) / kmpl)
+        if e is None:
+            level = reserve
+        elif e["id"] in full:
+            level = size
+        elif not e["litres"]:
+            level = None
+        elif level is not None:
+            level = min(size, level + e["litres"])
+        at = odo
+    return level
+
+
+def recent_fills(fills, own, full, kmpl):
+    """Every refuel, newest first: km since the one before, and its mileage. A full tank has an exact one
+    (km since the last full tank / litres put in since); a part refuel shows the mileage known at that time."""
+    out, known, prev = [], None, None
+    for e in sorted(fills, key=lambda e: (e["date"], e["at"] or 0, e["id"])):
+        o = own.get(e["id"])
+        if o and 15 <= o["kmpl"] <= 100:
+            known = o["kmpl"]
+        gap = round(e["odo"] - prev["odo"]) if prev and prev["odo"] and e["odo"] and e["odo"] > prev["odo"] else None
+        out.append({**{k: e[k] for k in ("id", "date", "odo", "cost", "litres", "rate")}, "full": e["id"] in full, "gap": gap,
+                    "km": o["km"] if o else None, "l": o["l"] if o else None,
+                    "kmpl": o["kmpl"] if o else None, "approx": None if o else known or (round(kmpl, 1) if kmpl else None)})
+        prev = e
+    return out[::-1]
+
+
+def fuel_average(fills, full):
+    """All refuels so far: km ridden / litres they burnt. From the first full tank to the last one when there
+    are two; else from the first refuel to the last, whose fuel is still in the tank."""
+    f = sorted((e for e in fills if e["odo"]), key=lambda e: e["odo"])
+    ends = [i for i, e in enumerate(f) if e["id"] in full]
+    exact = len(ends) >= 2
+    a, b = (ends[0], ends[-1]) if exact else (0, len(f) - 1)
+    out = {"kmpl": None, "km": None, "l": None, "since": None, "all_l": round(sum(e["litres"] or 0 for e in fills), 1),
+           "cost": round(sum(e["cost"] or 0 for e in fills)), "n": len(fills)}
+    if b <= a:
+        return out
+    litres = sum(e["litres"] or 0 for e in (f[a + 1:b + 1] if exact else f[a:b]))
+    km = f[b]["odo"] - f[a]["odo"]
+    if litres > 0 and km > 0:
+        out.update(kmpl=round(km / litres, 1), km=round(km), l=round(litres, 1), since=f[a]["date"])
+    return out
 
 
 def fuel_range(c, log, odo):
@@ -774,16 +861,27 @@ def fuel_range(c, log, odo):
     litres = last["litres"] or (last["cost"] / rate if last["cost"] and rate else None)
     out["litres"] = round(litres, 2) if litres else None
 
-    # the newest fills in a row that have both odometer and litres, the last one at the end
+    reserve = out["reserve_l"]
+    fills = [last if e["id"] == last["id"] else e for e in fills]
+    if litres and not last["litres"]:
+        last = {**last, "litres": litres}
+        fills = [last if e["id"] == last["id"] else e for e in fills]
+    marks = c.execute("SELECT at, odo, is_on FROM garage_reserve ORDER BY at").fetchall()
+    presses = [m["odo"] for m in marks if m["is_on"] and m["odo"]]
+    exact, size, own_seg, full = _tank_history(fills, presses, cap, reserve)
+    out["fills"] = recent_fills(fills, own_seg, full, None)
+    out["method"] = "full" if exact else "usual"
+    out["avg"] = fuel_average(fills, full)
+
+    # no full tank on record: the newest fills in a row that have both odometer and litres, the last one at the end
     run = [last] if last["odo"] else []
     for e in sorted((e for e in fills if e["id"] != last["id"]), key=lambda e: (e["date"], e["at"] or 0, e["id"]), reverse=True):
         if not run or not e["odo"] or not e["litres"] or e["odo"] > run[0]["odo"] or len(run) == 20:
             break
         run.insert(0, e)
     kmpl, left = _fuel_level(run, cap) if len(run) >= 2 else (None, 0.0)
-    marks = c.execute("SELECT at, odo, is_on FROM garage_reserve ORDER BY at").fetchall()
-    if run:
-        kmpl, left = _fuel_marks(run, [m["odo"] for m in marks if m["is_on"] and m["odo"]], kmpl, left, cap)
+    if exact:
+        kmpl = exact
     mark = next((m for m in reversed(marks) if m["at"] >= (last["at"] or _at_for(last["date"]) or 0)), None)
     pressed = bool(mark and mark["is_on"])
     if pressed and odo["now"] is not None:        # known even before the mileage is
@@ -792,6 +890,7 @@ def fuel_range(c, log, odo):
     own = _num(s.get("fuel_kmpl"))
     if own and 5 <= own <= 150:                # typed by the owner: wins over the calculation
         kmpl, out["kmpl_own"] = own, True
+    out["fills"] = recent_fills(fills, own_seg, full, kmpl)
     if not kmpl:
         out["need"] = "mileage"               # needs two fills with odometer and litres
         return out
@@ -799,8 +898,11 @@ def fuel_range(c, log, odo):
     if not litres:
         out["need"] = "litres"
         return out
-    level = min(max(cap, litres), left + litres)
-    out["carried_l"] = round(level - litres, 1)
+    # litres above reserve right after the last refuel
+    tank = _level_after(fills, presses, last, kmpl, size, reserve, full) if last["odo"] else None
+    level = tank - reserve if tank is not None else min(max(cap, litres), left + litres)
+    out["full"] = last["id"] in full
+    out["carried_l"] = round(max(0.0, level + reserve - litres), 1) if tank is not None else round(level - litres, 1)
     out["total_km"] = round(level * kmpl)
     if out["used_km"] is None:
         out["need"] = "odometer"
@@ -817,6 +919,8 @@ def fuel_range(c, log, odo):
         out["reserve"] = {"on": True, "manual": False, "used_km": -out["left_km"], "since_odo": out["next_odo"]}
     if out["reserve"]["on"]:
         out["reserve"]["left_km"] = max(0, round(rkm - out["reserve"]["used_km"]))
+        if out["total_km"] <= 0 and not pressed:              # a small refuel that did not even fill the reserve
+            out["reserve"].update(since_odo=None, used_km=out["used_km"])
         out.update(status="due", left_km=min(0, out["left_km"]), left_l=0.0, pct=0)
     else:
         out["left_km"] = max(0, out["left_km"])                 # "not on reserve": the bike went further than expected
@@ -877,6 +981,14 @@ def summary(c):
     if mileage_now is None or not (10 <= mileage_now <= 120) or (last and prev and last["odo"] - prev["odo"] < 50):
         mileage_now = hist[-1]["kmpl"] if hist else None
     rate = next((e["rate"] for e in reversed(fuels) if e.get("rate")), None)
+    # full tank to full tank wins over all of the above
+    rng = fuel_range(c, log, odo)
+    exact = [f for f in reversed(rng["fills"]) if f["kmpl"] and 15 <= f["kmpl"] <= 100] if rng else []
+    if exact:
+        mileage_now = full_mileage = exact[-1]["kmpl"]
+        mileage_avg = rng["avg"]["kmpl"] or mileage_avg
+        if len(exact) > 2:
+            hist = [{"date": f["date"], "kmpl": f["kmpl"]} for f in exact]
 
     oil = next((e for e in reversed(log) if "Engine Oil" in e["cats"]), None)
     oil_out = {"date": oil["date"], "odo": oil["odo"], "note": oil["note"]} if oil else {}
@@ -898,7 +1010,7 @@ def summary(c):
         next_date = nd
     service = {"date": last_svc["date"] if last_svc else None, "odo": last_svc["odo"] if last_svc else None,
                "what": ", ".join(last_svc["cats"]) if last_svc else None, "note": last_svc["note"] if last_svc else "",
-               "joyride_count": len(jr), "joyride_last": jr[-1]["date"] if jr else None, "next_date": next_date}
+               "joyride_count": len(jr), "joyride_dates": [e["date"] for e in jr], "joyride_last": jr[-1]["date"] if jr else None, "next_date": next_date}
 
     total = sum(e["cost"] or 0 for e in log)
     fuel_total = sum(e["cost"] or 0 for e in log if "Fuel" in e["cats"])
@@ -928,7 +1040,7 @@ def summary(c):
         "fuel": {"last": pick(last), "prev": pick(prev), "mileage_now": mileage_now, "mileage_full": full_mileage,
                  "mileage_avg": mileage_avg, "history": hist[-30:], "rate": rate, "fills": len(fuels),
                  "litres_total": round(sum(e["litres"] or 0 for e in fuels), 1),
-                 "range": fuel_range(c, log, odo), "recent": recent_fills(log),
+                 "range": rng,
                  "km_since_fill": round(odo["now"] - last["odo"]) if last and odo["now"] else None},
         "oil": oil_out, "service": service,
         "totals": {"all": round(total), "fuel": round(fuel_total), "running": round(running),

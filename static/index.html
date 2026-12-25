@@ -456,9 +456,14 @@ body.is-off #topbar,body.is-off #mapfab,body.is-off #compass{margin-top:var(--of
 .frow{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 0;margin-bottom:10px;border-top:1px solid var(--line);border-bottom:1px solid var(--line)} .frow b{display:block;font-size:14.5px} .frow small{color:var(--ink-2);font-size:12px}
 .gform .g2{align-items:end}
 .fcard .frefuel{width:100%;justify-content:center;min-height:46px;font-weight:700} .frefuel small{font-weight:500;opacity:.85}
+.jcl{list-style:none;margin:10px 0 0;padding:0} .jcl li{display:flex;gap:12px;padding:12px 0;border-top:1px solid var(--line)}
+.jcp{flex:none;width:92px;height:70px;border-radius:10px;overflow:hidden;border:1px solid var(--line);background:var(--mist);padding:0;display:grid;place-items:center;cursor:pointer;color:var(--ink-2);font:inherit} .jcp img{width:100%;height:100%;object-fit:cover} .jcp.none{border-style:dashed;align-content:center;gap:2px}
+.jct{flex:1;min-width:0} .jct b{display:block} .jct small,.jcp small{display:block;font-size:12px;color:var(--ink-2)}
+.favg{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 0;margin-bottom:8px;border-top:1px solid var(--line);font-size:13.5px} .favg small{display:block;color:var(--ink-2);font-size:12px} .favg b{font-family:var(--display);font-size:17px} .favg i{font-style:normal;font-size:12px;color:var(--ink-2)}
 .flast .btn{float:right;margin:-5px 0 4px 10px} .frow+.flink{padding:0 0 10px}
 .frec{margin-top:12px;border-top:1px solid var(--line);padding-top:10px} .frec summary{cursor:pointer;font-weight:600;font-size:14px} .frec ul{list-style:none;margin:8px 0;padding:0}
-.frec li{display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--line)} .frec li>span{flex:1;min-width:0} .frec b{display:block;font-size:13.5px} .frec small{font-size:11.5px;color:var(--ink-2)} .frec .fk{text-align:right}
+.frec li{display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--line)} .frec li>span{flex:1;min-width:0} .frec b{display:block;font-size:13.5px} .frec small{font-size:11.5px;color:var(--ink-2)} .frec .fk{text-align:right} .frec .ap{color:var(--ink-2);font-weight:600} .frec ul{max-height:420px;overflow:auto}
+.ftag{font-style:normal;font-size:10.5px;font-weight:700;border-radius:99px;padding:2px 7px;background:var(--mist);color:var(--ink-2)} .ftag.full{background:color-mix(in srgb,#16a34a 14%,transparent);color:#15803d}
 /* ---------- Garage ---------- */
 .fcard{border-color:color-mix(in srgb,var(--fc,var(--river)) 35%,var(--line))} .fcard .gsmall{margin:6px 0 10px}
 .ftop{display:flex;align-items:center;justify-content:space-between;gap:8px} .ftop .gh{margin:0!important}
@@ -5856,17 +5861,19 @@ async function renderGarage(force){
 /* ---------- next refuel: km driven since the last one, km still to go (garage.fuel_range) ---------- */
 function fuelCard(R, sm){
   const add = `<button class="btn primary frefuel" id="g-fuel">${gi("fuel")} Refuel now${sm.fuel.rate ? ` <small>${tk(sm.fuel.rate)} per litre</small>` : ""}</button>`;
-  const recent = sm.fuel.recent || [];
-  const list = !recent.length ? "" : `<details class="frec" ${S.gar.recOpen ? "open" : ""}><summary>Recent refuels and mileage</summary>
-    <ul>${recent.map(e => `<li><span><b>${gDate(e.date)}</b><small>${[e.cost ? tk(e.cost) : "", e.litres ? `${e.litres} L` : "no litres", e.odo ? kmf(e.odo) : "no odometer"].filter(Boolean).join(" · ")}</small></span>
-      <span class="fk">${e.kmpl ? `<b>${e.kmpl} km/L</b><small>${kmf(e.km)} ÷ ${e.litres} L</small>` : e === recent[0] ? "<small>in the tank now</small>" : "<small>not enough data</small>"}</span>
+  const fills = R?.fills || [], full3 = fills.filter(e => e.km), A = R?.avg;
+  const avg = A?.kmpl ? `<div class="favg"><span>Average so far<small>${kmf(A.km)} ÷ ${A.l} L, since ${gDate(A.since)}</small></span><b>${A.kmpl} <i>km/L</i></b></div>` : "";
+  const list = !fills.length ? "" : `<details class="frec" ${S.gar.recOpen ? "open" : ""}><summary>All refuels and mileage (${fills.length})</summary>
+    ${A ? `<p class="gsmall">In all: ${A.n} refuels, ${A.all_l} L${A.cost ? `, ${tk(A.cost)}` : ""}.</p>` : ""}
+    <ul>${fills.map(e => `<li><span><b>${gDate(e.date)} <i class="ftag ${e.full ? "full" : ""}">${e.full ? "Full tank" : "Part"}</i></b><small>${[e.cost ? tk(e.cost) : "", e.litres ? `${e.litres} L` : "no litres", e.odo ? kmf(e.odo) : "no odometer"].join(" · ").replace(/^ · /, "")}</small></span>
+      <span class="fk">${e.kmpl ? `<b>${e.kmpl} km/L</b><small>${kmf(e.km)} ÷ ${e.l} L</small>` : e.approx ? `<b class="ap">~${e.approx} km/L</b><small>${e.gap ? `after ${kmf(e.gap)}` : e.full ? "first full tank" : "approx"}</small>` : `<small>${e.gap ? `after ${kmf(e.gap)}` : "-"}</small>`}</span>
       <button class="btn small" data-fed="${e.id}">Edit</button></li>`).join("")}</ul>
-    <p class="gsmall">One refuel's mileage = km ridden until the next refuel ÷ litres put in. ${R?.kmpl_own ? "You typed your own mileage, so that is used." : `The card uses the usual value of your last refuels${R?.kmpl ? ` (${R.kmpl} km/L)` : ""}, so one odd refuel does not spoil it.`}</p></details>`;
+    <p class="gsmall">Full tank: km since the last full tank ÷ all litres put in since. A part refuel shows the last known mileage (~).${R.kmpl_own ? " You typed your own mileage, so that is used." : full3.length ? " The mileage on the card is always the newest full tank." : " Fill the tank full twice to get the exact mileage."}</p></details>`;
   if (!R) return `<div class="rcard fcard"><h3 class="gh">${gi("fuel")} Fuel</h3><p class="gsmall">Add your first refuel to see how far you can still ride.</p>${add}</div>`;
   const cell = (v, l) => `<div><b>${v}</b><span>${l}</span></div>`;
   const since = cell(R.used_km != null ? kmf(R.used_km) : "-", `driven since refuel<br>${gDate(R.date)}`);
   const tank = `<button class="flink" id="g-tank">Edit: ${R.reserve_l ? `${R.reserve_l} L reserve is not counted` : "Reserve is not counted"} · tank ${R.tank_l} L · mileage ${R.kmpl_own ? "yours" : "automatic"}</button>`;
-  const mil = cell(R.kmpl ? `${R.kmpl} <i>km/L</i>` : "-", R.kmpl_own ? "mileage,<br>typed by you" : "mileage,<br>last few refuels");
+  const mil = cell(R.kmpl ? `${R.kmpl} <i>km/L</i>` : "-", R.kmpl_own ? "mileage,<br>typed by you" : R.method === "full" ? "mileage,<br>last refuel" : "mileage,<br>approx, no full tank yet");
   const on = R.reserve.on;
   const sw = `<label class="frow"><span><b>On reserve</b><small>${on ? (R.reserve.manual ? "switched on by you" : "by itself: the fuel above reserve is used up") : "switches on by itself, or tap when the bike goes on reserve"}</small></span><input type="checkbox" class="tgl" id="g-res" ${on ? "checked" : ""}></label>${on ? `<button class="flink" id="g-resodo">Edit where it went on reserve</button>` : ""}`;
   const resText = `On reserve${R.reserve.since_odo ? ` since ${kmf(R.reserve.since_odo)}` : ""}, ${kmf(R.reserve.used_km)} driven on it.`;
@@ -5874,7 +5881,7 @@ function fuelCard(R, sm){
     const why = {mileage: "Needs two refuels with the odometer and litres written down.",
                  litres: "Write the litres (or the price per litre) of the last refuel.",
                  odometer: "Write the odometer reading to see the km left."}[R.need] || "";
-    return `<div class="rcard fcard"><h3 class="gh">${gi("fuel")} Fuel</h3><p class="gsmall">${why}</p>${on ? `<p class="gsmall">${resText}</p>` : ""}<div class="fcells">${since}${mil}</div>${sw}${add}${list}${tank}</div>`;
+    return `<div class="rcard fcard"><h3 class="gh">${gi("fuel")} Fuel</h3><p class="gsmall">${why}</p>${on ? `<p class="gsmall">${resText}</p>` : ""}<div class="fcells">${since}${mil}</div>${avg}${sw}${add}${list}${tank}</div>`;
   }
   const [word, col] = on ? ["On reserve", "var(--signal)"] : R.status === "soon" ? ["Reserve soon", "#e08a00"] : ["Enough fuel", "#16a34a"];
   const when = [R.next_odo != null ? `at about ${kmf(R.next_odo)}` : "", R.next_date ? `around ${gDate(R.next_date)}` : ""].filter(Boolean).join(", ");
@@ -5885,7 +5892,8 @@ function fuelCard(R, sm){
     <div class="fbar" role="img" aria-label="${pct}%"><i style="width:${pct}%"></i></div>
     <p class="gsmall">${on ? `${resText} Refuel as soon as you can.` : when ? `Reserve ${when}.` : ""}</p>
     <div class="fcells">${since}${mil}${on ? cell(`${R.reserve_l} <i>L</i>`, "reserve") : cell(`${R.left_l} <i>L</i>`, "left above reserve")}</div>
-    <p class="gsmall flast"><button class="btn small" data-fed="${sm.fuel.recent?.[0]?.id}">Edit</button>Last refuel: ${[R.cost ? tk(R.cost) : "", R.litres ? `${R.litres} L` : "", `runs about ${kmf(R.total_km)}`].filter(Boolean).join(" · ")}${R.carried_l >= .3 ? ` (with ${R.carried_l} L still in the tank)` : ""}</p>
+    ${avg}
+    <p class="gsmall flast"><button class="btn small" data-fed="${fills[0]?.id}">Edit</button>Last refuel${R.full ? " (full tank)" : ""}: ${[R.cost ? tk(R.cost) : "", R.litres ? `${R.litres} L` : "", R.total_km > 0 ? `runs about ${kmf(R.total_km)} to reserve` : ""].filter(Boolean).join(" · ")}${R.carried_l >= .3 ? ` (with ${R.carried_l} L already in the tank)` : ""}</p>
     ${R.has_gps ? "" : `<p class="gsmall">No GPS tracker: update the odometer to keep this current.</p>`}
     ${sw}${add}${list}${tank}</div>`;
 }
@@ -5946,7 +5954,7 @@ function gOverview(G){
       <button class="btn" data-qadd="Servicing">${gi("wrench")} Service</button><button class="btn" data-qadd="">${gi("plus")} Other</button></div>
     <div class="kpigrid">
       <div class="kpi gtap" data-kact="odo"><small>Odometer now <em>edit</em></small><b>${kmf(sm.odo.now)}</b><span class="gk">${sm.odo.logged ? `${kmf(sm.odo.logged)} on ${gDate(sm.odo.logged_date)}${sm.odo.has_gps ? ` + ${sm.odo.gps_km} km GPS` : ""}` : "write it with your next entry"}</span></div>
-      <div class="kpi"><small>Mileage now</small><b>${F.mileage_now ?? "-"}<i> km/L</i></b><span class="gk">${F.mileage_full ? `full-to-full ${F.mileage_full} · ` : ""}average ${F.mileage_avg ?? "-"} km/L</span></div>
+      <div class="kpi"><small>Mileage now</small><b>${F.mileage_now ?? "-"}<i> km/L</i></b><span class="gk">${F.range?.method === "full" ? "last full tank · " : ""}average ${F.mileage_avg ?? "-"} km/L</span></div>
       ${!extraOn("last_fuel") ? "" : `<div class="kpi gtap" data-kact="Fuel"><small>Last fuel <em>+ add</em></small><b>${last ? gDate(last.date) : "-"}</b><span class="gk">${last ? `${tk(last.cost)}${last.litres ? ` · ${last.litres} L` : ""}${F.km_since_fill != null ? ` · ${kmf(F.km_since_fill)} since` : ""}` : ""}</span></div>`}
       <div class="kpi gtap" data-kact="Engine Oil"><small>Engine oil <em>+ change</em></small><b>${oil.km_since != null ? kmf(oil.km_since) : "-"}<i> on it</i></b>
         ${oilPct != null ? `<div class="gbar"><i style="width:${oilPct}%;background:${oilPct >= 100 ? "var(--signal)" : oilPct >= 85 ? "#e08a00" : "var(--river)"}"></i></div>` : ""}
@@ -6108,8 +6116,9 @@ function openEntry(e, preset){
   const dlg = $("#dlg"); dlg.classList.remove("daydlg");
   const ALL = sm.categories.filter(c => c !== "Odometer");
   const label = c => c === "Paid - Hero - Servicing Center" ? "Hero (paid)" : c === "Hero - Servicing Center" ? "Hero (free)" : c === "JoyRide Card-Service" ? "JoyRide service" : c;
+  const RG = sm.fuel.range, isBig = l => +l >= .9 * (RG?.tank_l || 13.8);      // that much can only be a full tank
   const val = {date: e?.date || todayIso(), cost: e?.cost ?? "", odo: e?.odo ?? (isNew && sm.odo.now ? sm.odo.now : ""),
-               rate: e?.rate ?? (isNew ? sm.fuel.rate ?? "" : ""), litres: e?.litres ?? "", full: e ? !!e.full : false,
+               rate: e?.rate ?? (isNew ? sm.fuel.rate ?? "" : ""), litres: e?.litres ?? "", full: e ? !!e.full || isBig(e.litres) && !e.no_full : false, fullSet: !!e && (!!e.full || !!e.no_full),
                next: e?.next_date || "", note: e?.note || "", link: e?.link || ""};
   const oilRule = G.rules.find(r => r.match === "Engine Oil");
   val.oilkm = oilRule?.every_km || ""; val.oildays = oilRule?.every_days || "";
@@ -6134,7 +6143,7 @@ function openEntry(e, preset){
       ${fuel ? `<div class="g2"><label>Price per litre<input type="number" id="ge-rate" inputmode="decimal" step="any" value="${esc(val.rate)}"></label>
         <label>Litres <span id="ge-lhint"></span><input type="number" id="ge-lit" inputmode="decimal" step="any" value="${esc(val.litres)}"></label></div>
         <div class="gprev" id="ge-run"></div>
-        <label class="chk"><input type="checkbox" class="tgl" id="ge-full" ${val.full ? "checked" : ""}> Filled to full (only for your record)</label>` : ""}
+        <label class="chk"><input type="checkbox" class="tgl" id="ge-full" ${val.full ? "checked" : ""}> Full tank <small>the mileage is counted from full tank to full tank</small></label>` : ""}
       ${cats.has("Engine Oil") ? `<div class="goil"><b>${gi("oil")} Change the oil every</b>
         <div class="g2"><label><span>km</span><input type="number" id="ge-oilkm" inputmode="numeric" min="0" step="100" value="${esc(val.oilkm)}" placeholder="2000"></label>
           <label><span>or days (optional)</span><input type="number" id="ge-oildays" inputmode="numeric" min="0" value="${esc(val.oildays)}" placeholder="-"></label></div>
@@ -6160,14 +6169,22 @@ function openEntry(e, preset){
       if (val.litAuto && ev?.target !== L) L.value = calc;
       h.innerHTML = val.litAuto ? "cost / price, by itself" : calc ? `<a href="#" id="ge-lauto">use ${calc}</a>` : "";
       { const a = $("#ge-lauto"); if (a) a.onclick = e2 => { e2.preventDefault(); val.litAuto = true; hint(); }; }
-      const R = sm.fuel.range, run = $("#ge-run"); if (run) run.innerHTML = +L.value && R?.kmpl ? `<div><b>${+L.value} L</b> runs about <b>${kmf(L.value * R.kmpl)}</b> at ${R.kmpl} km/L</div>` : ""; };
+      const F = $("#ge-full"), run = $("#ge-run"), odo = +$("#ge-odo").value, bits = [];
+      if (F && !val.fullSet) F.checked = isBig(L.value);
+      // full tank: exactly what was burnt since the last full one
+      const older = (RG?.fills || []).filter(x => x.id !== e?.id && x.odo && x.odo < odo), k = older.findIndex(x => x.full);
+      if (F?.checked && +L.value && k >= 0) { const l = older.slice(0, k).reduce((s, x) => s + (x.litres || 0), +L.value), km = odo - older[k].odo;
+        bits.push(`${kmf(km)} since the last full tank ÷ ${l.toFixed(1)} L = <b>${(km / l).toFixed(1)} km/L</b>`); }
+      if (+L.value && RG?.kmpl) bits.push(`<b>${+L.value} L</b> runs about <b>${kmf(L.value * RG.kmpl)}</b> at ${RG.kmpl} km/L`);
+      if (run) run.innerHTML = bits.map(x => `<div>${x}</div>`).join(""); };
+    { const F = $("#ge-full"); if (F) F.onchange = () => { val.fullSet = true; hint(); }; }
     // as it is typed: how far since the last fill / oil change, and the mileage that gives
     const prevBox = () => { const el = $("#ge-prev"); if (!el) return;
       const odo = +$("#ge-odo").value, bits = [];
       const lf = sm.fuel.last, oil = sm.oil;
       if (cats.has("Fuel") && lf?.odo && odo > lf.odo && (!e || e.id !== lf.id)) {
         const km = odo - lf.odo;
-        bits.push(`${kmf(km)} since the last fill (${gDate(lf.date)})${lf.litres ? ` → mileage <b>${(km / lf.litres).toFixed(1)} km/L</b> on its ${lf.litres} L` : ""}`);
+        bits.push(`${kmf(km)} since the last refuel (${gDate(lf.date)})`);
       }
       if (cats.has("Engine Oil") && oil.odo && odo > oil.odo) bits.push(`${kmf(odo - oil.odo)} on the old oil (changed ${gDate(oil.date)} at ${kmf(oil.odo)})`);
       if (odo && sm.odo.now && Math.abs(odo - sm.odo.now) >= 30 && isNew && $("#ge-date").value === todayIso()) bits.push(`${odo > sm.odo.now ? "+" : ""}${kmf(odo - sm.odo.now)} from the GPS estimate - your reading will be used from now on`);
@@ -6177,7 +6194,7 @@ function openEntry(e, preset){
       const km = +$("#ge-oilkm").value, days = +$("#ge-oildays").value, odo = +$("#ge-odo").value;
       const d = new Date(($("#ge-date").value || todayIso()) + "T12:00"); d.setDate(d.getDate() + days);
       el.innerHTML = km || days ? `Next oil change: <b>${[km && odo ? kmf(odo + km) : "", days ? gDate(isoDay(d.getTime() / 1000)) : ""].filter(Boolean).join(" or ")}</b>${km && days ? ", whichever comes first" : ""}` : ""; };
-    $("#ge-odo").oninput = () => { val.odoSet = true; prevBox(); oilNext(); }; prevBox();
+    $("#ge-odo").oninput = () => { val.odoSet = true; prevBox(); oilNext(); hint(); }; prevBox();
     // an entry for an earlier day: the odometer of that day, unless it was typed by hand
     if (isNew) $("#ge-date").addEventListener("change", async () => {
       const day = $("#ge-date").value; if (val.odoSet || !day || !sm.odo.now) return;
@@ -6202,7 +6219,7 @@ function openEntry(e, preset){
     keep();
     if (!cats.size) { toast("Pick what it was: Fuel, Engine Oil, Servicing..."); return; }
     const b = {date: val.date, cats: [...cats], cost: val.cost, odo: val.odo, note: val.note.trim(), link: val.link.trim()};
-    if (cats.has("Fuel")) Object.assign(b, {rate: val.rate, litres: val.litres, full: val.full});
+    if (cats.has("Fuel")) Object.assign(b, {rate: val.rate, litres: val.litres, full: val.full || (val.fullSet ? "no" : false)});
     if ($("#ge-next")) b.next_date = val.next;
     const btn = $("#ge-save"); btn.disabled = true; btn.textContent = "Saving...";
     try {
@@ -6303,12 +6320,32 @@ function gService(G){
   box.innerHTML = `<div class="rcard"><p class="gsmall" style="margin:0 0 8px">Reminders count the km from the odometer you write in the log plus what the GPS tracker drives. A reminder phone alert comes once a day after 9 AM (vibrate only - change it in the bell menu).</p>
     <ul class="nlist gl">${G.rules.map(row).join("")}</ul>
     <div class="row" style="margin-top:10px;flex-wrap:wrap"><button class="btn small" id="g-newrule">${gi("plus")} New reminder</button><button class="btn small" id="g-check">Check now</button><button class="btn small" id="g-odo">Odometer ${kmf(G.summary.odo.now)} · edit</button></div></div>`;
+  joyCards(G, box);
   box.querySelectorAll("[data-gron]").forEach(t => { t.onclick = ev => ev.stopPropagation(); t.onchange = async () => {
     await api(`/api/garage/rules/${t.dataset.gron}`, {method: "PATCH", body: {active: t.checked ? 1 : 0}}); gRefresh(); }; });
   box.querySelectorAll("[data-gr]").forEach(li => li.onclick = () => openRule(G.rules.find(r => r.id === +li.dataset.gr)));
   $("#g-newrule").onclick = () => openRule();
   $("#g-odo").onclick = openOdo;
   $("#g-check").onclick = async () => { const r = await api("/api/garage/check", {method: "POST"}); toast(r.sent ? `${r.sent} reminder${r.sent > 1 ? "s" : ""} sent to the phone` : "Nothing new to remind about"); gRefresh(); };
+}
+/* JoyRide cards: every card bought, with its picture and the services done on it */
+function joyCards(G, box){
+  const cards = G.docs.filter(d => /joy\s*ride/i.test(d.kind)).sort((a, b) => (b.issue || "").localeCompare(a.issue || "") || b.id - a.id);
+  const dates = G.summary.service.joyride_dates || [], el = document.createElement("div"); el.className = "rcard";
+  el.innerHTML = `<div class="row" style="justify-content:space-between"><h3 class="gh" style="margin:0">${gi("doc")} JoyRide cards</h3><button class="btn small primary" id="jc-new">${gi("plus")} New card</button></div>
+    ${cards.length ? `<ul class="jcl">${cards.map((d, i) => { const f = d.files.filter(x => !x.replaced), pic = f.find(isImg) || f[0], next = i ? cards[i - 1].issue : null;
+      const n = d.issue ? dates.filter(x => x >= d.issue && (!next || x < next)).length : null, inc = Object.entries(d.details || {}).find(([k]) => /services/i.test(k))?.[1];
+      return `<li>${pic ? `<button class="jcp" data-jo="${d.id}" aria-label="Open the picture">${isImg(pic) ? `<img src="${fileUrl(pic)}" alt="" loading="lazy">` : gi("doc")}</button>` : `<button class="jcp none" data-jp="${d.id}">${gi("upload")}<small>Picture</small></button>`}
+        <span class="jct"><b>${esc(d.title || d.kind)}</b><small>${[d.issue ? `from ${gDate(d.issue)}` : "", d.expiry ? `until ${gDate(d.expiry)}` : "", d.number ? esc(d.number) : ""].filter(Boolean).join(" · ") || "no dates yet"}</small>
+          ${n != null ? `<small>${n}${inc ? ` of ${esc(inc)}` : ""} service${n === 1 && !inc ? "" : "s"} done on it</small>` : ""}
+          <span class="row" style="gap:6px;margin-top:6px"><button class="btn small" data-jp="${d.id}">${gi("upload")} Add picture</button><button class="btn small" data-je="${d.id}">Edit</button></span></span></li>`; }).join("")}</ul>`
+      : `<p class="gsmall">Bought a JoyRide card? Add it with a picture of both sides, so it is always with you.</p>`}`;
+  box.append(el);
+  const card = id => cards.find(d => d.id === +id);
+  $("#jc-new").onclick = () => openDoc(null, "JoyRide card", {title: `JoyRide card ${cards.length + 1}`, issue: todayIso(), details: {"Card number": "", "Services included": ""}});
+  el.querySelectorAll("[data-je]").forEach(b => b.onclick = () => openDoc(card(b.dataset.je)));
+  el.querySelectorAll("[data-jp]").forEach(b => b.onclick = () => pickFiles({doc_id: +b.dataset.jp}));
+  el.querySelectorAll("[data-jo]").forEach(b => b.onclick = () => { const d = card(b.dataset.jo), f = d.files.filter(x => !x.replaced); openFile(f.find(isImg) || f[0], d); });
 }
 function openRule(r){
   const dlg = $("#dlg"), isNew = !r; r = r || {name: "", match: "", every_km: 0, every_days: 0, remind_km: 150, remind_days: 7, active: 1};
@@ -6341,11 +6378,11 @@ function openRule(r){
 
 /* ---------- a document (Documents tab; also opened from Garage) ---------- */
 const detRow = (k, v) => `<div class="gdrow"><input placeholder="Name, e.g. Chassis no." value="${esc(k)}" aria-label="Detail name"><input placeholder="Value" value="${esc(v)}" aria-label="Detail value"><button type="button" class="gfx" data-detx aria-label="Remove">&times;</button></div>`;
-function openDoc(d, kind){
+function openDoc(d, kind, preset){
   const kinds = S.docs?.data?.kinds || S.gar?.data?.doc_kinds || ["Tax token", "Registration", "Driving licence", "Other"];
   const dlg = $("#dlg"), isNew = !d;
   const custom = isNew && kind === "";      // "New document": the owner names it
-  d = d || {kind: kind || "Other", title: "", number: "", issue: "", expiry: "", remind_days: 30, note: "", details: {}, files: []};
+  d = d || {kind: kind || "Other", title: "", number: "", issue: "", expiry: "", remind_days: 30, note: "", details: {}, files: [], ...preset};
   dlg.classList.remove("daydlg");
   const pending = [];
   const opts = (kinds.includes(d.kind) ? kinds : [...kinds, d.kind]).map(k => `<option ${k === d.kind && !custom ? "selected" : ""}>${esc(k)}</option>`).join("");
@@ -6387,7 +6424,7 @@ function openDoc(d, kind){
       const r = await api(isNew ? "/api/garage/docs" : `/api/garage/docs/${d.id}`, {method: isNew ? "POST" : "PATCH", body: b});
       let last = null;      // a PDF added here fills only what is still empty: what was typed wins
       for (const f of pending) last = await uploadDocFile(f, {doc_id: isNew ? r.id : d.id, fill: "empty"});
-      dlg.close(); if (last) docReport(last); else toast("Saved"); docsRefresh();
+      dlg.close(); if (last && pending.some(f => /pdf/i.test(f.type || f.name))) docReport(last); else toast("Saved"); docsRefresh();
     } catch(e) { toast(e.message); }
   };
   if (!isNew) $("#gd-del").onclick = async () => { if (!(await ask(`Delete "${d.title || d.kind}" and its files?`))) return; await api(`/api/garage/docs/${d.id}`, {method: "DELETE"}); dlg.close(); docsRefresh(); };

@@ -87,7 +87,7 @@ class Fuel(Base):
                     level -= burn
                     put = round(rnd.uniform(1, min(12, 13.8 - level)), 2)
                     log.append({"id": i, "cats": ["Fuel"], "date": f"2026-01-{i + 1:02d}", "at": i, "odo": odo,
-                                "litres": put, "cost": 0, "rate": None})
+                                "litres": put, "full": 0, "cost": 0, "rate": None})
                     level += put
                 with db.session() as c:
                     r = garage.fuel_range(c, log, {"now": odo, "has_gps": False})
@@ -102,14 +102,35 @@ class Fuel(Base):
             for days, odo in ((60, 1000), (50, 1550), (40, 2100), (20, 3200), (10, 3750)):      # one at 2650 not written
                 self.fill(c, days, odo, 13.75)
             r = self.range(c, 3850)
-        self.assertEqual((r["kmpl"], r["left_km"]), (40.0, 450))
+        self.assertEqual((r["kmpl"], r["left_km"]), (40.0, 452))
+
+    def test_mixed_life(self):
+        """Full tanks, part refuels and riding into reserve, all at random."""
+        import random
+        rnd, off = random.Random(4), []
+        for _ in range(300):
+            tank, odo, log = 16.0, 1000, [{"id": 99, "cats": ["Fuel"], "date": "2026-01-01", "at": 0, "odo": 1000, "litres": 14, "full": 1, "cost": 0, "rate": None}]
+            for i in range(14):
+                burn = tank - rnd.uniform(.4, 3.5) if tank > 4 else tank * rnd.uniform(.3, .8)
+                odo += round(burn * 42 * rnd.uniform(.94, 1.06))
+                tank -= burn
+                put = 16 - tank if rnd.random() < .5 else rnd.uniform(1.6, 6)
+                tank += put
+                log.append({"id": i, "cats": ["Fuel"], "date": f"2026-01-{i + 2:02d}", "at": i + 1, "odo": odo, "litres": round(put, 2),
+                            "full": int(tank > 15.9), "cost": 0, "rate": None})
+            with db.session() as c:
+                r = garage.fuel_range(c, log, {"now": odo, "has_gps": False})
+            off.append(r["total_km"] - (tank - 2.2) * 42)
+        off.sort(key=abs)
+        print(f"mixed life: half within {abs(off[150]):.0f} km, 90% within {abs(off[270]):.0f} km")
+        self.assertLess(abs(off[270]), 60)
 
     def test_reserve_by_itself_and_by_button(self):
         with db.session() as c:
             for days, odo in ((40, 1000), (30, 1550), (20, 2100)):
                 self.fill(c, days, odo, 13.75)
             r = self.range(c, 2700)                               # 50 km past what the fuel does
-            self.assertEqual((r["reserve"]["on"], r["reserve"]["manual"], r["reserve"]["used_km"], r["reserve"]["left_km"]), (True, False, 50, 38))
+            self.assertEqual((r["reserve"]["on"], r["reserve"]["manual"], r["reserve"]["used_km"], r["reserve"]["left_km"]), (True, False, 48, 40))
             garage.set_reserve(c, False)                          # "not on reserve"
             r = garage.summary(c)["fuel"]["range"]
             self.assertEqual((r["reserve"]["on"], r["left_km"]), (False, 0))
@@ -120,7 +141,60 @@ class Fuel(Base):
             garage.add_entry(c, {"date": datetime.date.today().isoformat(), "cats": ["Fuel"], "odo": 2700, "litres": 5})
             r = garage.summary(c)["fuel"]["range"]                # a refuel ends the reserve by itself
             self.assertFalse(r["reserve"]["on"])
-            self.assertGreater(r["left_km"], 180)
+            self.assertEqual(r["left_km"], 200)
+
+    def test_his_example_600_km_and_14_2_litres(self):
+        """Full, 600 km with a part of it on reserve, full again with 14.2 L: 600 / 14.2, and the tank is full."""
+        with db.session() as c:
+            self.fill(c, 20, 1000, 14)
+            self.fill(c, 5, 1600, 14.2)
+            r = self.range(c, 1600)
+        self.assertEqual((r["kmpl"], r["fills"][0]["km"], r["fills"][0]["l"], r["full"]), (42.3, 600, 14.2, True))
+        self.assertEqual(r["left_km"], round(13.8 * 600 / 14.2))
+
+    def test_mileage_is_the_last_tank_and_the_average_is_everything(self):
+        with db.session() as c:
+            for days, odo, l in ((40, 1000, 14), (30, 1600, 15), (20, 2230, 14)):          # 40, then 45
+                self.fill(c, days, odo, l)
+            r = self.range(c, 2230)
+        self.assertEqual(r["kmpl"], 45.0)
+        self.assertEqual((r["avg"]["km"], r["avg"]["l"], r["avg"]["kmpl"], r["avg"]["all_l"], r["avg"]["n"]), (1230, 29, 42.4, 43, 3))
+
+    def test_500_taka_between_two_full_tanks(self):
+        with db.session() as c:
+            self.fill(c, 30, 1000, 14)
+            self.fill(c, 20, 1600, 15)                                                   # 40 km/L
+            garage.add_entry(c, {"date": (datetime.date.today() - datetime.timedelta(days=9)).isoformat(), "cats": ["Fuel"],
+                                 "odo": 2160, "cost": 500, "rate": 125})                 # 4 L in, 2 L were left
+            r = self.range(c, 2160)
+            self.assertEqual((r["kmpl"], r["fills"][0]["approx"], r["fills"][0]["full"], r["left_km"]), (40.0, 40.0, False, 152))
+            self.fill(c, 0, 2240, 12, full=True)                                         # 640 km on 4 + 12 L
+            f = garage.summary(c)["fuel"]["range"]["fills"][0]
+        self.assertEqual((f["km"], f["l"], f["kmpl"]), (640, 16.0, 40.0))
+
+    def test_200_taka_deep_in_reserve_stays_on_reserve(self):
+        with db.session() as c:
+            self.fill(c, 30, 1000, 14)
+            self.fill(c, 20, 1600, 15)
+            self.fill(c, 0, 2220, 1.5)                                                   # 0.5 L were left: 2 L now
+            r = garage.summary(c)["fuel"]["range"]
+        self.assertEqual((r["reserve"]["on"], r["reserve"]["left_km"], r["reserve"]["since_odo"]), (True, 80, None))
+
+    def test_14_litres_is_a_full_tank_even_unmarked(self):
+        with db.session() as c:
+            self.fill(c, 30, 1000, 8, full=True)
+            self.fill(c, 20, 1320, 8, full=True)
+            self.fill(c, 10, 1880, 14.2)
+            r = self.range(c, 1880)
+        self.assertEqual((r["full"], r["kmpl"], r["fills"][0]["km"]), (True, 39.4, 560))
+
+    def test_a_wrong_full_mark_is_not_believed(self):
+        with db.session() as c:
+            for days, odo in ((40, 1000), (30, 1560), (20, 2120)):
+                self.fill(c, days, odo, 14)
+            self.fill(c, 5, 2680, 4, full=True)                                          # 560 km cannot be 4 L
+            r = self.range(c, 2680)
+        self.assertEqual((r["kmpl"], r["fills"][0]["full"]), (40.0, False))
 
     def test_everything_can_be_corrected(self):
         with db.session() as c:
@@ -131,19 +205,19 @@ class Fuel(Base):
             garage.set_reserve(c, True, 2680)
             r = garage.summary(c)["fuel"]
             self.assertEqual((r["range"]["reserve"]["since_odo"], r["range"]["reserve"]["used_km"]), (2680, 20))
-            self.assertEqual([(x["km"], x["kmpl"]) for x in r["recent"]], [(None, None), (550, 40.0), (550, 40.0)])
+            self.assertEqual([(x["km"], x["kmpl"]) for x in r["range"]["fills"]], [(550, 40.0), (550, 40.0), (None, None)])
             db.set_settings(c, {"fuel_kmpl": "45"})
             r = garage.summary(c)["fuel"]["range"]
-            self.assertEqual((r["kmpl"], r["kmpl_own"], r["total_km"]), (45, True, 619))
+            self.assertEqual((r["kmpl"], r["kmpl_own"], r["total_km"]), (45, True, 621))
 
     def test_the_button_makes_the_mileage_exact(self):
         with db.session() as c:
-            for days, odo in ((40, 1000), (30, 1600), (20, 2100)):        # refuelled 0, 50 and 0 km after reserve
-                self.fill(c, days, odo, 13.75)
-            for days, odo in ((40, 1000), (30.5, 1550), (20, 2100)):
+            for days, odo, l in ((40, 1000, 5), (30, 1600, 5), (20, 2100, 5)):        # never full: only the button knows
+                self.fill(c, days, odo, l)
+            for days, odo in ((40, 1000), (30.5, 1200), (29.9, 1400)):
                 c.execute("INSERT INTO garage_reserve(at, odo, is_on) VALUES (?,?,1)", (int(time.time() - days * 86400), odo))
             r = self.range(c, 2200)
-        self.assertEqual((r["kmpl"], r["left_km"]), (40.0, 450))
+        self.assertEqual(r["kmpl"], 40.0)
 
     def test_200_taka_at_reserve(self):
         with db.session() as c:
@@ -151,7 +225,7 @@ class Fuel(Base):
                 self.fill(c, days, odo, 13.75)
             garage.add_entry(c, {"date": datetime.date.today().isoformat(), "cats": ["Fuel"], "odo": 2650, "cost": 200, "rate": 125})
             r = garage.summary(c)["fuel"]["range"]
-        self.assertEqual((r["litres"], r["left_km"], r["cost"], r["carried_l"]), (1.6, 64, 200, 0.0))
+        self.assertEqual((r["litres"], r["left_km"], r["cost"], r["carried_l"]), (1.6, 66, 200, 2.2))
 
     def test_never_more_than_the_tank_holds(self):
         with db.session() as c:
