@@ -15,7 +15,7 @@ treats a GPS tracker exactly like a tag.
 Device ids are prefixed so the two sources can never collide:
 
     tag          <Google canonic id>
-    GPS tracker  gps:<Traccar uniqueId>          e.g. gps:867689067163784
+    GPS tracker  gps:<Traccar uniqueId>          e.g. gps:350000000000017
 
 Traccar REST API (https://www.traccar.org/api-reference/) with HTTP Basic auth:
 
@@ -51,7 +51,7 @@ def is_gps(device_id):
 
 
 def unique_id(device_id):
-    """gps:867689067163784 -> 867689067163784"""
+    """gps:350000000000017 -> 350000000000017"""
     return device_id[len(PREFIX):] if is_gps(device_id) else device_id
 
 

@@ -582,9 +582,11 @@ body.is-off #topbar,body.is-off #mapfab,body.is-off #compass{margin-top:var(--of
 #viewer .vpages{flex:1;overflow:auto;display:flex;flex-direction:column;align-items:center;gap:10px;padding:8px 8px 24px;-webkit-overflow-scrolling:touch}
 #viewer .vpage{background:#fff;box-shadow:0 2px 12px rgba(0,0,0,.5);flex:none}
 .dob.all{background:var(--river);color:#fff}
+#viewer .vlazy{position:relative} #viewer .vlink{position:absolute;border-radius:4px} #viewer .vlink:active,#viewer .vlink:focus-visible{background:rgba(79,70,229,.18);outline:0}
+.megroup li.manrow{display:flex;align-items:center} .megroup li.manrow>button{flex:1;min-width:0} .megroup .mandl{flex:none;width:44px;padding:0;height:44px;margin-right:8px;display:grid;place-items:center;border-radius:12px;color:var(--river)} .mandl svg{width:20px;height:20px}
 #viewer .vsec{display:flex;align-items:center;gap:10px;margin-top:8px;max-width:100%} #viewer .vsec b{font-size:16px} #viewer .vsec span{flex:1;opacity:.75;font-size:12.5px}
 #viewer .vbtn.sm{width:34px;height:34px} #viewer .vsecbody{display:flex;flex-direction:column;align-items:center;gap:10px}
-#viewer .vload{margin:auto;text-align:center;opacity:.85} #viewer .vload .btn{color:var(--ink)} .dhint{margin:-4px 2px 12px}
+#viewer .vload{margin:auto;text-align:center;opacity:.85} #viewer .vload .btn{color:var(--ink)} #viewer .vpct{display:block;font-size:40px;line-height:1.2} #viewer .vload progress{display:block;width:220px;height:8px;margin:10px auto 14px;appearance:none;border:0;border-radius:4px;overflow:hidden;background:#333a44} #viewer .vload progress::-webkit-progress-bar{background:#333a44} #viewer .vload progress::-webkit-progress-value{background:#7c74ff} .dhint{margin:-4px 2px 12px}
 .ddet{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px 14px;margin:10px 0 0;padding:10px 12px;border-radius:12px;background:var(--mist)}
 .ddet div{min-width:0} .ddet dt{font-size:11px;color:var(--ink-2)} .ddet dd{margin:0;font-size:13px;font-weight:600;overflow-wrap:anywhere}
 .dold{margin-top:8px;font-size:12.5px;color:var(--ink-2)} .dold summary{cursor:pointer} .dold .dtile{opacity:.75}
@@ -6283,12 +6285,85 @@ function openHelp(){
   const d = $("#howto");
   d.innerHTML = `<div class="dlg-h"><h2>Help and how to</h2><button class="close" data-x aria-label="Close">&times;</button></div>
     <div class="dlg-b"><div class="megroup"><ul>${Object.entries(GUIDES).map(([k, g]) => `<li><button type="button" data-g1="${k}"><span class="mi" style="--mc:${g.c}">${gi(g.ic)}</span><span class="mt"><b>${g.t}</b><span>${g.s}</span></span><span class="chev">›</span></button></li>`).join("")}</ul></div>
-      <div class="megroup"><ul><li><button type="button" data-man><span class="mi" style="--mc:#475569">${gi("doc")}</span><span class="mt"><b>Full manual (PDF)</b><span>Every page with pictures, in Bangla and English</span></span><span class="chev">›</span></button></li></ul></div></div>`;
+      <div class="megroup"><h4>User guide (PDF)</h4><ul>${Object.entries(MANUALS).map(([k, m]) => `<li class="manrow"><button type="button" data-man="${k}"><span class="mi" style="--mc:#475569">${gi("doc")}</span><span class="mt"><b>${m.t}</b><span>Every screen with pictures, tap to read</span></span></button>
+        <a class="mandl" href="/api/manual/${k}?download=1" download="${m.file}" aria-label="Download: ${m.t}" title="Download">${gi("download")}</a></li>`).join("")}</ul></div></div>`;
   d.querySelector("[data-x]").onclick = () => d.close();
   d.querySelectorAll("[data-g1]").forEach(b => b.onclick = () => openGuide(b.dataset.g1));
-  d.querySelector("[data-man]").onclick = () => { const A = window.TagTrailApp, u = location.origin + "/api/manual";
-    if (A && typeof A.openFile === "function") { A.openFile(u, "TagTrail-manual.pdf", "application/pdf"); toast("Opening the manual..."); } else window.open(u, "_blank", "noopener"); };
+  d.querySelectorAll("[data-man]").forEach(b => b.onclick = () => viewManual(b.dataset.man));
   if (!d.open) d.showModal();
+}
+/* The user guide, read inside TagTrail. It comes straight from GitHub, so it is always the newest one; the
+   board's own copy (updated from the same place) is used when GitHub does not answer. Its links work: the
+   contents page jumps to a page, "Back to contents" on every page jumps back. */
+const MANUALS = {bn: {t: "User guide - Bangla", file: "TagTrail-manual.pdf"}, en: {t: "User guide - English", file: "TagTrail-manual-en.pdf"}};
+const MANUAL_GIT = "https://raw.githubusercontent.com/shovon-mandal/tagtrail/main/docs/";
+async function openManualDoc(k, onProgress){
+  const m = await pdfjs();
+  const get = (url, quiet) => new Promise((ok, no) => {      // quiet: give up after this long without a byte
+    const task = m.getDocument({url, isEvalSupported: false}); let t, done = false;     // progress also comes after it has opened
+    const wait = () => { clearTimeout(t); if (quiet && !done) t = setTimeout(() => { task.destroy(); no(new Error("no answer")); }, quiet); };
+    task.onProgress = p => { if (!done) { wait(); onProgress(p); } };
+    wait(); task.promise.finally(() => { done = true; clearTimeout(t); }).then(ok, no); });
+  try { return await get(MANUAL_GIT + MANUALS[k].file, 8000); }
+  catch(e) { return await get("/api/manual/" + k); }
+}
+async function viewManual(k){
+  const v = $("#viewer"), M = MANUALS[k]; let zoom = 1, doc = null, io = null, gen = 0;
+  v.innerHTML = `<div class="vbar"><b>${M.t}<small id="v-sub">Opening...</small></b>
+      <button class="vbtn" id="v-toc" aria-label="Contents" title="Contents">${gi("list")}</button>
+      <button class="vbtn" id="v-zo" aria-label="Zoom out">&minus;</button><button class="vbtn" id="v-zi" aria-label="Zoom in">+</button>
+      <a class="vbtn" href="/api/manual/${k}?download=1" download="${M.file}" id="v-dl" aria-label="Download" title="Download">${gi("download")}</a><button class="vbtn" id="v-x" aria-label="Close">&times;</button></div>
+    <div class="vpages" id="v-pages"><div class="vload">Opening...</div></div>`;
+  if (!v.open) v.showModal();
+  v.ontouchstart = v.ontouchend = v.onkeydown = null;
+  $("#v-x").onclick = () => v.close();
+  const box = $("#v-pages"), mine = () => box.isConnected && v.open;
+  const showLoad = pc => { box.innerHTML = `<div class="vload"><b class="vpct">${pc}%</b><progress max="100" value="${pc}"></progress>Opening the guide...</div>`; };
+  showLoad(0);
+  v.addEventListener("close", () => { io?.disconnect(); doc?.destroy(); doc = null; }, {once: true});
+  try { doc = await openManualDoc(k, p => { if (mine()) showLoad(p.total ? Math.min(100, Math.round(100 * p.loaded / p.total)) : 0); }); }
+  catch(e) { if (mine()) box.innerHTML = `<div class="vload">The guide could not be opened. Check the internet and try again.<br><br><a class="btn" href="/api/manual/${k}?download=1" download="${M.file}">Download it</a></div>`; return; }
+  if (!mine()) { doc.destroy(); return; }
+  const first = (await doc.getPage(1)).getViewport({scale: 1}), ratio = first.height / first.width;
+  const pageEl = n => box.querySelector(`[data-pg="${n}"]`);
+  const jump = n => { const el = pageEl(n); if (el) box.scrollTop = el.offsetTop - box.offsetTop - 8; };
+  const jumpTo = async dest => { const d = typeof dest === "string" ? await doc.getDestination(dest) : dest; if (d) jump(await doc.getPageIndex(d[0]) + 1); };
+  const fill = async (el, my) => {          // draw one page and lay its links over it
+    if (el.dataset.on) return; el.dataset.on = "1";
+    const n = +el.dataset.pg, c = document.createElement("canvas");
+    try {
+      await drawPage(doc, n, c, el.clientWidth);
+      if (my !== gen || !el.dataset.on) return;
+      const page = await doc.getPage(n), vp = page.getViewport({scale: 1}), links = await page.getAnnotations();
+      if (my !== gen || !el.dataset.on) return;
+      el.replaceChildren(c);
+      for (const a of links) {
+        if (a.subtype !== "Link" || !(a.dest || a.url)) continue;
+        const [x1, y1, x2, y2] = vp.convertToViewportRectangle(a.rect), l = document.createElement("a");
+        l.className = "vlink"; l.href = a.url || "#"; l.setAttribute("aria-label", a.url || "Go to page");
+        l.style.cssText = `left:${100 * Math.min(x1, x2) / vp.width}%;top:${100 * Math.min(y1, y2) / vp.height}%;width:${100 * Math.abs(x2 - x1) / vp.width}%;height:${100 * Math.abs(y2 - y1) / vp.height}%`;
+        if (a.url) { l.target = "_blank"; l.rel = "noopener"; } else l.onclick = e => { e.preventDefault(); jumpTo(a.dest); };
+        el.appendChild(l);
+      }
+    } catch(e) { delete el.dataset.on; }
+  };
+  const lay = keep => {                     // only the pages near the screen are drawn, so a phone does not run out of memory
+    const my = ++gen, w = Math.max(200, (box.clientWidth - 16) * zoom); io?.disconnect();
+    box.innerHTML = Array.from({length: doc.numPages}, (_, i) => `<div class="vpage vlazy" data-pg="${i + 1}" style="width:${w}px;height:${Math.floor(w * ratio)}px"></div>`).join("");
+    io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) fill(e.target, my); else { delete e.target.dataset.on; e.target.replaceChildren(); } }), {root: box, rootMargin: "120% 0px"});
+    box.querySelectorAll("[data-pg]").forEach(el => io.observe(el));
+    if (keep) jump(keep);
+    where();
+  };
+  const at = () => { const h = pageEl(1)?.offsetHeight + 10; return Math.max(1, Math.min(doc.numPages, Math.floor((box.scrollTop + box.clientHeight / 3) / h) + 1)); };
+  const where = () => { if (doc && mine()) $("#v-sub").textContent = `Page ${at()} of ${doc.numPages}${zoom !== 1 ? ` · ${Math.round(zoom * 100)}%` : ""}`; };
+  box.onscroll = where;
+  const setZoom = z => { const n = at(); zoom = Math.min(4, Math.max(.5, z)); lay(n); };
+  $("#v-zi").onclick = () => setZoom(zoom * 1.4);
+  $("#v-zo").onclick = () => setZoom(zoom / 1.4);
+  $("#v-toc").onclick = () => jumpTo("contents").catch(() => jump(2));
+  box.ondblclick = e => { if (!e.target.closest(".vlink")) setZoom(zoom > 1 ? 1 : 2.2); };
+  lay();
 }
 /* Google Drive: the owner's own small script receives the backup, so no password or Drive access is given away */
 async function driveSetup(){

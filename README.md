@@ -6,6 +6,8 @@ Google's Find Hub app only shows the last known location of a tag. TagTrail keep
 
 Everything runs on your own machine. Location reports are end-to-end encrypted by Google and are decrypted locally; nothing is sent to any third-party server.
 
+**User guide (PDF):** [বাংলা](docs/TagTrail-manual.pdf) · [English](docs/TagTrail-manual-en.pdf). In the app: **Me > Help and how to**, tap to read or download. How they are made: [docs/manual](docs/manual/README.md).
+
 ## Two kinds of tracker, one map
 
 | | Bluetooth tag | GPS tracker |

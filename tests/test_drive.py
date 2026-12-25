@@ -33,7 +33,7 @@ class Drive(unittest.TestCase):
             now = int(time.time())
             for days in (70, 40, 1, 0):
                 db.insert_points(c, "gps:1", [{"ts": now - days * 86400 - 60, "lat": 22.8, "lon": 89.5}])
-            garage.add_entry(c, {"date": "2026-12-06", "cats": ["Fuel"], "cost": 2300, "rate": 165, "odo": 50678})
+            garage.add_entry(c, {"date": "2026-12-06", "cats": ["Fuel"], "cost": 1500, "rate": 125, "odo": 15000})
             os.makedirs(garage.FILES_DIR, exist_ok=True)
             with open(os.path.join(garage.FILES_DIR, "x.jpg"), "wb") as f:
                 f.write(b"card picture")
@@ -74,7 +74,7 @@ class Drive(unittest.TestCase):
         r = self.run_it()
         self.assertTrue(r["ok"], r)
         self.assertIn("files/1-card.jpg", self.store)
-        self.assertIn("13.94", self.store["garage/bike-log.csv"].decode("utf-8-sig"))
+        self.assertIn("12.0", self.store["garage/bike-log.csv"].decode("utf-8-sig"))
         self.assertGreaterEqual(sum(k.startswith("location/") for k in self.store), 2)
         back = os.path.join(self.tmp.name, "back.db")
         with open(back, "wb") as f:

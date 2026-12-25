@@ -330,11 +330,19 @@ def api_account_tool():
                     headers={"Content-Disposition": "attachment; filename=tagtrail-login.zip"})
 
 
+MANUALS = {"bn": "TagTrail-manual.pdf", "en": "TagTrail-manual-en.pdf"}
+
+
 @app.get("/api/manual")
+@app.get("/api/manual/<lang>")
 @protected
-def api_manual():
-    """The owner's manual (pictures of every page), opened from Me > Help and how to."""
-    return send_from_directory(os.path.join(HERE, "docs"), "TagTrail-manual.pdf", mimetype="application/pdf", max_age=0)
+def api_manual(lang="bn"):
+    """The user guide PDF (docs/, built by docs/manual/build.sh), opened from Me > Help and how to.
+    The app shows it straight from GitHub; this copy is for downloads and for when GitHub cannot be reached."""
+    if lang not in MANUALS:
+        return jsonify({"error": "no guide in that language"}), 404
+    return send_from_directory(os.path.join(HERE, "docs"), MANUALS[lang], mimetype="application/pdf", max_age=0,
+                               as_attachment=request.args.get("download") == "1")
 
 
 @app.get("/api/glance")
