@@ -64,6 +64,8 @@ DEFAULT_SETTINGS = {
     "gsheet_url": "",             # Google Sheet share link of the bike log (Form Responses 1): new form answers come in
     "gsheet_script": "",          # Apps Script web app URL on that sheet: reads and also writes TagTrail entries
     "gsheet_secret": "",          # shared secret in that Apps Script (made by TagTrail)
+    "gdrive_script": "",          # web app address of the owner's backup script (drive.py)
+    "gdrive_key": "",             # the key inside that script (made by TagTrail, never shown on a page)
     "gdrive_remote": "",          # rclone remote + folder for the Google Drive backup, e.g. gdrive:TagTrail
     "unusual_from": "1",          # rides starting between these hours count as unusual (theft alert)
     "unusual_to": "5",

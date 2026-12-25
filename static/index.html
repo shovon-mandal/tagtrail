@@ -459,6 +459,10 @@ body.is-off #topbar,body.is-off #mapfab,body.is-off #compass{margin-top:var(--of
 .jcl{list-style:none;margin:10px 0 0;padding:0} .jcl li{display:flex;gap:12px;padding:12px 0;border-top:1px solid var(--line)}
 .jcp{flex:none;width:92px;height:70px;border-radius:10px;overflow:hidden;border:1px solid var(--line);background:var(--mist);padding:0;display:grid;place-items:center;cursor:pointer;color:var(--ink-2);font:inherit} .jcp img{width:100%;height:100%;object-fit:cover} .jcp.none{border-style:dashed;align-content:center;gap:2px}
 .jct{flex:1;min-width:0} .jct b{display:block} .jct small,.jcp small{display:block;font-size:12px;color:var(--ink-2)}
+.gtop h3{display:flex;justify-content:flex-start!important;align-items:center;gap:8px;margin:0 0 6px;font-size:16px} .gtop h3 svg{width:20px;height:20px} .gtop.ok h3{color:#15803d} .gtop.soon h3{color:#b45309} .gtop.due h3{color:var(--signal)}
+.gtop ul{list-style:none;margin:0;padding:0} .gtop li{border-top:1px solid var(--line)} .gtop button{display:flex;align-items:center;gap:9px;width:100%;min-height:42px;padding:6px 0;border:0;background:none;font:inherit;color:var(--ink);text-align:left;cursor:pointer}
+.gtop .mi{flex:none;width:20px;color:var(--ink-2)} .gtop .mi svg{width:18px;height:18px;display:block} .gtop b{flex:none;max-width:45%;font-size:14px} .gtx{flex:1;min-width:0;text-align:right;font-size:13px;color:var(--ink-2)}
+.gtop i{flex:none;min-width:42px;text-align:center;font-style:normal;font-size:11.5px;font-weight:700;border-radius:99px;padding:3px 8px;background:var(--mist);color:var(--ink-2)} .gtop i.ok{background:color-mix(in srgb,#16a34a 14%,transparent);color:#15803d} .gtop i.soon{background:color-mix(in srgb,#e08a00 16%,transparent);color:#b45309} .gtop i.due{background:color-mix(in srgb,var(--signal) 14%,transparent);color:var(--signal)}
 .favg{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 0;margin-bottom:8px;border-top:1px solid var(--line);font-size:13.5px} .favg small{display:block;color:var(--ink-2);font-size:12px} .favg b{font-family:var(--display);font-size:17px} .favg i{font-style:normal;font-size:12px;color:var(--ink-2)}
 .flast .btn{float:right;margin:-5px 0 4px 10px} .frow+.flink{padding:0 0 10px}
 .frec{margin-top:12px;border-top:1px solid var(--line);padding-top:10px} .frec summary{cursor:pointer;font-weight:600;font-size:14px} .frec ul{list-style:none;margin:8px 0;padding:0}
@@ -5850,12 +5854,38 @@ async function renderGarage(force){
   const dueN = sm.due.filter(x => x.status === "due" || x.status === "soon").length;
   pane.innerHTML = `<div class="pghead"><h2>Garage</h2><span>${sm.odo.now != null ? "Odometer " + kmf(sm.odo.now) : ""}</span></div>
     <div class="seg gseg">${V.map(([k, l]) => `<button data-gv="${k}" aria-pressed="${S.gar.view === k}">${l}${k === "service" && dueN ? ` <i class="gdot">${dueN}</i>` : ""}</button>`).join("")}</div>
+    ${dueCard(G)}
     <div id="gbody"></div>
     <button class="gfab" id="g-add" aria-label="Add an entry">${gi("plus")}<span>Add</span></button>`;
   pane.querySelectorAll("[data-gv]").forEach(b => b.onclick = () => { S.gar.view = b.dataset.gv; renderGarage(); });
   if (S.gar.view === "papers") S.gar.view = "overview";
+  pane.querySelectorAll("[data-gduei]").forEach(b => b.onclick = () => { const [t, id] = b.dataset.gduei.split(":");
+    if (t === "service") openRule(G.rules.find(r => r.id === +id));
+    else if (t === "doc") openDoc(G.docs.find(d => d.id === +id));
+    else if (t === "papers") switchTab("docs");
+    else { S.gar.view = t === "rules" ? "service" : "overview"; renderGarage(); } });
   $("#g-add").onclick = () => S.gar.view === "service" ? openRule() : S.gar.view === "files" ? pickFiles({}) : openEntry();
   ({overview: gOverview, log: gLog, service: gService, files: gFiles}[S.gar.view] || gOverview)(G);
+}
+
+/* ---------- the first thing on every Garage page: is anything due? Fuel, oil, service and papers, always ---------- */
+function dueCard(G){
+  const sm = G.summary, R = sm.fuel.range, on = R?.reserve?.on, by = t => sm.due.filter(x => x.type === t);
+  const left = x => [x.km_left != null ? (x.km_left < 0 ? `${kmf(-x.km_left)} over` : `${kmf(x.km_left)} left`) : "",
+    x.days_left != null ? (x.days_left < 0 ? `${-x.days_left} days over` : x.days_left === 0 ? "today" : `${x.days_left} days left`) : ""].filter(Boolean).join(" · ");
+  const rows = [{k: "overview:", icon: "fuel", name: "Fuel", status: on ? "due" : R?.left_km == null ? "unknown" : R.status,
+    text: on ? `On reserve${R.reserve.left_km != null ? `, ${kmf(R.reserve.left_km)} left` : ""}` : R?.left_km != null ? `${kmf(R.left_km)} to reserve` : "add two refuels"}];
+  const isOil = x => G.rules.find(r => r.id === x.id)?.match === "Engine Oil";
+  for (const x of [...by("service")].sort((a, b) => isOil(b) - isOil(a)))
+    rows.push({k: `service:${x.id}`, icon: isOil(x) ? "oil" : "wrench", name: isOil(x) ? "Engine oil" : x.name, status: x.status, text: left(x) || "tap to set when it was done"});
+  for (const [icon, name, re] of [["oil", "Engine oil", /oil/i], ["wrench", "Servicing", /servic/i]])      // its reminder is switched off
+    if (!rows.some(r => re.test(r.name))) rows.push({k: "rules:", icon, name, status: "unknown", text: "reminder is off"});
+  const docs = by("doc"), bad = docs.filter(x => x.status !== "ok");
+  if (bad.length) bad.forEach(x => rows.push({k: `doc:${x.id}`, icon: "doc", name: x.name, status: x.status, text: left(x)}));
+  else rows.push(docs.length ? {k: "papers:", icon: "doc", name: "Papers", status: "ok", text: `next: ${docs[0].name}, ${docs[0].days_left} days`} : {k: "papers:", icon: "doc", name: "Papers", status: "unknown", text: "no expiry dates yet"});
+  const n = rows.filter(r => r.status === "due" || r.status === "soon").length, worst = rows.some(r => r.status === "due") ? "due" : n ? "soon" : "ok";
+  return `<div class="rcard gtop ${worst}"><h3>${worst === "ok" ? `${gi("star")} Nothing is due` : `${gi("wrench")} ${n} thing${n > 1 ? "s" : ""} to take care of`}</h3>
+    <ul>${rows.map(r => `<li><button data-gduei="${r.k}"><span class="mi">${gi(r.icon)}</span><b>${esc(r.name)}</b><span class="gtx">${esc(r.text)}</span><i class="${r.status}">${{ok: "OK", soon: "Soon", due: "Due", unknown: "?"}[r.status] || "?"}</i></button></li>`).join("")}</ul></div>`;
 }
 
 /* ---------- next refuel: km driven since the last one, km still to go (garage.fuel_range) ---------- */
@@ -5940,16 +5970,12 @@ function gOverview(G){
     $("#g-imp").onclick = importGarage; $("#g-first").onclick = () => openEntry();
     return;
   }
-  const due = sm.due.filter(x => x.status !== "ok").slice(0, 6);
-  const dueRow = x => `<li class="gdue ${x.status}"><span class="mi">${gi(x.type === "doc" ? "doc" : "wrench")}</span>
-    <span class="mt"><b>${esc(x.name)}</b><span>${dueText(x)}</span></span><span class="gst ${x.status}">${x.status === "due" ? "Due" : x.status === "soon" ? "Soon" : "?"}</span></li>`;
   const oil = sm.oil, sv = sm.service;
   const oilRule = G.rules.find(r => r.match === "Engine Oil" && r.active);
   const oilDue = oilRule && sm.due.find(x => x.type === "service" && x.id === oilRule.id);
   const oilPct = oil.km_since != null && oilRule?.every_km ? Math.min(100, Math.round(100 * oil.km_since / oilRule.every_km)) : null;
   box.innerHTML = `
     ${fuelCard(F.range, sm)}
-    ${due.length ? `<div class="rcard"><h3 class="gh">${gi("wrench")} Needs attention</h3><ul class="nlist gl">${due.map(dueRow).join("")}</ul></div>` : `<div class="rcard gok">${gi("star")} Nothing is due. Oil, service and papers are all fine.</div>`}
     <div class="row gquick gadd"><button class="btn" data-qadd="Fuel">${gi("fuel")} Fuel</button><button class="btn" data-qadd="Engine Oil">${gi("oil")} Oil</button>
       <button class="btn" data-qadd="Servicing">${gi("wrench")} Service</button><button class="btn" data-qadd="">${gi("plus")} Other</button></div>
     <div class="kpigrid">
@@ -5982,7 +6008,6 @@ function gOverview(G){
   $("#g-imp").onclick = importGarage;
   $("#g-xlsx").onclick = () => location.href = "/api/garage/export?format=xlsx";
   $("#g-csv").onclick = () => location.href = "/api/garage/export";
-  box.querySelectorAll(".gdue").forEach((li, i) => li.onclick = () => { if (due[i].type === "doc") return switchTab("docs"); S.gar.view = "service"; renderGarage(); });
   gScore();
 }
 function dueText(x){
@@ -6099,6 +6124,32 @@ function wireSheetCard(G){
     $("#gc-copy").onclick = async () => { try { await navigator.clipboard.writeText(code); toast("Copied"); }
       catch(e) { const r = document.createRange(); r.selectNodeContents(dlg.querySelector(".gcode")); getSelection().removeAllRanges(); getSelection().addRange(r); toast("Selected - copy it"); } };
   };
+}
+/* Google Drive: the owner's own small script receives the backup, so no password or Drive access is given away */
+async function driveSetup(){
+  const code = await (await fetch("/api/drive/script")).text(), dlg = $("#dlg"), D = S.gar.data.drive;
+  dlg.classList.remove("daydlg");
+  dlg.innerHTML = `<div class="dlg-h"><h2>Google Drive backup</h2><button class="close" id="dr-x" aria-label="Close">&times;</button></div>
+    <div class="dlg-b form"><p class="gsmall">Do this once, best on a PC, signed in to the Google account that should keep the backup.</p>
+      <ol class="gsteps" style="padding-left:18px;font-size:13px;color:var(--ink)">
+        <li>Tap <b>Copy script</b>. Then open <a href="https://script.google.com/home/projects/create" target="_blank" rel="noopener">script.google.com</a>, delete what is there, paste, and save.</li>
+        <li><b>Deploy &gt; New deployment</b> &gt; type <b>Web app</b>. Execute as <b>Me</b>, who has access <b>Anyone</b> &gt; <b>Deploy</b>.</li>
+        <li><b>Authorize access</b> and choose your account. If Google says the app is not verified: <b>Advanced &gt; Go to ... (unsafe)</b> &gt; <b>Allow</b>. It is your own script.</li>
+        <li>Copy the <b>Web app URL</b> and paste it here.</li></ol>
+      <button class="btn small primary" id="dr-copy">Copy script</button>
+      <label style="margin-top:14px">Web app URL<input id="dr-url" value="${esc(D.script || "")}" placeholder="https://script.google.com/macros/s/.../exec" autocomplete="off"></label>
+      <div class="row" style="flex-wrap:wrap"><button class="btn primary" id="dr-save">Connect</button>${D.script ? `<button class="btn" id="dr-off">Disconnect</button>` : ""}</div>
+      <p class="gsmall">The script holds a key that only your TagTrail knows. Show it to nobody. The Google logins of your tags are not copied.</p>
+      <details class="tech"><summary>See the script</summary><pre class="gcode">${esc(code)}</pre></details></div>`;
+  if (!dlg.open) dlg.showModal();
+  $("#dr-x").onclick = () => dlg.close();
+  $("#dr-copy").onclick = async () => { if (await copyText(code)) toast("Copied. Paste it at script.google.com"); else { dlg.querySelector(".tech").open = true; toast("Select the script below and copy it"); } };
+  const connect = async url => {
+    try { const r = await api("/api/drive/connect", {method: "POST", body: {url}});
+      dlg.close(); toast(url ? `Connected${r.account ? ` to ${r.account}` : ""}. Tap Back up now for the first copy` : "Disconnected. The copies in Drive stay", 7000); gRefresh(); }
+    catch(e) { toast(e.message, 8000); } };
+  $("#dr-save").onclick = async () => { const u = $("#dr-url").value.trim(); if (!u) return $("#dr-url").focus(); const b = $("#dr-save"); b.disabled = true; b.textContent = "Checking..."; await connect(u); b.disabled = false; b.textContent = "Connect"; };
+  if ($("#dr-off")) $("#dr-off").onclick = () => connect("");
 }
 async function sheetSync(){
   const b = $("#gs-sync"); if (b) { b.disabled = true; b.textContent = "Syncing..."; }
@@ -6445,18 +6496,21 @@ async function gFiles(G){
       <div class="row"><a class="btn small" href="/api/garage/files/${f.id}?download=1">${gi("download")}</a><button class="btn small" data-fren="${f.id}">Rename</button><button class="btn small danger" data-fdel2="${f.id}">${ui("trash")}</button></div></div>`).join("")}</div>`
       : `<div class="empty">No files yet.</div>`}</div>
     <div class="rcard"><h3 class="gh">${gi("cloud")} Google Drive backup</h3>
-      <p class="gsmall">Every day the database and these files are copied to your Google Drive, so nothing is lost if the board's SD card dies. ${D.at ? `Last copy: <b>${ago(D.at)}</b>.` : ""}${D.error ? ` <span style="color:var(--signal)">${esc(D.error)}</span>` : ""}</p>
-      ${D.rclone ? "" : `<ol class="gsteps"><li>On the board: <code>sudo apt install rclone</code></li><li><code>rclone config</code> → <b>n</b> (new) → name <b>gdrive</b> → type <b>drive</b> → leave the rest empty → when it asks for a browser, answer <b>n</b> and follow the link on your phone or PC.</li><li>Write <b>gdrive:TagTrail</b> below and tap Save.</li></ol>`}
-      <div class="form"><label>Drive folder (rclone remote:folder)<input id="g-remote" value="${esc(D.remote)}" placeholder="gdrive:TagTrail"></label></div>
-      <div class="row" style="margin-top:8px"><button class="btn small primary" id="g-rsave">Save</button><button class="btn small" id="g-rnow" ${D.remote ? "" : "disabled"}>Back up now</button></div></div>`;
+      <p class="gsmall">Every day all locations, the garage, papers and settings are copied to the folder "TagTrail backup" in your Google Drive, so nothing is lost if the board's SD card dies.</p>
+      ${D.script || D.remote ? `<div class="okline">${D.at ? `Last copy ${ago(D.at)}${D.mb ? `, ${D.mb} MB` : ""}` : "Connected. No copy yet"}${D.account ? `<br><small>${esc(D.account)}</small>` : ""}</div>` : ""}
+      ${D.error ? `<div class="problem">${esc(D.error)}</div>` : ""}
+      <div class="row" style="flex-wrap:wrap;margin-top:8px"><button class="btn small ${D.script ? "" : "primary"}" id="gd-setup">${D.script ? "Change" : "Connect Google Drive"}</button>
+        ${D.script || D.remote ? `<button class="btn small primary" id="g-rnow">Back up now</button>` : ""}</div></div>`;
   $("#g-up").onclick = () => pickFiles({});
   box.querySelectorAll("[data-fdel2]").forEach(b => b.onclick = async () => { if (!(await ask("Delete this file from the board?"))) return;
     S.gar.files = await api(`/api/garage/files/${b.dataset.fdel2}`, {method: "DELETE"}); gRefresh(); });
   box.querySelectorAll("[data-fren]").forEach(b => b.onclick = async () => { const f = files.find(x => x.id === +b.dataset.fren);
     const n = await askText("File name", f.name); if (!n || n === f.name) return; S.gar.files = await api(`/api/garage/files/${f.id}`, {method: "PATCH", body: {name: n}}); gFiles(G); });
-  $("#g-rsave").onclick = async () => { await saveSettings({gdrive_remote: $("#g-remote").value.trim()}); toast("Saved"); gRefresh(); };
-  $("#g-rnow").onclick = async () => { const b = $("#g-rnow"); b.disabled = true; b.textContent = "Copying...";
-    try { const r = await api("/api/garage/drive", {method: "POST"}); toast(r.ok ? "Copied to Google Drive" : (r.error || r.why || "Failed"), 7000); } catch(e) { toast(e.message); }
+  $("#gd-setup").onclick = driveSetup;
+  if ($("#g-rnow")) $("#g-rnow").onclick = async () => { const b = $("#g-rnow"); b.disabled = true; b.textContent = "Copying...";
+    try { await api("/api/garage/drive", {method: "POST"}); let r;
+      do { await new Promise(x => setTimeout(x, 3000)); r = await api("/api/garage/drive"); } while (r.busy);
+      toast(r.error || `Everything is in your Google Drive${r.mb ? ` (${r.mb} MB)` : ""}`, 8000); } catch(e) { toast(e.message); }
     gRefresh(); };
 }
 

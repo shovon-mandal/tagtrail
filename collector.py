@@ -617,6 +617,24 @@ def account_main(acc):
             time.sleep(5)
 
 
+DRIVE = threading.Lock()
+
+
+def drive_in_background(made):
+    """The daily copy to Google Drive can take minutes: tags and alerts go on meanwhile."""
+    def run():
+        try:
+            import garage
+            with db.session() as c:
+                garage.drive_backup(c, made)
+        except Exception:
+            traceback.print_exc()
+        finally:
+            DRIVE.release()
+    if DRIVE.acquire(blocking=False):
+        threading.Thread(target=run, daemon=True, name="drive").start()
+
+
 def main():
     sys.stdout.reconfigure(line_buffering=True)   # print each line to the log right away (systemd/journalctl)
     ap = argparse.ArgumentParser(description="TagTrail collector")
@@ -683,7 +701,7 @@ def main():
             with db.session() as c:
                 import garage
                 garage.reminder_check(c)            # service due / papers expiring, once a day
-                garage.drive_backup(c, made)        # Google Drive copy, if set up (rclone)
+                drive_in_background(made)           # Google Drive copy, if set up
                 garage.sync_sheet(c)                # Google Form sheet: new answers in, new entries out (10 min)
                 features.end_theft_mode(c)          # theft mode ends by itself
         except Exception as e:

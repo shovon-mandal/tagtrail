@@ -602,6 +602,7 @@ def _safe_settings(s):
     """The Traccar password never leaves the server; the app only needs to know it is set."""
     s = dict(s)
     s["traccar_pass"] = "********" if s.get("traccar_pass") else ""
+    s.pop("gdrive_key", None)                        # only inside the script itself
     for k in ("notify_token", "notify_token2"):      # ntfy access tokens stay on the board too
         s[k] = "********" if s.get(k) else ""
     return s
@@ -1269,7 +1270,8 @@ def api_garage():
                         "sheet": {"url": db.get_settings(c).get("gsheet_url", ""), "script": db.get_settings(c).get("gsheet_script", ""),
                                   "at": int(st.get("gsheet_at") or 0), "error": st.get("gsheet_error", ""),
                                   "last": json.loads(st.get("gsheet_last") or "{}")},
-                        "drive": {"remote": db.get_settings(c).get("gdrive_remote", ""), "at": int(st.get("gdrive_at") or 0),
+                        "drive": {"remote": db.get_settings(c).get("gdrive_remote", ""), "script": db.get_settings(c).get("gdrive_script", ""),
+                                  "account": st.get("gdrive_account", ""), "mb": st.get("gdrive_mb", ""), "at": int(st.get("gdrive_at") or 0),
                                   "error": st.get("gdrive_error", ""), "rclone": bool(__import__("shutil").which("rclone"))}})
 
 
@@ -1542,16 +1544,65 @@ def api_garage_check():
         return jsonify({"sent": garage.reminder_check(c, force=True), "due": garage.due_items(c)})
 
 
+@app.get("/api/drive/script")
+@protected
+def api_drive_script():
+    import drive
+    with db.session() as c:
+        return Response(drive.script(c), mimetype="text/plain")
+
+
+@app.post("/api/drive/connect")
+@protected
+def api_drive_connect():
+    """{"url": web app address}: checked first, saved only when the script answers. Empty = disconnect."""
+    import drive
+    url = (body().get("url") or "").strip()
+    with db.session() as c:
+        k = drive.key(c)
+    try:
+        who = drive.hello(url, k) if url else {}
+    except Exception as e:
+        return _gerr(e)
+    with db.session() as c:
+        db.set_settings(c, {"gdrive_script": url})
+        db.set_status(c, gdrive_error="", gdrive_account=who.get("account", ""), gdrive_try=0, gdrive_date="")
+    return jsonify({"ok": True, "account": who.get("account", "")})
+
+
 @app.post("/api/garage/drive")
 @protected
 def api_garage_drive():
-    """Back up to Google Drive now (database + Garage files), with rclone."""
+    """Back up everything to Google Drive now."""
     import garage, features
     with db.session() as c:
-        path = features.daily_backup(c, force=True)
-        r = garage.drive_backup(c, path, force=True)
+        db.set_status(c, gdrive_busy=int(time.time()), gdrive_error="")
+
+    def run():                       # minutes for the first copy: the page asks how it goes (GET below)
+        try:
+            with db.session() as c:
+                path = features.daily_backup(c, force=True)
+                c.commit()
+                r = garage.drive_backup(c, path, force=True)
+                if not r.get("ok"):
+                    db.set_status(c, gdrive_error=str(r.get("error") or r.get("why") or "failed")[:300])
+        except Exception as e:
+            with db.session() as c:
+                db.set_status(c, gdrive_error=str(e)[:300])
+        finally:
+            with db.session() as c:
+                db.set_status(c, gdrive_busy=0)
+    threading.Thread(target=run, daemon=True).start()
+    return jsonify({"started": True})
+
+
+@app.get("/api/garage/drive")
+@protected
+def api_garage_drive_state():
+    with db.session() as c:
         st = db.get_status(c)
-        return jsonify({**r, "at": int(st.get("gdrive_at") or 0), "error": st.get("gdrive_error", "")})
+    return jsonify({"busy": time.time() - float(st.get("gdrive_busy") or 0) < 3600, "at": int(st.get("gdrive_at") or 0),
+                    "error": st.get("gdrive_error", ""), "mb": st.get("gdrive_mb", "")})
 
 
 # ---------------------------------------------------------------- theft mode

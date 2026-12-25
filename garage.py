@@ -1496,10 +1496,10 @@ def drive_backup(c, backup_path=None, force=False):
     Setup once on the board:  sudo apt install rclone  ->  rclone config  (new remote, type 'drive',
     name it e.g. gdrive)  ->  in TagTrail: Garage > Backup > Drive folder 'gdrive:TagTrail'."""
     s = db.get_settings(c)
-    remote = (s.get("gdrive_remote") or "").strip()
-    if not remote:
+    remote, web = (s.get("gdrive_remote") or "").strip(), (s.get("gdrive_script") or "").strip()
+    if not remote and not web:
         return {"ok": False, "why": "not set up"}
-    if not shutil.which("rclone"):
+    if not web and not shutil.which("rclone"):
         if db.get_status(c).get("gdrive_error", "").startswith("rclone is not") is False:
             db.set_status(c, gdrive_error="rclone is not installed on the board (sudo apt install rclone)")
         return {"ok": False, "why": "rclone missing"}
@@ -1514,7 +1514,13 @@ def drive_backup(c, backup_path=None, force=False):
     if not backup_path:
         b = features.list_backups()
         backup_path = os.path.join(features.BACKUP_DIR, b[0]["name"]) if b else None
+    c.commit()                        # an upload can take minutes: never hold the database meanwhile
     try:
+        if web:
+            import drive
+            r = drive.backup(backup_path or features.daily_backup(c, force=True))
+            db.set_status(c, gdrive_date=today, gdrive_at=int(time.time()), gdrive_error="", gdrive_account=r["account"], gdrive_mb=r["mb"])
+            return r
         if backup_path:
             subprocess.run(["rclone", "copy", backup_path, remote.rstrip("/") + "/database", "--max-age", "48h"],
                            check=True, timeout=1800, capture_output=True)
