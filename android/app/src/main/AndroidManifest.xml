@@ -72,6 +72,19 @@
             </intent-filter>
         </receiver>
 
+        <!-- home screen widget: the bike and its fuel in two lines -->
+        <receiver
+            android:name=".BikeWidget"
+            android:exported="false"
+            android:label="TagTrail bike">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_bike_info" />
+        </receiver>
+
         <!-- Documents tab: hands a fetched PDF / photo to the phone's own viewer (read-only, app cache only) -->
         <provider
             android:name=".DocProvider"

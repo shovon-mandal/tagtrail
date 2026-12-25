@@ -96,6 +96,7 @@ public class MainActivity extends Activity {
     private String pendingHash = "";
     private volatile String sharedText = "";              // a tracker's SMS answer shared from Messages
     private int authTries = 0;
+    private boolean fromCache = false;            // the board did not answer: the page saved last time is shown
     private String[] pendingDownload; // url, contentDisposition, mimeType
 
     @Override
@@ -451,9 +452,23 @@ public class MainActivity extends Activity {
         return "Basic " + token;
     }
 
+    /** The board does not answer: open the page kept from last time - it shows what was known then
+     *  and calls Bridge.online() when the board is back. No saved page: the "can't reach" screen. */
+    private void openSaved(WebView view, String base) {
+        if (view != webView) return;
+        if (fromCache) {
+            showOffline(base);
+            return;
+        }
+        fromCache = true;
+        view.getSettings().setCacheMode(WebSettings.LOAD_CACHE_ELSE_NETWORK);
+        view.loadUrl(base + "/");
+    }
+
     // ------------------------------------------------------------------ map screen
     private void showWeb(String base) {
         stopRetry();
+        fromCache = false;
         setBars(isDark());
         webView = new WebView(this);
         webView.setBackgroundColor(isDark() ? PAGE_DARK : Color.WHITE);     // no white flash in the dark theme
@@ -483,14 +498,14 @@ public class MainActivity extends Activity {
 
             @Override
             public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
-                if (request.isForMainFrame()) ui.post(() -> showOffline(base));
+                if (request.isForMainFrame()) ui.post(() -> openSaved(view, base));
             }
 
             @Override
             public void onReceivedHttpError(WebView view, WebResourceRequest request, WebResourceResponse response) {
                 // Tailscale / a proxy answers for a board that is down or restarting
                 int code = response.getStatusCode();
-                if (request.isForMainFrame() && code >= 502 && code <= 504) ui.post(() -> showOffline(base));
+                if (request.isForMainFrame() && code >= 502 && code <= 504) ui.post(() -> openSaved(view, base));
             }
 
             /** Android stopped the page's process to free memory: load it again instead of crashing. */
@@ -642,6 +657,17 @@ public class MainActivity extends Activity {
         public void setDark(boolean dark) {
             prefs.edit().putString(KEY_DARK, dark ? "1" : "0").apply();
             runOnUiThread(() -> setBars(dark));
+        }
+
+        /** The page reached the board again after opening from its saved copy. */
+        @JavascriptInterface
+        public void online() {
+            runOnUiThread(() -> {
+                if (webView == null) return;
+                fromCache = false;
+                webView.getSettings().setCacheMode(WebSettings.LOAD_DEFAULT);
+                webView.reload();
+            });
         }
 
         @JavascriptInterface
@@ -829,6 +855,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onPause() {
         if (webView != null) webView.onPause();
+        BikeWidget.refresh(this);                     // the widget shows what the app just showed
         super.onPause();
     }
 

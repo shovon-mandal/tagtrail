@@ -17,6 +17,7 @@ public class BootReceiver extends BroadcastReceiver {
         if (Intent.ACTION_BOOT_COMPLETED.equals(a) || Intent.ACTION_MY_PACKAGE_REPLACED.equals(a) || CHECK.equals(a)) {
             AlertService.scheduleCheck(ctx);     // first: starting may be refused, the next look-in must still come
             AlertService.start(ctx);
+            BikeWidget.refresh(ctx);
         }
     }
 }

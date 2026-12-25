@@ -330,6 +330,15 @@ def api_account_tool():
                     headers={"Content-Disposition": "attachment; filename=tagtrail-login.zip"})
 
 
+@app.get("/api/glance")
+@protected
+def api_glance():
+    """The bike in two short lines: the Monitor card and the phone's home screen widget."""
+    import features
+    with db.session() as c:
+        return jsonify(features.glance(c, request.args.get("device")))
+
+
 @app.get("/api/devices/removed")
 @protected
 def api_devices_removed():
@@ -1270,6 +1279,25 @@ def api_garage_log():
     import garage
     with db.session() as c:
         return jsonify(garage.list_log(c, request.args.get("q", ""), request.args.get("cat", ""), request.args.get("year", "")))
+
+
+@app.post("/api/garage/reserve")
+@protected
+def api_garage_reserve():
+    """{"on": true}: the bike went on reserve just now. {"on": false}: it is not on reserve."""
+    import garage
+    with db.session() as c:
+        garage.set_reserve(c, body().get("on") is True)
+        return jsonify({"ok": True})
+
+
+@app.get("/api/garage/odo")
+@protected
+def api_garage_odo():
+    """The odometer on ?date=, for an entry written down later."""
+    import garage
+    with db.session() as c:
+        return jsonify({"odo": garage.odo_on(c, request.args.get("date"))})
 
 
 @app.post("/api/garage/log")

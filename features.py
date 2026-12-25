@@ -999,3 +999,55 @@ def end_theft_mode(c):
     raw = db.get_settings(c).get("theft_mode") or ""
     if raw and raw != "{}" and theft_mode(c) is None:
         stop_theft_mode(c)
+
+
+# ---------------------------------------------------------------- the bike at a glance
+
+def glance(c, device_id=None):
+    """One bike in two short lines, for the home screen widget, and its fuel for the Monitor card."""
+    s = db.get_settings(c)
+    devs = [d for d in db.list_devices(c) if not d.get("hidden")]
+    d = next((x for x in devs if x["id"] == device_id), None) or next((x for x in devs if x["id"] == s.get("default_device")), None) \
+        or next((x for x in devs if x.get("source") == "gps"), None) or (devs[0] if devs else None)
+    if not d:
+        return {"id": None, "name": "TagTrail", "state": "none", "line1": "No bike yet", "line2": "", "ts": None, "fuel": None}
+    now, gps = int(time.time()), d.get("source") == "gps"
+    last = d.get("last") or {}
+    st = d.get("state") if isinstance(d.get("state"), dict) else {}
+    x = last.get("extra") or {}
+    acc = st.get("acc") if (st.get("ts") or 0) >= (last.get("ts") or 0) and st.get("acc") is not None else x.get("ignition", st.get("acc"))
+    heard = max(last.get("ts") or 0, st.get("ts") or 0) or None
+    speed, fresh = last.get("speed") or 0, now - (last.get("ts") or 0) < 600
+    place = analysis.label_place(last["lat"], last["lon"], db.list_places(c)) if last.get("lat") is not None else None
+    moved = c.execute("SELECT 1 FROM alerts WHERE device_id=? AND ts>? AND event IN ('parkmove','watch','away') LIMIT 1",
+                      (d["id"], now - 900)).fetchone()
+    theft = theft_mode(c)
+    if theft and theft.get("device") == d["id"]:
+        state, line = "theft", "Theft mode is on"
+    elif moved and acc is not True:
+        state, line = "moved", "Moved while parked!"
+    elif not heard or now - heard > (6 if gps else 48) * 3600:
+        state, line = "silent", "No news from the bike" if gps else f"{d['name']}: {analysis.ampm(heard) if heard else '-'}"
+    elif gps and acc is not False and speed > 2 and fresh:
+        state, line = "riding", f"Riding, {round(speed)} km/h"
+    elif acc is True:
+        state, line = "engine", "Engine is on, standing still"
+    else:
+        state, line = "parked", f"Parked at {place}" if place else "Parked"
+    fuel = None
+    if gps:
+        try:
+            import garage
+            log = list(reversed(garage.list_log(c)))
+            fuel = garage.fuel_range(c, log, garage.odometer(c)) if log else None
+        except Exception as e:
+            print(f"[glance] fuel: {e}")
+    bits = []
+    if acc is not None and state in ("parked", "moved", "theft", "silent"):
+        bits.append("Engine on" if acc else "Engine off")
+    if fuel and fuel.get("left_km") is not None:
+        r = fuel["reserve"]
+        bits.append(f"on reserve, about {r['left_km']} km" if r["on"] else f"{fuel['left_km']} km to reserve")
+    return {"id": d["id"], "name": d["name"], "state": state, "line1": line, "line2": " · ".join(bits), "ts": heard, "now": now,
+            "place": place, "lat": last.get("lat"), "lon": last.get("lon"), "engine": acc,
+            "fuel": {k: fuel.get(k) for k in ("left_km", "status", "need", "used_km", "reserve")} if fuel else None}

@@ -430,6 +430,32 @@ input.tgl{appearance:none;-webkit-appearance:none;width:44px;height:26px;border-
 input.tgl::after{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#fff;transition:left .2s;box-shadow:0 1px 3px rgba(0,0,0,.25)}
 input.tgl:checked{background:var(--river)} input.tgl:checked::after{left:21px}
 
+/* ---------- glance, emergency, offline ---------- */
+body:not(.navall) .appnav .navx{display:none!important}
+body:not(.navall) nav.tabs.appnav button span{font-size:11.5px}
+#panel[data-sub="reports"] #tab-reports .pghead h2,#panel[data-sub="docs"] #tab-docs .pghead h2{display:none}
+.glsay{display:flex;align-items:center;gap:7px;font-size:15px;font-weight:600;color:var(--ink);line-height:1.3} .glsay i{flex:none;width:9px;height:9px;border-radius:50%;background:var(--park)}
+.glsay.run i{background:var(--ok)} .glsay.guard i{background:var(--river)} .glsay.alert{color:var(--signal)} .glsay.alert i{background:var(--signal)}
+.glsub{display:block;font-size:13px;color:var(--ink-2);margin:0 0 3px 16px} .glsub:empty{display:none}
+.gltiles{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:8px 16px 10px}
+#hero #bikestate:has(.glsay){display:flex;flex-direction:column;align-items:flex-start;gap:2px} .gltiles[hidden]{display:none}
+.gltiles button{border:1px solid var(--line);background:var(--surface);border-radius:12px;padding:8px 6px;min-width:0;text-align:center;font:inherit;color:var(--ink);cursor:pointer}
+.gltiles b{display:block;font-size:15px;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis} .gltiles span{font-size:11.5px;color:var(--ink-2)}
+#panel:not([data-tab="trail"]) .gltiles{display:none}
+.emrow{display:flex;align-items:center;gap:12px;width:100%;text-align:left;border:1px solid color-mix(in srgb,var(--signal) 40%,var(--line));background:color-mix(in srgb,var(--signal) 7%,var(--surface));border-radius:var(--r-lg);padding:13px 14px;margin:14px 0 4px;font:inherit;color:var(--ink);cursor:pointer}
+.emrow .mi{flex:none;width:36px;height:36px;border-radius:10px;display:grid;place-items:center;background:var(--signal);color:#fff} .emrow .mi svg{width:20px;height:20px} .emrow .mt{flex:1;min-width:0} .emrow b{display:block} .emrow .mt span{font-size:13px;color:var(--ink-2)} .emrow .chev{color:var(--ink-2)}
+.emhead{margin:14px 0 10px} .emhead b{display:block;font-family:var(--display);font-size:20px} .emhead span{color:var(--ink-2);font-size:14px}
+.embtns{display:grid;grid-template-columns:1fr 1fr;gap:8px} .embtns .btn{display:flex;align-items:center;justify-content:center;gap:7px;min-height:46px;text-align:center} .embtns svg{width:18px;height:18px;flex:none} .embtns .emred{grid-column:1/-1;background:var(--signal);border-color:var(--signal);color:#fff;font-weight:700}
+.emfacts{margin:10px 0} .emfacts div{display:flex;justify-content:space-between;gap:12px;padding:7px 0;border-top:1px solid var(--line);font-size:14px} .emfacts dt{color:var(--ink-2)} .emfacts dd{margin:0;font-weight:600;text-align:right;overflow-wrap:anywhere} .emfacts em{font-weight:400;color:var(--ink-2);font-style:normal}
+.emtext{white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.5 inherit;font-family:inherit;background:var(--mist);border-radius:10px;padding:10px 12px;margin:0 0 10px}
+.tech{margin-top:6px;font-size:12.5px} .tech summary{cursor:pointer;color:var(--ink-2)}
+.setgroup{margin:16px 4px 6px;font-size:12.5px;color:var(--ink-2);font-weight:700}
+#offbar{position:fixed;z-index:9000;top:0;left:0;right:0;padding:calc(6px + env(safe-area-inset-top)) 14px 7px;background:#7c2d12;color:#fff;font-size:13px;display:flex;gap:8px;flex-wrap:wrap;justify-content:center;text-align:center}
+body.is-off #topbar,body.is-off #mapfab,body.is-off #compass{margin-top:var(--off,34px)} body.is-off.page-mode #panel{padding-top:var(--off,34px)}
+.flink{display:block;border:0;background:none;padding:10px 0 0;font:inherit;font-size:12px;color:var(--ink-2);text-decoration:underline;cursor:pointer}
+.frow{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 0;margin-bottom:10px;border-top:1px solid var(--line);border-bottom:1px solid var(--line)} .frow b{display:block;font-size:14.5px} .frow small{color:var(--ink-2);font-size:12px}
+.gform .g2{align-items:end}
+.fquick{display:flex;flex-wrap:wrap;gap:8px}
 /* ---------- Garage ---------- */
 .fcard{border-color:color-mix(in srgb,var(--fc,var(--river)) 35%,var(--line))} .fcard .gsmall{margin:6px 0 10px}
 .ftop{display:flex;align-items:center;justify-content:space-between;gap:8px} .ftop .gh{margin:0!important}
@@ -1624,6 +1650,7 @@ body.replaying .nowicon.mine{opacity:.35}
   </div>
 
   <div class="head hero" id="hero"></div>
+  <div class="gltiles" id="gltiles" hidden></div>
   <div class="addrline" id="addrline"></div>
   <div class="statusstrip" id="statusstrip"></div>
   <div class="facts" id="facts"></div>
@@ -1636,6 +1663,7 @@ body.replaying .nowicon.mine{opacity:.35}
   <section class="tabpane page" id="tab-docs" role="tabpanel" hidden></section>
   <section class="tabpane page" id="tab-me" role="tabpanel" hidden></section>
   <section class="tabpane page" id="tab-notify" role="tabpanel" hidden></section>
+  <section class="tabpane page" id="tab-emergency" role="tabpanel" hidden></section>
   <section class="tabpane" id="tab-play" role="tabpanel" hidden></section>
   <section class="tabpane" id="tab-places" role="tabpanel" hidden></section>
   <section class="tabpane" id="tab-alerts" role="tabpanel" hidden></section>
@@ -1646,9 +1674,9 @@ body.replaying .nowicon.mine{opacity:.35}
 <nav class="tabs appnav" id="appnav" role="tablist">
   <button role="tab" data-tab="trail" aria-selected="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg><span>Monitor</span></button>
   <button role="tab" data-tab="devices" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="6" rx="2"/><rect x="3" y="14" width="18" height="6" rx="2"/><path d="M7 7h.01M7 17h.01"/></svg><span>Devices</span></button>
-  <button role="tab" data-tab="reports" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span>Reports</span></button>
+  <button role="tab" data-tab="reports" class="navx" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span>Reports</span></button>
   <button role="tab" data-tab="garage" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.4-.6-.6-2.4z"/></svg><span>Garage</span></button>
-  <button role="tab" data-tab="docs" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/></svg><span>Documents</span></button>
+  <button role="tab" data-tab="docs" class="navx" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/></svg><span>Documents</span></button>
   <button role="tab" data-tab="alerts" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 21h4"/></svg><span>Alerts</span><span class="badge" id="badge" hidden>0</span></button>
   <button role="tab" data-tab="me" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg><span>Me</span><span class="badge" id="sysbadge" hidden>!</span></button>
 </nav>
@@ -1662,9 +1690,11 @@ body.replaying .nowicon.mine{opacity:.35}
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const api = async (path, opts={}) => {
-  const r = await fetch(path, {headers:{"Content-Type":"application/json"}, ...opts,
-                               body: opts.body ? JSON.stringify(opts.body) : undefined});
+  const r = await fetch(path, {headers:{"Content-Type":"application/json"}, cache:"no-store", ...opts,
+                               body: opts.body ? JSON.stringify(opts.body) : undefined})
+    .catch(e => { throw Object.assign(new Error("No connection to your board"), {offline: true}); });
   const data = await r.json().catch(() => ({}));
+  if (r.status >= 502 && r.status <= 504) throw Object.assign(new Error("No connection to your board"), {offline: true});
   if (!r.ok) throw new Error(data.error || `Request failed (${r.status})`);
   return data;
 };
@@ -2390,7 +2420,7 @@ async function loadTracks(fit){
 }
 async function loadAll(){
   [S.devices, S.places, S.settings] = await Promise.all([api("/api/devices"), api("/api/places"), api("/api/settings")]);
-  setTimeout(takeShared);
+  setTimeout(takeShared); applyNav();
   const shown = S.devices.filter(d => !d.hidden);
   if (!S.selected || !S.devices.some(d => d.id === S.selected)) {
     // open on the tracker chosen in Settings, so the bike is on screen before anything else
@@ -3143,13 +3173,14 @@ document.addEventListener("click", e => {
 setInterval(() => document.querySelectorAll("[data-net]").forEach(b => {        // "heard 5 min ago" keeps counting
   const d = S.devices.find(x => x.id === b.dataset.net); if (d) b.outerHTML = netChip(d); }), 15000);
 function bikeStateBadge(d){
-  const s = bikeState(d), g = (d.state || {}).gps;
-  // a small GPS chip beside it: is the satellite receiver awake or asleep right now
-  const gps = g == null ? "" :
-    g === "fixed" ? `<span class="gpschip on">GPS locked</span>` :
-    g === "on" ? `<span class="gpschip searching">GPS searching</span>` :
-    `<span class="gpschip sleep">GPS asleep</span>`;
-  return `${netChip(d)}<span class="bikestate ${s.cls}"><span class="bsdot"></span>${s.label}${s.since ? ` <b>since ${hm(s.since)}</b>` : ""}</span>${gps}`;
+  const s = bikeState(d);
+  const place = d.last ? (d.last.semantic || placeAt(d.last)) : null, off = s.key === "guard" || s.key === "parked";
+  const say = off ? (place ? `Parked at <b>${esc(place)}</b>` : "Parked") : s.key === "running" ? `Riding, <b>${Math.round(d.last?.speed || 0)} km/h</b>`
+    : s.key === "idle" ? "Engine is on, standing still" : s.label;
+  const net = netState(d);                         // said only when it matters; always under Details
+  return `<span class="glsay ${s.cls}"><i></i><span>${say}</span></span>
+    <span class="glsub">${off ? `Engine off${s.since ? ` since ${hm(s.since)}` : ""}${s.key === "guard" ? " · guarded" : ""}` : s.since ? `since ${hm(s.since)}` : ""}</span>
+    ${net.key === "silent" || net.key === "unknown" ? netChip(d) : ""}`;
 }
 
 function renderHero(){
@@ -3168,8 +3199,9 @@ function renderHero(){
   h.innerHTML = `<div class="ringav" style="--c:${d.color}" title="${esc(d.last_ts ? dayname(d.last_ts) + " " + hm(d.last_ts) : "")}">
       <svg class="fresh" viewBox="0 0 64 64" aria-hidden="true"><circle class="bg" cx="32" cy="32" r="29"/><circle class="fg" cx="32" cy="32" r="29" stroke-dasharray="${C.toFixed(1)}" stroke-dashoffset="${(C * (1 - fresh)).toFixed(1)}"/></svg>
       ${avatar({...d, last_error: ""})}</div>
-    <div class="who"><h1>${esc(d.name)}</h1>${isGps(d.id) ? `<div id="bikestate">${bikeStateBadge(d)}</div>` : ""}<p>${line}</p><div data-dist="${esc(d.id)}">${distBadge(d)}</div>${pairDist()}${d.watch_on ? `<span class="watchchip">${d.watch_alerted ? "Moved while watched" : d.watch_lat == null ? "Watch on, waiting for a fresh report" : (d.watch_auto ? "Night guard since " : "Watching since ") + hm(d.watch_since)}</span>` : ""}${d.last_error ? `<button class="flag" data-gosys>${t("Tag problem")}</button>` : ""}</div>
+    <div class="who"><h1>${esc(d.name)}</h1>${isGps(d.id) ? `<div id="bikestate">${bikeStateBadge(d)}</div>` : `<p>${line}</p><div data-dist="${esc(d.id)}">${distBadge(d)}</div>`}${pairDist()}${d.watch_on ? `<span class="watchchip">${d.watch_alerted ? "Moved while watched" : d.watch_lat == null ? "Watch on, waiting for a fresh report" : (d.watch_auto ? "Night guard since " : "Watching since ") + hm(d.watch_since)}</span>` : ""}${d.last_error ? `<button class="flag" data-gosys>${t("One tag has a problem")}</button>` : ""}</div>
     <div class="herowide">${isGps(d.id) ? gpsStatus(d) : ""}<div class="today" id="today" hidden></div></div>`;
+  drawGlance();
   h.querySelectorAll("[data-gosys]").forEach(b => b.onclick = () => switchTab("system"));
   renderStatusStrip();
   // status chips, security and the Today card go under the quick buttons, so the buttons sit right under the name
@@ -3754,7 +3786,7 @@ function renderTrail(){
   if (dev?.last_error) {
     html += `<div class="problem"><b>${t("TagTrail cannot read this tag right now.")}</b><br>${esc(dev.last_error)}<br><button class="btn small" data-gosys style="margin-top:6px">${t("Open System page")}</button></div>`;
   } else if (dev && !dev.n_points) {
-    html += `<div class="wait"><b>${t("Waiting for the first report.")}</b> ${dev.last_check ? t("Google was last asked {0}.", ago(dev.last_check)) : t("The collector has not checked this tag yet.")} ${t("A new tag shows up once an Android phone passes near it.")}</div>`;
+    html += `<div class="wait"><b>${t("Waiting for the first report.")}</b> ${dev.last_check ? t("Google was last asked {0}.", ago(dev.last_check)) : t("This tag has not been checked yet.")} ${t("A new tag shows up once an Android phone passes near it.")}</div>`;
   }
   const view = S.view || "timeline";
   if (dev?.n_points) html += `<div class="seg" role="group">
@@ -4333,9 +4365,10 @@ function renderSettings(){
 
   <section class="card"><h3>Extra items</h3>
     <p class="note" style="margin:0 0 10px">Hidden because another screen already shows the same. Nothing is deleted; switch on what you want back.</p>
-    ${[["me_links", "Playback and Reports in Me", "Also on the Devices page and in the menu below."],
+    ${[["nav_all", "Reports and Documents in the bottom menu", "Otherwise they are in Me."],
+       ["me_links", "Playback in Me", "Also on Monitor and the Devices page."],
        ["me_alerts", "Alert history in Me", "The same as the Alerts tab."],
-       ["last_fuel", "Last fuel box in Garage", "The Next refuel card shows it."],
+       ["last_fuel", "Last fuel box in Garage", "The Fuel card shows it."],
        ["fleet_chart", "Round chart on Devices", "The filter buttons show the same numbers."]].map(([k, l, d]) =>
       `<label class="field"><div class="lbl"><b>${l}</b><span>${d}</span></div><input type="checkbox" class="tgl" data-s="show_${k}" ${extraOn(k) ? "checked" : ""}></label>`).join("")}
   </section>
@@ -4499,6 +4532,7 @@ function renderSettings(){
     if (k === "backup_tag" || /^(stop_|path_)/.test(k)) S.dayCache = {};
     if (/^(stop_|path_|route_)/.test(k)) { S.routes = {}; loadTracks(false); }
     if (k === "other_trails") drawTrails();
+    if (k === "show_nav_all") applyNav();
     if (k === "clock_12h") { renderHero(); renderTags(); }
     if (k === "notify_url") { loadHealth(); renderSettings(); }
     if (k === "notify_url" || k === "notify_backup") window.TagTrailApp?.refreshAppAlerts?.();
@@ -4604,7 +4638,7 @@ function renderSettings(){
       }
     }
     btn.disabled = false;
-    res.textContent = "The collector did not answer in 3 minutes. See the System tab.";
+    res.textContent = "No answer in 3 minutes. See Me, System health.";
   };
   api("/api/devices/removed").then(list => {
     const box = $("#s-removed");
@@ -4629,7 +4663,7 @@ async function loadBackups(){
   let list = [];
   try { list = await api("/api/backups"); } catch(e) {}
   box.innerHTML = (list.length ? list.map(b => `<div class="field"><div class="lbl"><b>${dayname(b.ts)}</b><span>${b.size_mb} MB, made ${hm(b.ts)}</span></div><a class="btn small" href="/api/backups/${encodeURIComponent(b.name)}" download>Download</a></div>`).join("")
-    : `<div class="field"><div class="lbl"><b>No copies yet</b><span>The first one is made within a minute of the collector running.</span></div></div>`)
+    : `<div class="field"><div class="lbl"><b>No copies yet</b><span>The first one is made within a minute after tracking starts.</span></div></div>`)
     + `<div class="field"><div class="lbl"><b>Make a copy now</b></div><button class="btn small" id="s-backup-now">Back up now</button></div>`;
   $("#s-backup-now").onclick = async () => { await api("/api/backups", {method:"POST"}); toast("Backup made"); loadBackups(); };
 }
@@ -4690,19 +4724,21 @@ function lastAnswer(g){
   if (r.startsWith("ok")) { const [, n, k] = r.split(" "); return t("Last answer from Google: {0}", +n ? t("{0} reports ({1} new)", n, k || 0) : t("0 reports - Google has no location for this tag yet")); }
   return "";
 }
+/* commands and file names are for whoever set up the board: folded away */
+const tech = x => `<details class="tech"><summary>Technical details</summary><div>${x}</div></details>`;
 function healthChecks(){
   const h = S.health, out = [];
-  if (!h || h.error) return {level: "bad", items: [{level:"bad", title: t("Collector (data collection)"), detail: t("Could not reach the server. Is TagTrail running?")}]};
+  if (!h || h.error) return {level: "bad", items: [{level:"bad", title: t("Tracking on the board"), detail: t("Can\u0027t reach your board. Check its power and internet.")}]};
   const now = h.now, c = h.collector, stale = 180, beat = Math.max(c.last_run || 0, c.alive || 0);
   // collector
-  if (h.mode === "demo") out.push({level:"warn", title:t("Collector (data collection)"), detail:t("Demo mode: showing sample data, not your real tag.")});
-  else if (!c.last_run) out.push({level:"bad", title:t("Collector (data collection)"), detail:t("It has never run on this machine."),
-      fix: c.can_restart ? t("Restart it with the button below. If it stops again, open the log on the board: <code>journalctl -u tagtrail-collector -n 50</code>") : t("On the board run: <code>sudo systemctl restart tagtrail-collector</code>. On Windows, start TagTrail from the Desktop shortcut."), restart: c.can_restart});
-  else if (now - beat > stale) out.push({level:"bad", title:t("Collector (data collection)"), detail:t("Not running. Last check {0}.", ago(c.last_run)),
-      fix: c.can_restart ? t("Restart it with the button below. If it stops again, open the log on the board: <code>journalctl -u tagtrail-collector -n 50</code>") : t("On the board run: <code>sudo systemctl restart tagtrail-collector</code>. On Windows, start TagTrail from the Desktop shortcut."), restart: c.can_restart});
-  else if (c.last_error) out.push({level:"warn", title:t("Collector (data collection)"), detail:t("Running, last check {0}.", ago(c.last_run)) + " " + t("Last error: {0}", esc(c.last_error)),
-      fix: t("Restart it with the button below. If it stops again, open the log on the board: <code>journalctl -u tagtrail-collector -n 50</code>"), restart: c.can_restart});
-  else out.push({level:"ok", title:t("Collector (data collection)"), detail:t("Running, last check {0}.", ago(c.last_run))});
+  if (h.mode === "demo") out.push({level:"warn", title:t("Tracking on the board"), detail:t("Demo mode: showing sample data, not your real tag.")});
+  else if (!c.last_run) out.push({level:"bad", title:t("Tracking on the board"), detail:t("It has not started yet."),
+      fix: c.can_restart ? t("Press \"Restart tracking\" below. It takes about 30 seconds.") + tech("If it stops again, look at the log on the board: <code>journalctl -u tagtrail-collector -n 50</code>") : t("Turn the board off and on, or start TagTrail from the Desktop shortcut on Windows.") + tech("On the board: <code>sudo systemctl restart tagtrail-collector</code>"), restart: c.can_restart});
+  else if (now - beat > stale) out.push({level:"bad", title:t("Tracking on the board"), detail:t("Stopped. New locations are not coming in. Last check {0}.", ago(c.last_run)),
+      fix: c.can_restart ? t("Press \"Restart tracking\" below. It takes about 30 seconds.") + tech("If it stops again, look at the log on the board: <code>journalctl -u tagtrail-collector -n 50</code>") : t("Turn the board off and on, or start TagTrail from the Desktop shortcut on Windows.") + tech("On the board: <code>sudo systemctl restart tagtrail-collector</code>"), restart: c.can_restart});
+  else if (c.last_error) out.push({level:"warn", title:t("Tracking on the board"), detail:t("Running, last check {0}.", ago(c.last_run)) + " " + t("Last error: {0}", esc(c.last_error)),
+      fix: t("Press \"Restart tracking\" below. It takes about 30 seconds.") + tech("If it stops again, look at the log on the board: <code>journalctl -u tagtrail-collector -n 50</code>"), restart: c.can_restart});
+  else out.push({level:"ok", title:t("Tracking on the board"), detail:t("Running, last check {0}.", ago(c.last_run))});
   // google login
   if (h.mode !== "demo") {
     if (!h.login.gfmt) out.push({level:"bad", title:t("Google login"), detail:t("GoogleFindMyTools is missing."), fix:t("Run <code>./install.sh</code> (board) or <code>install.bat</code> (Windows) again.")});
@@ -4722,16 +4758,16 @@ function healthChecks(){
   if (gp.enabled) {
     if (!gp.configured) out.push({level:"warn", title:"GPS trackers", detail:"Switched on, but the Traccar email is missing.", fix:"Settings, GPS trackers: fill in the server address and your Traccar email, then press Test connection."});
     else if (gp.last_error) out.push({level:"bad", title:"GPS trackers", detail:"Traccar: " + esc(gp.last_error), fix:"Settings, GPS trackers: press Test connection to see what the server says."});
-    else if (!gp.last_run) out.push({level:"warn", title:"GPS trackers", detail:"Switched on, but nothing has been fetched yet.", fix:"Settings, GPS trackers: press Fetch now. If the collector was already running, restart it below."});
+    else if (!gp.last_run) out.push({level:"warn", title:"GPS trackers", detail:"Switched on, but nothing has been fetched yet.", fix:"Settings, GPS trackers: press Fetch now. If it stays like this, press \"Restart tracking\" below."});
     else out.push({level:"ok", title:"GPS trackers", detail:`${gp.devices} tracker(s) from ${esc(gp.url)}, last fetched ${ago(gp.last_run)}.`});
   }
   // tags
   for (const g of h.tags) {
     const title = (isGps(g.id) ? "GPS tracker: {0}" : "Tag: {0}").replace("{0}", esc(g.name));
-    if (g.last_error) out.push({level:"bad", title, detail:t("Error: {0}", esc(g.last_error)), fix:t("Press \"Restart collector\". If the error stays, log in again on the PC and copy the new secrets.json to the board."), restart: c.can_restart});
+    if (g.last_error) out.push({level:"bad", title, detail:t("Error: {0}", esc(g.last_error)), fix:t("Press \"Restart tracking\". If the error stays, log in again on the PC and copy the new secrets.json to the board."), restart: c.can_restart});
     else if (!g.n_points && isGps(g.id)) out.push({level:"warn", title, detail:`No position yet. Traccar was last asked ${ago(g.last_check)}.`, fix:"The tracker has not reported to Traccar yet. Check that it has power and a SIM with data, and that its server is set to yours (SMS: <code>STATUS#</code>)."});
     else if (!g.n_points) out.push({level:"warn", title, detail:t("No location yet. Google was last asked {0}.", ago(g.last_check)) + " " + lastAnswer(g), fix:t("Normal if the tag is somewhere with no Android phones around. If it is with you, check that Bluetooth and Find Hub are on in your phone.")});
-    else if (g.last_result === "noanswer") out.push({level:"bad", title, detail:t("No location for {0}.", span(now - g.last_ts)) + " " + lastAnswer(g) + ".", fix:t("Google's answers are not reaching TagTrail. Press \"Restart collector\". TagTrail also restarts by itself when this happens to every tag."), restart: c.can_restart});
+    else if (g.last_result === "noanswer") out.push({level:"bad", title, detail:t("No location for {0}.", span(now - g.last_ts)) + " " + lastAnswer(g) + ".", fix:t("Google's answers are not reaching TagTrail. Press \"Restart tracking\". TagTrail also restarts by itself when this happens to every tag."), restart: c.can_restart});
     else if (isGps(g.id) && now - g.last_ts > 3600) out.push({level:"warn", title, detail:`No position for ${span(now - g.last_ts)}.`, fix:"A parked tracker reports rarely, so a few hours is normal. Longer than that usually means no mobile data, no power, or the ignition wire is off. Check with SMS: <code>STATUS#</code>."});
     else if (now - g.last_ts > 2 * 86400) out.push({level:"warn", title, detail:t("No location for {0}.", span(now - g.last_ts)) + (g.last_result ? " " + lastAnswer(g) + "." : ""), fix:t("Normal if the tag is somewhere with no Android phones around. If it is with you, check that Bluetooth and Find Hub are on in your phone.") + " Not using this tag any more? Archive it in Settings, Tags."});
     else if (isGps(g.id)) out.push({level:"ok", title, detail:`Last position ${ago(g.last_ts)}, ${g.n_points} saved.`});
@@ -4740,8 +4776,8 @@ function healthChecks(){
   // anti-theft: a parked tracker whose shock alarm is not armed cannot tell a knock
   for (const d of (S.devices || []).filter(d => isGps(d.id) && d.state)) {
     if (d.state.acc === false && d.state.armed === false)
-      out.push({level:"warn", title:`Anti-theft: ${esc(d.name)}`, detail:"Parked, but the shock alarm is not armed (Defense:OFF). A knock or a push will not raise an alarm right away.",
-        fix:"On the bike card, Commands, Anti-theft: send <code>DEFENSE,1#</code> and <code>SENALM,ON,0#</code>. STATUS# should then say Defense:ON."});
+      out.push({level:"warn", title:`Anti-theft: ${esc(d.name)}`, detail:"Parked, but the tracker's shock alarm is off. A knock or a push will not raise an alarm right away.",
+        fix:"Monitor, Command, Anti-theft: turn the shock alarm on." + tech("Commands: <code>DEFENSE,1#</code> and <code>SENALM,ON,0#</code>. STATUS# should then say Defense:ON.")});
     else if (d.state.armed === true)
       out.push({level:"ok", title:`Anti-theft: ${esc(d.name)}`, detail:"Shock alarm armed. A knock makes TagTrail check at once; you are alerted if the bike moves or is shaken 3 times in 10 minutes."});
   }
@@ -4776,7 +4812,7 @@ function healthChecks(){
   }
   const level = out.some(x => x.level === "bad") ? "bad" : out.some(x => x.level === "warn") ? "warn" : "ok";
   // "not collecting" only when collection itself is down - not because one tag has a problem
-  const down = !h || h.error || out.some(x => x.level === "bad" && x.title === t("Collector (data collection)"));
+  const down = !h || h.error || out.some(x => x.level === "bad" && x.title === t("Tracking on the board"));
   return {level, items: out, down};
 }
 function renderSystem(){
@@ -4784,13 +4820,13 @@ function renderSystem(){
   const mark = {ok:"✓", warn:"!", bad:"✕"};
   const nBad = items.filter(x => x.level === "bad").length;
   const head = level === "ok" ? t("Everything is working") : level === "warn" ? t("Something needs attention")
-    : down ? t("TagTrail is not collecting")
-    : `Collecting - ${nBad === 1 ? "one thing has" : nBad + " things have"} a problem`;
+    : down ? t("Tracking has stopped")
+    : `Tracking works, but ${nBad === 1 ? "one thing has" : nBad + " things have"} a problem`;
   let html = `<div class="overall ${level}"><span class="big">${mark[level]}</span><div>${head}<span class="sub">${h.now ? t("Checked {0}", ago(h.now)) : ""}</span></div></div><ul class="checks">`;
   for (const it of items) html += `<li class="${it.level}"><span class="ic">${mark[it.level]}</span><span class="t">${it.title}</span>
     <span class="d">${it.detail}</span>${it.fix ? `<span class="fix">${it.fix}</span>` : ""}</li>`;
   html += `</ul><div class="row" style="flex-wrap:wrap">`;
-  if (items.some(x => x.restart) || h.collector?.can_restart) html += `<button class="btn${items.some(x => x.restart) ? " primary" : ""}" id="sys-restart">${t("Restart collector")}</button>`;
+  if (items.some(x => x.restart) || h.collector?.can_restart) html += `<button class="btn${items.some(x => x.restart) ? " primary" : ""}" id="sys-restart">${t("Restart tracking")}</button>`;
   html += `<button class="btn" id="sys-refresh">${t("Check Google for new tags")}</button></div><p class="note" id="sys-note">${h.refresh?.at ? t("Last tag search: {0} ({1})", esc(h.refresh.result), ago(h.refresh.at)) : t("New tag or missing tag? Press \"Check Google for new tags\".")}</p>`;
   const v = S.version || {};
   html += `<div class="card" style="margin-top:14px;padding:12px 14px"><b>Version</b>
@@ -4813,7 +4849,7 @@ function renderSystem(){
       const c = (await api("/api/status").catch(() => ({}))).collector || {};
       if (c.refresh_devices !== "1") { S.devices = await api("/api/devices"); renderTags(); await loadHealth(); renderSystem(); return; }
     }
-    $("#sys-note").textContent = t("The collector did not answer in 3 minutes. Is it running?");
+    $("#sys-note").textContent = t("No answer in 3 minutes. Press \"Restart tracking\".");
     $("#sys-refresh").disabled = false;
   };
 }
@@ -5224,10 +5260,14 @@ function renderMe(){
     <div class="mecard"><div class="logo"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M5 25 C11 25 9 9 17 9 S23 21 27 7" fill="none" stroke="#fff" stroke-width="3.5" stroke-linecap="round" stroke-dasharray="1 5.5"/><circle cx="27" cy="7" r="4" fill="#ffb4b4"/><circle cx="5" cy="25" r="3" fill="#fff"/></svg></div>
       <div><h2>TagTrail</h2><p>Your own tracking server${S.version?.commit ? ` · version ${esc(S.version.commit)}` : ""}</p></div></div>
     <div class="mestats"><div><b>${devs.length}</b><span>devices</span></div><div><b>${online}</b><span>online</span></div><div><b>${S.unseen || 0}</b><span>new alerts</span></div></div>
+    ${gpsDev ? `<button class="emrow" id="me-emerg"><span class="mi">${ui("warn")}</span><span class="mt"><b>Emergency</b><span>Bike stolen or missing? Everything you need in one place</span></span><span class="chev">›</span></button>` : ""}
+    ${document.body.classList.contains("navall") ? "" : `<div class="megroup"><h4>Records</h4><ul>
+      ${row("me-reports", "chart", "#0891b2", "Reports", "Distance, trips, speed, parking, battery")}
+      ${row("me-docs", "list", "#16a34a", "Documents", "Tax token, registration, licence")}
+    </ul></div>`}
     <div class="megroup"><h4>Tracking</h4><ul>
       ${row("me-places", "fence", "#1d64f2", "Places & geofences", `${S.places.length} place${S.places.length === 1 ? "" : "s"}${alertsOn ? `, ${alertsOn} with enter / exit alert` : ""}`)}
-      ${extraOn("me_links") ? row("me-play", "play", "#7c3aed", "Playback", "Replay any trip or time on the map")
-        + row("me-reports", "chart", "#0891b2", "Reports", "Distance, trips, speed, parking, battery") : ""}
+      ${extraOn("me_links") ? row("me-play", "play", "#7c3aed", "Playback", "Replay any trip or time on the map") : ""}
       ${gpsDev ? row("me-cmd", "sim", "#475569", "Tracker commands", `${esc(gpsDev.name)} - SMS / internet commands, power mode, server`) : ""}
     </ul></div>
     <div class="megroup"><h4>Alerts & safety</h4><ul>
@@ -5242,13 +5282,15 @@ function renderMe(){
                   : `Off${S.meErr ? " - location not allowed here" : ""}. Allow location, or mark your phone in Settings`; })(), mePoint() ? "On" : "Set up")}
     </ul></div>
     <div class="megroup"><h4>System</h4><ul>
-      ${row("me-system", "pulse", bad ? "#e5484d" : "#16a34a", "System health", lvl ? (lvl === "ok" ? "Everything is working" : "Something needs a look") : "Board, collector, trackers, storage")}
+      ${row("me-system", "pulse", bad ? "#e5484d" : "#16a34a", "System health", lvl ? (lvl === "ok" ? "Everything is working" : "Something needs a look") : "Board, trackers, storage")}
       ${row("me-settings", "gear", "#475569", "Settings", "Alerts, devices, GPS server, theme, backup")}
     </ul></div>`;
   const go = (id, fn) => { const el = $("#" + id); if (el) el.onclick = fn; };
   go("me-places", () => switchTab("places"));
   go("me-play", () => switchTab("play"));
   go("me-reports", () => switchTab("reports"));
+  go("me-docs", () => switchTab("docs"));
+  go("me-emerg", () => switchTab("emergency"));
   go("me-cmd", () => openTracker(gpsDev));
   go("me-speed", editSpeedAlert);
   go("me-notify", () => switchTab("notify"));
@@ -5572,7 +5614,7 @@ function updateDistances(){
   document.querySelectorAll("[data-dist]").forEach(el => {
     const d = S.devices.find(x => x.id === el.dataset.dist); el.innerHTML = d ? distBadge(d) : "";
   });
-  drawCompass(); followLine();
+  drawCompass(); followLine(); drawGlance();
 }
 
 /* ---------- compass: an arrow that points from this phone to the selected device ----------
@@ -5785,6 +5827,7 @@ async function loadGarage(force){
   // km since the last refuel changes while riding: anything older than a minute is asked again
   if (S.gar?.data && !force && Date.now() - (S.gar.at || 0) < 60000) return S.gar.data;
   S.gar = S.gar || {};
+  if (S.offline && S.gar.data) return S.gar.data;
   S.gar.data = await api("/api/garage");
   S.gar.at = Date.now();
   return S.gar.data;
@@ -5808,29 +5851,65 @@ async function renderGarage(force){
 }
 
 /* ---------- next refuel: km driven since the last one, km still to go (garage.fuel_range) ---------- */
-function fuelCard(R){
-  const add = `<button class="btn small primary" id="g-fuel">${gi("fuel")} Add refuel</button>`;
-  if (!R) return `<div class="rcard fcard"><h3 class="gh">${gi("fuel")} Next refuel</h3><p class="gsmall">Add your first refuel to see how far you can still ride.</p>${add}</div>`;
+const QUICK_TK = [200, 300, 500];
+/* one tap at the pump: today's price from the last refuel, odometer from the GPS; Undo for a slip */
+async function quickFuel(cost){
+  const sm = S.gar.data.summary;
+  try {
+    const r = await api("/api/garage/log", {method: "POST", body: {date: todayIso(), cats: ["Fuel"], cost, rate: sm.fuel.rate, odo: sm.odo.now, full: false, note: ""}});
+    gRefresh();
+    toast(`${tk(cost)} fuel saved at ${kmf(sm.odo.now)}`, 8000, {label: "Undo", fn: async () => {
+      try { await api(`/api/garage/log/${r.id}`, {method: "DELETE"}); toast("Removed"); gRefresh(); } catch(e) { toast(e.message); } }});
+  } catch(e) { toast(e.message); }
+}
+function fuelCard(R, sm){
+  const add = `<div class="fquick">${sm.odo.now && sm.fuel.rate ? QUICK_TK.map(x => `<button class="btn small" data-qtk="${x}">+ ${tk(x)}</button>`).join("") : ""}
+    <button class="btn small primary" id="g-fuel">${gi("fuel")} Add refuel</button></div>`;
+  if (!R) return `<div class="rcard fcard"><h3 class="gh">${gi("fuel")} Fuel</h3><p class="gsmall">Add your first refuel to see how far you can still ride.</p>${add}</div>`;
   const cell = (v, l) => `<div><b>${v}</b><span>${l}</span></div>`;
   const since = cell(R.used_km != null ? kmf(R.used_km) : "-", `driven since refuel<br>${gDate(R.date)}`);
+  const tank = `<button class="flink" id="g-tank">${R.reserve_l ? `${R.reserve_l} L reserve is not counted` : "Reserve is not counted"} · tank ${R.tank_l} L</button>`;
   const mil = cell(R.kmpl ? `${R.kmpl} <i>km/L</i>` : "-", "mileage,<br>last few refuels");
+  const on = R.reserve.on;
+  const sw = `<label class="frow"><span><b>On reserve</b><small>${on ? (R.reserve.manual ? "switched on by you" : "by itself: the fuel above reserve is used up") : "switches on by itself, or tap when the bike goes on reserve"}</small></span><input type="checkbox" class="tgl" id="g-res" ${on ? "checked" : ""}></label>`;
+  const resText = `On reserve${R.reserve.since_odo ? ` since ${kmf(R.reserve.since_odo)}` : ""}, ${kmf(R.reserve.used_km)} driven on it.`;
   if (R.left_km == null) {
     const why = {mileage: "Needs two refuels with the odometer and litres written down.",
                  litres: "Write the litres (or the price per litre) of the last refuel.",
                  odometer: "Write the odometer reading to see the km left."}[R.need] || "";
-    return `<div class="rcard fcard"><h3 class="gh">${gi("fuel")} Next refuel</h3><p class="gsmall">${why}</p><div class="fcells">${since}${mil}</div>${add}</div>`;
+    return `<div class="rcard fcard"><h3 class="gh">${gi("fuel")} Fuel</h3><p class="gsmall">${why}</p>${on ? `<p class="gsmall">${resText}</p>` : ""}<div class="fcells">${since}${mil}</div>${sw}${add}${tank}</div>`;
   }
-  const [word, col] = {ok: ["Enough fuel", "#16a34a"], soon: ["Refuel soon", "#e08a00"], due: ["Refuel now", "var(--signal)"]}[R.status];
-  const over = R.left_km < 0;
+  const [word, col] = on ? ["On reserve", "var(--signal)"] : R.status === "soon" ? ["Reserve soon", "#e08a00"] : ["Enough fuel", "#16a34a"];
   const when = [R.next_odo != null ? `at about ${kmf(R.next_odo)}` : "", R.next_date ? `around ${gDate(R.next_date)}` : ""].filter(Boolean).join(", ");
+  const big = on ? R.reserve.left_km : R.left_km, pct = on ? (R.reserve_km ? Math.round(100 * big / R.reserve_km) : 0) : R.pct;
   return `<div class="rcard fcard" style="--fc:${col}">
-    <div class="ftop"><h3 class="gh">${gi("fuel")} Next refuel</h3><span class="fst">${word}</span></div>
-    <div class="fbig"><b>${kmf(Math.abs(R.left_km))}</b><span>${over ? "past the usual refuel point" : "left to ride"}</span></div>
-    <div class="fbar" role="img" aria-label="${R.pct}% of this refuel left"><i style="width:${R.pct}%"></i></div>
-    <p class="gsmall">${over ? "Refuel as soon as you can." : when ? `Refuel ${when}.` : ""}</p>
-    <div class="fcells">${since}${mil}${cell(`${R.left_l} <i>L</i>`, `fuel left${R.carried_l >= .3 ? `<br>(${R.carried_l} L was in the tank)` : ""}`)}</div>
+    <div class="ftop"><h3 class="gh">${gi("fuel")} Fuel</h3><span class="fst">${word}</span></div>
+    <div class="fbig"><b>${kmf(big)}</b><span>${on ? "left on reserve" : "until reserve"}</span></div>
+    <div class="fbar" role="img" aria-label="${pct}%"><i style="width:${pct}%"></i></div>
+    <p class="gsmall">${on ? `${resText} Refuel as soon as you can.` : when ? `Reserve ${when}.` : ""}</p>
+    <div class="fcells">${since}${mil}${on ? cell(`${R.reserve_l} <i>L</i>`, "reserve") : cell(`${R.left_l} <i>L</i>`, "left above reserve")}</div>
+    <p class="gsmall">Last refuel: ${[R.cost ? tk(R.cost) : "", R.litres ? `${R.litres} L` : "", `runs about ${kmf(R.total_km)}`].filter(Boolean).join(" · ")}${R.carried_l >= .3 ? ` (with ${R.carried_l} L still in the tank)` : ""}</p>
     ${R.has_gps ? "" : `<p class="gsmall">No GPS tracker: update the odometer to keep this current.</p>`}
-    ${add}</div>`;
+    ${sw}${add}${tank}</div>`;
+}
+/* the reserve button asks first: a slip of the finger must not change the count */
+async function setReserve(box){
+  const on = box.checked, R = S.gar.data.summary.fuel.range;
+  const ok = await ask(on ? `Is the bike on reserve now?\n\nThe km left will then count from the ${R.reserve_l} L reserve. It ends by itself when you add a refuel.`
+                          : "Is the bike NOT on reserve?\n\nThe count goes back to normal until the next refuel.", on ? "Yes, on reserve" : "Yes, not on reserve", false);
+  if (!ok) { box.checked = !on; return; }
+  try { await api("/api/garage/reserve", {method: "POST", body: {on}}); toast(on ? "On reserve. Refuel soon" : "Reserve off"); gRefresh(); loadGlance(); } catch(e) { box.checked = !on; toast(e.message); }
+}
+function editTank(){
+  const dlg = $("#dlg"), s = S.settings; dlg.classList.remove("daydlg");
+  dlg.innerHTML = `<div class="dlg-h"><h2>Fuel tank</h2><button class="close" id="tk-x" aria-label="Close">&times;</button></div>
+    <form class="dlg-b form gform" id="tkf"><label>Litres from reserve to full <span>what goes in when it is on reserve</span><input type="number" name="tank_l" inputmode="decimal" step="any" min="1" max="100" required value="${esc(s.tank_l || 13.8)}"></label>
+      <label>Reserve (litres) <span>never counted in the km left</span><input type="number" name="reserve_l" inputmode="decimal" step="any" min="0" max="20" value="${esc(s.reserve_l || 2.2)}"></label>
+      <div class="row"><button class="btn primary">Save</button></div></form>`;
+  $("#tk-x").onclick = () => dlg.close();
+  $("#tkf").onsubmit = async e => { e.preventDefault();
+    try { S.settings = await api("/api/settings", {method: "POST", body: Object.fromEntries(new FormData(e.target))}); dlg.close(); toast("Saved"); gRefresh(); } catch(err) { toast(err.message); } };
+  dlg.showModal();
 }
 
 /* ---------- overview ---------- */
@@ -5853,7 +5932,7 @@ function gOverview(G){
   const oilDue = oilRule && sm.due.find(x => x.type === "service" && x.id === oilRule.id);
   const oilPct = oil.km_since != null && oilRule?.every_km ? Math.min(100, Math.round(100 * oil.km_since / oilRule.every_km)) : null;
   box.innerHTML = `
-    ${fuelCard(F.range)}
+    ${fuelCard(F.range, sm)}
     ${due.length ? `<div class="rcard"><h3 class="gh">${gi("wrench")} Needs attention</h3><ul class="nlist gl">${due.map(dueRow).join("")}</ul></div>` : `<div class="rcard gok">${gi("star")} Nothing is due. Oil, service and papers are all fine.</div>`}
     <div class="row gquick gadd"><button class="btn" data-qadd="Fuel">${gi("fuel")} Fuel</button><button class="btn" data-qadd="Engine Oil">${gi("oil")} Oil</button>
       <button class="btn" data-qadd="Servicing">${gi("wrench")} Service</button><button class="btn" data-qadd="">${gi("plus")} Other</button></div>
@@ -5877,6 +5956,9 @@ function gOverview(G){
     <div class="row gquick"><button class="btn small" id="g-imp">${gi("upload")} Import</button><button class="btn small" id="g-xlsx">${gi("download")} Excel</button><button class="btn small" id="g-csv">${gi("download")} CSV</button></div>`;
   box.querySelectorAll("[data-qadd]").forEach(b => b.onclick = () => openEntry(null, b.dataset.qadd));
   box.querySelectorAll("[data-kact]").forEach(t => t.onclick = () => t.dataset.kact === "odo" ? openOdo() : openEntry(null, t.dataset.kact));
+  box.querySelectorAll("[data-qtk]").forEach(b => b.onclick = () => { box.querySelectorAll("[data-qtk]").forEach(x => x.disabled = true); quickFuel(+b.dataset.qtk); });
+  { const rb = $("#g-res"); if (rb) rb.onchange = () => setReserve(rb); }
+  { const tb = $("#g-tank"); if (tb) tb.onclick = editTank; }
   const fa = $("#g-fuel"); if (fa) fa.onclick = () => openEntry(null, "Fuel");
   $("#g-oilint").onclick = ev => { ev.stopPropagation(); openRule(G.rules.find(r => r.match === "Engine Oil")); };
   $("#g-imp").onclick = importGarage;
@@ -6040,8 +6122,10 @@ function openEntry(e, preset){
         <span class="godo"><input type="number" id="ge-odo" inputmode="numeric" min="0" value="${esc(val.odo)}">${sm.odo.now ? `<button type="button" class="btn small" id="ge-useodo">Use ${kmf(sm.odo.now)}</button>` : ""}</span></label>
       <div class="gprev" id="ge-prev"></div>
       ${fuel ? `<div class="g2"><label>Price per litre<input type="number" id="ge-rate" inputmode="decimal" step="any" value="${esc(val.rate)}"></label>
-        <label>Litres <span id="ge-lhint"></span><input type="number" id="ge-lit" inputmode="decimal" step="any" value="${esc(val.litres)}" placeholder="cost / price"></label></div>
-        <label class="chk"><input type="checkbox" class="tgl" id="ge-full" ${val.full ? "checked" : ""}> Filled to full (only if the tank is really full)</label>` : ""}
+        <label>Litres <span id="ge-lhint"></span><input type="number" id="ge-lit" inputmode="decimal" step="any" value="${esc(val.litres)}"></label></div>
+        <div class="fquick">${QUICK_TK.concat(1000).map(x => `<button type="button" class="btn small" data-tk="${x}">${tk(x)}</button>`).join("")}</div>
+        <div class="gprev" id="ge-run"></div>
+        <label class="chk"><input type="checkbox" class="tgl" id="ge-full" ${val.full ? "checked" : ""}> Filled to full (only for your record)</label>` : ""}
       ${cats.has("Engine Oil") ? `<div class="goil"><b>${gi("oil")} Change the oil every</b>
         <div class="g2"><label><span>km</span><input type="number" id="ge-oilkm" inputmode="numeric" min="0" step="100" value="${esc(val.oilkm)}" placeholder="2000"></label>
           <label><span>or days (optional)</span><input type="number" id="ge-oildays" inputmode="numeric" min="0" value="${esc(val.oildays)}" placeholder="-"></label></div>
@@ -6059,8 +6143,16 @@ function openEntry(e, preset){
     </div>`;
     $("#ge-x").onclick = () => dlg.close();
     dlg.querySelectorAll("[data-pc]").forEach(b => b.onclick = () => { keep(); cats.has(b.dataset.pc) ? cats.delete(b.dataset.pc) : cats.add(b.dataset.pc); draw(); });
-    const hint = () => { const h = $("#ge-lhint"); if (!h) return; const c = +$("#ge-cost").value, r = +$("#ge-rate").value;
-      h.textContent = c && r && !$("#ge-lit").value ? `= ${(c / r).toFixed(2)} L` : ""; };
+    // litres = cost / price per litre, filled in while typing; a number typed by hand stays
+    const hint = ev => { const h = $("#ge-lhint"), L = $("#ge-lit"); if (!h) return; const c = +$("#ge-cost").value, r = +$("#ge-rate").value;
+      const calc = c && r ? (c / r).toFixed(2) : "";
+      if (ev?.target === L) val.litAuto = !L.value;
+      else if (val.litAuto === undefined) val.litAuto = !L.value || (calc && Math.abs(+L.value - +calc) < .011);
+      if (val.litAuto && ev?.target !== L) L.value = calc;
+      h.innerHTML = val.litAuto ? "cost / price, by itself" : calc ? `<a href="#" id="ge-lauto">use ${calc}</a>` : "";
+      { const a = $("#ge-lauto"); if (a) a.onclick = e2 => { e2.preventDefault(); val.litAuto = true; hint(); }; }
+      const R = sm.fuel.range, run = $("#ge-run"); if (run) run.innerHTML = +L.value && R?.kmpl ? `<div><b>${+L.value} L</b> runs about <b>${kmf(L.value * R.kmpl)}</b> at ${R.kmpl} km/L</div>` : ""; };
+    dlg.querySelectorAll("[data-tk]").forEach(b => b.onclick = () => { $("#ge-cost").value = b.dataset.tk; hint(); });
     // as it is typed: how far since the last fill / oil change, and the mileage that gives
     const prevBox = () => { const el = $("#ge-prev"); if (!el) return;
       const odo = +$("#ge-odo").value, bits = [];
@@ -6070,18 +6162,23 @@ function openEntry(e, preset){
         bits.push(`${kmf(km)} since the last fill (${gDate(lf.date)})${lf.litres ? ` → mileage <b>${(km / lf.litres).toFixed(1)} km/L</b> on its ${lf.litres} L` : ""}`);
       }
       if (cats.has("Engine Oil") && oil.odo && odo > oil.odo) bits.push(`${kmf(odo - oil.odo)} on the old oil (changed ${gDate(oil.date)} at ${kmf(oil.odo)})`);
-      if (odo && sm.odo.now && Math.abs(odo - sm.odo.now) >= 30 && isNew) bits.push(`${odo > sm.odo.now ? "+" : ""}${kmf(odo - sm.odo.now)} from the GPS estimate - your reading will be used from now on`);
+      if (odo && sm.odo.now && Math.abs(odo - sm.odo.now) >= 30 && isNew && $("#ge-date").value === todayIso()) bits.push(`${odo > sm.odo.now ? "+" : ""}${kmf(odo - sm.odo.now)} from the GPS estimate - your reading will be used from now on`);
       el.innerHTML = bits.map(b => `<div>${b}</div>`).join(""); };
     ["ge-cost", "ge-rate", "ge-lit"].forEach(id => { const el = $("#" + id); if (el) el.oninput = hint; }); hint();
     const oilNext = () => { const el = $("#ge-oilnext"); if (!el) return;
       const km = +$("#ge-oilkm").value, days = +$("#ge-oildays").value, odo = +$("#ge-odo").value;
       const d = new Date(($("#ge-date").value || todayIso()) + "T12:00"); d.setDate(d.getDate() + days);
       el.innerHTML = km || days ? `Next oil change: <b>${[km && odo ? kmf(odo + km) : "", days ? gDate(isoDay(d.getTime() / 1000)) : ""].filter(Boolean).join(" or ")}</b>${km && days ? ", whichever comes first" : ""}` : ""; };
-    $("#ge-odo").oninput = () => { prevBox(); oilNext(); }; prevBox();
+    $("#ge-odo").oninput = () => { val.odoSet = true; prevBox(); oilNext(); }; prevBox();
+    // an entry for an earlier day: the odometer of that day, unless it was typed by hand
+    if (isNew) $("#ge-date").addEventListener("change", async () => {
+      const day = $("#ge-date").value; if (val.odoSet || !day || !sm.odo.now) return;
+      try { const r = await api(`/api/garage/odo?date=${day}`); if (r.odo != null && !val.odoSet && $("#ge-odo") && $("#ge-date").value === day) { $("#ge-odo").value = r.odo; prevBox(); oilNext(); } } catch(e) {}
+    });
     ["ge-oilkm", "ge-oildays", "ge-date"].forEach(id => { const el = $("#" + id); if (el) el.addEventListener("input", oilNext); }); oilNext();
     dlg.querySelectorAll("[data-oilkm]").forEach(b => b.onclick = () => { $("#ge-oilkm").value = b.dataset.oilkm;
       dlg.querySelectorAll("[data-oilkm]").forEach(x => x.setAttribute("aria-pressed", x === b)); oilNext(); });
-    if ($("#ge-useodo")) $("#ge-useodo").onclick = () => { $("#ge-odo").value = sm.odo.now; prevBox(); };
+    if ($("#ge-useodo")) $("#ge-useodo").onclick = () => { val.odoSet = true; $("#ge-odo").value = sm.odo.now; prevBox(); };
     $("#ge-files").onchange = ev => { keep(); pending.push(...ev.target.files); draw(); };
     dlg.querySelectorAll("[data-fdel]").forEach(b => b.onclick = async ev => { ev.preventDefault(); ev.stopPropagation();
       if (!(await ask("Delete this file?"))) return;
@@ -6641,6 +6738,7 @@ function theftBanner(){
 /* Settings: every section is one row (icon, name, what is inside) that opens on a tap, and a search
    box that shows only the matching settings */
 const SETROWS = {   // in this order: [icon, colour, what is inside]
+  "Appearance": ["house", "#7c3aed", "Light or dark"],
   "Phone alerts": ["bell", "#ea580c", "Alerts on this phone, test, backup"],
   "Bike guard": ["watch", "#e5484d", "Parked guard, engine, battery, speed"],
   "Alert limits": ["warn", "#e08a00", "Watch distance, silent tag, big move"],
@@ -6648,10 +6746,10 @@ const SETROWS = {   // in this order: [icon, colour, what is inside]
   "Quiet hours": ["moon", "#64748b", "No buzzing at night, except theft"],
   "Daily and weekly report": ["cal", "#0891b2", "Yesterday and last week, on your phone"],
   "Devices": ["pin", "#1d64f2", "Names, colours, icons, archive, your phone"],
+  "Extra items": ["layers", "#0891b2", "Show again what was hidden"],
   "GPS server": ["sim", "#16a34a", "Traccar login, port, maker's platform"],
   "Checking and history": ["route", "#0891b2", "How often to check, how long to keep, clock"],
   "Stops and path": ["route", "#64748b", "What counts as a stop, path cleaning"],
-  "Appearance": ["house", "#7c3aed", "Light or dark"],
   "Backup": ["share", "#16a34a", "Daily copies, download everything"],
   "Advanced": ["gear", "#64748b", "Password hint, addresses, app version"],
 };
@@ -6669,6 +6767,8 @@ function foldSettings(){
     head.innerHTML = `<span class="mi" style="--mc:${color}">${ui(icon)}</span><span class="mt"><b>${esc(c.dataset.name)}</b><span>${sub}</span></span><i>›</i>`;
     c.querySelector("h3").remove(); body.append(...c.childNodes); c.append(head, body);
     head.onclick = () => { S.setOpen = c.classList.contains("open") ? "" : c.dataset.name; show(); };
+    const group = {"Appearance": "Everyday", "GPS server": "Advanced"}[c.dataset.name];
+    if (group) { const g = document.createElement("h4"); g.className = "setgroup"; g.textContent = group; spot.append(g); }
     spot.append(c);
     if (c.dataset.name === "Devices") { const ar = $("#s-archived"); if (ar) spot.append(ar); }
   }
@@ -6689,6 +6789,7 @@ function foldSettings(){
       c.querySelector(".seth").setAttribute("aria-expanded", c.classList.contains("open"));
     }
     none.hidden = n > 0;
+    spot.querySelectorAll(".setgroup").forEach(g => g.hidden = !!q);
   };
   $("#set-q").oninput = e => { S.setQ = e.target.value; show(); };
   show();
@@ -6700,8 +6801,14 @@ function openSettings(name){
 }
 { const _rs = renderSettings; renderSettings = function(){ const r = _rs.apply(this, arguments); try { foldSettings(); } catch(e) { console.error(e); } return r; }; }
 
-const PAGES = new Set(["devices", "reports", "garage", "docs", "alerts", "me", "places", "settings", "system", "notify"]);
-const SUB = {play: ["trail", "Playback"], places: ["me", "Places & geofences"], settings: ["me", "Settings"], system: ["me", "System health"], notify: ["me", "Notifications"]};
+const PAGES = new Set(["devices", "reports", "garage", "docs", "alerts", "me", "places", "settings", "system", "notify", "emergency"]);
+const SUB = {play: ["trail", "Playback"], places: ["me", "Places & geofences"], settings: ["me", "Settings"], system: ["me", "System health"], notify: ["me", "Notifications"], emergency: ["me", "Emergency"]};
+/* five buttons in the bottom menu; Reports and Documents are in Me (Settings > Extra items puts them back) */
+function applyNav(){
+  const all = S.settings.show_nav_all === "1";
+  document.body.classList.toggle("navall", all);
+  if (all) { delete SUB.reports; delete SUB.docs; } else { SUB.reports = ["me", "Reports"]; SUB.docs = ["me", "Documents"]; }
+}
 const BACK_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m15 5-7 7 7 7"/></svg>';
 function switchTab(name){
   const P = $("#panel"), prev = P.dataset.tab;
@@ -6733,6 +6840,7 @@ function switchTab(name){
   if (name === "docs") renderDocs();
   if (name === "me") renderMe();
   if (name === "notify") renderNotify();
+  if (name === "emergency") renderEmergency();
   if (prev !== name) setTimeout(() => map.invalidateSize(), 60);
 }
 document.querySelectorAll("#appnav button").forEach(b => b.onclick = () => {
@@ -6887,17 +6995,17 @@ async function poll(first){
   // live track on a GPS tracker: pull Traccar every check instead of waiting for the collector
   if (!first && S.follow && isGps(S.follow)) await api("/api/gps/sync", {method:"POST"}).catch(() => null);
   try { st = await api("/api/status"); } catch(e) {
-    $("#status").className = "pill status bad"; $("#status").innerHTML = `<span class="dot"></span><span>${t("Server not reachable")}</span>`; return;
+    $("#status").className = "pill status bad"; $("#status").innerHTML = `<span class="dot"></span><span>${t("Can\u0027t reach your board")}</span>`; return;
   }
   const c = st.collector || {}, el = $("#status");
   const lastRun = +c.last_run || 0, beat = Math.max(lastRun, +c.alive || 0);
   const tagErr = S.devices.some(d => d.last_error);
   if (c.mode === "demo") { el.className = "pill status idle"; el.innerHTML = `<span class="dot"></span><span>${t("Demo data")}</span>`; }
-  else if (!lastRun) { el.className = "pill status idle"; el.innerHTML = `<span class="dot"></span><span>${t("Collector not started")}</span>`; }
-  else if (Date.now()/1000 - beat > 180) { el.className = "pill status bad"; el.innerHTML = `<span class="dot"></span><span>${t("Collector stopped")}<small>${t("last check {0}", ago(lastRun))}</small></span>`; }
-  else if (c.last_error) { el.className = "pill status bad"; el.innerHTML = `<span class="dot"></span><span>${t("Collector error")}<small>${esc(c.last_error).slice(0, 40)}</small></span>`; }
-  else if (tagErr) { el.className = "pill status idle"; el.innerHTML = `<span class="dot"></span><span>${t("Tag problem")}<small>${t("checked {0}", secAgo(lastRun))}</small></span>`; }
-  else { el.className = "pill status"; el.innerHTML = `<span class="dot"></span><span>${t("Collecting")}<small>${t("checked {0}", secAgo(lastRun))}</small></span>`; }
+  else if (!lastRun) { el.className = "pill status idle"; el.innerHTML = `<span class="dot"></span><span>${t("Tracking has not started")}</span>`; }
+  else if (Date.now()/1000 - beat > 180) { el.className = "pill status bad"; el.innerHTML = `<span class="dot"></span><span>${t("Tracking has stopped")}<small>${t("Tap to fix")}</small></span>`; }
+  else if (c.last_error) { el.className = "pill status bad"; el.innerHTML = `<span class="dot"></span><span>${t("Tracking has a problem")}<small>${t("Tap to see what to do")}</small></span>`; }
+  else if (tagErr) { el.className = "pill status idle"; el.innerHTML = `<span class="dot"></span><span>${t("One tag has a problem")}<small>${t("checked {0}", secAgo(lastRun))}</small></span>`; }
+  else { el.className = "pill status"; el.innerHTML = `<span class="dot"></span><span>${t("All working")}<small>${t("checked {0}", secAgo(lastRun))}</small></span>`; }
 
   if (!first && st.newest_received && st.newest_received !== S.newest) {   // new data arrived -> refresh
     $("#refresh").classList.add("flash");
@@ -6918,7 +7026,8 @@ async function poll(first){
       fresh.filter(a => alertRings(a) && Date.now() / 1000 - a.ts < 1800).forEach(a => new Notification((AL[a.event] || [])[1] || "TagTrail", {body: a.message, silent: true, tag: `tt-${a.id}`}));
   }
   S.unseen = st.unseen_alerts;
-  if (first || !S.healthAt || Date.now() - S.healthAt > 60000) { S.healthAt = Date.now(); loadHealth(); if (!first) { S.devices = await api("/api/devices"); renderTags(); refreshPage(); } }
+  if (S.offline) { goOnline(); return; }
+  if (first || !S.healthAt || Date.now() - S.healthAt > 60000) { S.healthAt = Date.now(); loadHealth(); loadGlance(); if (!first) { S.devices = await api("/api/devices"); renderTags(); refreshPage(); } }
 }
 /* keep the open page current when new data arrives (never while typing in it) */
 function refreshPage(){
@@ -6946,7 +7055,7 @@ async function tick(first){
 let ringTimer = null;
 document.addEventListener("visibilitychange", () => {
   clearTimeout(ringTimer);
-  if (document.hidden) return;
+  if (document.hidden) { saveSnapshot(); return; }
   drawRing();
   if ($("#refresh").classList.contains("busy")) return;
   clearTimeout(pollTimer); tick(false);
@@ -6971,6 +7080,137 @@ $("#refresh").onclick = async () => {
   S.dayCache = {};
   tick(false);
 };
+
+/* the replay bar sits on top of the pulled-down card, however tall that is right now */
+new ResizeObserver(() => { if (sheetMode() === "mini") document.body.style.setProperty("--mini", $("#panel").offsetHeight + "px"); }).observe($("#panel"));
+
+/* ---------- Monitor: three facts under the name (distance, fuel, last heard) ---------- */
+async function loadGlance(){
+  const d = S.devices.find(x => x.id === S.selected);
+  try { S.glance = await api("/api/glance" + (d ? `?device=${encodeURIComponent(d.id)}` : "")); } catch(e) { return; }
+  drawGlance();
+}
+function drawGlance(){
+  const box = $("#gltiles"), d = S.devices.find(x => x.id === S.selected); if (!box) return;
+  if (!d || !isGps(d.id)) { box.hidden = true; return; }
+  const x = distFromMe(d), f = S.glance?.id === d.id ? S.glance.fuel : null, heard = gpsHeard(d);
+  const col = {ok: "var(--ok)", soon: "#b45309", due: "var(--signal)"}[f?.status] || "";
+  const cells = [["dist", x ? (x.near ? "With you" : x.txt) : "-", x && !x.near ? `${x.dir} from you` : x ? "very close" : "distance off", ""],
+    ["fuel", f?.reserve?.on ? (f.reserve.left_km != null ? `${f.reserve.left_km} km` : "Reserve") : f?.left_km != null ? `${f.left_km} km` : "-", f?.reserve?.on ? "left on reserve" : "to reserve", col],
+    ["seen", heard ? ago(heard) : "never", "last heard", ""]];
+  const html = cells.map(([k, v, l, c]) => `<button type="button" data-gl="${k}"><b style="${c ? `color:${c}` : ""}">${v}</b><span>${l}</span></button>`).join("");
+  box.hidden = false;
+  if (box.dataset.h !== html) { box.dataset.h = html; box.innerHTML = html; }
+}
+$("#gltiles").onclick = e => {
+  const b = e.target.closest("[data-gl]"), d = S.devices.find(x => x.id === S.selected); if (!b || !d) return;
+  if (b.dataset.gl === "fuel") { S.gar = Object.assign(S.gar || {}, {view: "overview"}); switchTab("garage"); }
+  if (b.dataset.gl === "seen") toast(netState(d).why, 9000);
+  if (b.dataset.gl === "dist") { if (mePoint()) setFollow(d.id); else startMyLocation(); }
+};
+
+/* ---------- no connection: open with what was known last ---------- */
+const SNAP_KEEP = ["default_device", "my_phone", "guard_enabled", "clock_12h", "show_address", "dash_tiles", "other_trails", "red_on_ignition", "public_url",
+  "bike_facts", "show_nav_all", "show_me_links", "show_me_alerts", "show_last_fuel", "show_fleet_chart", "silent_hours", "theft_mode"];
+function saveSnapshot(){
+  if (S.offline || !S.devices.length) return;
+  const settings = Object.fromEntries(SNAP_KEEP.filter(k => k in S.settings).map(k => [k, S.settings[k]]));
+  const snap = {at: Date.now(), devices: S.devices, places: S.places, settings, alerts: S.alerts.slice(0, 40), glance: S.glance, garage: S.gar?.data, docs: S.docs?.data,
+                selected: S.selected, tracks: S.tracks};
+  for (const drop of [null, "tracks", "garage"]) {          // the phone gives a page about 5 MB: leave out the biggest first
+    if (drop) delete snap[drop];
+    try { const j = JSON.stringify(snap); if (j.length > 2e6 && drop !== "garage") continue; localStorage.setItem("tt-snap", j); return; } catch(e) {}
+  }
+}
+async function openOffline(){
+  let s; try { s = JSON.parse(localStorage.getItem("tt-snap")); } catch(e) {}
+  S.offline = true; showOfflineBar(s?.at);
+  if (!s) return false;
+  Object.assign(S, {devices: s.devices, places: s.places, settings: s.settings, alerts: s.alerts || [], glance: s.glance, selected: s.selected, tracks: s.tracks || {}});
+  if (s.garage) S.gar = {data: s.garage, at: s.at};
+  if (s.docs) S.docs = {q: "", data: s.docs};
+  S.visible = new Set([S.selected]); applyNav();
+  for (const f of [renderTags, drawPlaces, renderPlaces, drawTrails, renderTrail, renderAlerts, fitAll]) try { f(); } catch(e) { console.error(e); }
+  setBase(S.base).catch(() => {});
+  return true;
+}
+function showOfflineBar(at){
+  let b = $("#offbar"); if (!b) { b = document.createElement("div"); b.id = "offbar"; b.setAttribute("role", "status"); document.body.append(b); }
+  b.innerHTML = `<b>No connection to your board</b><span>${at ? `Showing what was known ${ago(at / 1000)}` : "Check its power and internet"}</span>`;
+  document.body.classList.add("is-off"); document.body.style.setProperty("--off", b.offsetHeight + "px");
+}
+function goOnline(){ const A = window.TagTrailApp; if (A?.online) A.online(); else location.reload(); }
+
+/* ---------- Emergency: the bike is gone. Everything for you, family and the police on one page ---------- */
+const FACTS = [["reg", "Registration number", /regist|^number$|reg\.? ?no/i], ["model", "Bike model and colour", /model|class|maker|brand|type of/i],
+  ["chassis", "Chassis number", /chassis/i], ["engine", "Engine number", /engine/i], ["owner", "Owner", /owner|^name$/i], ["phone", "Owner's phone", /phone|mobile/i]];
+function bikeFacts(){
+  let own = {}; try { own = JSON.parse(S.settings.bike_facts || "{}") || {}; } catch(e) {}
+  const reg = (S.docs?.data?.docs || []).filter(d => /regist|tax token/i.test(d.kind)).sort((a, b) => /regist/i.test(b.kind) - /regist/i.test(a.kind));
+  const out = {};
+  for (const [k, , re] of FACTS) {
+    out[k] = own[k] || "";
+    if (!out[k]) for (const d of reg) { const hit = Object.entries(d.details || {}).find(([n, v]) => v && re.test(n) && !(k === "engine" && /cc|capacity/i.test(n)));
+      if (hit) { out[k] = hit[1]; break; } }
+  }
+  if (!out.reg) out.reg = reg.find(d => /regist/i.test(d.kind))?.number || "";
+  return out;
+}
+const mapLink = p => `https://maps.google.com/?q=${(+p.lat).toFixed(6)},${(+p.lon).toFixed(6)}`;
+function policeText(d, stops){
+  const f = bikeFacts(), p = d.last?.lat != null ? d.last : bestPoint(d), th = theftState();
+  const when = ts => new Date(ts * 1000).toLocaleString("en-GB", {day: "numeric", month: "short", hour: "numeric", minute: "2-digit", hour12: true});
+  const T = {t: "My motorbike has been stolen / is missing.", reg: "Registration number", model: "Model and colour", chassis: "Chassis number", engine: "Engine number", owner: "Owner", phone: "Phone", last: "Last known location", live: "Live location", path: "Where it stopped last"};
+  const L = [T.t]; for (const [k] of FACTS) if (f[k]) L.push(`${T[k]}: ${f[k]}`);
+  if (p) L.push(`${T.last} (${when(p.ts)}): ${mapLink(p)}`);
+  if (th?.share) L.push(`${T.live}: ${(S.settings.public_url || location.origin).replace(/\/$/, "")}/s/${th.share}`);
+  if (stops.length) L.push(`${T.path}:`, ...stops.map(s => `- ${when(s.start)}: ${s.place ? s.place + ", " : ""}${mapLink(s)}`));
+  return L.join("\n");
+}
+async function renderEmergency(){
+  const pane = $("#tab-emergency"), d = S.devices.find(x => x.id === S.selected && isGps(x.id)) || S.devices.find(x => isGps(x.id));
+  if (!d) { pane.innerHTML = `<div class="empty">Add a GPS tracker first.</div>`; return; }
+  try { await loadDocs(); } catch(e) {}
+  const draw = () => {
+    const th = theftState(), p = d.last?.lat != null ? d.last : bestPoint(d), f = bikeFacts(), stops = S.emStops || [], text = policeText(d, stops);
+    const papers = (S.docs?.data?.docs || []).filter(x => x.files.some(y => !y.replaced));
+    pane.innerHTML = `
+      <div class="emhead"><b>${esc(d.name)}</b><span>${p ? `Last seen ${ago(p.ts)}${placeAt(p) ? ` at ${esc(placeAt(p))}` : ""}` : "No location yet"}</span></div>
+      <div class="embtns">
+        ${th ? `<button class="btn emred" id="em-share">${ui("share")} Share live link</button><button class="btn" id="em-stop">Stop theft mode</button>`
+             : `<button class="btn emred" id="em-start">${ui("warn")} Start theft mode</button>`}
+        <a class="btn" href="tel:999">${ui("bell")} Call 999</a>
+        ${p ? `<a class="btn" href="${mapsDir(p)}" target="_blank" rel="noopener">${ui("nav")} Go to the bike</a>` : ""}
+      </div>
+      <p class="note">${th ? "Theft mode is on: the bike is located fast and every alert reaches your phone." : "Theft mode locates the bike fast, makes a live link to share, and sends you every alert. Do not go after a thief alone: take the police."}</p>
+      <div class="rcard"><div class="row" style="justify-content:space-between"><h3 style="margin:0">Bike details</h3><button class="btn small" id="em-edit">Edit</button></div>
+        <dl class="emfacts">${FACTS.map(([k, l]) => `<div><dt>${l}</dt><dd>${f[k] ? esc(f[k]) : `<em>not filled in</em>`}</dd></div>`).join("")}</dl>
+        <p class="note" style="margin:0">Taken from your papers in Documents. Fill in the rest now, before you need it.</p></div>
+      <div class="rcard"><h3>Message for police and family</h3><pre class="emtext">${esc(text)}</pre>
+        <div class="row" style="flex-wrap:wrap"><button class="btn small primary" id="em-copy">Copy</button><a class="btn small" href="https://wa.me/?text=${encodeURIComponent(text)}" target="_blank" rel="noopener">WhatsApp</a></div></div>
+      ${papers.length ? `<div class="rcard"><h3>Bike papers</h3><div class="row" style="flex-wrap:wrap">${papers.map(x => `<button class="btn small" data-emdoc="${x.id}">${esc(x.title || x.kind)}</button>`).join("")}</div></div>` : ""}`;
+    const on = (id, fn) => { const el = $("#" + id); if (el) el.onclick = fn; };
+    on("em-start", async () => { await startTheft(d); draw(); });
+    on("em-stop", async () => { await stopTheft(); draw(); });
+    on("em-share", shareTheftLink);
+    on("em-copy", async () => { if (await copyText(text)) toast("Copied"); else showText("Copy this", text); });
+    on("em-edit", () => editFacts(draw));
+    pane.querySelectorAll("[data-emdoc]").forEach(b => b.onclick = () => { const x = papers.find(y => y.id === +b.dataset.emdoc); openFile(x.files.find(y => !y.replaced), x); });
+  };
+  draw();
+  try { S.emStops = ((await api(`/api/track?device=${encodeURIComponent(d.id)}&hours=24`)).stops || []).slice(-4).reverse(); if ($("#panel").dataset.tab === "emergency") draw(); } catch(e) {}
+}
+function editFacts(done){
+  const dlg = $("#dlg"), f = bikeFacts(); dlg.classList.remove("daydlg");
+  dlg.innerHTML = `<div class="dlg-h"><h2>Bike details</h2><button class="close" id="bf-x" aria-label="Close">&times;</button></div>
+    <form class="dlg-b form gform" id="bf">${FACTS.map(([k, l]) => `<label>${l}<input name="${k}" value="${esc(f[k])}" autocomplete="off"></label>`).join("")}
+      <div class="row"><button class="btn primary">Save</button></div></form>`;
+  $("#bf-x").onclick = () => dlg.close();
+  $("#bf").onsubmit = async e => { e.preventDefault();
+    const v = Object.fromEntries([...new FormData(e.target)].map(([k, x]) => [k, x.trim()]).filter(([, x]) => x));
+    try { S.settings = await api("/api/settings", {method: "POST", body: {bike_facts: JSON.stringify(v)}}); dlg.close(); toast("Saved"); done(); } catch(err) { toast(err.message); } };
+  dlg.showModal();
+}
 
 /* ---------- staying up to date ----------
    The board updates itself from GitHub (deploy/auto-update.sh, every 2 minutes) and restarts.
@@ -7003,7 +7243,7 @@ setInterval(checkVersion, 60000);
   applyStatic();
   const hideSplash = () => { const sp = $("#splash"); if (sp) { sp.classList.add("done"); setTimeout(() => sp.remove(), 450); } };
   setTimeout(hideSplash, 8000);                  // never block the app on a slow server
-  try { await loadAll(); hideSplash(); } catch(e) { hideSplash(); $("#tab-trail").innerHTML = `<div class="empty">${t("Could not load data: {0}. Is server.py running?", esc(e.message))}</div>`; }
+  try { await loadAll(); hideSplash(); setTimeout(saveSnapshot, 8000); } catch(e) { hideSplash(); if (e.offline && await openOffline()) {} else $("#tab-trail").innerHTML = `<div class="empty">${t("Could not load data: {0}. Is server.py running?", esc(e.message))}</div>`; }
   await tick(true);
   syncSound(); appAlertsOnce();
   drawRing();

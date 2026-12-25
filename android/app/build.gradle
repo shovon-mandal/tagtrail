@@ -12,8 +12,8 @@ android {
         targetSdk 34
         // The build workflow sets VERSION_CODE (100 + its run number) so every APK it makes is newer
         // than the last one and the app's self-update (Updater.java) offers it.
-        versionCode((System.getenv('VERSION_CODE') ?: '9') as int)
-        versionName '1.12' + (System.getenv('VERSION_CODE') ? '.' + System.getenv('VERSION_CODE') : '')
+        versionCode((System.getenv('VERSION_CODE') ?: '10') as int)
+        versionName '1.13' + (System.getenv('VERSION_CODE') ? '.' + System.getenv('VERSION_CODE') : '')
     }
 
     // Every build is signed with the same key, so a new APK installs over the old one (self-update).

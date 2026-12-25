@@ -103,6 +103,9 @@ CREATE TABLE IF NOT EXISTS garage_rules (
     remind_days INTEGER NOT NULL DEFAULT 7, active INTEGER NOT NULL DEFAULT 1,
     last_date TEXT, last_odo REAL       -- set by hand when it was done outside the log
 );
+CREATE TABLE IF NOT EXISTS garage_reserve (      -- the owner's reserve button: on = went on reserve, off = not on it
+    id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, odo REAL, is_on INTEGER NOT NULL
+);
 CREATE TABLE IF NOT EXISTS garage_km (day TEXT PRIMARY KEY, km REAL NOT NULL);   -- GPS km per day
 """
 
@@ -606,6 +609,16 @@ def _km_between(c, dev, a, b):
     return features._distance_km(c, pts, db.get_settings(c))[0] if len(pts) > 1 else 0.0
 
 
+def odo_on(c, date_iso):
+    """The odometer at the end of a past day, from the GPS, for an entry written down later."""
+    d, o = _d(date_iso), odometer(c)
+    dev = gps_device(c)
+    if not d or o["now"] is None or d >= _today() or not dev:
+        return o["now"]
+    end = int(datetime.datetime.combine(d + datetime.timedelta(days=1), datetime.time()).timestamp()) - 1
+    return max(0, round(o["now"] - _gps_km_since(c, dev, end)))
+
+
 def _gps_km_since(c, dev, at):
     """What the GPS tracker drove from unix time `at` until now."""
     try:
@@ -671,19 +684,70 @@ def _fuel_line(run):
     return 1 / slope, max(0.0, pts[-1][1] - (y1 + slope * (pts[-1][0] - x1)))
 
 
-def fuel_range(c, log, odo):
-    """Km driven since the last refuel and km left until the next one, whatever amount is put in.
+def _fuel_level(run, cap):
+    """(km/L, litres above reserve just before the last fill) from the fills in `run`, oldest first.
 
-    fuel now = what was still in the tank at the last refuel + what was added - km since / (km/L),
-    counted from the lowest level the owner usually refuels at (_fuel_line).
+    The owner refuels when the bike goes on reserve, so the usual fill burns exactly what was put in
+    before it. The median of those gives the normal mileage, untouched by one odd fill. A gap far longer
+    than the fuel could take the bike means a refuel was not written down: counting starts again there."""
+    gaps = sorted((b["odo"] - a["odo"]) / a["litres"] for a, b in zip(run, run[1:]) if b["odo"] > a["odo"])
+    gaps = [g for g in gaps if 15 <= g <= 100]
+    if not gaps:
+        return None, 0.0
+    usual = gaps[len(gaps) // 2] if len(gaps) % 2 else (gaps[len(gaps) // 2 - 1] + gaps[len(gaps) // 2]) / 2
+    level, start = 0.0, 0
+    for i in range(1, len(run)):
+        level = min(cap, level + run[i - 1]["litres"]) - (run[i]["odo"] - run[i - 1]["odo"]) / usual
+        if level < -max(3, 0.8 * run[i - 1]["litres"]):
+            start = i                                     # more km than fuel: a fill is missing here
+        level = max(0.0, level)
+    kmpl, left = _fuel_line(run[start:]) if len(run) - start >= 2 else (usual, 0.0)
+    if not kmpl or abs(kmpl / usual - 1) > 0.35:
+        kmpl, left = usual, level
+    return kmpl, left
+
+
+def _fuel_marks(run, marks, kmpl, left, cap):
+    """The same two numbers from the reserve button, where it was used: there the tank was exactly at zero,
+    so it beats the estimate. Below zero = the refuel came some km after the bike went on reserve."""
+    marks = [m for m in marks if run[0]["odo"] <= m <= run[-1]["odo"]][-6:]
+    if not marks:
+        return kmpl, left
+    put = lambda a, b: sum(e["litres"] for e in run if a <= e["odo"] < b)
+    litres = put(marks[0], marks[-1])
+    if litres and marks[-1] - marks[0] >= 80:
+        k = (marks[-1] - marks[0]) / litres
+        if 15 <= k <= 100 and (not kmpl or abs(k / kmpl - 1) < 0.4):
+            kmpl = k
+    if not kmpl:
+        return kmpl, left
+    return kmpl, min(cap, put(marks[-1], run[-1]["odo"]) - (run[-1]["odo"] - marks[-1]) / kmpl)
+
+
+def set_reserve(c, on):
+    """The reserve button. Only marks since the last refuel count; a new refuel ends the reserve by itself."""
+    fills = [e for e in list_log(c) if "Fuel" in e["cats"]]
+    since = max((e["at"] or _at_for(e["date"]) or 0 for e in fills), default=0)
+    c.execute("DELETE FROM garage_reserve WHERE at >= ?", (since,))
+    c.execute("INSERT INTO garage_reserve(at, odo, is_on) VALUES (?,?,?)", (int(time.time()), odometer(c)["now"], 1 if on else 0))
+
+
+def fuel_range(c, log, odo):
+    """Km driven since the last refuel and km left until the bike goes on reserve, whatever amount is put in.
+
+    All litres here are above reserve: the reserve itself is never counted.
+    fuel now = what was still above reserve at the last refuel + what was added - km since / (km/L)
     `log` is oldest first. None when there is no fuel entry at all; `need` says what is missing."""
     fills = [e for e in log if "Fuel" in e["cats"]]
     if not fills:
         return None
+    s = db.get_settings(c)
+    cap = max(1.0, _num(s.get("tank_l")) or 13.8)          # reserve to full
     last = max(fills, key=lambda e: (e["date"], e["at"] or 0, e["id"]))
-    out = {"date": last["date"], "odo": last["odo"], "used_km": None, "left_km": None, "total_km": None, "kmpl": None,
-           "left_l": None, "pct": None, "next_odo": None, "next_date": None, "status": "unknown", "need": None,
-           "has_gps": odo["has_gps"], "carried_l": 0.0}
+    out = {"date": last["date"], "odo": last["odo"], "cost": last["cost"], "used_km": None, "left_km": None, "total_km": None,
+           "kmpl": None, "left_l": None, "pct": None, "next_odo": None, "next_date": None, "status": "unknown", "need": None,
+           "has_gps": odo["has_gps"], "carried_l": 0.0, "tank_l": cap, "reserve_l": _num(s.get("reserve_l")) or 0, "litres": None,
+           "reserve_km": None, "reserve": {"on": False, "manual": False, "used_km": 0, "since_odo": None, "left_km": None}}
     if last["odo"] and odo["now"] is not None:
         out["used_km"] = max(0, round(odo["now"] - last["odo"]))
     elif odo["has_gps"]:                      # the odometer was not written at the pump: GPS km since then
@@ -692,6 +756,7 @@ def fuel_range(c, log, odo):
             last = {**last, "odo": odo["now"] - out["used_km"]}
     rate = next((e["rate"] for e in reversed(fills) if e.get("rate")), None)
     litres = last["litres"] or (last["cost"] / rate if last["cost"] and rate else None)
+    out["litres"] = round(litres, 2) if litres else None
 
     # the newest fills in a row that have both odometer and litres, the last one at the end
     run = [last] if last["odo"] else []
@@ -699,26 +764,43 @@ def fuel_range(c, log, odo):
         if not run or not e["odo"] or not e["litres"] or e["odo"] > run[0]["odo"] or len(run) == 20:
             break
         run.insert(0, e)
-    kmpl, left = _fuel_line(run) if len(run) >= 2 else (None, 0.0)
-    if not kmpl or not 10 <= kmpl <= 120:
+    kmpl, left = _fuel_level(run, cap) if len(run) >= 2 else (None, 0.0)
+    marks = c.execute("SELECT at, odo, is_on FROM garage_reserve ORDER BY at").fetchall()
+    if run:
+        kmpl, left = _fuel_marks(run, [m["odo"] for m in marks if m["is_on"] and m["odo"]], kmpl, left, cap)
+    mark = next((m for m in reversed(marks) if m["at"] >= (last["at"] or _at_for(last["date"]) or 0)), None)
+    pressed = bool(mark and mark["is_on"])
+    if pressed and odo["now"] is not None:        # known even before the mileage is
+        out["reserve"] = {"on": True, "manual": True, "used_km": max(0, round(odo["now"] - (mark["odo"] or odo["now"]))),
+                          "since_odo": mark["odo"], "left_km": None}
+    if not kmpl:
         out["need"] = "mileage"               # needs two fills with odometer and litres
         return out
     out["kmpl"] = round(kmpl, 1)
     if not litres:
         out["need"] = "litres"
         return out
-    out["carried_l"] = round(left, 1)
-    out["total_km"] = round((left + litres) * kmpl)
+    level = min(max(cap, litres), left + litres)
+    out["carried_l"] = round(level - litres, 1)
+    out["total_km"] = round(level * kmpl)
     if out["used_km"] is None:
         out["need"] = "odometer"
         return out
     out["left_km"] = out["total_km"] - out["used_km"]
     out["left_l"] = round(max(0.0, out["left_km"] / kmpl), 1)
-    out["pct"] = max(0, min(100, round(100 * out["left_km"] / out["total_km"])))
+    out["pct"] = max(0, min(100, round(100 * out["left_km"] / kmpl / cap)))
     if odo["now"] is not None:
         out["next_odo"] = odo["now"] + out["left_km"]
-    out["status"] = ("due" if out["left_km"] <= 10 else
-                     "soon" if out["left_km"] <= max(40, min(80, out["total_km"] * 0.2)) else "ok")
+    out["status"] = "soon" if out["left_km"] <= 40 else "ok"
+    rkm = out["reserve_l"] * kmpl
+    out["reserve_km"] = round(rkm)
+    if not pressed and out["left_km"] <= 0 and not (mark and not mark["is_on"]):      # the fuel is used up: reserve by itself
+        out["reserve"] = {"on": True, "manual": False, "used_km": -out["left_km"], "since_odo": out["next_odo"]}
+    if out["reserve"]["on"]:
+        out["reserve"]["left_km"] = max(0, round(rkm - out["reserve"]["used_km"]))
+        out.update(status="due", left_km=min(0, out["left_km"]), left_l=0.0, pct=0)
+    else:
+        out["left_km"] = max(0, out["left_km"])                 # "not on reserve": the bike went further than expected
     # at the pace of the last two weeks, on which day?
     since = (_today() - datetime.timedelta(days=14)).isoformat()
     n, km = c.execute("SELECT COUNT(*), COALESCE(SUM(km),0) FROM garage_km WHERE day >= ?", (since,)).fetchone()
