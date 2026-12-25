@@ -463,6 +463,12 @@ body.is-off #topbar,body.is-off #mapfab,body.is-off #compass{margin-top:var(--of
 .gtop ul{list-style:none;margin:0;padding:0} .gtop li{border-top:1px solid var(--line)} .gtop button{display:flex;align-items:center;gap:9px;width:100%;min-height:42px;padding:6px 0;border:0;background:none;font:inherit;color:var(--ink);text-align:left;cursor:pointer}
 .gtop .mi{flex:none;width:20px;color:var(--ink-2)} .gtop .mi svg{width:18px;height:18px;display:block} .gtop b{flex:none;max-width:45%;font-size:14px} .gtx{flex:1;min-width:0;text-align:right;font-size:13px;color:var(--ink-2)}
 .gtop i{flex:none;min-width:42px;text-align:center;font-style:normal;font-size:11.5px;font-weight:700;border-radius:99px;padding:3px 8px;background:var(--mist);color:var(--ink-2)} .gtop i.ok{background:color-mix(in srgb,#16a34a 14%,transparent);color:#15803d} .gtop i.soon{background:color-mix(in srgb,#e08a00 16%,transparent);color:#b45309} .gtop i.due{background:color-mix(in srgb,var(--signal) 14%,transparent);color:var(--signal)}
+.ffacts{list-style:none;margin:10px 0 12px;padding:0} .ffacts li{display:flex;align-items:center;gap:11px;padding:9px 0;border-top:1px solid var(--line)}
+.ffacts .mi{flex:none;width:34px;height:34px;border-radius:10px;display:grid;place-items:center;color:var(--mc);background:color-mix(in srgb,var(--mc) 13%,transparent)} .ffacts .mi svg{width:19px;height:19px}
+.ffacts .mt{flex:1;min-width:0} .ffacts .mt b{display:block;font-size:14px;font-weight:600} .ffacts .mt span{font-size:12px;color:var(--ink-2)} .ffacts .fv{flex:none;font-family:var(--display);font-size:17px;font-variant-numeric:tabular-nums}
+.flast>svg{width:16px;height:16px;vertical-align:-3px} .gltiles i{display:block;height:18px;color:var(--river)} .gltiles i svg{width:17px;height:17px}
+.kpigrid .kpi small{letter-spacing:0;font-size:11px;white-space:nowrap}
+.kpi small .ki{display:inline-block;vertical-align:-3px;margin-right:5px;color:var(--river)} .kpi small .ki svg{width:15px;height:15px;display:block} .hic{display:inline-flex;align-items:center;gap:7px} .hic svg{width:18px;height:18px;color:var(--river)}
 .favg{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 0;margin-bottom:8px;border-top:1px solid var(--line);font-size:13.5px} .favg small{display:block;color:var(--ink-2);font-size:12px} .favg b{font-family:var(--display);font-size:17px} .favg i{font-style:normal;font-size:12px;color:var(--ink-2)}
 .flast .btn{float:right;margin:-5px 0 4px 10px} .frow+.flink{padding:0 0 10px}
 .frec{margin-top:12px;border-top:1px solid var(--line);padding-top:10px} .frec summary{cursor:pointer;font-weight:600;font-size:14px} .frec ul{list-style:none;margin:8px 0;padding:0}
@@ -5101,7 +5107,9 @@ async function renderReports(){
 function drawReport(r, q){
   const box = $("#rbody"), T = r.totals, gps = r.gps, d = S.devices.find(x => x.id === r.device) || {};
   const mins = m => m == null ? "-" : m < 60 ? `${m}<i>min</i>` : `${Math.floor(m / 60)}<i>h</i> ${m % 60}<i>m</i>`;
-  const kpi = (label, val, sub, color) => `<div class="kpi" style="--kc:${color}"><small>${label}</small><b>${val}</b>${sub ? `<span>${sub}</span>` : ""}</div>`;
+  const KIC = {"Distance": "route", "Trips": "route", "Stops": "parking", "Engine time": "clock", "Parked": "parking", "Moving time": "play", "Days seen": "cal",
+    "Top speed": "speed", "Riding score": "star", "Overspeed": "warn", "Parking": "parking", "Bike battery": "batt"};
+  const kpi = (label, val, sub, color) => `<div class="kpi" style="--kc:${color}"><small><span class="ki" style="color:${color}">${gi(KIC[label] || "chart")}</span>${label}</small><b>${val}</b>${sub ? `<span>${sub}</span>` : ""}</div>`;
   const multi = r.days.length > 1;
   let h = `<div class="kpigrid">
     ${kpi("Distance", `${T.km}<i>km</i>`, multi ? `${T.active_days} active day${T.active_days === 1 ? "" : "s"} · avg ${T.active_days ? (T.km / T.active_days).toFixed(1) : 0} km` : "", "#1d64f2")}
@@ -5114,17 +5122,17 @@ function drawReport(r, q){
     ${gps ? kpi("Parking", T.stops, `${Math.round(T.parked_min / 60)} h parked`, "#2f6fde") : ""}
     ${gps ? kpi("Bike battery", T.volts_min != null ? `${T.volts_min.toFixed(1)}<i>-</i>${T.volts_max.toFixed(1)}<i>V</i>` : "-", "lowest - highest", "#e08a00") : ""}
   </div>`;
-  if (multi) h += `<div class="rcard"><h3>Distance per day <small>${T.km} km</small></h3>${barChart(r.days)}</div>`;
-  if (gps && r.series.some(p => p.speed != null)) h += `<div class="rcard"><h3>Speed <small>top ${T.max_speed != null ? Math.round(T.max_speed) : "-"} km/h</small></h3>${lineChart(r.series, "speed", {color: "#1d64f2", limit: r.limit, unit: "km/h", min: 0, fill: true, multi})}
+  if (multi) h += `<div class="rcard"><h3><span class="hic">${gi("route")}Distance per day</span> <small>${T.km} km</small></h3>${barChart(r.days)}</div>`;
+  if (gps && r.series.some(p => p.speed != null)) h += `<div class="rcard"><h3><span class="hic">${gi("speed")}Speed</span> <small>top ${T.max_speed != null ? Math.round(T.max_speed) : "-"} km/h</small></h3>${lineChart(r.series, "speed", {color: "#1d64f2", limit: r.limit, unit: "km/h", min: 0, fill: true, multi})}
     <div class="rlegend"><span><i style="--lc:#1d64f2"></i>Speed (fastest in each slot)</span><span><i style="--lc:var(--signal)"></i>Limit ${Math.round(r.limit)} km/h</span></div></div>`;
-  if (gps && r.series.some(p => p.power != null)) h += `<div class="rcard"><h3>Bike battery <small>volts</small></h3>${lineChart(r.series, "power", {color: "#e08a00", unit: "V", multi, ign: true})}
+  if (gps && r.series.some(p => p.power != null)) h += `<div class="rcard"><h3><span class="hic">${gi("batt")}Bike battery</span> <small>volts</small></h3>${lineChart(r.series, "power", {color: "#e08a00", unit: "V", multi, ign: true})}
     <div class="rlegend"><span><i style="--lc:#e08a00"></i>Voltage</span><span><i style="--lc:color-mix(in srgb,#16a34a 35%,transparent)"></i>Engine on</span></div></div>`;
-  if (gps && r.series.some(p => p.battery != null)) h += `<div class="rcard"><h3>Tracker backup battery <small>%</small></h3>${lineChart(r.series, "battery", {color: "#16a34a", unit: "%", min: 0, max: 100, multi})}</div>`;
+  if (gps && r.series.some(p => p.battery != null)) h += `<div class="rcard"><h3><span class="hic">${gi("batt")}Tracker backup battery</span> <small>%</small></h3>${lineChart(r.series, "battery", {color: "#16a34a", unit: "%", min: 0, max: 100, multi})}</div>`;
 
   // trips
   const rides = r.days.flatMap(x => (x.rides || []).map(ri => ({...ri}))).sort((a, b) => b.on - a.on);
   if (gps) {
-    h += `<div class="rcard"><h3>Trips <small>${rides.length}</small></h3><ul class="rtable" id="rtrips">`;
+    h += `<div class="rcard"><h3><span class="hic">${gi("route")}Trips</span> <small>${rides.length}</small></h3><ul class="rtable" id="rtrips">`;
     if (!rides.length) h += `<li><span class="bd"><span>No trips (engine on → off) in this time.</span></span></li>`;
     rides.forEach((ri, i) => {
       const a = ri.from?.place || "Unnamed place", b = ri.to?.place || "Unnamed place";
@@ -5137,7 +5145,7 @@ function drawReport(r, q){
   // overspeed
   if (gps) {
     const os = r.days.flatMap(x => x.overspeed || []).sort((a, b) => b.start - a.start);
-    h += `<div class="rcard"><h3>Overspeed <span class="rlimit">limit <input type="number" id="rlim" min="10" max="200" step="5" value="${Math.round(r.limit)}"> km/h</span></h3>
+    h += `<div class="rcard"><h3><span class="hic">${gi("warn")}Overspeed</span> <span class="rlimit">limit <input type="number" id="rlim" min="10" max="200" step="5" value="${Math.round(r.limit)}"> km/h</span></h3>
       <p class="note" style="margin:-2px 0 6px">${+S.settings.speed_alert_kmh ? `Phone alert above ${S.settings.speed_alert_kmh} km/h is on.` : `No phone alert for speeding. <a href="#" id="rsetalert">Alert me above ${Math.round(r.limit)} km/h</a>`}</p>
       <ul class="rtable" id="ros">`;
     if (!os.length) h += `<li><span class="bd"><span>Never above ${Math.round(r.limit)} km/h in this time.</span></span></li>`;
@@ -5150,7 +5158,7 @@ function drawReport(r, q){
   }
   // parking
   const parks = r.days.flatMap(x => x.parks || []).sort((a, b) => b.start - a.start);
-  h += `<div class="rcard"><h3>Parking / stops <small>${parks.length}</small></h3><ul class="rtable" id="rpark">`;
+  h += `<div class="rcard"><h3><span class="hic">${gi("parking")}Parking / stops</span> <small>${parks.length}</small></h3><ul class="rtable" id="rpark">`;
   if (!parks.length) h += `<li><span class="bd"><span>No stops in this time.</span></span></li>`;
   parks.forEach((p, i) => {
     h += `<li ${i >= 5 ? 'hidden data-more' : ""}><span class="ic blue">${ui("parking")}</span><span class="bd"><b>${esc(p.place || "Unnamed place")}</b>
@@ -5159,7 +5167,7 @@ function drawReport(r, q){
   });
   h += `</ul>${parks.length > 5 ? `<button class="more" data-showmore="rpark">Show all ${parks.length}</button>` : ""}</div>`;
   if (multi) {
-    h += `<div class="rcard"><h3>Day by day</h3><ul class="rtable">${r.days.slice().reverse().filter(x => x.reports).map(x => `<li data-dayrow="${x.date}" style="cursor:pointer">
+    h += `<div class="rcard"><h3><span class="hic">${gi("cal")}Day by day</span></h3><ul class="rtable">${r.days.slice().reverse().filter(x => x.reports).map(x => `<li data-dayrow="${x.date}" style="cursor:pointer">
       <span class="ic">${ui("cal")}</span><span class="bd"><b>${weekDate(x.start)} · ${x.km} km</b>
       <span>${gps ? `${(x.rides || []).length} trips · engine ${durMin(x.engine_min)} · max ${x.max_speed != null ? Math.round(x.max_speed) : "-"} km/h${(x.overspeed || []).length ? ` · ${(x.overspeed || []).length} overspeed` : ""}` : `${x.stops} stops · ${x.reports} reports`}</span></span>
       <button class="go" data-daytrip="${x.start}" aria-label="Play this day">${playSvg()}</button></li>`).join("") || `<li><span class="bd"><span>No data.</span></span></li>`}</ul></div>`;
@@ -5913,6 +5921,8 @@ function fuelCard(R, sm){
                  odometer: "Write the odometer reading to see the km left."}[R.need] || "";
     return `<div class="rcard fcard"><h3 class="gh">${gi("fuel")} Fuel</h3><p class="gsmall">${why}</p>${on ? `<p class="gsmall">${resText}</p>` : ""}<div class="fcells">${since}${mil}</div>${avg}${sw}${add}${list}${tank}</div>`;
   }
+  // one line per number: icon, what it is, the number, where it comes from
+  const facts = L => `<ul class="ffacts">${L.filter(Boolean).map(([ic, c, name, v, sub]) => `<li><span class="mi" style="--mc:${c}">${gi(ic)}</span><span class="mt"><b>${name}</b><span>${sub}</span></span><b class="fv">${v}</b></li>`).join("")}</ul>`;
   const [word, col] = on ? ["On reserve", "var(--signal)"] : R.status === "soon" ? ["Reserve soon", "#e08a00"] : ["Enough fuel", "#16a34a"];
   const when = [R.next_odo != null ? `at about ${kmf(R.next_odo)}` : "", R.next_date ? `around ${gDate(R.next_date)}` : ""].filter(Boolean).join(", ");
   const big = on ? R.reserve.left_km : R.left_km, pct = on ? (R.reserve_km ? Math.round(100 * big / R.reserve_km) : 0) : R.pct;
@@ -5920,10 +5930,15 @@ function fuelCard(R, sm){
     <div class="ftop"><h3 class="gh">${gi("fuel")} Fuel</h3><span class="fst">${word}</span></div>
     <div class="fbig"><b>${kmf(big)}</b><span>${on ? "left on reserve" : "until reserve"}</span></div>
     <div class="fbar" role="img" aria-label="${pct}%"><i style="width:${pct}%"></i></div>
-    <p class="gsmall">${on ? `${resText} Refuel as soon as you can.` : when ? `Reserve ${when}.` : ""}</p>
-    <div class="fcells">${since}${mil}${on ? cell(`${R.reserve_l} <i>L</i>`, "reserve") : cell(`${R.left_l} <i>L</i>`, "left above reserve")}</div>
-    ${avg}
-    <p class="gsmall flast"><button class="btn small" data-fed="${fills[0]?.id}">Edit</button>Last refuel${R.full ? " (full tank)" : ""}: ${[R.cost ? tk(R.cost) : "", R.litres ? `${R.litres} L` : "", R.total_km > 0 ? `runs about ${kmf(R.total_km)} to reserve` : ""].filter(Boolean).join(" · ")}${R.carried_l >= .3 ? ` (with ${R.carried_l} L already in the tank)` : ""}</p>
+    ${on ? `<p class="gsmall">${resText} Refuel as soon as you can.</p>` : ""}
+    ${facts([
+      ["route", "#1d64f2", "Driven since last refuel", R.used_km != null ? kmf(R.used_km) : "-", `refuelled ${gDate(R.date)}`],
+      ["gauge", "#7c3aed", "Mileage, last full tank", R.kmpl ? `${R.kmpl} km/L` : "-", R.kmpl_own ? "typed by you" : full3[0] ? `${kmf(full3[0].km)} ÷ ${full3[0].l} L` : "approx, no full tank yet"],
+      A?.kmpl ? ["chart", "#0891b2", "Mileage, average so far", `${A.kmpl} km/L`, `${kmf(A.km)} ÷ ${A.l} L, since ${gDate(A.since)}`] : null,
+      on ? ["fuel", "var(--signal)", "Fuel in the tank", `about ${Math.max(0, Math.round(10 * R.reserve_l * big / (R.reserve_km || 1)) / 10)} L`, "only reserve is left"]
+         : ["fuel", "#16a34a", "Fuel in the tank", `${R.left_l} L`, `above reserve; ${R.reserve_l} L reserve is extra`],
+      !on && R.next_odo != null ? ["pin", "#e08a00", "Reserve starts at", kmf(R.next_odo), R.next_date ? `around ${gDate(R.next_date)}` : "on the odometer"] : null])}
+    <p class="gsmall flast"><button class="btn small" data-fed="${fills[0]?.id}">Edit</button>${gi("tk")} Last refuel${R.full ? " (full tank)" : ""}: ${[R.cost ? tk(R.cost) : "", R.litres ? `${R.litres} L` : "", R.total_km > 0 ? `runs about ${kmf(R.total_km)} to reserve` : ""].filter(Boolean).join(" · ")}${R.carried_l >= .3 ? ` (with ${R.carried_l} L already in the tank)` : ""}</p>
     ${R.has_gps ? "" : `<p class="gsmall">No GPS tracker: update the odometer to keep this current.</p>`}
     ${sw}${add}${list}${tank}</div>`;
 }
@@ -5979,21 +5994,21 @@ function gOverview(G){
     <div class="row gquick gadd"><button class="btn" data-qadd="Fuel">${gi("fuel")} Fuel</button><button class="btn" data-qadd="Engine Oil">${gi("oil")} Oil</button>
       <button class="btn" data-qadd="Servicing">${gi("wrench")} Service</button><button class="btn" data-qadd="">${gi("plus")} Other</button></div>
     <div class="kpigrid">
-      <div class="kpi gtap" data-kact="odo"><small>Odometer now <em>edit</em></small><b>${kmf(sm.odo.now)}</b><span class="gk">${sm.odo.logged ? `${kmf(sm.odo.logged)} on ${gDate(sm.odo.logged_date)}${sm.odo.has_gps ? ` + ${sm.odo.gps_km} km GPS` : ""}` : "write it with your next entry"}</span></div>
-      <div class="kpi"><small>Mileage now</small><b>${F.mileage_now ?? "-"}<i> km/L</i></b><span class="gk">${F.range?.method === "full" ? "last full tank · " : ""}average ${F.mileage_avg ?? "-"} km/L</span></div>
-      ${!extraOn("last_fuel") ? "" : `<div class="kpi gtap" data-kact="Fuel"><small>Last fuel <em>+ add</em></small><b>${last ? gDate(last.date) : "-"}</b><span class="gk">${last ? `${tk(last.cost)}${last.litres ? ` · ${last.litres} L` : ""}${F.km_since_fill != null ? ` · ${kmf(F.km_since_fill)} since` : ""}` : ""}</span></div>`}
-      <div class="kpi gtap" data-kact="Engine Oil"><small>Engine oil <em>+ change</em></small><b>${oil.km_since != null ? kmf(oil.km_since) : "-"}<i> on it</i></b>
+      <div class="kpi gtap" data-kact="odo"><small><span class="ki">${gi("gauge")}</span>Odometer <em>edit</em></small><b>${kmf(sm.odo.now)}</b><span class="gk">${sm.odo.logged ? `${kmf(sm.odo.logged)} on ${gDate(sm.odo.logged_date)}${sm.odo.has_gps ? ` + ${sm.odo.gps_km} km GPS` : ""}` : "write it with your next entry"}</span></div>
+      <div class="kpi"><small><span class="ki">${gi("fuel")}</span>Mileage</small><b>${F.mileage_now ?? "-"}<i> km/L</i></b><span class="gk">${F.range?.method === "full" ? "last full tank<br>" : ""}average so far ${F.mileage_avg ?? "-"} km/L</span></div>
+      ${!extraOn("last_fuel") ? "" : `<div class="kpi gtap" data-kact="Fuel"><small><span class="ki">${gi("fuel")}</span>Last fuel <em>+ add</em></small><b>${last ? gDate(last.date) : "-"}</b><span class="gk">${last ? `${tk(last.cost)}${last.litres ? ` · ${last.litres} L` : ""}${F.km_since_fill != null ? ` · ${kmf(F.km_since_fill)} since` : ""}` : ""}</span></div>`}
+      <div class="kpi gtap" data-kact="Engine Oil"><small><span class="ki">${gi("oil")}</span>Engine oil <em>+ add</em></small><b>${oil.km_since != null ? kmf(oil.km_since) : "-"}<i> on it</i></b>
         ${oilPct != null ? `<div class="gbar"><i style="width:${oilPct}%;background:${oilPct >= 100 ? "var(--signal)" : oilPct >= 85 ? "#e08a00" : "var(--river)"}"></i></div>` : ""}
         <span class="gk">${oilRule ? `every ${[oilRule.every_km ? kmf(oilRule.every_km) : "", oilRule.every_days ? oilRule.every_days + " days" : ""].filter(Boolean).join(" or ")}` : "no interval set"}${oilDue?.due_km ? ` · next at ${kmf(oilDue.due_km)}` : ""}${oilDue?.due_date ? ` · by ${gDate(oilDue.due_date)}` : ""}</span>
         <button class="glinkbtn" id="g-oilint">Set interval</button></div>
-      <div class="kpi gtap" data-kact="Servicing"><small>Next servicing <em>+ add</em></small><b>${sv.next_date ? gDate(sv.next_date) : "-"}</b><span class="gk">${sv.date ? `last ${gDate(sv.date)}` : ""}${sv.joyride_count ? ` · ${sv.joyride_count} JoyRide services` : ""}</span></div>
-      <div class="kpi"><small>Riding score <span id="g-scorehint"></span></small><b id="g-score">...</b><span class="gk" id="g-scoresub">last 30 days</span></div>
-      <div class="kpi"><small>Cost per km</small><b>${T.per_km != null ? "Tk " + T.per_km : "-"}</b><span class="gk">fuel, oil, service, parts over ${kmf(T.km)}</span></div>
-      <div class="kpi"><small>This year</small><b>${tk(T.year)}</b><span class="gk">running costs in ${new Date().getFullYear()}</span></div>
+      <div class="kpi gtap" data-kact="Servicing"><small><span class="ki">${gi("wrench")}</span>Next service <em>+ add</em></small><b>${sv.next_date ? gDate(sv.next_date) : "-"}</b><span class="gk">${sv.date ? `last ${gDate(sv.date)}` : ""}${sv.joyride_count ? ` · ${sv.joyride_count} JoyRide services` : ""}</span></div>
+      <div class="kpi"><small><span class="ki">${gi("star")}</span>Riding score <span id="g-scorehint"></span></small><b id="g-score">...</b><span class="gk" id="g-scoresub">last 30 days</span></div>
+      <div class="kpi"><small><span class="ki">${gi("tk")}</span>Cost per km</small><b>${T.per_km != null ? "Tk " + T.per_km : "-"}</b><span class="gk">fuel, oil, service, parts over ${kmf(T.km)}</span></div>
+      <div class="kpi"><small><span class="ki">${gi("cal")}</span>This year</small><b>${tk(T.year)}</b><span class="gk">running costs in ${new Date().getFullYear()}</span></div>
     </div>
     <div class="rcard"><h3 class="gh">${gi("tk")} Running cost per month</h3>${gBars(sm.months.map(m => ({label: new Date(m.month + "-15").toLocaleDateString("en-GB", {month: "short"}), v: m.tk, tip: `${m.month}: ${tk(m.tk)}`})), "Tk")}</div>
     ${F.history.length > 2 ? `<div class="rcard"><h3 class="gh">${gi("fuel")} Mileage, fill by fill (km/L)</h3>${gBars(F.history.slice(-14).map(h => ({label: shortDate(h.date).split(" ")[0] + "/" + (new Date(h.date + "T12:00").getMonth() + 1), v: h.kmpl, tip: `${gDate(h.date)}: ${h.kmpl} km/L`})), "", "#ea580c")}</div>` : ""}
-    <div class="rcard"><h3 class="gh">Where the money went <span class="gsmall">since ${gDate(T.since)} · ${T.entries} entries · total ${tk(T.all)}</span></h3>
+    <div class="rcard"><h3 class="gh">${gi("chart")} Where the money went <span class="gsmall">since ${gDate(T.since)} · ${T.entries} entries · total ${tk(T.all)}</span></h3>
       ${sm.by_cat.slice(0, 9).map(x => `<div class="gspend"><span>${catChip(x.cat)}</span><div class="gbar"><i style="width:${Math.max(2, 100 * x.tk / sm.by_cat[0].tk)}%;background:${CAT_COLOR[x.cat] || "#64748b"}"></i></div><b>${tk(x.tk)}</b></div>`).join("")}</div>
     <div class="row gquick"><button class="btn small" id="g-imp">${gi("upload")} Import</button><button class="btn small" id="g-xlsx">${gi("download")} Excel</button><button class="btn small" id="g-csv">${gi("download")} CSV</button></div>`;
   box.querySelectorAll("[data-qadd]").forEach(b => b.onclick = () => openEntry(null, b.dataset.qadd));
@@ -7197,7 +7212,7 @@ function drawGlance(){
   const cells = [["dist", x ? (x.near ? "With you" : x.txt) : "-", x && !x.near ? `${x.dir} from you` : x ? "very close" : "distance off", ""],
     ["fuel", f?.reserve?.on ? (f.reserve.left_km != null ? `${f.reserve.left_km} km` : "Reserve") : f?.left_km != null ? `${f.left_km} km` : "-", f?.reserve?.on ? "left on reserve" : "to reserve", col],
     ["seen", heard ? ago(heard) : "never", "last heard", ""]];
-  const html = cells.map(([k, v, l, c]) => `<button type="button" data-gl="${k}"><b style="${c ? `color:${c}` : ""}">${v}</b><span>${l}</span></button>`).join("");
+  const html = cells.map(([k, v, l, c]) => `<button type="button" data-gl="${k}"><i>${gi({dist: "near", fuel: "fuel", seen: "clock"}[k])}</i><b style="${c ? `color:${c}` : ""}">${v}</b><span>${l}</span></button>`).join("");
   box.hidden = false;
   if (box.dataset.h !== html) { box.dataset.h = html; box.innerHTML = html; }
 }
@@ -7282,12 +7297,12 @@ async function renderEmergency(){
         ${p ? `<a class="btn" href="${mapsDir(p)}" target="_blank" rel="noopener">${ui("nav")} Go to the bike</a>` : ""}
       </div>
       <p class="note">${th ? "Theft mode is on: the bike is located fast and every alert reaches your phone." : "Theft mode locates the bike fast, makes a live link to share, and sends you every alert. Do not go after a thief alone: take the police."}</p>
-      <div class="rcard"><div class="row" style="justify-content:space-between"><h3 style="margin:0">Bike details</h3><button class="btn small" id="em-edit">Edit</button></div>
+      <div class="rcard"><div class="row" style="justify-content:space-between"><h3 class="gh" style="margin:0">${gi("doc")} Bike details</h3><button class="btn small" id="em-edit">Edit</button></div>
         <dl class="emfacts">${FACTS.map(([k, l]) => `<div><dt>${l}</dt><dd>${f[k] ? esc(f[k]) : `<em>not filled in</em>`}</dd></div>`).join("")}</dl>
         <p class="note" style="margin:0">Taken from your papers in Documents. Fill in the rest now, before you need it.</p></div>
-      <div class="rcard"><h3>Message for police and family</h3><pre class="emtext">${esc(text)}</pre>
+      <div class="rcard"><h3 class="gh">${gi("share")} Message for police and family</h3><pre class="emtext">${esc(text)}</pre>
         <div class="row" style="flex-wrap:wrap"><button class="btn small primary" id="em-copy">Copy</button><a class="btn small" href="https://wa.me/?text=${encodeURIComponent(text)}" target="_blank" rel="noopener">WhatsApp</a></div></div>
-      ${papers.length ? `<div class="rcard"><h3>Bike papers</h3><div class="row" style="flex-wrap:wrap">${papers.map(x => `<button class="btn small" data-emdoc="${x.id}">${esc(x.title || x.kind)}</button>`).join("")}</div></div>` : ""}`;
+      ${papers.length ? `<div class="rcard"><h3 class="gh">${gi("file")} Bike papers</h3><div class="row" style="flex-wrap:wrap">${papers.map(x => `<button class="btn small" data-emdoc="${x.id}">${esc(x.title || x.kind)}</button>`).join("")}</div></div>` : ""}`;
     const on = (id, fn) => { const el = $("#" + id); if (el) el.onclick = fn; };
     on("em-start", async () => { await startTheft(d); draw(); });
     on("em-stop", async () => { await stopTheft(); draw(); });
