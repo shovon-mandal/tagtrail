@@ -1,0 +1,161 @@
+// Takes every picture of the guide from the running app (serve.py, sample data) and notes where each
+// numbered thing is. A button that is gone or renamed stops the build: fix its line here and its words in content.js.
+//   node shots.js <base url> <out folder> [only,these,ids]
+const fs = require("fs"), path = require("path");
+const {chromium} = require("playwright");
+const tile = require("./tiles.js");
+const [,, BASE, OUT, ONLY] = process.argv;
+
+const tab = n => `closeAll(); switchTab(${JSON.stringify(n)})`;
+const gar = v => `closeAll(); S.gar = S.gar || {}; S.gar.view = "${v}"; switchTab("garage")`;
+const set = n => `closeAll(); openSettings(${JSON.stringify(n)})`;
+const bike = "S.devices[0]";
+const dev = n => `#tab-devices .devlist>li:nth-child(1) ${n}`;
+const secs = n => `.setlist section[data-name="${n}"]`;
+const row = (root, text) => `text:${root}|${text}`;          // the smallest `root` element that holds this text
+
+const KPI = "#tab-reports .kpi,#tab-reports .rkpi,#tab-reports div";
+
+// id: {h: screen height, go: what to run, then: a second step, box: {number: selector or [selectors]}}
+const SHOTS = {
+  monitor: {h: 844, go: `${tab("trail")}; sheet("half")`, box: {1: "#status", 2: "#refresh", 3: "#tags", 4: "#compass", 5: "#mapfab", 6: "#replay", 7: "#handle", 8: "#hero", 9: "#gltiles", 10: "#docbtn", 11: "#appnav"}},
+  card: {h: 1500, go: `${tab("trail")}; sheet("full")`, box: {1: "#act-locate", 2: "#act-follow", 3: "#act-play", 4: "#act-cal", 5: "#act-tracker", 6: "#act-watch", 7: "#act-share", 8: row("#actions a", "Navigate"), 9: "#act-panic", 10: "#act-theft", 11: ".notifyrow", 12: "#hdtoggle", 13: "#range", 14: "#playrange", 15: "[data-view=timeline]", 16: "[data-view=insights]"}},
+  live: {h: 844, go: `${tab("trail")}; sheet("mini"); setFollow(${bike}.id)`, wait: 2500, box: {1: "#followchip", 2: "#followchip button", 3: "#compass", 4: "#act-follow"}, after: "setFollow(null)"},
+  layers: {h: 844, go: `${tab("trail")}; sheet("mini"); document.querySelector("#layersbtn").click()`, box: {1: "#basemaps", 2: "#themeseg", 3: "#pathseg", 4: "#pathmode", 5: "#heatbtn"}, after: `document.querySelector("#layerspop").classList.remove("on","open")`},
+  view: {h: 844, go: `${tab("trail")}; sheet("mini"); document.querySelector("#viewbtn").click()`, box: {1: "#viewpop li:nth-child(2)", 2: "#v-hideall", 3: "#v-showall"}, after: `document.querySelector("#viewpop").classList.remove("on")`},
+  playback: {h: 1400, go: `${tab("play")}; sheet("half"); document.querySelector("#rmore").click()`, box: {1: "#play", 2: "#scrub", 3: "#speed", 4: ["#rskip", "#rpath", "#rlong"], 5: row("#tab-play div", "1h"), 6: "#pb-cal", 7: row("#tab-play summary", "Exact date"), 8: row("#tab-play label", "Skip parking")}, after: `document.querySelector("#rmore").click()`},
+  calendar: {h: 800, go: `${tab("trail")}; openCalendar(${bike})`, box: {1: "#dlg .calnav", 2: "[data-cpick]", 3: "#dlg .cd[data-date]:nth-of-type(20)"}},
+  share: {h: 700, go: `${tab("trail")}; openShare(${bike})`, box: {1: "#dlg .choices", 2: "[data-make]"}},
+  shared: {h: 760, keep: 1, go: `document.querySelector("[data-make]").click()`, box: {1: "#dlg [data-copy]", 2: "#dlg [data-pause]", 3: "#dlg [data-stop]"}},
+  devices: {h: 1130, go: tab("devices"), box: {1: "#tab-devices .fchips", 2: dev(".top"), 3: dev("[data-act=map]"), 4: dev("[data-act=play]"), 5: dev("[data-act=report]"), 6: dev("[data-act=cmd]"), 7: "#dv-manage", 8: "#dv-accounts", 9: "#dv-refresh", 10: "#tab-devices .howrow"}},
+  setdevices: {h: 1180, go: set("Devices"), top: secs("Devices"), box: {1: `${secs("Devices")} .howrow`, 2: `${secs("Devices")} li:nth-child(1) .row`, 3: `${secs("Devices")} li:nth-child(1) .iconpick`, 4: `${secs("Devices")} li:nth-child(1) [data-archive]`, 5: `${secs("Devices")} li:nth-child(1) [data-remove]`, 6: "#s-refresh", 7: "#s-accounts"}},
+  gpsserver: {h: 1180, go: set("GPS server"), top: secs("GPS server"), box: {1: row(`${secs("GPS server")} .field`, "Collect GPS"), 2: "[data-s=traccar_url]", 3: "[data-s=traccar_user]", 4: "[data-s=traccar_pass]", 5: "[data-s=traccar_port]", 6: "#s-gps-test", 7: "#s-gps-sync"}},
+  command: {h: 1800, go: `${tab("trail")}; openTracker(${bike})`, box: {1: "#trk-phone", 2: row("#dlg .trk-cfg,#dlg dl,#dlg table,#dlg .cfg,#dlg div", "Sending to"), 3: "#trk-cfg-refresh", 4: "[data-t2]*", 5: "#trk-custom", 6: "#trk-paste", 7: "#trk-custom-send", 8: "#trk-custom-sms"}},
+  accounts: {h: 800, go: `${tab("devices")}; openAccounts()`, box: {1: "#dlg li:nth-child(1)", 2: "#dlg [data-acdel]", 3: row("#dlg a", "Download login tool"), 4: "#dlg label.btn", 5: "#ac-label", 6: row("#dlg label", "This is my account"), 7: "#ac-add", 8: "#dlg [data-how=account]"}},
+  garage: {h: 1130, go: gar("overview"), box: {1: "#tab-garage [data-gv]*", 2: ".duec", 3: ".paperbox", 4: ".fst", 5: ".ffacts li:nth-child(1)", 6: ".ffacts li:nth-child(2)", 7: ".ffacts li:nth-child(3)", 8: ".ffacts li:nth-child(4)", 9: ".ffacts li:nth-child(5)"}},
+  garage2: {h: 1130, go: gar("overview"), top: ".flast", box: {1: ".flast .btn", 2: "#g-res", 3: "#g-fuel", 4: ".frec summary", 5: "#g-tank", 6: ".gadd", 7: "[data-kact=odo]", 8: row(".kpi", "Mileage"), 9: "[data-kact='Engine Oil']", 10: "#g-oilint", 11: "[data-kact=Servicing]", 12: row(".kpi", "Riding score"), 13: row(".kpi", "Cost per km")}},
+  refuel: {h: 1000, go: `${gar("overview")}; openEntry(null, "Fuel")`, then: `for (const [k, v] of [["#ge-cost", "1500"], ["#ge-odo", "15640"]]) { const e = document.querySelector(k); e.value = v; e.dispatchEvent(new Event("input", {bubbles: true})); e.dispatchEvent(new Event("change", {bubbles: true})); }`, box: {1: "#ge-date", 2: "#ge-cost", 3: "#ge-odo", 4: "#ge-rate", 5: "#ge-lit", 6: "#ge-run", 7: row("#dlg label", "Full tank")}},
+  oil: {h: 1000, go: `${gar("overview")}; openEntry(null, "Engine Oil")`, box: {1: "[data-pc]*", 2: "#ge-cost", 3: "#ge-odo", 4: ".goil", 5: "#ge-next"}},
+  log: {h: 1230, go: gar("log"), box: {1: "#gs-url", 2: "#gs-code", 3: "#gs-sync", 4: "#g-q", 5: "#g-year", 6: "#g-list [data-ge]", 7: "#g-add"}},
+  service: {h: 1380, go: gar("service"), box: {1: "text:#gbody li|Engine oil", 2: "[data-gron='2']", 3: "#g-newrule", 4: "#g-check", 5: "#g-odo", 6: "#jc-new", 7: "[data-jp]", 8: "[data-je]"}},
+  files: {h: 760, go: gar("files"), box: {1: "#g-up", 2: "#tab-garage [data-how=drive]", 3: "#gd-setup"}},
+  drive: {h: 760, go: `${gar("files")}; driveSetup()`, box: {1: "#dr-copy", 2: "#dr-url", 3: "#dr-save", 4: "#dlg [data-how=drive]"}},
+  backup: {h: 720, go: set("Backup"), top: secs("Backup"), box: {1: "#s-backups", 2: row(`${secs("Backup")} .field`, "Download everything")}},
+  documents: {h: 900, go: tab("docs"), box: {1: "#tab-docs [data-dq='']", 2: "#d-pdf", 3: "#tab-docs .dcard [data-dupd]", 4: "#tab-docs .dedit"}},
+  alerts: {h: 760, go: `${tab("alerts")}; S.alertOpen = S.alerts.find(a => a.event === "watch").id; renderAlerts()`, box: {1: ".akinds", 2: "#tab-alerts [data-map]", 3: "#tab-alerts [data-pin]", 4: "#tab-alerts [data-mutekind]", 5: "#tab-alerts [data-del]", 6: row("#tab-alerts li span,#tab-alerts li small", "Sent to phone")}},
+  notify: {h: 1960, go: `${tab("notify")}; document.querySelectorAll("#tab-notify details").forEach(d => d.open = false)`, box: {1: "text:#tab-notify li,#tab-notify label|Theft sound", 2: "#tab-notify [data-preset]*", 3: "[data-master]", 4: "[data-g=theft]", 5: "#tab-notify details summary", 6: ["[data-dev='*'][data-g=system]", "[data-dev='*'][data-g=sysinfo]"], 7: "#nt-more", 8: "#nt-test"}},
+  phonealerts: {h: 980, app: 1, go: set("Phone alerts"), top: secs("Phone alerts"), box: {1: "#s-test", 2: "text:.setlist .field|Alerts in the TagTrail app", 3: "text:.setlist .field|Pop up on screen", 4: "text:.setlist .field|Vibration"}},
+  emergency: {h: 1300, go: tab("emergency"), box: {1: "#em-start", 2: row("#tab-emergency a", "Call 999"), 3: row("#tab-emergency a", "Go to the bike"), 4: "#em-edit", 5: "#em-copy", 6: row("#tab-emergency a", "WhatsApp"), 7: "#tab-emergency [data-how=stolen]"}},
+  places: {h: 760, go: tab("places"), box: {1: "#addplace", 2: "#addhere", 3: "#tab-places li:nth-child(1) [data-f=name]", 4: "#tab-places li:nth-child(1) [data-go]", 5: "#tab-places li:nth-child(1) [data-f=radius_m]", 6: "#tab-places li:nth-child(1) [data-f=alert]", 7: "#tab-places li:nth-child(1) [data-del]"}},
+  newplace: {h: 700, go: `${tab("places")}; openPlaceForm({lat: 22.8219, lon: 89.5583}); document.querySelector("#pf-name").value = "Library"`, box: {1: "#pf-name", 2: "#pf-r", 3: "#pf-alert", 4: "#pf-save"}},
+  reports: {h: 1130, go: tab("reports"), wait: 3500, box: {1: "#rep-cal .calnav,#rep-calbox .calnav,#tab-reports .calnav", 2: "#tab-reports [data-cpick]", 3: "#tab-reports [data-rr]*", 4: "text:#tab-reports .kpi,#tab-reports .rkpi,#tab-reports div|Distance", 5: "text:#tab-reports .kpi,#tab-reports .rkpi,#tab-reports div|Trips"}},
+  me: {h: 1370, go: tab("me"), box: {1: "#me-emerg", 2: "#me-reports", 3: "#me-docs", 4: "#me-places", 5: "#me-cmd", 6: "text:#tab-me li|Theft sound", 7: "#me-notify", 8: "#me-speed", 9: "#me-loc", 10: "#me-help", 11: "#me-system", 12: "#me-settings"}},
+  help: {h: 844, go: `${tab("me")}; openHelp()`, box: {1: "#howto [data-g1=tag]", 2: "#howto [data-man]", 3: "#howto .mandl"}},
+  guide: {h: 844, go: `${tab("me")}; openGuide("tag")`, then: `document.querySelectorAll("#howto [data-st]")[0].click()`, box: {1: "#howto .howneed", 2: "#howto [data-st='0']", 3: "#howto [data-x]"}},
+  settings: {h: 1330, go: `closeAll(); S.setOpen = null; S.setQ = ""; switchTab("settings")`, box: {1: "text:#tab-settings li,#tab-settings .merow,#tab-settings label|Theft sound", 2: "#set-q", 3: secs("Phone alerts"), 4: secs("Bike guard"), 5: secs("Night guard"), 6: secs("Devices"), 7: secs("Extra items"), 8: secs("GPS server"), 9: secs("Backup")}},
+  system: {h: 1480, go: tab("system"), wait: 2500, box: {1: "#tab-system .syshero,#tab-system .hbox,#tab-system .sys-top,text:#tab-system div|Checked", 2: "text:#tab-system li|GPS trackers", 3: "#sys-restart", 4: "#sys-refresh"}},
+  details: {h: 1240, go: `${tab("trail")}; sheet("full"); document.querySelector("#panel").classList.contains("hd-open") || document.querySelector("#hdtoggle").click(); setTimeout(() => document.querySelector("#panel").scrollTo({top: document.querySelector("#panel").scrollTop + document.querySelector("#hdtoggle").getBoundingClientRect().top - 90}), 500)`, box: {1: "#hdtoggle", 2: "#herodetail"}, after: `document.querySelector("#hdtoggle").click()`},
+  tagcard: {h: 1000, go: `${tab("trail")}; selectOnly(S.devices[1].id); sheet("full"); setTimeout(() => document.querySelector("#panel").scrollTo({top: 0, behavior: "instant"}), 1500)`, wait: 2500, box: {1: "#hero", 2: "#act-ring", 3: row("#actions a,#actions button", "Nearby"), 4: "#act-watch", 5: "#act-share", 6: row("#actions a", "Navigate")}, after: `selectOnly(${bike}.id)`},
+  trips: {h: 900, go: `${tab("trail")}; sheet("full"); S.view = "trips"; renderTrail(); setTimeout(() => document.querySelector("#panel").scrollTo({top: 99999}), 500)`, box: {1: "[data-view=trips]", 2: row("#panel div", "Farthest")}},
+  insights: {h: 900, go: `${tab("trail")}; sheet("full"); S.view = "insights"; renderTrail(); setTimeout(() => document.querySelector("#panel").scrollTo({top: 99999}), 1200)`, wait: 2500, box: {1: "[data-view=insights]", 2: ".chart"}, after: `S.view = "timeline"; renderTrail()`},
+  day: {h: 1180, go: `${tab("trail")}; openDay(${bike}, isoDay(Date.now() / 1000 - 86400))`, wait: 2500, box: {1: "#dlg [data-day]*", 2: "#dlg [data-playday]", 3: "#dlg .ride"}},
+  mapalerts: {h: 1200, go: `${tab("trail")}; sheet("half"); openQuickAlerts()`, box: {1: "#qa-master", 2: row("#dlg .ncard,#dlg label,#dlg li", "Theft sound"), 3: "#dlg [data-qg=theft]", 4: "#dlg .nmore", 5: "#qa-reset", 6: "#qa-all"}},
+  refuels: {h: 900, go: `closeAll(); S.gar = S.gar || {}; S.gar.view = "overview"; S.gar.recOpen = true; switchTab("garage")`, top: ".frec", box: {1: ".frec li:nth-child(1) .ftag", 2: ".frec li:nth-child(1) .fk", 3: ".frec li:nth-child(1) [data-fed]"}, after: "S.gar.recOpen = false"},
+  odometer: {h: 800, go: `${gar("overview")}; openOdo()`, box: {1: "#go-odo", 2: "#go-date", 3: "#go-save"}},
+  tank: {h: 700, go: `${gar("overview")}; editTank()`, box: {1: "#tkf [name=tank_l]", 2: "#tkf [name=reserve_l]", 3: "#tkf [name=fuel_kmpl]", 4: "#tkf .btn"}},
+  graphs: {h: 1230, go: `${gar("overview")}; setTimeout(() => document.querySelector("#panel").scrollTo({top: 99999}), 700)`, wait: 1800, box: {1: row("#tab-garage .rcard", "Running cost per month"), 2: row("#tab-garage .rcard", "fill by fill"), 3: row("#tab-garage .rcard", "Where the money went"), 4: "#g-imp", 5: "#g-xlsx", 6: "#g-csv"}},
+  joyride: {h: 1180, go: gar("service"), then: `document.querySelector("#jc-new").click()`, box: {1: "#gd-title", 2: "#gd-issue", 3: "#gd-quick", 4: "#gd-det", 5: "#dlg .gupload", 6: "#gd-save"}},
+  facts: {h: 760, go: tab("emergency"), then: `document.querySelector("#em-edit").click()`, box: {1: "#bf label*", 2: "#bf .btn"}},
+  reports2: {h: 1480, go: tab("reports"), wait: 3500, then: `const p = document.querySelector("#panel"), e = [...document.querySelectorAll("#tab-reports *")].filter(x => /^Engine time/i.test(x.innerText || "")).pop(); p.scrollTo({top: p.scrollTop + e.getBoundingClientRect().top - 110})`, box: {1: row(KPI, "Engine time"), 2: row(KPI, "Top speed"), 3: row(KPI, "Riding score"), 4: row(KPI, "Overspeed"), 5: row(KPI, "Bike battery"), 6: row("#tab-reports .rcard", "Distance per day")}},
+  speed: {h: 700, go: tab("me"), then: "editSpeedAlert()", box: {1: "#dlg .choices", 2: "#sp-v", 3: "#sp-save"}},
+  bikeguard: {h: 1800, go: set("Bike guard"), top: secs("Bike guard"), box: {1: "[data-s=guard_enabled]", 2: "[data-s=guard_base_min]", 3: "[data-s=guard_move_sec]", 4: "[data-s=auto_arm]", 5: "[data-s=offline_alert_min]", 6: "[data-s=backup_tag]", 7: "[data-s=red_on_ignition]", 8: "[data-s=park_move_alert]", 9: "[data-s=low_volt_alert]"}},
+  nightguard: {h: 720, go: set("Night guard"), top: secs("Night guard"), box: {1: "[data-ng]*", 2: "[data-s=night_guard_start]", 3: "[data-s=night_guard_end]"}},
+  quiet: {h: 560, go: set("Quiet hours"), top: secs("Quiet hours"), box: {1: "[data-s=quiet_hours]", 2: "[data-s=quiet_start]", 3: "[data-s=quiet_end]"}},
+  limits: {h: 600, go: set("Alert limits"), top: secs("Alert limits"), box: {1: "[data-s=watch_radius_m]", 2: "[data-s=silent_hours]", 3: "[data-s=move_alert_m]"}},
+  summary: {h: 720, go: set("Daily and weekly report"), top: secs("Daily and weekly report"), box: {1: "[data-s=daily_summary]", 2: "[data-s=summary_hour]", 3: "#s-summary", 4: "[data-s=weekly_report]", 5: "[data-s=weekly_day]"}},
+  checking: {h: 740, go: set("Checking and history"), top: secs("Checking and history"), box: {1: "[data-s=poll_seconds]", 2: "[data-s=retention_days]", 3: "[data-s=clock_12h]", 4: "[data-s=default_device]"}},
+  stops: {h: 840, go: set("Stops and path"), top: secs("Stops and path"), box: {1: "[data-s=stop_radius_m]", 2: "[data-s=stop_min_minutes]", 3: "[data-s=route_profile]"}},
+  appearance: {h: 480, go: set("Appearance"), top: secs("Appearance"), box: {1: "[data-theme]*"}},
+  extra: {h: 680, go: set("Extra items"), top: secs("Extra items"), box: {1: "[data-s=show_nav_all]", 2: "[data-s=show_me_links]", 3: "[data-s=show_last_fuel]"}},
+  advanced: {h: 840, go: set("Advanced"), top: secs("Advanced"), box: {1: "[data-s=password_hint]", 2: "[data-s=public_url]", 3: row(`${secs("Advanced")} a,${secs("Advanced")} button`, "Open")}},
+  theftask: {h: 844, go: `${tab("trail")}; sheet("half"); void startTheft(${bike})`, box: {1: "#ask input", 2: row("#ask button", "Turn on")}},
+  theft: {h: 844, keep: 1, go: `[...document.querySelectorAll("#ask button")].find(b => /Turn on/.test(b.textContent)).click(); sheet("full"); setTimeout(() => document.querySelector(".theftbar").scrollIntoView({block: "center"}), 900)`, wait: 1800, box: {1: ".theftbar span", 2: "#th-share", 3: "#th-stop"}},
+};
+
+// in the page: the box of one selector. "a*" = all of them together, "text:root|words" = smallest match
+function find(sel) {
+  const vis = e => { const r = e.getBoundingClientRect(); return r.width > 3 && r.height > 3; };
+  let els = [];
+  if (sel.startsWith("text:")) {
+    const [root, words] = sel.slice(5).split("|");
+    els = [...document.querySelectorAll(root)].filter(e => vis(e) && e.innerText.toLowerCase().includes(words.toLowerCase()))
+      .sort((a, b) => a.innerText.length - b.innerText.length || a.offsetHeight - b.offsetHeight).slice(0, 1);
+  } else if (sel.endsWith("*")) els = [...document.querySelectorAll(sel.slice(0, -1))].filter(vis);
+  else els = [...document.querySelectorAll(sel)].filter(vis).slice(0, 1);
+  if (!els.length) return null;
+  const rs = els.map(e => e.getBoundingClientRect());
+  const x = Math.min(...rs.map(r => r.left)), y = Math.min(...rs.map(r => r.top));
+  return {x, y, w: Math.max(...rs.map(r => r.right)) - x, h: Math.max(...rs.map(r => r.bottom)) - y};
+}
+
+(async () => {
+  fs.mkdirSync(OUT, {recursive: true});
+  const only = ONLY ? ONLY.split(",") : null, jsonPath = path.join(OUT, "shots.json");
+  const out = only && fs.existsSync(jsonPath) ? JSON.parse(fs.readFileSync(jsonPath)) : {}, lost = [];
+  const browser = await chromium.launch();
+  const open = async app => {
+    const ctx = await browser.newContext({viewport: {width: 390, height: 844}, deviceScaleFactor: 2, isMobile: true, hasTouch: true, colorScheme: "light",
+      timezoneId: process.env.TZ, geolocation: {latitude: 22.8150, longitude: 89.5535, accuracy: 12}, permissions: ["geolocation"]});
+    const page = await ctx.newPage();
+    page.on("pageerror", e => console.log("page error:", e.message));
+    await page.addInitScript(() => { window.closeAll = () => document.querySelectorAll("dialog[open]").forEach(d => d.close()); });
+    if (app) await page.addInitScript(() => { window.TagTrailApp = {appAlerts: () => "on|Connected|101", refreshAppAlerts() {}, ntfyInstalled: () => false, setAlertFlags() {}, setAppAlerts() {}, version: () => "", setDark() {}, online() {}}; });
+    await page.route(u => u.origin !== new URL(BASE).origin, r => {          // no request leaves this computer
+      const u = r.request().url(); let m = u.match(/x=(\d+)&y=(\d+)&z=(\d+)/), n = m && [m[1], m[2], m[3]];
+      if (!n && (m = u.match(/\/(\d+)\/(\d+)\/(\d+)(@2x)?\.png/))) n = [m[2], m[3], m[1]];
+      return n ? r.fulfill({contentType: "image/svg+xml", body: tile(...n.map(Number))}) : r.abort();
+    });
+    await page.goto(BASE); await page.waitForTimeout(3500);
+    await page.evaluate(code => { (0, eval)(code); }, gar("overview"));       // several dialogs need the garage's data
+    await page.waitForFunction("S.gar && S.gar.data"); await page.waitForTimeout(700);
+    return page;
+  };
+  const take = async (page, id, s) => {
+    await page.setViewportSize({width: 390, height: s.h});
+    await page.evaluate(code => { (0, eval)(code); }, s.go);
+    await page.waitForTimeout(s.wait || 1300);
+    if (s.then) { await page.evaluate(code => { (0, eval)(code); }, s.then); await page.waitForTimeout(500); }
+    if (s.top) { await page.evaluate(sel => { const p = document.querySelector("#panel"), e = document.querySelector(sel); p.scrollTo({top: p.scrollTop + e.getBoundingClientRect().top - p.getBoundingClientRect().top - 64, behavior: "instant"}); }, s.top); await page.waitForTimeout(400); }
+    await page.evaluate(() => { document.activeElement?.blur(); const t = document.querySelector("#toast"); if (t) t.classList.remove("on", "show"); });
+    await page.addStyleTag({content: "#toast{display:none!important}*{caret-color:transparent!important}"});
+    const box = {};
+    for (const [n, sel] of Object.entries(s.box)) {
+      const bs = [];
+      for (const q of [].concat(sel)) for (const one of q.startsWith("text:") ? [q] : q.split(/,(?=#|text:)/)) { const b = await page.evaluate(find, one); if (b) { bs.push(b); if (!Array.isArray(sel)) break; } }
+      if (!bs.length) { lost.push(`${id} ${n}: ${sel}`); continue; }
+      const x = Math.min(...bs.map(b => b.x)), y = Math.min(...bs.map(b => b.y));
+      box[n] = [x, y, Math.max(...bs.map(b => b.x + b.w)) - x, Math.max(...bs.map(b => b.y + b.h)) - y].map(v => Math.round(v));
+      if (box[n][1] < 0 || box[n][1] + box[n][3] > s.h + 2) lost.push(`${id} ${n}: off the picture (${box[n]}), change h or top`);
+    }
+    await page.screenshot({path: path.join(OUT, id + ".jpg"), type: "jpeg", quality: 62});
+    out[id] = {w: 390, h: s.h, box};
+    if (s.after) await page.evaluate(code => { (0, eval)(code); }, s.after);
+  };
+  // three screens at a time; theft mode shows up on every screen, so it is last and alone
+  const jobs = [], last = [];
+  for (const [id, s] of Object.entries(SHOTS)) {
+    if (only && !only.includes(id)) continue;
+    const to = id.startsWith("theft") ? last : jobs;
+    if (s.keep && to.length) to[to.length - 1].push([id, s]); else to.push([[id, s]]);      // keep: goes on from the picture before it
+  }
+  const worker = async queue => {
+    let web = null;
+    for (let job; (job = queue.shift());) for (const [id, s] of job) await take(s.app ? await open(true) : web = web || await open(false), id, s);
+  };
+  await Promise.all([1, 2, 3].map(() => worker(jobs)));
+  await worker(last);
+  await browser.close();
+  fs.writeFileSync(jsonPath, JSON.stringify(out));
+  if (lost.length) { console.error("These numbered things were not found:\n  " + lost.join("\n  ")); process.exit(1); }
+  console.log(Object.keys(out).length + " pictures");
+})();

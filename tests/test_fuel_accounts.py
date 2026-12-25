@@ -190,17 +190,17 @@ class Fuel(Base):
 
     def test_reading_the_old_sheet_notes(self):
         rows = ["Timestamp,Date,Purpose,Cost,Odometer-Total (KM),Note,Uploads,Rate in Taka (Per Liter),Next Servicing Date"]
-        for i, x in enumerate(("8/1/2023,Fuel,1827,10597,Joybangla 14.06,,,", "8/9/2023,Fuel,832,10846,Joybangla 6.4L,,,",
-                               "9/3/2023,Fuel,1909.7,11562,14.69L joybangla,,,", "10/2/2023,Fuel,2300,12513,Joybangla 13.84,,,",
-                               "10/16/2023,Fuel,1060,13000,Joybangla Full-8.16L,,,", "12/6/2023,Anned Fuel,50,13010,1st booster 50 taka,,,",
-                               "9/21/2026,Fuel,1000,48317,Not full,,145,", "5/28/2026,Fuel,3260,45664,M 9L + 14.29,,140,")):
+        for i, x in enumerate(("1/5/2024,Fuel,1300,1000,Pump 10.0,,,", "1/15/2024,Fuel,650,1500,Pump 5L,,,",
+                               "2/1/2024,Fuel,1560,2000,12.0L pump,,,", "3/1/2024,Fuel,2600,2600,Pump 14.5,,,",
+                               "3/15/2024,Fuel,1040,3100,Pump Full-8.0L,,,", "4/6/2024,Anned Fuel,50,3110,1st booster 50 taka,,,",
+                               "9/21/2026,Fuel,1000,9500,Not full,,125,", "5/28/2026,Fuel,2800,9000,M 9L + 14.29,,140,")):
             rows.append(f"{x.split(',')[0]} 18:{i:02d}:07,{x}")
         with db.session() as c:
             garage.import_rows(c, "x.csv", "\n".join(rows).encode())
             got = {e["odo"]: (e["litres"], e["full"], e["no_full"]) for e in garage.list_log(c) if "Fuel" in e["cats"]}
         self.assertEqual({k: v[0] for k, v in got.items()},
-                         {10597: 14.06, 10846: 6.4, 11562: 14.69, 12513: 17.69, 13000: 8.16, 48317: 6.9, 45664: 23.29})
-        self.assertEqual((got[13000][1], got[48317][1:]), (1, (0, True)))
+                         {1000: 10.0, 1500: 5.0, 2000: 12.0, 2600: 20.0, 3100: 8.0, 9500: 8.0, 9000: 20.0})
+        self.assertEqual((got[3100][1], got[9500][1:]), (1, (0, True)))
 
     def press(self, c, days, odo):
         c.execute("INSERT INTO garage_reserve(at, odo, is_on) VALUES (?,?,1)", (int(time.time() - days * 86400), odo))
