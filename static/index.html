@@ -5868,7 +5868,7 @@ function fuelCard(R, sm){
     <ul>${fills.map(e => `<li><span><b>${gDate(e.date)} <i class="ftag ${e.full ? "full" : ""}">${e.full ? "Full tank" : "Part"}</i></b><small>${[e.cost ? tk(e.cost) : "", e.litres ? `${e.litres} L` : "no litres", e.odo ? kmf(e.odo) : "no odometer"].join(" · ").replace(/^ · /, "")}</small></span>
       <span class="fk">${e.kmpl ? `<b>${e.kmpl} km/L</b><small>${kmf(e.km)} ÷ ${e.l} L</small>` : e.approx ? `<b class="ap">~${e.approx} km/L</b><small>${e.gap ? `after ${kmf(e.gap)}` : e.full ? "first full tank" : "approx"}</small>` : `<small>${e.gap ? `after ${kmf(e.gap)}` : "-"}</small>`}</span>
       <button class="btn small" data-fed="${e.id}">Edit</button></li>`).join("")}</ul>
-    <p class="gsmall">Full tank: km since the last full tank ÷ all litres put in since. A part refuel shows the last known mileage (~).${R.kmpl_own ? " You typed your own mileage, so that is used." : full3.length ? " The mileage on the card is always the newest full tank." : " Fill the tank full twice to get the exact mileage."}</p></details>`;
+    <p class="gsmall">Full tank: km since the last full tank ÷ all litres put in since. A part refuel shows the last known mileage (~).${R.kmpl_left && R.kmpl_left !== R.kmpl ? ` The km left are counted with your last 3 full tanks together (${R.kmpl_left} km/L), which comes closer than one tank alone.` : ""}${R.kmpl_own ? " You typed your own mileage, so that is used." : full3.length ? " The mileage on the card is always the newest full tank." : " Fill the tank full twice to get the exact mileage."}</p></details>`;
   if (!R) return `<div class="rcard fcard"><h3 class="gh">${gi("fuel")} Fuel</h3><p class="gsmall">Add your first refuel to see how far you can still ride.</p>${add}</div>`;
   const cell = (v, l) => `<div><b>${v}</b><span>${l}</span></div>`;
   const since = cell(R.used_km != null ? kmf(R.used_km) : "-", `driven since refuel<br>${gDate(R.date)}`);
@@ -6175,7 +6175,7 @@ function openEntry(e, preset){
       const older = (RG?.fills || []).filter(x => x.id !== e?.id && x.odo && x.odo < odo), k = older.findIndex(x => x.full);
       if (F?.checked && +L.value && k >= 0) { const l = older.slice(0, k).reduce((s, x) => s + (x.litres || 0), +L.value), km = odo - older[k].odo;
         bits.push(`${kmf(km)} since the last full tank ÷ ${l.toFixed(1)} L = <b>${(km / l).toFixed(1)} km/L</b>`); }
-      if (+L.value && RG?.kmpl) bits.push(`<b>${+L.value} L</b> runs about <b>${kmf(L.value * RG.kmpl)}</b> at ${RG.kmpl} km/L`);
+      if (+L.value && RG?.kmpl) bits.push(`<b>${+L.value} L</b> runs about <b>${kmf(L.value * RG.kmpl_left)}</b> at ${RG.kmpl_left} km/L`);
       if (run) run.innerHTML = bits.map(x => `<div>${x}</div>`).join(""); };
     { const F = $("#ge-full"); if (F) F.onchange = () => { val.fullSet = true; hint(); }; }
     // as it is typed: how far since the last fill / oil change, and the mileage that gives

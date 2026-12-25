@@ -188,6 +188,20 @@ class Fuel(Base):
             r = self.range(c, 1880)
         self.assertEqual((r["full"], r["kmpl"], r["fills"][0]["km"]), (True, 39.4, 560))
 
+    def test_reading_the_old_sheet_notes(self):
+        rows = ["Timestamp,Date,Purpose,Cost,Odometer-Total (KM),Note,Uploads,Rate in Taka (Per Liter),Next Servicing Date"]
+        for i, x in enumerate(("8/1/2023,Fuel,1827,10597,Joybangla 14.06,,,", "8/9/2023,Fuel,832,10846,Joybangla 6.4L,,,",
+                               "9/3/2023,Fuel,1909.7,11562,14.69L joybangla,,,", "10/2/2023,Fuel,2300,12513,Joybangla 13.84,,,",
+                               "10/16/2023,Fuel,1060,13000,Joybangla Full-8.16L,,,", "12/6/2023,Anned Fuel,50,13010,1st booster 50 taka,,,",
+                               "9/21/2026,Fuel,1000,48317,Not full,,145,", "5/28/2026,Fuel,3260,45664,M 9L + 14.29,,140,")):
+            rows.append(f"{x.split(',')[0]} 18:{i:02d}:07,{x}")
+        with db.session() as c:
+            garage.import_rows(c, "x.csv", "\n".join(rows).encode())
+            got = {e["odo"]: (e["litres"], e["full"], e["no_full"]) for e in garage.list_log(c) if "Fuel" in e["cats"]}
+        self.assertEqual({k: v[0] for k, v in got.items()},
+                         {10597: 14.06, 10846: 6.4, 11562: 14.69, 12513: 17.69, 13000: 8.16, 48317: 6.9, 45664: 23.29})
+        self.assertEqual((got[13000][1], got[48317][1:]), (1, (0, True)))
+
     def test_a_wrong_full_mark_is_not_believed(self):
         with db.session() as c:
             for days, odo in ((40, 1000), (30, 1560), (20, 2120)):
