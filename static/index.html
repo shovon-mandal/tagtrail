@@ -431,6 +431,14 @@ input.tgl::after{content:"";position:absolute;top:3px;left:3px;width:20px;height
 input.tgl:checked{background:var(--river)} input.tgl:checked::after{left:21px}
 
 /* ---------- Garage ---------- */
+.fcard{border-color:color-mix(in srgb,var(--fc,var(--river)) 35%,var(--line))} .fcard .gsmall{margin:6px 0 10px}
+.ftop{display:flex;align-items:center;justify-content:space-between;gap:8px} .ftop .gh{margin:0!important}
+.fst{flex:none;font-size:12.5px;font-weight:700;border-radius:99px;padding:4px 11px;color:var(--fc);background:color-mix(in srgb,var(--fc) 14%,transparent)}
+.fbig{display:flex;align-items:baseline;gap:8px;margin:8px 0} .fbig b{font-family:var(--display);font-size:36px;line-height:1;color:var(--fc);font-variant-numeric:tabular-nums} .fbig span{font-size:14px;color:var(--ink-2);font-weight:600}
+.fbar{height:12px;border-radius:99px;background:var(--mist);overflow:hidden} .fbar i{display:block;height:100%;border-radius:99px;background:var(--fc)}
+.fcells{display:grid;grid-template-columns:repeat(auto-fit,minmax(88px,1fr));gap:10px;margin:0 0 12px;padding-top:10px;border-top:1px solid var(--line)}
+.fcells b{display:block;font-family:var(--display);font-size:17px;font-variant-numeric:tabular-nums} .fcells b i{font-style:normal;font-size:12px;color:var(--ink-2)} .fcells span{font-size:11.5px;line-height:1.35;color:var(--ink-2);display:block}
+.fcard .btn{display:inline-flex;align-items:center;gap:6px}
 .gseg{margin:0 0 12px} .gseg button{font-size:12.5px;position:relative}
 .gdot{font-style:normal;background:var(--signal);color:#fff;border-radius:999px;padding:0 5px;font-size:10.5px;margin-left:2px}
 .gh{display:flex;align-items:center;gap:7px;font-size:15px;margin:0 0 8px;font-family:var(--display)} .gh svg{width:18px;height:18px;color:var(--river)}
@@ -4397,7 +4405,7 @@ function renderSettings(){
         <label class="meta row" style="gap:6px;margin-top:8px"><input type="radio" name="myphone" data-myphone="${esc(d.id)}" ${s.my_phone === d.id ? "checked" : ""}> This is my phone (distances are measured from it)</label>
         <div class="row" style="justify-content:space-between;margin-top:6px"><span class="meta">${d.n_points} reports saved${d.last_error ? ` · <b style="color:var(--signal)" title="${esc(d.last_error)}">error</b>` : ""}</span><span class="row" style="gap:6px"><button class="btn small" data-archive="${esc(d.id)}">Archive</button><button class="btn small danger" data-remove="${esc(d.id)}">Remove</button></span></div></li>`).join("") || `<li class="empty">No tags yet.</li>`}</ul>
     <p class="note" style="margin:6px 0 0"><b>Hide</b> only takes a tag off the map and tag list; it is still tracked and still sends alerts. <b>Archive</b> hides a tag you are not using, with its alerts, and stops checking it; its history is kept and you can bring it back. <b>Remove</b> also deletes its history.</p>
-    <div class="row" style="margin:10px 0 12px;flex-wrap:wrap"><button class="btn small" id="s-refresh">Check Google for new tags</button><span class="note" id="s-refreshres"></span></div>
+    <div class="row" style="margin:10px 0 12px;flex-wrap:wrap"><button class="btn small" id="s-refresh">Check Google for new tags</button><button class="btn small" id="s-accounts">Google accounts</button><span class="note" id="s-refreshres"></span></div>
     <div id="s-removed"></div>
   </section>
 
@@ -4568,6 +4576,7 @@ function renderSettings(){
     if (S.selected === d.id) { S.selected = S.devices.find(x => !x.hidden)?.id || null; if (S.selected) S.visible.add(S.selected); }
     renderTags(); renderSettings(); loadTracks(true);
   });
+  $("#s-accounts").onclick = openAccounts;
   $("#s-refresh").onclick = async () => {
     const btn = $("#s-refresh"), res = $("#s-refreshres");
     btn.disabled = true;
@@ -4894,7 +4903,7 @@ function renderDevices(){
         ${gps ? `<button data-act="cmd" data-id="${esc(d.id)}">${ui("sim")}Command</button>` : `<button data-act="share" data-id="${esc(d.id)}">${ui("share")}Share</button>`}
       </div></li>`;
   }
-  h += `</ul><div class="addrow"><button class="btn" id="dv-manage">${t("Add / manage devices")}</button><button class="btn" id="dv-refresh">Refresh all</button></div>
+  h += `</ul><div class="addrow"><button class="btn" id="dv-manage">${t("Add / manage devices")}</button><button class="btn" id="dv-accounts">Google accounts</button><button class="btn" id="dv-refresh">Refresh all</button></div>
     ${S.devices.some(d => d.hidden) ? `<p class="note">${S.devices.filter(d => d.hidden).length} hidden device(s) - show them in Settings.</p>` : ""}`;
   pane.innerHTML = h;
   const dq = $("#dq"); if (dq) dq.oninput = () => { S.devQuery = dq.value; const pos = dq.selectionStart; renderDevices(); const n = $("#dq"); n.focus(); n.setSelectionRange(pos, pos); };
@@ -4915,6 +4924,7 @@ function renderDevices(){
     if (act === "share") openShare(d);
   });
   $("#dv-manage").onclick = () => openSettings("Devices");
+  $("#dv-accounts").onclick = openAccounts;
   $("#dv-refresh").onclick = () => $("#refresh").click();
   if (S.settings.show_address !== "0")
     pane.querySelectorAll("[data-addr]").forEach(async el => {
@@ -4923,6 +4933,70 @@ function renderDevices(){
       const a = await lookupAddr({lat, lon});
       if (a && el.isConnected) el.textContent = a;
     });
+}
+
+/* ======================================================================
+   Google accounts: the tags of more than one Google account in one TagTrail.
+   The login itself is made on a PC (login-tool), because Google wants a real Chrome window.
+   ====================================================================== */
+async function openAccounts(){
+  const dlg = $("#dlg"); dlg.classList.remove("daydlg");
+  let list;
+  try { list = await api("/api/accounts"); } catch(e) { toast(e.message); return; }
+  let login = null;
+  const state = a => a.error ? `<b style="color:var(--signal)">${esc(a.error)}</b>` : a.last_run ? `Last check ${ago(a.last_run)}` : "Starting, this takes about a minute";
+  const draw = () => {
+    dlg.innerHTML = `<div class="dlg-h"><h2>Google accounts</h2><button class="close" id="ac-x" aria-label="Close">&times;</button></div>
+      <div class="dlg-b">
+        <ul class="list">${list.map(a => `<li><div class="row" style="justify-content:space-between;gap:10px;align-items:flex-start">
+          <span style="min-width:0"><b>${esc(a.label || a.email || "Main account")}</b>${a.main ? ` <span class="kindchip tag" style="--c:var(--river)">MAIN</span>` : ""}
+            ${a.label ? `<br><span class="meta">${esc(a.email)}</span>` : ""}<br><span class="meta">${a.tags.length ? esc(a.tags.join(", ")) : "No tags yet"}</span><br><span class="meta">${state(a)}</span></span>
+          ${a.main ? "" : `<button class="btn small danger" data-acdel="${esc(a.id)}">Remove</button>`}</div></li>`).join("")}</ul>
+        <h3 style="margin:18px 0 6px">Add account</h3>
+        <p class="note" style="margin:0 0 8px"><b>1.</b> On a PC with Google Chrome, download the login tool, unzip it and open <b>start-login</b>. Sign in with the other account. It makes a login file.</p>
+        <a class="btn small" href="/api/accounts/login-tool" download="tagtrail-login.zip">Download login tool</a>
+        <p class="note" style="margin:12px 0 8px"><b>2.</b> Choose that login file here.</p>
+        <label class="btn small" style="display:inline-block"><span id="ac-fn">Choose login file</span><input type="file" id="ac-file" accept=".json,application/json" style="display:none"></label>
+        <input type="text" id="ac-label" maxlength="40" placeholder="Name for this account (optional)" aria-label="Name for this account" style="width:100%;margin-top:10px;height:42px;border:1px solid var(--line);border-radius:var(--r-sm);padding:0 12px;background:var(--surface)">
+        <label class="meta row" style="gap:8px;margin:10px 0;align-items:flex-start"><input type="checkbox" id="ac-ok" style="flex:none;margin-top:2px"> <span>This is my account, or its owner signed in and agrees that I see its tags.</span></label>
+        <button class="btn primary" id="ac-add" disabled>Add account</button>
+        <p class="note">The file opens that whole Google account. It is kept on your board only. Delete it from the PC after adding.</p>
+      </div>`;
+    $("#ac-x").onclick = () => dlg.close();
+    const ready = () => { $("#ac-add").disabled = !(login && $("#ac-ok").checked); };
+    $("#ac-ok").onchange = ready;
+    $("#ac-file").onchange = async e => {
+      const f = e.target.files[0]; if (!f) return;
+      try { login = f.size < 200000 ? JSON.parse(await f.text()) : null; } catch(err) { login = null; }
+      $("#ac-fn").textContent = login ? (login.username || f.name) : "Choose login file";
+      if (!login) toast("This is not a login file.");
+      ready();
+    };
+    $("#ac-add").onclick = async () => {
+      $("#ac-add").disabled = true;
+      try {
+        list = (await api("/api/accounts", {method:"POST", body:{login, label: $("#ac-label").value, consent: true}})).accounts;
+        login = null; draw(); toast("Account added. Its tags appear in a minute or two.", 5000); watch();
+      } catch(e) { toast(e.message, 6000); ready(); }
+    };
+    dlg.querySelectorAll("[data-acdel]").forEach(b => b.onclick = async () => {
+      const a = list.find(x => x.id === b.dataset.acdel);
+      if (!await ask(`Remove ${a.label || a.email}? Its login is deleted from the board and its tags move to the archive with their history.`, "Remove")) return;
+      try { const r = await api(`/api/accounts/${encodeURIComponent(a.id)}`, {method:"DELETE"}); S.devices = r.devices; renderTags(); renderDevices(); toast("Account removed"); }
+      catch(e) { toast(e.message); }
+      openAccounts();
+    });
+  };
+  const watch = async () => {              // until the new account's first answer
+    for (let i = 0; i < 40 && dlg.open && $("#ac-x"); i++) {
+      await new Promise(r => setTimeout(r, 5000));
+      if (login || !dlg.open || !$("#ac-x") || $("#ac-label").value) return;
+      try { list = await api("/api/accounts"); } catch(e) { continue; }
+      draw();
+      if (list.every(a => a.last_run || a.error)) { S.devices = await api("/api/devices"); renderTags(); renderDevices(); return; }
+    }
+  };
+  draw(); if (!dlg.open) dlg.showModal();
 }
 
 /* ======================================================================
@@ -5697,9 +5771,11 @@ const SERVICE_CATS = ["Servicing", "JoyRide Card-Service", "Hero - Servicing Cen
 const catChip = c => `<span class="gcat" style="--cc:${CAT_COLOR[c] || "#64748b"}">${esc(c === "Paid - Hero - Servicing Center" ? "Hero (paid)" : c === "Hero - Servicing Center" ? "Hero (free)" : c === "JoyRide Card-Service" ? "JoyRide" : c)}</span>`;
 
 async function loadGarage(force){
-  if (S.gar?.data && !force) return S.gar.data;
+  // km since the last refuel changes while riding: anything older than a minute is asked again
+  if (S.gar?.data && !force && Date.now() - (S.gar.at || 0) < 60000) return S.gar.data;
   S.gar = S.gar || {};
   S.gar.data = await api("/api/garage");
+  S.gar.at = Date.now();
   return S.gar.data;
 }
 async function renderGarage(force){
@@ -5718,6 +5794,32 @@ async function renderGarage(force){
   if (S.gar.view === "papers") S.gar.view = "overview";
   $("#g-add").onclick = () => S.gar.view === "service" ? openRule() : S.gar.view === "files" ? pickFiles({}) : openEntry();
   ({overview: gOverview, log: gLog, service: gService, files: gFiles}[S.gar.view] || gOverview)(G);
+}
+
+/* ---------- next refuel: km driven since the last one, km still to go (garage.fuel_range) ---------- */
+function fuelCard(R){
+  const add = `<button class="btn small primary" id="g-fuel">${gi("fuel")} Add refuel</button>`;
+  if (!R) return `<div class="rcard fcard"><h3 class="gh">${gi("fuel")} Next refuel</h3><p class="gsmall">Add your first refuel to see how far you can still ride.</p>${add}</div>`;
+  const cell = (v, l) => `<div><b>${v}</b><span>${l}</span></div>`;
+  const since = cell(R.used_km != null ? kmf(R.used_km) : "-", `driven since refuel<br>${gDate(R.date)}`);
+  const mil = cell(R.kmpl ? `${R.kmpl} <i>km/L</i>` : "-", "mileage,<br>last few refuels");
+  if (R.left_km == null) {
+    const why = {mileage: "Needs two refuels with the odometer and litres written down.",
+                 litres: "Write the litres (or the price per litre) of the last refuel.",
+                 odometer: "Write the odometer reading to see the km left."}[R.need] || "";
+    return `<div class="rcard fcard"><h3 class="gh">${gi("fuel")} Next refuel</h3><p class="gsmall">${why}</p><div class="fcells">${since}${mil}</div>${add}</div>`;
+  }
+  const [word, col] = {ok: ["Enough fuel", "#16a34a"], soon: ["Refuel soon", "#e08a00"], due: ["Refuel now", "var(--signal)"]}[R.status];
+  const over = R.left_km < 0;
+  const when = [R.next_odo != null ? `at about ${kmf(R.next_odo)}` : "", R.next_date ? `around ${gDate(R.next_date)}` : ""].filter(Boolean).join(", ");
+  return `<div class="rcard fcard" style="--fc:${col}">
+    <div class="ftop"><h3 class="gh">${gi("fuel")} Next refuel</h3><span class="fst">${word}</span></div>
+    <div class="fbig"><b>${kmf(Math.abs(R.left_km))}</b><span>${over ? "past the usual refuel point" : "left to ride"}</span></div>
+    <div class="fbar" role="img" aria-label="${R.pct}% of this refuel left"><i style="width:${R.pct}%"></i></div>
+    <p class="gsmall">${over ? "Refuel as soon as you can." : when ? `Refuel ${when}.` : ""}</p>
+    <div class="fcells">${since}${mil}${cell(`${R.left_l} <i>L</i>`, `left of this refuel<br>(about ${kmf(R.total_km)})`)}</div>
+    ${R.has_gps ? "" : `<p class="gsmall">No GPS tracker: update the odometer to keep this current.</p>`}
+    ${add}</div>`;
 }
 
 /* ---------- overview ---------- */
@@ -5740,6 +5842,7 @@ function gOverview(G){
   const oilDue = oilRule && sm.due.find(x => x.type === "service" && x.id === oilRule.id);
   const oilPct = oil.km_since != null && oilRule?.every_km ? Math.min(100, Math.round(100 * oil.km_since / oilRule.every_km)) : null;
   box.innerHTML = `
+    ${fuelCard(F.range)}
     ${due.length ? `<div class="rcard"><h3 class="gh">${gi("wrench")} Needs attention</h3><ul class="nlist gl">${due.map(dueRow).join("")}</ul></div>` : `<div class="rcard gok">${gi("star")} Nothing is due. Oil, service and papers are all fine.</div>`}
     <div class="row gquick gadd"><button class="btn" data-qadd="Fuel">${gi("fuel")} Fuel</button><button class="btn" data-qadd="Engine Oil">${gi("oil")} Oil</button>
       <button class="btn" data-qadd="Servicing">${gi("wrench")} Service</button><button class="btn" data-qadd="">${gi("plus")} Other</button></div>
@@ -5763,6 +5866,7 @@ function gOverview(G){
     <div class="row gquick"><button class="btn small" id="g-imp">${gi("upload")} Import</button><button class="btn small" id="g-xlsx">${gi("download")} Excel</button><button class="btn small" id="g-csv">${gi("download")} CSV</button></div>`;
   box.querySelectorAll("[data-qadd]").forEach(b => b.onclick = () => openEntry(null, b.dataset.qadd));
   box.querySelectorAll("[data-kact]").forEach(t => t.onclick = () => t.dataset.kact === "odo" ? openOdo() : openEntry(null, t.dataset.kact));
+  const fa = $("#g-fuel"); if (fa) fa.onclick = () => openEntry(null, "Fuel");
   $("#g-oilint").onclick = ev => { ev.stopPropagation(); openRule(G.rules.find(r => r.match === "Engine Oil")); };
   $("#g-imp").onclick = importGarage;
   $("#g-xlsx").onclick = () => location.href = "/api/garage/export?format=xlsx";
@@ -6792,9 +6896,12 @@ async function poll(first){
     refreshPage();
   }
   S.newest = st.newest_received;
-  if (!first && st.unseen_alerts > S.unseen) {
+  // last_alert also moves for a muted alert: it is listed, but not counted or announced
+  const newAlert = !first && st.last_alert !== S.lastAlert;
+  S.lastAlert = st.last_alert;
+  if (!first && (newAlert || st.unseen_alerts > S.unseen)) {
     await loadAlerts();
-    const fresh = S.alerts.filter(a => !a.seen).slice(0, st.unseen_alerts - S.unseen);
+    const fresh = S.alerts.filter(a => !a.seen).slice(0, Math.max(0, st.unseen_alerts - S.unseen));
     if ("Notification" in window && Notification.permission === "granted")
       // the same switches as on the phone, and nothing that is already old news
       fresh.filter(a => alertRings(a) && Date.now() / 1000 - a.ts < 1800).forEach(a => new Notification((AL[a.event] || [])[1] || "TagTrail", {body: a.message, silent: true, tag: `tt-${a.id}`}));
@@ -6811,7 +6918,7 @@ function refreshPage(){
 }
 
 /* ---------- refresh ring: shows the REAL time left until the next check ---------- */
-const REFRESH_MS = 10000;
+const REFRESH_MS = 10000, HIDDEN_MS = 60000;           // out of sight: once a minute is enough
 let nextPollAt = Date.now() + REFRESH_MS, pollTimer = null;
 async function tick(first){
   $("#refresh").classList.add("busy");                 // blue while the check is running
@@ -6819,15 +6926,28 @@ async function tick(first){
   finally {
     $("#refresh").classList.remove("busy");
     clearTimeout(pollTimer);
-    nextPollAt = Date.now() + REFRESH_MS;               // next check starts 10 s after this one ended
-    pollTimer = setTimeout(() => tick(false), REFRESH_MS);
+    const wait = document.hidden ? HIDDEN_MS : REFRESH_MS;
+    nextPollAt = Date.now() + wait;                     // next check starts 10 s after this one ended
+    pollTimer = setTimeout(() => tick(false), wait);
   }
 }
+/* back on screen: check at once instead of showing old numbers; the ring only runs while visible */
+let ringTimer = null;
+document.addEventListener("visibilitychange", () => {
+  clearTimeout(ringTimer);
+  if (document.hidden) return;
+  drawRing();
+  if ($("#refresh").classList.contains("busy")) return;
+  clearTimeout(pollTimer); tick(false);
+  if ($("#panel").dataset.tab === "garage" && !document.querySelector("dialog[open]")
+      && !document.activeElement?.matches("input,textarea,select")) renderGarage();
+});
 function drawRing(){
+  if (document.hidden) return;
   const left = Math.max(0, nextPollAt - Date.now());
   $("#refresh .bar").style.strokeDashoffset = (106.8 * left / REFRESH_MS).toFixed(2);
   $("#refresh .num").textContent = Math.ceil(left / 1000);
-  requestAnimationFrame(drawRing);
+  ringTimer = setTimeout(drawRing, 250);                // 4 times a second, not 60: easier on the phone's battery
 }
 $("#refresh").onclick = async () => {
   clearTimeout(pollTimer);
@@ -6848,6 +6968,7 @@ $("#refresh").onclick = async () => {
    dialog is open, so nothing being typed is lost. */
 let runningVersion = null;
 async function checkVersion(){
+  if (document.hidden) return;
   try {
     const v = await api("/api/version");
     const first = !S.version;
@@ -6874,7 +6995,7 @@ setInterval(checkVersion, 60000);
   try { await loadAll(); hideSplash(); } catch(e) { hideSplash(); $("#tab-trail").innerHTML = `<div class="empty">${t("Could not load data: {0}. Is server.py running?", esc(e.message))}</div>`; }
   await tick(true);
   syncSound(); appAlertsOnce();
-  requestAnimationFrame(drawRing);
+  drawRing();
   try { if (localStorage.getItem("tt_myloc") !== "0") startMyLocation(); } catch(e) { startMyLocation(); }
   checkVersion();
   // opened from a notification (tagtrail://alerts deep link) -> show the Alerts page

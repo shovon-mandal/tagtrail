@@ -586,28 +586,32 @@ FAIL_MIN_S = 3600     # ... and for this long, unless it is a login problem only
 FAIL_LIMIT = 6        # this many failed checks in a row (about two rounds) -> tell the owner
 
 
-def record_check(c, ok, why="", device_id=""):
+def record_check(c, ok, why="", device_id="", account=""):
     """Count failed checks in a row. When Google stops answering for every tag (expired login,
     no internet, a broken listener), send one alert; send another when it works again.
     One broken tag alone is shown on that tag, not reported as a TagTrail problem."""
     st = db.get_status(c)
-    fails = 0 if ok else int(st.get("fail_streak", "0") or 0) + 1
-    tags = set() if ok else set(filter(None, st.get("fail_tags", "").split(","))) | {device_id}
-    since = 0 if ok else int(float(st.get("fail_since") or 0)) or int(time.time())
-    db.set_status(c, fail_streak=fails, fail_tags=",".join(sorted(tags)), fail_since=since)
+    x = f":{account}" if account else ""          # each Google account is counted by itself
+    fails = 0 if ok else int(st.get("fail_streak" + x, "0") or 0) + 1
+    tags = set() if ok else set(filter(None, st.get("fail_tags" + x, "").split(","))) | {device_id}
+    since = 0 if ok else int(float(st.get("fail_since" + x) or 0)) or int(time.time())
+    db.set_status(c, **{"fail_streak" + x: fails, "fail_tags" + x: ",".join(sorted(tags)), "fail_since" + x: since})
     login = any(k in why.lower() for k in ("auth", "token", "401", "403", "login", "credential", "grant"))
     if not login and time.time() - since < FAIL_MIN_S:
         return                       # Google skips answers now and then; it comes back by itself
-    tracked = c.execute("SELECT COUNT(*) FROM devices WHERE removed=0 AND archived=0").fetchone()[0]
-    if not ok and fails >= FAIL_LIMIT and st.get("fail_alerted") != "1" and (len(tags) >= 2 or tracked <= 1):
-        db.set_status(c, fail_alerted="1")
-        hint = ("The Google login may have expired: log in again on the PC and copy the new secrets.json to the board."
+    tracked = c.execute("SELECT COUNT(*) FROM devices WHERE removed=0 AND archived=0 AND account=?", (account,)).fetchone()[0]
+    row = c.execute("SELECT email, label FROM accounts WHERE id=?", (account,)).fetchone() if account else None
+    whose = f" for {row['label'] or row['email']}" if row else ""
+    if not ok and fails >= FAIL_LIMIT and st.get("fail_alerted" + x) != "1" and (len(tags) >= 2 or tracked <= 1):
+        db.set_status(c, **{"fail_alerted" + x: "1"})
+        hint = ("The Google login may have expired: make a new login file and add it in Devices > Google accounts."
+                if login and account else "The Google login may have expired: log in again on the PC and copy the new secrets.json to the board."
                 if login
                 else "Check the board's internet. If it stays like this, open the System page.")
-        events.emit(c, "*", None, "system", int(time.time()), f"TagTrail cannot get locations from Google ({why[:120]}). {hint}")
-    elif ok and st.get("fail_alerted") == "1":
-        db.set_status(c, fail_alerted="0")
-        events.emit(c, "*", None, "sysinfo", int(time.time()), "TagTrail is getting locations from Google again.")
+        events.emit(c, "*", None, "system", int(time.time()), f"TagTrail cannot get locations from Google{whose} ({why[:120]}). {hint}")
+    elif ok and st.get("fail_alerted" + x) == "1":
+        db.set_status(c, **{"fail_alerted" + x: "0"})
+        events.emit(c, "*", None, "sysinfo", int(time.time()), f"TagTrail is getting locations from Google again{whose}.")
 
 
 def offline_check(c):
@@ -616,8 +620,8 @@ def offline_check(c):
     gap = time.time() - last
     if last and gap > 10 * 60:
         since = analysis.ampm(last)
-        # a short power cut or update is only noted; hours without tracking are worth a notification
-        events.emit(c, "*", None, "system" if gap > 3 * 3600 else "sysinfo", int(time.time()),
+        # it is over by the time this can be told, so it is only noted in the Alerts tab
+        events.emit(c, "*", None, "sysinfo", int(time.time()),
                     f"TagTrail was offline for {_fmt_dur(gap / 60)} (since {since}). Probably a power or internet cut. Tracking is back on.")
     db.set_status(c, alive=int(time.time()), started=int(time.time()))
 

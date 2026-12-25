@@ -24,6 +24,7 @@ import threading
 import time
 import traceback
 
+import accounts
 import db
 import events
 import features
@@ -39,6 +40,22 @@ NOANSWER_RESTART = 4         # this many "no answer" checks in a row (across 2+ 
                              # listener is dead (typical after a power cut: the board booted before
                              # the internet was back). Restart the process to get a fresh one.
 SELF_RESTART_GAP_S = 20 * 60 # but not more often than this
+ACCOUNT = ""                 # "" = the main Google account; else this process serves that extra one (accounts.py)
+SEEN = {"locate_req": 0.0, "refresh_req": 0.0}     # extra account: the last request from the page already handled
+
+
+def own(key):
+    """Status key of this account, so two accounts never count each other's failures."""
+    return f"{key}:{ACCOUNT}" if ACCOUNT else key
+
+
+def asked(st, req):
+    """Extra account: was this asked on the page since we last looked?"""
+    at = float(st.get(req) or 0)
+    if at <= SEEN[req]:
+        return False
+    SEEN[req] = at
+    return True
 
 
 def load_gfmt():
@@ -46,6 +63,9 @@ def load_gfmt():
         sys.exit(f"GoogleFindMyTools not found at {GFMT_DIR}\n"
                  "Run: git clone https://github.com/leonboe1/GoogleFindMyTools")
     sys.path.insert(0, GFMT_DIR)
+    if ACCOUNT:                  # this account's login instead of the library's own secrets.json
+        import Auth.token_cache as token_cache
+        token_cache._get_secrets_file = lambda: accounts.path(ACCOUNT)
     patch_chrome()
     patch_fcm()
 
@@ -305,6 +325,9 @@ def run_commands(st):
         return
     action, _, cid = cmd.partition(":")
     with db.session() as c:
+        row = c.execute("SELECT account FROM devices WHERE id=?", (cid,)).fetchone()
+        if row and row["account"] != ACCOUNT:
+            return                       # a tag of another Google account: its own collector does it
         db.set_status(c, sound_cmd="")
     try:
         CLIENT.play_sound(cid, action == "start")
@@ -323,6 +346,8 @@ def refresh_requested():
     with db.session() as c:
         st = db.get_status(c)
     run_commands(st)
+    if ACCOUNT:                  # the main collector handles the restart and takes us along
+        return float(st.get("refresh_req") or 0) > SEEN["refresh_req"]
     with db.session() as c:
         if st.get("restart_collector") == "1" and os.name != "nt":
             db.set_status(c, restart_collector="0")
@@ -345,13 +370,15 @@ def wait_until_due(next_due):
             return
         now = time.time()
         with db.session() as c:
-            if db.get_status(c).get("locate_now") == "1":
-                db.set_status(c, locate_now="0")
+            st = db.get_status(c)
+            if asked(st, "locate_req") if ACCOUNT else st.get("locate_now") == "1":
+                if not ACCOUNT:
+                    db.set_status(c, locate_now="0")
                 for k in next_due:
                     next_due[k] = 0
                 print("[collector] check now requested from the web page")
                 return
-            if now - last_beat >= 20:
+            if now - last_beat >= 20 and not ACCOUNT:
                 db.set_status(c, alive=int(now))
                 last_beat = now
         if not next_due or min(next_due.values()) <= now:
@@ -363,29 +390,49 @@ def refresh_devices(client, devices):
     """Re-read the tag list from Google. Always clears the refresh flag, so a
     failed refresh can never block tracking; the result is shown in the web UI."""
     known = {cid for _, cid in devices}
+    if ACCOUNT:
+        with db.session() as c:
+            asked(db.get_status(c), "refresh_req")
     try:
         fresh = client.list_devices()
     except Exception as e:
         traceback.print_exc()
         with db.session() as c:
+            if ACCOUNT:
+                accounts.note(c, ACCOUNT, error=login_words(e))
+                return devices
             db.set_status(c, refresh_devices="0",
                           refresh_result=f"error: {e}", refresh_at=int(time.time()))
         return devices
     if not fresh:
         fresh = devices
-    added = [n for n, cid in fresh if cid not in known]
     with db.session() as c:
+        fresh = accounts.mine(c, ACCOUNT, fresh)
+        added = [n for n, cid in fresh if cid not in known]
         for name, cid in fresh:
-            db.upsert_device(c, cid, name)
+            db.upsert_device(c, cid, name, account=ACCOUNT)
+        if ACCOUNT:
+            accounts.note(c, ACCOUNT, error="", ran=True)
+            return fresh
         db.set_status(c, refresh_devices="0", refresh_at=int(time.time()),
                       refresh_result=f"{len(fresh)} tag(s)" + (f", new: {', '.join(added)}" if added else ", no new tags"))
     print(f"[collector] tag list refreshed: {len(fresh)} tag(s)" + (f", new: {', '.join(added)}" if added else ""))
     return fresh
 
 
+def login_words(e):
+    """A short reason for the page. A refused login shows up in the library as odd errors."""
+    s = str(e) or e.__class__.__name__
+    if isinstance(e, KeyError) and "Auth" in s or isinstance(e, EOFError):
+        return "Google did not accept this login any more. Make a new login file and add it again."
+    return s
+
+
 def wait_for_internet(max_s=600):
     """After a power cut the board is often up before the router. Google's push listener
     started without internet may never recover, so wait (up to 10 min) for Google first."""
+    if os.environ.get("TAGTRAIL_SKIP_NET_WAIT"):      # tests
+        return True
     import socket
     start = time.time()
     while time.time() - start < max_s:
@@ -402,16 +449,16 @@ def check_listener(c, result, cid):
     """Restart the collector when Google's answers stop arriving for every tag."""
     st = db.get_status(c)
     if result != "noanswer":
-        db.set_status(c, noanswer_streak=0, noanswer_tags="")
+        db.set_status(c, **{own("noanswer_streak"): 0, own("noanswer_tags"): ""})
         return
-    streak = int(st.get("noanswer_streak", "0") or 0) + 1
-    tags = set(filter(None, st.get("noanswer_tags", "").split(","))) | {cid}
-    db.set_status(c, noanswer_streak=streak, noanswer_tags=",".join(sorted(tags)))
-    tracked = c.execute("SELECT COUNT(*) FROM devices WHERE removed=0 AND archived=0").fetchone()[0]
-    last = int(st.get("self_restart_at", "0") or 0)
+    streak = int(st.get(own("noanswer_streak"), "0") or 0) + 1
+    tags = set(filter(None, st.get(own("noanswer_tags"), "").split(","))) | {cid}
+    db.set_status(c, **{own("noanswer_streak"): streak, own("noanswer_tags"): ",".join(sorted(tags))})
+    tracked = c.execute("SELECT COUNT(*) FROM devices WHERE removed=0 AND archived=0 AND account=?", (ACCOUNT,)).fetchone()[0]
+    last = int(st.get(own("self_restart_at"), "0") or 0)
     if streak >= NOANSWER_RESTART and (len(tags) >= 2 or tracked <= 1) and time.time() - last > SELF_RESTART_GAP_S:
-        db.set_status(c, self_restart_at=int(time.time()), noanswer_streak=0, noanswer_tags="",
-                      last_error=f"{time.strftime('%Y-%m-%d %H:%M')} Google stopped answering; restarted the listener automatically")
+        db.set_status(c, **{own("self_restart_at"): int(time.time()), own("noanswer_streak"): 0, own("noanswer_tags"): "",
+                            own("last_error"): f"{time.strftime('%Y-%m-%d %H:%M')} Google stopped answering; restarted the listener automatically"})
         print("[collector] no answers from Google for every tag: restarting to get a fresh push listener")
         c.commit()
         os._exit(75)   # systemd (Restart=always) starts us again
@@ -446,19 +493,24 @@ def run_round(client, devices):
             pts = []
             print(f"[collector]   {name}: {err}")
         with db.session() as c:
-            db.upsert_device(c, cid, name)
+            db.upsert_device(c, cid, name, account=ACCOUNT)
             new = db.insert_points(c, cid, pts)
             if result.startswith("ok"):
                 result += f" {len(new)}"
             db.set_device_check(c, cid, err, result)
-            features.record_check(c, result.startswith("ok"), err or ("no answer from Google" if result == "noanswer" else ""), cid)
+            features.record_check(c, result.startswith("ok"), err or ("no answer from Google" if result == "noanswer" else ""), cid, ACCOUNT)
             check_listener(c, result, cid)
             dev_name = c.execute("SELECT name FROM devices WHERE id=?", (cid,)).fetchone()["name"]
             events.handle_new_points(c, cid, dev_name, new)
-            db.set_status(c, last_run=int(time.time()), mode="live")   # heartbeat for the web page
+            if ACCOUNT:
+                accounts.note(c, ACCOUNT, error="" if result.startswith("ok") else None, ran=True)
+            else:
+                db.set_status(c, last_run=int(time.time()), mode="live")   # heartbeat for the web page
         print(f"[collector]   {len(pts)} reports, {len(new)} new")
         total_new += len(new)
         done.append(cid)
+    if ACCOUNT:
+        return done
     with db.session() as c:
         pruned = db.prune(c)
         db.set_status(c, last_run=int(time.time()), last_new=total_new, last_error="", mode="live")
@@ -508,16 +560,78 @@ def start_gps_thread():
     return stop
 
 
+def account_main(acc):
+    """The collector of one extra Google account: only its tags, nothing else. The main collector
+    does everything that is not per account (GPS, summaries, garage, backups)."""
+    global ACCOUNT, CLIENT
+    import builtins
+    ACCOUNT = acc
+
+    def follow_parent():         # the pipe closes when the main collector ends or restarts
+        while os.read(0, 1024):
+            pass
+        os._exit(0)
+    threading.Thread(target=follow_parent, daemon=True).start()
+
+    def no_browser(*_):          # the library asks before it opens Chrome to sign in: not on the board
+        raise EOFError("login needed")
+    builtins.input = no_browser
+    with db.session() as c:
+        st = db.get_status(c)
+    asked(st, "refresh_req"), asked(st, "locate_req")
+    wait_for_internet()
+    try:
+        client = CLIENT = FindHubClient()
+        devices = client.list_devices()
+    except (Exception, SystemExit) as e:
+        traceback.print_exc()
+        with db.session() as c:
+            accounts.note(c, acc, error=login_words(e))
+        sys.exit(1)
+    with db.session() as c:
+        devices = accounts.mine(c, acc, devices)
+        for name, cid in devices:
+            db.upsert_device(c, cid, name, account=acc)
+        accounts.note(c, acc, error="", ran=True)
+    print(f"[collector] account {acc}: tracking {len(devices)} tag(s)")
+    last_refresh, next_due = time.time(), {cid: 0 for _, cid in devices}
+    while True:
+        try:
+            if refresh_requested() or time.time() - last_refresh > DEVICE_REFRESH_S:
+                devices = refresh_devices(client, devices)
+                last_refresh = time.time()
+            due = [(n, cid) for n, cid in devices if next_due.get(cid, 0) <= time.time()]
+            done = run_round(client, due) if due else []
+            with db.session() as c:
+                for cid in done:
+                    next_due[cid] = time.time() + features.poll_interval(c, cid)
+            next_due = {cid: next_due.get(cid, 0) for _, cid in devices}
+        except Exception as e:
+            traceback.print_exc()
+            with db.session() as c:
+                accounts.note(c, acc, error=str(e))
+            time.sleep(5)
+        if devices:
+            wait_until_due(next_due)
+        else:
+            time.sleep(5)
+
+
 def main():
     sys.stdout.reconfigure(line_buffering=True)   # print each line to the log right away (systemd/journalctl)
     ap = argparse.ArgumentParser(description="TagTrail collector")
     ap.add_argument("--once", action="store_true", help="run one round and exit")
     ap.add_argument("--list", action="store_true", help="list tags and exit")
+    ap.add_argument("--account", help=argparse.SUPPRESS)      # started by accounts.supervise
     args = ap.parse_args()
+    if args.account:
+        return account_main(args.account)
 
     global CLIENT
     db.init()
     wait_for_internet()
+    if not (args.once or args.list):
+        accounts.start(threading.Event())   # extra Google accounts, one process each
     gps_stop = start_gps_thread()       # GPS trackers run on their own clock, next to the tags
     client = CLIENT = FindHubClient()   # first run opens Chrome for Google login (see README)
     devices = client.list_devices()
@@ -534,6 +648,7 @@ def main():
                          "(Settings > GPS trackers).")
         print("[collector] no Find Hub tags; running for GPS trackers only")
     with db.session() as c:
+        devices = accounts.mine(c, "", devices)
         for name, cid in devices:
             db.upsert_device(c, cid, name)
         db.set_status(c, refresh_devices="0")

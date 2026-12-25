@@ -440,15 +440,16 @@ def emit(c, device_id, place_id, event, ts, text, lat=None, lon=None, url=None):
     kind = "GPS" if (device_id or "").startswith("gps:") else "TAG" if device_id and device_id != "*" else ""
     if kind and not msg.startswith(("GPS ", "TAG ")):
         msg = f"{kind} \u00b7 {msg}"
-    alert_id = db.add_alert(c, device_id, place_id, event, ts, msg, lat, lon)
-    print(f"[alert] {msg}")
     settings = db.get_settings(c)
+    # this device's phone alerts switched off, or this kind muted for it: Alerts tab only, and not
+    # counted in the red badge either. (Panic always reaches the phone.)
+    hush = event not in NEVER_MUTED and not (theft_mode_on(settings) and event in THEFT_KINDS) \
+        and (not db.device_notifies(c, device_id) or muted(settings, device_id, event))
+    alert_id = db.add_alert(c, device_id, place_id, event, ts, msg, lat, lon, seen=1 if hush else 0)
+    print(f"[alert] {msg}")
     if url is None:
         url = settings.get("notify_url", "")
-    # this device's phone alerts switched off, or this kind muted for it: keep it in the
-    # Alerts tab only. (Panic always reaches the phone.)
-    if url and event not in NEVER_MUTED and not (theft_mode_on(settings) and event in THEFT_KINDS) \
-            and (not db.device_notifies(c, device_id) or muted(settings, device_id, event)):
+    if hush:
         url = ""
     if url and too_old(event, ts) and not theft_mode_on(settings):
         url = ""

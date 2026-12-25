@@ -30,3 +30,7 @@ files/
 android/tagtrail.keystore
 *.keystore
 *.jks
+
+# --- logins of extra Google accounts, and what the login tool makes ---
+/accounts/
+tagtrail-login-*.json

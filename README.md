@@ -378,6 +378,7 @@ The APK is built by GitHub Actions (`.github/workflows/android.yml`) and attache
 ## Privacy and responsible use
 
 - Only track your own belongings. Tracking another person without consent is illegal in most countries.
+- Tags of more than one Google account: **Devices > Google accounts**. Each extra login is one file in `accounts/` (git-ignored, readable by the TagTrail user only) and gets its own collector process.
 - `GoogleFindMyTools/Auth/secrets.json` holds your Google tokens and `tagtrail.db` holds your location history. Both are in `.gitignore`; never publish them.
 - Pairing the tag with a separate Google account is safer.
 - This is an unofficial method and may break if Google changes its login flow.

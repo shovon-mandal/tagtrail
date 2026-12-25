@@ -606,6 +606,22 @@ def _km_between(c, dev, a, b):
     return features._distance_km(c, pts, db.get_settings(c))[0] if len(pts) > 1 else 0.0
 
 
+def _gps_km_since(c, dev, at):
+    """What the GPS tracker drove from unix time `at` until now."""
+    try:
+        update_gps_km(c)              # fills only the finished days not stored yet
+    except Exception as e:
+        print(f"[garage] gps km: {e}")
+    today, at_day = _today(), datetime.date.fromtimestamp(at)
+    if at_day >= today:
+        return _km_between(c, dev, at, int(time.time()))
+    day_end = int(datetime.datetime.combine(at_day + datetime.timedelta(days=1), datetime.time()).timestamp())
+    km = _km_between(c, dev, at, day_end - 1)                                  # rest of that day
+    km += c.execute("SELECT COALESCE(SUM(km),0) FROM garage_km WHERE day > ? AND day < ?",
+                    (at_day.isoformat(), today.isoformat())).fetchone()[0] or 0.0
+    return km + _today_km(c)
+
+
 def odometer(c):
     """The odometer now: the newest reading written in the log (the sheet's last fuel, an oil
     change, or a meter reading) plus what the GPS tracker drove from that very moment on:
@@ -623,25 +639,81 @@ def odometer(c):
         return {"now": None, "logged": None, "logged_date": None, "logged_at": None, "gps_km": 0.0, "has_gps": dev is not None}
     base, day = r["odo"], _d(r["date"])
     at = r["at"] or int(datetime.datetime.combine(day, datetime.time(23, 59)).timestamp())
-    gps_km = 0.0
-    if dev:
-        try:
-            update_gps_km(c)          # fills only the finished days not stored yet
-        except Exception as e:
-            print(f"[garage] gps km: {e}")
-        today = _today()
-        at_day = datetime.date.fromtimestamp(at)
-        day_end = int(datetime.datetime.combine(at_day + datetime.timedelta(days=1), datetime.time()).timestamp())
-        now = int(time.time())
-        if at_day >= today:
-            gps_km = _km_between(c, dev, at, now)
-        else:
-            gps_km = _km_between(c, dev, at, day_end - 1)                      # rest of the reading's day
-            gps_km += c.execute("SELECT COALESCE(SUM(km),0) FROM garage_km WHERE day > ? AND day < ?",
-                                (at_day.isoformat(), today.isoformat())).fetchone()[0] or 0.0
-            gps_km += _today_km(c)
+    gps_km = _gps_km_since(c, dev, at) if dev else 0.0
     return {"now": round(base + gps_km), "logged": base, "logged_date": r["date"], "logged_at": at,
             "gps_km": round(gps_km, 1), "has_gps": dev is not None}
+
+
+# ---------------------------------------------------------------- fuel: how far to the next refuel
+def fuel_range(c, log, odo):
+    """Km driven since the last refuel and km left until the next one.
+
+    km/L  = distance over the last few fills / the fuel burnt on it (steadier than one fill)
+    range = fuel put in last time x km/L - the owner refuels at about the same level each time, so
+            that is where the next refuel falls. A top-up (less than half of the previous fill used)
+            adds what was still left of that one.
+    `log` is oldest first. None when there is no fuel entry at all; `need` says what is missing."""
+    fills = [e for e in log if "Fuel" in e["cats"]]
+    if not fills:
+        return None
+    last = max(fills, key=lambda e: (e["date"], e["at"] or 0, e["id"]))
+    with_odo = sorted((e for e in fills if e["odo"]), key=lambda e: (e["odo"], e["date"], e["id"]))
+    out = {"date": last["date"], "odo": last["odo"], "used_km": None, "left_km": None, "total_km": None, "kmpl": None,
+           "left_l": None, "pct": None, "next_odo": None, "next_date": None, "status": "unknown", "need": None,
+           "has_gps": odo["has_gps"], "topup": False}
+    if last["odo"] and odo["now"] is not None:
+        out["used_km"] = max(0, round(odo["now"] - last["odo"]))
+    elif odo["has_gps"]:                      # the odometer was not written at the pump: GPS km since then
+        out["used_km"] = round(_gps_km_since(c, gps_device(c), last["at"] or _at_for(last["date"])))
+
+    # the newest run of fills that all have litres
+    run = []
+    for e in reversed(with_odo):
+        if e is not with_odo[-1] and not e["litres"]:
+            break
+        run.insert(0, e)
+        if len(run) == 7:
+            break
+    if len(run) >= 2:
+        burnt = sum(e["litres"] for e in run[:-1])
+        v = (run[-1]["odo"] - run[0]["odo"]) / burnt if burnt else 0
+        if 10 <= v <= 120:
+            out["kmpl"] = round(v, 1)
+    if out["kmpl"] is None:
+        out["need"] = "mileage"               # needs two fills with odometer and litres
+        return out
+    kmpl = out["kmpl"]
+    rate = next((e["rate"] for e in reversed(with_odo) if e.get("rate")), None)
+    litres = last["litres"] or (last["cost"] / rate if last["cost"] and rate else None)
+    if not litres:
+        out["need"] = "litres"
+        return out
+    tank, prev = 0.0, None                    # litres "to use" right after each fill
+    for e in run if last in run else []:
+        put = litres if e is last else e["litres"]
+        left = tank - (e["odo"] - prev["odo"]) / kmpl if prev else 0.0
+        out["topup"] = bool(prev) and left > tank / 2
+        tank = put + (left if out["topup"] else 0.0)
+        prev = e
+    tank = tank or litres
+    out["total_km"] = round(tank * kmpl)
+    if out["used_km"] is None:
+        out["need"] = "odometer"
+        return out
+    out["left_km"] = out["total_km"] - out["used_km"]
+    out["left_l"] = round(max(0.0, out["left_km"] / kmpl), 1)
+    out["pct"] = max(0, min(100, round(100 * out["left_km"] / out["total_km"])))
+    if odo["now"] is not None:
+        out["next_odo"] = odo["now"] + out["left_km"]
+    out["status"] = ("due" if out["left_km"] <= 10 else
+                     "soon" if out["left_km"] <= max(40, out["total_km"] * 0.2) else "ok")
+    # at the pace of the last two weeks, on which day?
+    since = (_today() - datetime.timedelta(days=14)).isoformat()
+    n, km = c.execute("SELECT COUNT(*), COALESCE(SUM(km),0) FROM garage_km WHERE day >= ?", (since,)).fetchone()
+    if n >= 5 and km / n >= 1 and out["left_km"] > 0:
+        out["km_day"] = round(km / n, 1)
+        out["next_date"] = (_today() + datetime.timedelta(days=int(out["left_km"] / (km / n)))).isoformat()
+    return out
 
 
 # ---------------------------------------------------------------- summary
@@ -743,6 +815,7 @@ def summary(c):
         "fuel": {"last": pick(last), "prev": pick(prev), "mileage_now": mileage_now, "mileage_full": full_mileage,
                  "mileage_avg": mileage_avg, "history": hist[-30:], "rate": rate, "fills": len(fuels),
                  "litres_total": round(sum(e["litres"] or 0 for e in fuels), 1),
+                 "range": fuel_range(c, log, odo),
                  "km_since_fill": round(odo["now"] - last["odo"]) if last and odo["now"] else None},
         "oil": oil_out, "service": service,
         "totals": {"all": round(total), "fuel": round(fuel_total), "running": round(running),
@@ -843,7 +916,7 @@ def due_items(c, odo=None, log=None):
 
 
 def reminder_check(c, force=False):
-    """Once a day (after 9 am): one alert per service or paper that is due or nearly due.
+    """Once a day (after 9 am): one alert listing every service or paper that is due or nearly due.
     A paper is announced 30 / 7 / 1 days before and on the day; a service when it becomes 'soon'
     and again when it is 'due' (then once a week while still due)."""
     import events
@@ -856,7 +929,7 @@ def reminder_check(c, force=False):
     except Exception as e:
         print(f"[garage] gps km: {e}")
     sent = json.loads(st.get("garage_sent") or "{}")
-    n = 0
+    texts = []
     dev = gps_device(c) or "*"
     for it in due_items(c):
         key = f"{it['type']}:{it['id']}"
@@ -884,12 +957,14 @@ def reminder_check(c, force=False):
             if it["days_left"] is not None:
                 bits.append(f"{abs(it['days_left'])} days {'overdue' if it['days_left'] < 0 else 'left'}")
             text = f"{it['name']} {'is due' if it['status'] == 'due' else 'soon'}: {', '.join(bits)}."
-        events.emit(c, dev, None, "care", int(time.time()), text)
+        texts.append(text)
         sent[key] = mark
         sent[key + ":at"] = today
-        n += 1
+    if texts:                         # everything due today in one notification, not one each
+        events.emit(c, dev, None, "care", int(time.time()),
+                    texts[0] if len(texts) == 1 else f"{len(texts)} things to look at: " + " ".join(texts))
     db.set_status(c, garage_check=today, garage_sent=json.dumps(sent))
-    return n
+    return len(texts)
 
 
 def _nice(iso):

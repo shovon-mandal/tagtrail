@@ -198,6 +198,7 @@ def classic():
 
 
 _VERSION = {}
+_AUTO = {}                     # is the update timer running? asked from systemd at most every 10 minutes
 
 
 def _version():
@@ -222,13 +223,14 @@ def api_version():
     every 2 minutes). Pages poll this and reload themselves when the commit changes."""
     import subprocess
     v = _version()
-    auto = None
-    if os.name != "nt":
+    auto, at = _AUTO.get("v"), _AUTO.get("at", 0)
+    if os.name != "nt" and time.time() - at > 600:      # asked every minute by every open page
         try:
             auto = subprocess.run(["systemctl", "is-active", "tagtrail-update.timer"],
                                   capture_output=True, text=True, timeout=5).stdout.strip() == "active"
         except Exception:
             auto = None
+        _AUTO.update(v=auto, at=time.time())
     v["auto_update"] = auto
     return jsonify(v)
 
@@ -276,6 +278,56 @@ def api_device_archive(device_id):
         if not on:
             db.set_status(c, locate_now="1")       # check it right away
         return jsonify({"devices": db.list_devices(c), "archived": db.list_archived_devices(c)})
+
+
+# ---------------------------------------------------------------- extra Google accounts
+@app.get("/api/accounts")
+@protected
+def api_accounts():
+    import accounts
+    with db.session() as c:
+        return jsonify(accounts.listing(c))
+
+
+@app.post("/api/accounts")
+@protected
+def api_account_add():
+    """{login: <the login file's JSON>, label, consent: true}. The login is stored on the board only."""
+    import accounts
+    b = body()
+    if b.get("consent") is not True:
+        return jsonify({"error": "Confirm that it is your account, or that its owner agreed."}), 400
+    with db.session() as c:
+        try:
+            acc = accounts.add(c, b.get("login"), b.get("label"))
+        except ValueError as e:
+            return jsonify({"error": str(e)}), 400
+        return jsonify({"id": acc, "accounts": accounts.listing(c)})
+
+
+@app.delete("/api/accounts/<acc>")
+@protected
+def api_account_remove(acc):
+    import accounts
+    with db.session() as c:
+        if not accounts.remove(c, acc):
+            return jsonify({"error": "no such account"}), 404
+        return jsonify({"accounts": accounts.listing(c), "devices": db.list_devices(c)})
+
+
+@app.get("/api/accounts/login-tool")
+@protected
+def api_account_tool():
+    """The small program that signs in on a PC and makes the login file."""
+    import io
+    import zipfile
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+        for name in ("google_login.py", "start-login.bat", "start-login.sh"):
+            z.write(os.path.join(HERE, "login-tool", name), f"tagtrail-login/{name}")
+        z.write(os.path.join(HERE, "chrome_fix.py"), "tagtrail-login/chrome_fix.py")
+    return Response(buf.getvalue(), mimetype="application/zip",
+                    headers={"Content-Disposition": "attachment; filename=tagtrail-login.zip"})
 
 
 @app.get("/api/devices/removed")
@@ -769,8 +821,9 @@ def api_status():
         st = db.get_status(c)
         unseen = c.execute("SELECT COUNT(*) FROM alerts WHERE seen=0 AND device_id NOT IN (SELECT id FROM devices WHERE archived=1)").fetchone()[0]
         newest = c.execute("SELECT MAX(received_at) FROM points").fetchone()[0]
+        last_alert = c.execute("SELECT MAX(id) FROM alerts").fetchone()[0]
     return jsonify({"server_time": int(time.time()), "collector": st,
-                    "unseen_alerts": unseen, "newest_received": newest})
+                    "unseen_alerts": unseen, "last_alert": last_alert, "newest_received": newest})
 
 
 # ---------------------------------------------------------------- watch mode

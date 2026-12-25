@@ -126,6 +126,7 @@ CREATE TABLE IF NOT EXISTS points (
     UNIQUE(device_id, ts, lat, lon)
 );
 CREATE INDEX IF NOT EXISTS idx_points_dev_ts ON points(device_id, ts);
+CREATE INDEX IF NOT EXISTS idx_points_received ON points(received_at);   -- "anything new?" is asked every 10 s
 CREATE TABLE IF NOT EXISTS places (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
     name        TEXT NOT NULL,
@@ -150,6 +151,7 @@ CREATE TABLE IF NOT EXISTS alerts (
     seen        INTEGER NOT NULL DEFAULT 0,
     pushed      INTEGER NOT NULL DEFAULT 0   -- 1 = also sent to the phone
 );
+CREATE INDEX IF NOT EXISTS idx_alerts_dev_ts ON alerts(device_id, ts);
 CREATE TABLE IF NOT EXISTS settings (
     key   TEXT PRIMARY KEY,
     value TEXT NOT NULL
@@ -177,6 +179,14 @@ CREATE TABLE IF NOT EXISTS addresses (
     text        TEXT NOT NULL,              -- street address from OpenStreetMap
     created_at  INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS accounts (
+    id          TEXT PRIMARY KEY,           -- extra Google accounts (accounts.py); the main one is not listed
+    email       TEXT NOT NULL,
+    label       TEXT NOT NULL DEFAULT '',
+    added       INTEGER NOT NULL,
+    error       TEXT NOT NULL DEFAULT '',
+    last_run    INTEGER NOT NULL DEFAULT 0
+);
 CREATE TABLE IF NOT EXISTS status (
     key   TEXT PRIMARY KEY,
     value TEXT NOT NULL
@@ -189,6 +199,7 @@ def connect():
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA journal_mode=WAL")   # collector + server can use the DB at the same time
     conn.execute("PRAGMA foreign_keys=ON")
+    conn.execute("PRAGMA synchronous=NORMAL")  # safe with WAL, and far fewer slow flushes to the SD card
     return conn
 
 
@@ -231,6 +242,20 @@ def init():
             c.execute("UPDATE settings SET value=? WHERE key='notify_prefs'", (json.dumps(prefs),))
             c.execute("UPDATE settings SET value='1' WHERE key='away_alert'")
             c.execute("INSERT INTO settings(key, value) VALUES ('notify_defaults_v3', '1')")
+        # once (Dec 2026, "switch off the unnecessary notifications"): extra kinds switched on earlier
+        # go back to off. Kinds the owner switched OFF stay off.
+        if not c.execute("SELECT 1 FROM settings WHERE key='notify_defaults_v4'").fetchone():
+            import events
+            row = c.execute("SELECT value FROM settings WHERE key='notify_prefs'").fetchone()
+            try:
+                prefs = json.loads(row[0]) if row and row[0] else {}
+            except ValueError:
+                prefs = {}
+            prefs = {dev: {g: v for g, v in (gs or {}).items() if not v or g in events.DEFAULT_ON}
+                     for dev, gs in prefs.items()}
+            c.execute("UPDATE settings SET value=? WHERE key='notify_prefs'",
+                      (json.dumps({d: gs for d, gs in prefs.items() if gs}),))
+            c.execute("INSERT INTO settings(key, value) VALUES ('notify_defaults_v4', '1')")
         cols = [r[1] for r in c.execute("PRAGMA table_info(devices)")]
         if "removed" not in cols:
             c.execute("ALTER TABLE devices ADD COLUMN removed INTEGER NOT NULL DEFAULT 0")
@@ -240,7 +265,8 @@ def init():
                          ("watch_radius", "REAL"), ("watch_since", "INTEGER"), ("watch_alerted", "INTEGER NOT NULL DEFAULT 0"),
                          ("silent_alerted", "INTEGER"), ("name_custom", "INTEGER NOT NULL DEFAULT 0"),
                          ("night_guard", "INTEGER NOT NULL DEFAULT 0"), ("watch_auto", "INTEGER NOT NULL DEFAULT 0"),
-                         ("archived", "INTEGER NOT NULL DEFAULT 0"), ("archived_at", "INTEGER")):
+                         ("archived", "INTEGER NOT NULL DEFAULT 0"), ("archived_at", "INTEGER"),
+                         ("account", "TEXT NOT NULL DEFAULT ''")):      # '' = the main Google account
             if col not in cols:
                 c.execute(f"ALTER TABLE devices ADD COLUMN {col} {ddl}")
         if "archived" not in cols:          # "Hide" was replaced by Archive: hidden tags become archived
@@ -315,6 +341,10 @@ def setting_float(c, key):
 
 # ---------------------------------------------------------------- status
 def set_status(c, **kv):
+    # the main collector clears these flags; the collectors of extra accounts go by the time instead
+    for flag, req in (("locate_now", "locate_req"), ("refresh_devices", "refresh_req")):
+        if kv.get(flag) == "1":
+            kv[req] = time.time()
     for k, v in kv.items():
         c.execute("INSERT OR REPLACE INTO status(key, value) VALUES (?, ?)", (k, str(v)))
 
@@ -324,15 +354,15 @@ def get_status(c):
 
 
 # ---------------------------------------------------------------- devices
-def upsert_device(c, device_id, name, source="tag", icon=None):
+def upsert_device(c, device_id, name, source="tag", icon=None, account=""):
     row = c.execute("SELECT id FROM devices WHERE id=?", (device_id,)).fetchone()
     if row:   # keep a name the owner set in TagTrail; otherwise follow the name in Find Hub / Traccar
         c.execute("UPDATE devices SET name=? WHERE id=? AND name_custom=0", (name, device_id))
         c.execute("UPDATE devices SET source=? WHERE id=?", (source, device_id))
         return
     n = c.execute("SELECT COUNT(*) FROM devices").fetchone()[0]
-    c.execute("INSERT INTO devices(id, name, color, created_at, source, icon) VALUES (?,?,?,?,?,?)",
-              (device_id, name, PALETTE[n % len(PALETTE)], int(time.time()), source, icon or "dot"))
+    c.execute("INSERT INTO devices(id, name, color, created_at, source, icon, account) VALUES (?,?,?,?,?,?,?)",
+              (device_id, name, PALETTE[n % len(PALETTE)], int(time.time()), source, icon or "dot", account))
 
 
 def set_device_check(c, device_id, error="", result=""):
@@ -608,9 +638,9 @@ def delete_place(c, place_id):
 
 
 # ---------------------------------------------------------------- alerts
-def add_alert(c, device_id, place_id, event, ts, message, lat=None, lon=None):
-    return c.execute("INSERT INTO alerts(device_id, place_id, event, ts, message, lat, lon) VALUES (?,?,?,?,?,?,?)",
-                     (device_id, place_id, event, ts, message, lat, lon)).lastrowid
+def add_alert(c, device_id, place_id, event, ts, message, lat=None, lon=None, seen=0):
+    return c.execute("INSERT INTO alerts(device_id, place_id, event, ts, message, lat, lon, seen) VALUES (?,?,?,?,?,?,?,?)",
+                     (device_id, place_id, event, ts, message, lat, lon, seen)).lastrowid
 
 
 def set_alert_pushed(c, alert_id):
