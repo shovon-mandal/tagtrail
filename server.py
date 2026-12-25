@@ -1284,10 +1284,13 @@ def api_garage_log():
 @app.post("/api/garage/reserve")
 @protected
 def api_garage_reserve():
-    """{"on": true}: the bike went on reserve just now. {"on": false}: it is not on reserve."""
+    """{"on": true}: the bike went on reserve just now, or at "odo". {"on": false}: it is not on reserve."""
     import garage
     with db.session() as c:
-        garage.set_reserve(c, body().get("on") is True)
+        try:
+            garage.set_reserve(c, body().get("on") is True, garage._num(body().get("odo")))
+        except ValueError as e:
+            return jsonify({"error": str(e)}), 400
         return jsonify({"ok": True})
 
 

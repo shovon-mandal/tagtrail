@@ -724,12 +724,28 @@ def _fuel_marks(run, marks, kmpl, left, cap):
     return kmpl, min(cap, put(marks[-1], run[-1]["odo"]) - (run[-1]["odo"] - marks[-1]) / kmpl)
 
 
-def set_reserve(c, on):
-    """The reserve button. Only marks since the last refuel count; a new refuel ends the reserve by itself."""
+def set_reserve(c, on, odo=None):
+    """The reserve button; `odo` corrects the reading at which it went on reserve. Only marks since the last refuel count; a new refuel ends the reserve by itself."""
     fills = [e for e in list_log(c) if "Fuel" in e["cats"]]
     since = max((e["at"] or _at_for(e["date"]) or 0 for e in fills), default=0)
+    now = odometer(c)["now"]
+    if on and odo is not None:
+        start = max((e["odo"] for e in fills if e["odo"]), default=0)
+        if now is None or not start <= odo <= now:
+            raise ValueError(f"Write a reading between {start:.0f} and {now or 0:.0f} km")
     c.execute("DELETE FROM garage_reserve WHERE at >= ?", (since,))
-    c.execute("INSERT INTO garage_reserve(at, odo, is_on) VALUES (?,?,?)", (int(time.time()), odometer(c)["now"], 1 if on else 0))
+    c.execute("INSERT INTO garage_reserve(at, odo, is_on) VALUES (?,?,?)", (int(time.time()), now if odo is None else odo, 1 if on else 0))
+
+
+def recent_fills(log, n=6):
+    """The last refuels, newest first, each with the km it ran until the next one and the km/L of that."""
+    fills = sorted((e for e in log if "Fuel" in e["cats"]), key=lambda e: (e["date"], e["at"] or 0, e["id"]))
+    out = []
+    for e, nxt in zip(fills, fills[1:] + [None]):
+        km = round(nxt["odo"] - e["odo"]) if nxt and nxt["odo"] and e["odo"] and nxt["odo"] > e["odo"] else None
+        out.append({**{k: e[k] for k in ("id", "date", "odo", "cost", "litres", "rate")}, "km": km,
+                    "kmpl": round(km / e["litres"], 1) if km and e["litres"] else None})
+    return out[::-1][:n]
 
 
 def fuel_range(c, log, odo):
@@ -746,7 +762,7 @@ def fuel_range(c, log, odo):
     last = max(fills, key=lambda e: (e["date"], e["at"] or 0, e["id"]))
     out = {"date": last["date"], "odo": last["odo"], "cost": last["cost"], "used_km": None, "left_km": None, "total_km": None,
            "kmpl": None, "left_l": None, "pct": None, "next_odo": None, "next_date": None, "status": "unknown", "need": None,
-           "has_gps": odo["has_gps"], "carried_l": 0.0, "tank_l": cap, "reserve_l": _num(s.get("reserve_l")) or 0, "litres": None,
+           "has_gps": odo["has_gps"], "carried_l": 0.0, "tank_l": cap, "reserve_l": _num(s.get("reserve_l")) or 0, "litres": None, "kmpl_own": False,
            "reserve_km": None, "reserve": {"on": False, "manual": False, "used_km": 0, "since_odo": None, "left_km": None}}
     if last["odo"] and odo["now"] is not None:
         out["used_km"] = max(0, round(odo["now"] - last["odo"]))
@@ -773,6 +789,9 @@ def fuel_range(c, log, odo):
     if pressed and odo["now"] is not None:        # known even before the mileage is
         out["reserve"] = {"on": True, "manual": True, "used_km": max(0, round(odo["now"] - (mark["odo"] or odo["now"]))),
                           "since_odo": mark["odo"], "left_km": None}
+    own = _num(s.get("fuel_kmpl"))
+    if own and 5 <= own <= 150:                # typed by the owner: wins over the calculation
+        kmpl, out["kmpl_own"] = own, True
     if not kmpl:
         out["need"] = "mileage"               # needs two fills with odometer and litres
         return out
@@ -909,7 +928,7 @@ def summary(c):
         "fuel": {"last": pick(last), "prev": pick(prev), "mileage_now": mileage_now, "mileage_full": full_mileage,
                  "mileage_avg": mileage_avg, "history": hist[-30:], "rate": rate, "fills": len(fuels),
                  "litres_total": round(sum(e["litres"] or 0 for e in fuels), 1),
-                 "range": fuel_range(c, log, odo),
+                 "range": fuel_range(c, log, odo), "recent": recent_fills(log),
                  "km_since_fill": round(odo["now"] - last["odo"]) if last and odo["now"] else None},
         "oil": oil_out, "service": service,
         "totals": {"all": round(total), "fuel": round(fuel_total), "running": round(running),

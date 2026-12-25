@@ -122,6 +122,20 @@ class Fuel(Base):
             self.assertFalse(r["reserve"]["on"])
             self.assertGreater(r["left_km"], 180)
 
+    def test_everything_can_be_corrected(self):
+        with db.session() as c:
+            for days, odo in ((40, 1000), (30, 1550), (20, 2100)):
+                self.fill(c, days, odo, 13.75)
+            r = self.range(c, 2700)
+            self.assertRaises(ValueError, garage.set_reserve, c, True, 900)
+            garage.set_reserve(c, True, 2680)
+            r = garage.summary(c)["fuel"]
+            self.assertEqual((r["range"]["reserve"]["since_odo"], r["range"]["reserve"]["used_km"]), (2680, 20))
+            self.assertEqual([(x["km"], x["kmpl"]) for x in r["recent"]], [(None, None), (550, 40.0), (550, 40.0)])
+            db.set_settings(c, {"fuel_kmpl": "45"})
+            r = garage.summary(c)["fuel"]["range"]
+            self.assertEqual((r["kmpl"], r["kmpl_own"], r["total_km"]), (45, True, 619))
+
     def test_the_button_makes_the_mileage_exact(self):
         with db.session() as c:
             for days, odo in ((40, 1000), (30, 1600), (20, 2100)):        # refuelled 0, 50 and 0 km after reserve

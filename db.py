@@ -83,6 +83,7 @@ DEFAULT_SETTINGS = {
     "default_device": "",         # which tracker the app opens on
     "dash_tiles": "today_km,top_speed,rides,updated",   # Today card tiles, in order
     "tank_l": "13.8",            # litres from reserve to full (the bike takes 13.5-14 L when it goes on reserve)
+    "fuel_kmpl": "",             # km/L typed by the owner; empty = worked out from the refuels
     "reserve_l": "2.2",            # what the reserve holds; never counted in the km left
     "bike_facts": "{}",          # JSON {reg, chassis, engine, model, owner, phone}: Emergency page, wins over the papers
     "show_nav_all": "0",         # 1 = Reports and Documents in the bottom menu too
