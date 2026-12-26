@@ -310,6 +310,24 @@ class AlertCase(BikeCase):
         self.run_for(420)
         self.assertIn("parkmove", self.sent)
 
+    def test_watch_remembers_when_it_left(self):
+        with db.session() as c:
+            db.set_watch(c, BIKE, True, *HOME, 150)
+        self.run_for(300, each=self.t.fix)
+        left = self.clock[0]
+        self.run_for(120, each=lambda: self.t.fix(metres=400, speed=20))
+        with db.session() as c:
+            at = db.get_device(c, BIKE)["watch_alerted"]
+        self.assertTrue(left < at <= left + 60, at - left)
+        self.run_for(600, each=lambda: self.t.fix(metres=400))          # the first time stays
+        with db.session() as c:
+            self.assertEqual(db.get_device(c, BIKE)["watch_alerted"], at)
+            features.arm_watch(c, BIKE)                                 # "Watch from here"
+            d = db.get_device(c, BIKE)
+        self.assertEqual((d["watch_on"], d["watch_alerted"]), (1, 0))
+        self.assertGreater(d["watch_lat"], HOME[0] + 300 * M)
+        self.assertIn("watch", self.sent)
+
     def test_shaken_repeatedly(self):
         for _ in range(3):
             self.t.alarm("vibration")
