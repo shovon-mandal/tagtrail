@@ -33,6 +33,7 @@ import urllib.request
 
 import analysis
 import db
+import track
 
 PREFIX = "gps:"
 # Power saving off ("GPS stays awake"). On the TrackerKing EC33 firmware PWRMD,1# is ignored,
@@ -43,6 +44,8 @@ PWRMD_SAVE = "PWRMD,2#"
 TIMEOUT = 25
 KNOTS_TO_KMH = 1.852
 BACKFILL_DAYS = 7          # history pulled in the first time a tracker is seen
+FOLLOW_S = 10              # while a tracker is on the move its new positions are fetched this often
+LATE_S = (120, 600, 3600, 6 * 3600)     # after a silence: when to look for positions the tracker sent later
 MAX_WINDOW_DAYS = 31       # never ask Traccar for more than this in one request
 
 
@@ -194,6 +197,11 @@ def _num(v, fallback):
         return float(fallback)
 
 
+def on_seconds(c):
+    """How often the trackers should report while the engine runs (Settings and the tracker panel)."""
+    return int(min(18000, max(5, _num(db.get_settings(c).get("gps_on_sec"), 10))))
+
+
 def client(c):
     cfg = config(c)
     if not cfg["enabled"] or not cfg["url"]:
@@ -272,12 +280,29 @@ def to_point(pos):
 
 
 # ---------------------------------------------------------------- polling
+_TRACCAR_ID = {}           # TagTrail id -> the server's own number for it, from the last full round
+
+
+def _positions(raw):
+    """The answer of the route report -> points.
+    Traccar stores a command reply (and a heartbeat with no fix) as a "position" that
+    repeats the last known spot with the new time. Keeping those as points made the app
+    say "seen just now" with a location that could be hours old."""
+    return [p for p in (to_point(r) for r in (raw or [])
+                        if not r.get("outdated") and not (r.get("attributes") or {}).get("result")) if p]
+
+
+def _newest(c, did):
+    return c.execute("SELECT MAX(ts) FROM points WHERE device_id=?", (did,)).fetchone()[0]
+
+
 def poll(c, tc=None, on_new=None):
     """Fetch everything new from Traccar into the points table.
 
     `on_new(device_id, device_name, new_points)` is called for each tracker that got
     new positions, so the collector can run geofences and alerts over them.
-    Returns (checked, new_points) counts.
+    Returns (checked, new_points) counts. The database is let go before each request, so a
+    slow server never keeps the web page waiting.
     """
     tc = tc or client(c)
     if tc is None:
@@ -296,6 +321,7 @@ def poll(c, tc=None, on_new=None):
         name = (d.get("name") or uid).strip()
         if db.is_removed(c, did):
             continue
+        _TRACCAR_ID[did] = d.get("id")
         db.upsert_device(c, did, name, source="gps", icon="motorbike")
         checked += 1
         # The first GPS tracker becomes what the app opens on, unless the owner chose otherwise:
@@ -303,29 +329,22 @@ def poll(c, tc=None, on_new=None):
         if not db.get_settings(c).get("default_device"):
             db.set_settings(c, {"default_device": did})
 
-        last = c.execute("SELECT MAX(ts) FROM points WHERE device_id=?", (did,)).fetchone()[0]
-        since = (last + 1) if last else (now - BACKFILL_DAYS * 86400)
-        err, result = "", ""
+        last = _newest(c, did)
+        c.commit()
+        new, err, result = [], "", ""
         try:
-            raw = tc.route(d.get("id"), since, now + 60)
-            # Traccar stores a command reply (and a heartbeat with no fix) as a "position" that
-            # repeats the last known spot with the new time. Keeping those as points made the app
-            # say "seen just now" with a location that could be hours old.
-            pts = [p for p in (to_point(r) for r in (raw or [])
-                               if not r.get("outdated") and not (r.get("attributes") or {}).get("result")) if p]
+            raw = tc.route(d.get("id"), (last + 1) if last else (now - BACKFILL_DAYS * 86400), now + 60)
+            pts = _positions(raw)
+            new = db.insert_points(c, did, pts)
+            _note_silences(c, did, last, new)
             # answers to STATUS#, CXZT, WHERE# ... (see Traccar.command_results for why events)
             for res, ts in _command_answers(c, tc, d.get("id"), did, raw, now):
                 _, wp = record_reply(c, did, ts, res, "net", tc, d.get("id"))
-                # a WHERE# answer is a position too, but a parked bike answers the same spot
-                # over and over: store it only when it moved or enough time passed, so the
-                # trail stays clean and the guard can still tell moving from still.
-                if wp and wp["extra"].get("valid") and _fix_worth_storing(c, did, wp):
-                    pts.append(wp)
+                new += db.insert_points(c, did, _where_point(c, did, wp, ts))
             result = f"ok {len(pts)}"
         except TraccarError as e:
-            pts, err, result = [], str(e), "error"
+            err, result = str(e), "error"
 
-        new = db.insert_points(c, did, pts) if pts else []
         if not err:
             _device_alarms(c, tc, d.get("id"), did, name, now)
         if result.startswith("ok"):
@@ -338,7 +357,8 @@ def poll(c, tc=None, on_new=None):
                       (d.get("status"), min(_iso_ts(d.get("lastUpdate")) or 0, now) or None, did))
         total_new += len(new)
         if new and on_new:
-            on_new(did, name, new)
+            on_new(did, name, sorted(new, key=lambda p: p["ts"]))
+        c.commit()
     import events
     for d in devices:                      # held events nobody answered in time
         did = PREFIX + str(d.get("uniqueId") or "")
@@ -346,13 +366,189 @@ def poll(c, tc=None, on_new=None):
         if row:
             events.settle_holds(c, did, row["name"])
     _watch_connection(c, devices, now)
-    # separately, so a failed STATUS# round never stops the parked guard
-    for job in (lambda: ask_status(c), lambda: guard_poll(c, tc)):
+    # each by itself, so a failed STATUS# round never stops the parked guard
+    for job in (ask_status, guard_poll, _ask_parking_spot, _keep_interval, _late_positions):
+        c.commit()
         try:
-            job()
+            job(c, tc, devices)
         except TraccarError:
             pass
     return checked, total_new
+
+
+def known(device_id):
+    """Has a full round of this process seen this tracker? Only then can follow() ask for it."""
+    return device_id in _TRACCAR_ID
+
+
+def follow(c, tc=None, on_new=None, device=None):
+    """Between two full rounds: the new positions of the trackers that are on the move (or of `device`), one
+    small request each, so the bike on the map is seconds behind and not half a minute. Returns how many are new."""
+    now, n = int(time.time()), 0
+    for did, traccar_id in list(_TRACCAR_ID.items()):
+        row = c.execute("SELECT name FROM devices WHERE id=? AND removed=0 AND archived=0", (did,)).fetchone()
+        if not row or not (did == device if device else moving(c, did, now)):
+            continue
+        tc = tc or client(c)
+        if tc is None:
+            break
+        last = _newest(c, did)
+        if not last:
+            continue
+        c.commit()
+        new = db.insert_points(c, did, _positions(tc.route(traccar_id, last + 1, now + 60)))
+        _note_silences(c, did, last, new)
+        n += len(new)
+        if new and on_new:
+            on_new(did, row["name"], new)
+        c.commit()
+    return n
+
+
+def moving(c, did, now=None):
+    """On the move: it rode in the last three minutes (a red light does not count as parked)."""
+    now = now or time.time()
+    return c.execute("SELECT 1 FROM points WHERE device_id=? AND ts>? AND ts<=? AND speed>=3 LIMIT 1",
+                     (did, int(now) - 180, int(now) + 60)).fetchone() is not None
+
+
+# ---------------------------------------------------------------- positions that arrive late
+def _note_silences(c, did, last, new):
+    """The tracker keeps the positions it could not send (no network) and sends them later, with their own old
+    times. Asking only for "newer than the newest" would never see them, and the ride would miss that stretch.
+    So every silence on the way is remembered and asked for again a few times (LATE_S)."""
+    prev = c.execute("SELECT ts, lat, lon FROM points WHERE device_id=? AND ts=? LIMIT 1", (did, last)).fetchone() if last else None
+    gap, now, todo, found = max(30, 3 * on_seconds(c)), int(time.time()), _silences(c, did), False
+    for p in new:
+        if prev and p["ts"] - prev["ts"] > gap and now - p["ts"] < 86400 and p["lat"] is not None and prev["lat"] is not None \
+                and analysis.haversine(prev["lat"], prev["lon"], p["lat"], p["lon"]) > 60:
+            a, found = max(prev["ts"], p["ts"] - 3 * 3600) + 1, True
+            if todo and not todo[-1]["n"] and 0 <= p["ts"] - todo[-1]["a"] < 1800:      # a ride with many short ones: one question for all
+                todo[-1].update(b=p["ts"] - 1, seen=now)
+            else:
+                todo.append({"a": a, "b": p["ts"] - 1, "n": 0, "seen": now})
+        prev = p
+    if found:
+        _save_silences(c, did, todo)
+
+
+def _silences(c, did):
+    try:
+        return json.loads(db.get_status(c).get(f"silences_{did}") or "[]")
+    except ValueError:
+        return []
+
+
+def _save_silences(c, did, items):
+    db.set_status(c, **{f"silences_{did}": json.dumps(items[-20:], separators=(",", ":"))})
+
+
+def _late_positions(c, tc, devices):
+    """Look again for what was sent late. It completes the path and the distance of that day; an old position
+    is no news, so it raises no alert."""
+    now = int(time.time())
+    for d in devices:
+        did = PREFIX + str(d.get("uniqueId") or "")
+        todo = _silences(c, did)
+        due = next((x for x in todo if now >= x["seen"] + LATE_S[x["n"]]), None)      # one request a round is enough
+        if not due:
+            continue
+        c.commit()
+        got = db.insert_points(c, did, _positions(tc.route(d.get("id"), due["a"], due["b"])))
+        if got:
+            print(f"[gps] {did}: {len(got)} position(s) arrived late")
+        due["n"] += 1
+        _save_silences(c, did, [x for x in todo if x["n"] < len(LATE_S)])
+
+
+# ---------------------------------------------------------------- the exact parking place
+def _last_fix(c, did):
+    """The newest real GPS fix of a tracker."""
+    return next(iter(db.points_around(c, did, int(time.time()) + 60, -1)), None)
+
+
+def _ask_parking_spot(c, tc, devices):
+    """A ride has just ended. With the key off this tracker's GPS sleeps at once, so its last report can be a
+    few hundred metres before the place where the bike now stands. WHERE# gives the last spot its GPS saw,
+    and that is where it was parked (_where_point). STATUS# goes with it: the engine state then follows
+    the key within a minute, not at the next ten-minute round. At most three times per ride."""
+    now = int(time.time())
+    for d in devices:
+        did = PREFIX + str(d.get("uniqueId") or "")
+        f = _last_fix(c, did) if d.get("status") == "online" and not db.is_removed(c, did) else None
+        if not f or (f.get("speed") or 0) < 3 or not max(40, 3 * on_seconds(c)) <= now - f["ts"] <= 3600:
+            continue
+        key = f"spot_ask_{did}"
+        try:
+            asked = json.loads(db.get_status(c).get(key) or "{}")
+        except ValueError:
+            asked = {}
+        if asked.get("fix") != f["ts"]:
+            asked = {"fix": f["ts"], "n": 0, "at": 0}
+        if asked["n"] >= 3 or now - asked["at"] < 60:
+            continue
+        db.set_status(c, **{key: json.dumps({**asked, "n": asked["n"] + 1, "at": now})})
+        c.commit()
+        _ask_status_now(c, tc, d.get("id"), did)
+        tc.send_command(d.get("id"), "custom", {"data": "WHERE#"})
+        print(f"[gps] {did}: the ride ended, asked where it was parked")
+
+
+def _where_point(c, did, wp, reply_ts):
+    """What a WHERE# answer adds to the trail: [point] or []. A fix the GPS has right now is stored when it says
+    something new. A sleeping GPS gives the last spot it saw: after a ride that is the parking place, reached
+    some seconds after the last report, and it is stored as such. Anything else is old news."""
+    if not wp:
+        return []
+    db.set_status(c, **{f"where_{did}": json.dumps({"ts": int(reply_ts), "live": bool(wp["extra"].get("valid")),
+                                                    "lat": wp["lat"], "lon": wp["lon"]}, separators=(",", ":"))})
+    if wp["extra"].get("valid"):
+        return [wp] if _fix_worth_storing(c, did, wp) else []
+    f = _last_fix(c, did)
+    if not f or (f.get("speed") or 0) < 3 or wp["accuracy"] > 30 or not 0 < reply_ts - f["ts"] < 86400:
+        return []
+    v, every = f["speed"] / 3.6, max(on_seconds(c), _config(c, did).get("t1") or 30)     # until its next report was due
+    d = track.dist(f, wp)
+    if d > 1.5 * v * every + 60:                     # further than it can have come: positions are missing in between
+        return []
+    ts = f["ts"] + max(1, min(every, round(d / max(0.6 * v, 3))))
+    return [{**wp, "ts": min(ts, int(reply_ts)), "speed": 0.0, "extra": {"valid": True, "src": "where", "parked": True}}]
+
+
+# ---------------------------------------------------------------- how often it reports while riding
+def _config(c, did):
+    """The tracker's settings as it last reported them (save_config)."""
+    row = c.execute("SELECT config FROM devices WHERE id=?", (did,)).fetchone()
+    try:
+        return json.loads(row["config"]) if row and row["config"] else {}
+    except ValueError:
+        return {}
+
+
+def _keep_interval(c, tc, devices):
+    """The factory setting is one position every 30 seconds with the engine on: at 40 km/h that is one every
+    330 metres, too far apart to see the turns of a road. Tell the tracker the interval chosen in TagTrail
+    (10 seconds unless changed) until it confirms it, less and less often if it never does."""
+    want, now = on_seconds(c), int(time.time())
+    for d in devices:
+        did = PREFIX + str(d.get("uniqueId") or "")
+        cfg = _config(c, did)
+        if d.get("status") != "online" or cfg.get("t1") == want or db.is_removed(c, did):
+            continue
+        key = f"interval_ask_{did}"
+        try:
+            asked = json.loads(db.get_status(c).get(key) or "{}")
+        except ValueError:
+            asked = {}
+        n = asked.get("n", 0) if asked.get("want") == want else 0
+        if n and now - asked["at"] < (600, 3600, 6 * 3600, 86400)[min(n, 4) - 1]:
+            continue
+        db.set_status(c, **{key: json.dumps({"want": want, "n": n + 1, "at": now})})
+        c.commit()
+        text = f"TIMER,{want},{cfg.get('t2') or SAVER_LEVELS[0][2]}#"
+        tc.send_command(d.get("id"), "custom", {"data": text})
+        _timer_sent(c, did, text)
+        print(f"[gps] {did}: asked for a position every {want} s while riding ({text})")
 
 
 def _watch_connection(c, devices, now):
@@ -598,9 +794,9 @@ SMS_COMMANDS = [
     ("Data (APN)",  "apn_gp",        "APN: Grameenphone",  "APN,gpinternet,,#", ""),
     ("Data (APN)",  "apn_bl",        "APN: Banglalink",    "APN,blweb,,#",     ""),
     ("Data (APN)",  "apn_teletalk",  "APN: Teletalk",      "APN,gprsunlimited,,#", ""),
-    ("How often",   "t_norm",  "Engine on 30 s, off 30 s",  "TIMER,30,30#",    "The factory setting."),
-    ("How often",   "t_park5", "Engine on 30 s, off 5 min", "TIMER,30,300#",   "Parked: one report every 5 minutes. Kinder to the tracker's own battery."),
-    ("How often",   "t_park15","Engine on 30 s, off 15 min","TIMER,30,900#",   "Parked: one report every 15 minutes. The small battery lasts longest."),
+    ("How often",   "t_park5", "Engine on {t1} s, off 5 min", "TIMER,{t1},300#", "Parked: one report every 5 minutes. Kinder to the tracker's own battery."),
+    ("How often",   "t_park15","Engine on {t1} s, off 15 min","TIMER,{t1},900#", "Parked: one report every 15 minutes. The small battery lasts longest."),
+    ("How often",   "t_norm",  "Engine on 30 s, off 30 s",  "TIMER,30,30#",    "The factory setting. With 30 seconds the turns of a road are missed."),
 
     ("Time",        "tz_bd",   "Time zone: Bangladesh", "TIMEZONE,E,6,0#",     "UTC+6."),
 
@@ -659,7 +855,8 @@ def sms_catalogue(c):
         servers.append({"group": "Server", "key": "srv_alt", "label": f"Send to {alt_name} only",
                         "text": f"SERVER,0,{a_host},{a_port},0#",
                         "note": f"Returns the tracker to {alt_name}. TagTrail stops getting positions."})
-    rest = [{"group": g, "key": k, "label": l, "text": t, "note": n} for g, k, l, t, n in SMS_COMMANDS]
+    t1 = str(on_seconds(c))
+    rest = [{"group": g, "key": k, "label": l.replace("{t1}", t1), "text": t.replace("{t1}", t1), "note": n} for g, k, l, t, n in SMS_COMMANDS]
     return servers + rest
 
 
@@ -767,7 +964,8 @@ def parse_where(text, reply_ts):
             pass
     says_last = re.search(r"\blast\s+position", text or "", re.I) is not None
     fresh = not says_last and abs(int(reply_ts) - fix_ts) <= 120
-    return {"ts": fix_ts, "lat": lat, "lon": lon, "alt": None, "accuracy": 10.0, "own_report": 0, "semantic": None,
+    places = min(len(x.partition(".")[2]) for x in (m.group(2), m.group(4)))     # 22.817 is exact to 100 m only
+    return {"ts": fix_ts, "lat": lat, "lon": lon, "alt": None, "accuracy": max(10.0, 111000 / 10 ** places), "own_report": 0, "semantic": None,
             "speed": float(m.group(5)) if m.group(5) else None, "course": None,
             "extra": {"valid": fresh, "src": "where"}}
 
@@ -800,6 +998,16 @@ def parse_config(text):
             v = m.group(1).strip()
             out[key] = int(v) if key in ("t1", "t2", "sp", "pwrmd") else v
     return out
+
+
+def _timer_sent(c, device_id, text):
+    """The tracker answers only TIMER_OK: remember what was asked (see _timer_ok)."""
+    m = re.match(r"\s*TIMER\s*,\s*(\d+)\s*,\s*(\d+)\s*#", text, re.I)
+    if not m:
+        return None
+    t1, t2 = int(m.group(1)), int(m.group(2))
+    db.set_status(c, **{f"timer_sent_{device_id}": json.dumps({"t1": t1, "t2": t2, "ts": int(time.time())})})
+    return t1
 
 
 def _timer_ok(c, device_id, ts, text):
@@ -923,11 +1131,11 @@ def _fix_worth_storing(c, device_id, wp):
     """Keep a WHERE# fix only if it moved more than ~12 m from the last stored one, or more
     than 10 minutes passed. A bike parked for hours answers the same spot every poll; without
     this the trail would fill with thousands of identical points."""
-    last = c.execute("SELECT ts, lat, lon FROM points WHERE device_id=? AND lat IS NOT NULL "
+    last = c.execute("SELECT ts, lat, lon, speed FROM points WHERE device_id=? AND lat IS NOT NULL "
                      "ORDER BY ts DESC LIMIT 1", (device_id,)).fetchone()
     if not last:
         return True
-    if abs(wp["ts"] - last["ts"]) > 600:
+    if abs(wp["ts"] - last["ts"]) > 600 or (last["speed"] or 0) >= 3:        # or the end of a ride
         return True
     if '"cand"' in (db.get_status(c).get(f"park_spot_{device_id}") or ""):
         return True                              # a suspicious jump is waiting for this second fix
@@ -1020,7 +1228,7 @@ def _park_check(c, device_id, st, move_m, move_window, now):
     return True
 
 
-def guard_poll(c, tc):
+def guard_poll(c, tc, devices):
     """Smart parked guard. While the engine is off, TagTrail asks each connected tracker where
     it is - over the internet, free - at an interval that follows what is happening:
 
@@ -1043,7 +1251,7 @@ def guard_poll(c, tc):
     move_window = _num(s.get("guard_move_window_min"), 3) * 60
     now = time.time()
     asked = 0
-    for d in tc.devices():
+    for d in devices:
         did = PREFIX + str(d.get("uniqueId") or "")
         if db.is_removed(c, did):
             continue
@@ -1139,7 +1347,7 @@ def auto_saver(c, device_id, st):
         return None
     _, _, t2, sends = next(x for x in SAVER_LEVELS if x[0] == lvl)
     try:
-        send_text(c, device_id, f"TIMER,30,{t2}#")
+        send_text(c, device_id, f"TIMER,{on_seconds(c)},{t2}#")
         send_text(c, device_id, f"SENDS,{sends}#")
     except Exception as e:
         print(f"[saver] {device_id}: {e}")
@@ -1149,7 +1357,7 @@ def auto_saver(c, device_id, st):
     return lvl
 
 
-def ask_status(c):
+def ask_status(c, tc, devices):
     """Send STATUS# over the data link to every connected tracker whose last reply is older
     than the set interval. Free and silent: no SMS. Returns how many were asked."""
     s = db.get_settings(c)
@@ -1159,11 +1367,8 @@ def ask_status(c):
         every = 600.0
     if every <= 0:
         return 0
-    tc = client(c)
-    if tc is None:
-        return 0
     asked, now = 0, time.time()
-    for d in tc.devices():
+    for d in devices:
         if d.get("status") != "online":
             continue
         did = PREFIX + str(d.get("uniqueId") or "")
@@ -1244,10 +1449,9 @@ def send_text(c, device_id, text):
         tc.send_command(match.get("id"), "custom", {"data": part})
         if len(parts) > 1:
             time.sleep(2)      # give the tracker time to process each command
-    m = re.match(r"\s*TIMER\s*,\s*(\d+)\s*,\s*(\d+)\s*#", text, re.I)
-    if m:     # the tracker answers only TIMER_OK - remember what was asked, see save_config
-        db.set_status(c, **{f"timer_sent_{device_id}": json.dumps({"t1": int(m.group(1)), "t2": int(m.group(2)),
-                                                                     "ts": int(time.time())})})
+    t1 = _timer_sent(c, device_id, text)
+    if t1 and t1 != on_seconds(c):                  # sent by hand: from now on this is the interval to keep
+        db.set_settings(c, {"gps_on_sec": t1})
     return True
 
 

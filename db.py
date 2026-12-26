@@ -10,6 +10,7 @@ Tables:
   settings  - key/value app settings (stop radius, retention, notify url ...)
   status    - collector heartbeat (last run, last error)
 """
+import datetime
 import json
 import os
 import sqlite3
@@ -49,12 +50,14 @@ DEFAULT_SETTINGS = {
     "quiet_start": "23",
     "quiet_end": "7",
     "route_profile": "bike",      # road route on the map: bike, car or foot
+    "road_measure": "1",          # GPS trackers: 1 = where two fixes are far apart, count the length of the road between them
     "password_hint": "",          # shown on the login page after Cancel (keep it cryptic)
     "public_url": "",             # address people outside can open (Tailscale Funnel), used for share links
     "traccar_enabled": "0",       # GPS trackers: 1 = also collect from a Traccar server
     "traccar_url": "https://demo.traccar.org",   # the address you log in to
     "traccar_user": "",           # Traccar account email
     "traccar_pass": "",           # Traccar account password
+    "gps_on_sec": "10",           # ... how often it should report while the engine runs (TIMER T1), seconds
     "traccar_poll_seconds": "30", # how often to ask Traccar for new positions
     "ignition_alert": "1",        # GPS trackers: alert when the engine is started or switched off
     "low_volt_alert": "0",        # GPS trackers: alert below this vehicle voltage (0 = off)
@@ -87,6 +90,7 @@ DEFAULT_SETTINGS = {
     "tank_l": "",                # litres from reserve to full; empty = learnt from the refuels (starts at 13.8)
     "fuel_kmpl": "",             # km/L typed by the owner; empty = worked out from the refuels
     "reserve_l": "2.2",            # what the reserve holds; never counted in the km left
+    "meter_pct": "",             # the bike's meter counts so many % more than the road; empty = learnt from the readings
     "bike_facts": "{}",          # JSON {reg, chassis, engine, model, owner, phone}: Emergency page, wins over the papers
     "show_nav_all": "0",         # 1 = Reports and Documents in the bottom menu too
     "show_me_links": "0",        # double entries hidden to keep the screens short; Settings > Extra items shows them again
@@ -177,6 +181,23 @@ CREATE TABLE IF NOT EXISTS route_cache (
     key         TEXT PRIMARY KEY,           -- profile + both end points of one path step
     coords      TEXT NOT NULL,              -- JSON [[lat, lon], ...] along roads (or the straight line)
     created_at  INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS road_steps (
+    key         TEXT PRIMARY KEY,           -- both ends of one step of a GPS path (roads.py)
+    metres      REAL,                       -- length of the road between them, NULL = no road found
+    coords      TEXT NOT NULL DEFAULT '',   -- JSON [[lat, lon], ...] of that road
+    created_at  INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS road_days (
+    device_id   TEXT NOT NULL,              -- finished days whose roads were all looked up and that are measured
+    day         TEXT NOT NULL,
+    PRIMARY KEY (device_id, day)
+);
+CREATE TABLE IF NOT EXISTS day_cache (      -- the numbers of finished days (features.day_item), dropped by track.forget
+    device_id TEXT, day TEXT, data TEXT, PRIMARY KEY (device_id, day)
+);
+CREATE TABLE IF NOT EXISTS report_cache (   -- the same for the Reports tab
+    device_id TEXT, day TEXT, data TEXT, PRIMARY KEY (device_id, day)
 );
 CREATE TABLE IF NOT EXISTS tracker_replies (
     device_id   TEXT NOT NULL,
@@ -394,9 +415,9 @@ def list_devices(c):
         FROM devices d WHERE d.removed=0 AND d.archived=0
         ORDER BY (d.source='gps') DESC, d.created_at          -- live trackers first, then the tags
     """).fetchall()
-    out = []
+    out, st = [], get_status(c)
     try:                                         # when Traccar last told us who is connected
-        net_checked = int(float(get_status(c).get("conn_checked") or 0))
+        net_checked = int(float(st.get("conn_checked") or 0))
     except ValueError:
         net_checked = 0
     for r in rows:
@@ -417,13 +438,16 @@ def list_devices(c):
                 d[k] = None
         # best estimate from the latest reports (same rule as the UI); None when nothing in 6 h
         import analysis
-        if d.get("source") == "gps" and fix:         # its last real fix, however old: a parked bike stays put
-            d["estimate"] = analysis.best_estimate([_point(fix)])
+        if d.get("source") == "gps" and fix:         # where it stands or rides, however old: a parked bike stays put
+            import track
+            here = track.standing(c, r["id"]) or dict(_point(fix), ts_end=fix["ts"])
+            d["estimate"] = analysis.best_estimate([dict(here, ts=here["ts_end"])])
         else:
             d["estimate"] = analysis.best_estimate(get_points(c, r["id"], int(time.time()) - 6 * 3600)) if last else None
         if d.get("source") == "gps":
             d["security"] = _security(c, r["id"])
             d["net_checked"] = net_checked
+            d["where"] = json.loads(st.get(f"where_{r['id']}") or "null")     # its last answer to WHERE# (gps._where_point)
         out.append(d)
     return out
 
@@ -591,6 +615,10 @@ def insert_points(c, device_id, points):
              p.get("speed"), p.get("course"), extra))
         if cur.rowcount:
             new.append(p)
+    import track
+    late = [int(p["ts"]) for p in new if p["ts"] < track.midnight(datetime.date.today())]
+    if late:                                     # an earlier day got new reports: measure it again
+        track.forget(c, device_id, late)
     return new
 
 
@@ -600,6 +628,15 @@ def get_points(c, device_id, since_ts, until_ts=None):
         "SELECT ts, lat, lon, alt, accuracy, own_report, semantic, received_at, speed, course, extra FROM points "
         "WHERE device_id=? AND ts>=? AND ts<=? ORDER BY ts", (device_id, since_ts, until_ts)).fetchall()
     return [_point(r) for r in rows]
+
+
+def points_around(c, device_id, ts, n):
+    """The n real GPS fixes from `ts` on, or for n < 0 the -n newest ones before it. Oldest first."""
+    rows = c.execute(
+        "SELECT ts, lat, lon, alt, accuracy, own_report, semantic, received_at, speed, course, extra FROM points "
+        f"WHERE device_id=? AND ts{'<' if n < 0 else '>='}? AND lat IS NOT NULL AND (extra IS NULL OR extra NOT LIKE '%\"valid\":false%') "
+        f"ORDER BY ts {'DESC' if n < 0 else 'ASC'} LIMIT ?", (device_id, ts, abs(n))).fetchall()
+    return [_point(r) for r in (reversed(rows) if n < 0 else rows)]
 
 
 def _point(row):
@@ -624,6 +661,7 @@ def prune(c):
     alert_cutoff = int(time.time() - max(days, 365) * 86400)
     c.execute("DELETE FROM alerts WHERE ts < ? AND pinned=0", (alert_cutoff,))
     c.execute("DELETE FROM tracker_replies WHERE ts < ?", (cutoff,))
+    c.execute("DELETE FROM road_steps WHERE created_at < ?", (cutoff - 30 * 86400,))
     return c.execute("DELETE FROM points WHERE ts < ?", (cutoff,)).rowcount
 
 

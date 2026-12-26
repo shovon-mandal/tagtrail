@@ -114,12 +114,13 @@ svg{flex:none}
 #map.z-veryfar .stoplabel{display:none}         /* very far out: stop numbers only */
 .routenote{position:fixed;z-index:640;left:432px;top:118px;background:var(--surface);border-radius:999px;box-shadow:var(--shadow);padding:5px 12px;font-size:12.5px;color:var(--ink-2);display:none}
 .routenote.on{display:block}
-.legend-map{position:fixed;z-index:640;left:432px;bottom:96px;background:var(--surface);border-radius:var(--r-sm);box-shadow:var(--shadow);padding:7px 11px;font-size:12px;color:var(--ink-2);display:none;line-height:1.7}
+.legend-map{position:fixed;z-index:640;left:432px;bottom:124px;background:var(--surface);border-radius:var(--r-sm);box-shadow:var(--shadow);padding:7px 11px;font-size:12px;color:var(--ink-2);display:none;line-height:1.7}
 .legend-map.on{display:block}
 .legend-map i{display:inline-block;vertical-align:middle;margin-right:7px}
 .legend-map .seen{width:10px;height:10px;border-radius:50%;background:var(--c);border:2px solid #fff;box-shadow:0 0 0 1px var(--c)}
 .legend-map .pred{width:22px;height:5px;border-radius:3px;background:#8b5cf6;opacity:.5}
 .legend-map .unk{width:22px;border-top:2px dotted #8a9a95}
+.legend-map .rec{width:22px;height:5px;border-radius:3px;background:var(--c)}
 @media (max-width: 760px){.legend-map{left:10px;bottom:auto;top:calc(122px + env(safe-area-inset-top))} body.sheet-full .legend-map{display:none}}
 @media (max-width: 760px){.routenote{left:10px;top:calc(122px + env(safe-area-inset-top))}}
 
@@ -1044,7 +1045,7 @@ body.panel-off nav.tabs.appnav{border-radius:var(--r-lg)}
   .layers-pop{right:66px;top:calc(122px + env(safe-area-inset-top))}
   .followchip{top:calc(122px + env(safe-area-inset-top));left:50%}
   .compass{top:calc(166px + env(safe-area-inset-top));left:10px;transform:none}
-  body.sheet-full .compass,body.replaying .compass{display:none}
+  body.sheet-full .compass,body.replaying .compass,body.popup-on .compass{display:none}
   .replay{bottom:calc(52vh + var(--navh) + 10px)}
   body.sheet-mini .replay{bottom:calc(var(--mini,170px) + var(--navh) + 10px)}
   body.panel-off .replay{bottom:calc(var(--navh) + 12px)}
@@ -1616,7 +1617,7 @@ body.replaying .nowicon.mine{opacity:.35}
   <button class="pathmode" id="heatbtn">Heatmap: where it was most (30 days)</button>
 </div>
 <div class="routenote" id="routenote"></div>
-<div class="legend-map" id="legendmap"><div><i class="seen"></i>Seen here</div><div><i class="pred"></i>Possible route (predicted)</div><div><i class="unk"></i>Path unknown</div></div>
+<div class="legend-map" id="legendmap"></div>
 <div class="mapnote" id="mapnote" data-t="Tap the map where the geofence should be">Tap the map where the geofence should be</div>
 <div class="viewfab"><button class="round" id="viewbtn" title="Show / hide parts of the screen" aria-haspopup="true">
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg><small>View</small></button></div>
@@ -1897,9 +1898,10 @@ function syncPathCtl(){
   document.querySelectorAll("#rpath button").forEach(b => b.setAttribute("aria-pressed", b.dataset.rps === S.pathStyle));
   $("#rlong").setAttribute("aria-pressed", !S.hideLong);
 }
+const roadTxt = () => isGps(S.selected) ? "the path the GPS recorded and, in purple, the road where it has no positions" : "the most likely way along roads between reports";
 document.querySelectorAll("#rpath button").forEach(b => b.onclick = () => {
   setPathStyle(b.dataset.rps);
-  toast(b.dataset.rps === "road" ? "Probable path: the most likely way along roads between reports" : "Exact: straight lines between the real reports only", 3500);
+  toast(b.dataset.rps === "road" ? `Probable path: ${roadTxt()}` : "Exact: straight lines between the real reports only", 3500);
 });
 $("#rlong").onclick = () => {
   S.hideLong = !S.hideLong;
@@ -1913,12 +1915,38 @@ $("#rlong").onclick = () => {
 syncPathCtl();
 document.querySelectorAll("#pathseg button").forEach(b => b.onclick = () => {
   setPathStyle(b.dataset.ps);
-  toast({road: "Road: the most likely route along roads between reports.", line: "Line: straight lines between reports.",
+  toast({road: `Road: ${roadTxt()}.`, line: "Line: straight lines between reports.",
          points: "Points: only where it was, with times. No lines."}[b.dataset.ps]);
 });
+/* A GPS tracker's path comes measured from the server (track.py). Each point says how many metres of road it is
+   from the point before (m), when the bike went on from it (left) and, where two fixes are far apart, the line of
+   the road between them (via). A tag has none of these: straight steps between its reports. */
+const leftAt = p => p.left ?? p.ts, stepM = (a, b) => b.m ?? hav(a, b);
+const sumM = pts => pts.reduce((d, p, i) => i ? d + stepM(pts[i-1], p) : 0, 0);
+/* the path from time a to z; a GPS tracker's begins with the spot where it stood at a */
+function cut(pts, a, z){
+  const out = pts.filter(p => p.ts >= a && p.ts <= z), i = pts.findLastIndex(p => p.ts < a);
+  return i >= 0 && pts[i].m != null ? [pts[i], ...out] : out;
+}
+/* its steps as lines, like the legs of a tag's possible route */
+const LEGS = new WeakMap();
+function legsOf(id, tr){
+  if (!isGps(id)) return S.routes[routeKey(id, tr)];
+  const P = tr.clean || [];
+  if (!LEGS.has(tr)) LEGS.set(tr, {legs: P.slice(1).map((b, i) => ({a: leftAt(P[i]), b: b.ts, m: b.m, gap: b.gap_before && !b.via, filled: b.gap_before,
+    coords: [[P[i].lat, P[i].lon], ...(b.via || []), [b.lat, b.lon]]}))});
+  return LEGS.get(tr);
+}
+/* what the tracker reported with each fix (volts, satellites ...) stays with the point on the path */
+function dress(id, tr){
+  if (!isGps(id)) return tr;
+  const at = new Map((tr.points || []).map(p => [p.ts, p.extra]));
+  for (const p of tr.clean || []) p.extra = at.get(p.ts) || {valid: true};
+  return tr;
+}
 const routeKey = (id, tr) => `${id}|${tr.from}|${tr.to}|${(tr.clean || []).length}|${tr.clean?.at(-1)?.ts || 0}`;
 async function fetchRoute(id){
-  const tr = S.tracks[id]; if (!tr) return null;
+  const tr = S.tracks[id]; if (!tr || isGps(id)) return null;
   const k = routeKey(id, tr);
   if (S.routes[k]) return S.routes[k];
   if (S.routes[k] === undefined) {
@@ -1977,7 +2005,7 @@ function drawTrail(id, main){
   const t0 = pts[0].ts, t1 = pts[pts.length-1].ts, span = Math.max(1, t1 - t0);
   // how to draw: road route (selected tag only), straight lines, or only points
   const style = S.raw ? "line" : S.pathStyle;
-  const route = style === "road" ? S.routes[routeKey(id, tr)] : null;
+  const gps = isGps(id) && !S.raw, route = style === "road" ? legsOf(id, tr) : null;
   if (style === "road" && !route) fetchRoute(id);
   const seg = (coords, b, gap, routed) => {
     const age = (b - t0) / span;
@@ -1985,16 +2013,41 @@ function drawTrail(id, main){
       opacity: gap ? .25 : (main ? (routed === false ? .15 : .2) : .1) + age * (main ? .72 : .45),
       dashArray: gap ? "1 9" : routed === false ? "6 6" : null, lineCap:"round", lineJoin:"round", interactive:false}).addTo(pathLayer);
   };
-  if (main) { $("#legendmap").classList.toggle("on", style === "road"); $("#legendmap").style.setProperty("--c", color); }
+  const possible = coords => L.polyline(coords, {color: PRED, weight: main ? 5 : 3, opacity: main ? .55 : .3, lineCap: "round", lineJoin: "round", smoothFactor: 1.5, interactive: false}).addTo(pathLayer);
+  const unknown = coords => (!S.hideLong || hav({lat: coords[0][0], lon: coords[0][1]}, {lat: coords.at(-1)[0], lon: coords.at(-1)[1]}) < LONG_M)
+    && L.polyline(coords, {color: "#8a9a95", weight: 2, opacity: .7, dashArray: "2 7", lineCap: "round", interactive: false}).addTo(pathLayer);
+  // steps that follow each other become one line, in up to 60 pieces, each a shade darker than the one before
+  const lines = (list, size = Math.ceil(list.length / 60)) => {
+    let run = [], n = 0;
+    list.forEach((x, i) => {
+      if (x.skip) { run = []; n = 0; return; }
+      run.push(...(run.length ? x.coords.slice(1) : x.coords)); n++;
+      if (n >= size || !list[i + 1] || list[i + 1].skip) { seg(run, x.b, false, x.routed); run = []; n = 0; }
+    });
+  };
+  if (main) {
+    const lg = $("#legendmap"), row = (k, txt) => `<div><i class="${k}"></i>${txt}</div>`;
+    lg.classList.toggle("on", style === "road"); lg.style.setProperty("--c", color);
+    lg.innerHTML = !gps ? row("seen", "Seen here") + row("pred", "Possible route (predicted)") + row("unk", "Path unknown")
+      : row("rec", "Recorded by the GPS") + (route?.legs.some(l => l.filled && !l.gap) ? row("pred", "No GPS here: along the road") : "")
+        + (route?.legs.some(l => l.gap) ? row("unk", "No GPS here: way not known") : "");
+  }
   if (!main && style === "points") return;
-  if (style === "road" && route && route.legs.length) {
+  if (gps && route) {
+    for (const l of route.legs) if (l.filled) l.gap ? unknown(l.coords) : possible(l.coords);
+    lines(route.legs.map(l => ({coords: l.coords, b: l.b, skip: l.filled})));       // on top: what it recorded itself
+    let since = Infinity;                            // a dot to tap about every 150 m
+    for (const p of main ? pts : []) {
+      if ((since += p.m || 0) < 150) continue;
+      since = 0;
+      L.circleMarker([p.lat, p.lon], {radius: 4, color: "#fff", weight: 1.5, fillColor: color, fillOpacity: 1}).bindPopup(() => reportPopup(p)).addTo(pathLayer);
+    }
+  } else if (style === "road" && route && route.legs.length) {
     // Only a route that passed every check is drawn as a road: in its own colour, half transparent,
     // because it is a prediction. Steps without a trusted route say "path unknown" (thin dotted line).
     for (const l of route.legs) {
       if (l.gap) { if (!S.hideLong) seg(l.coords, l.b, true); continue; }
-      if (l.routed) L.polyline(l.coords, {color: PRED, weight: main ? 5 : 3, opacity: main ? .55 : .3, lineCap: "round", lineJoin: "round", smoothFactor: 1.5, interactive: false}).addTo(pathLayer);
-      else if (!S.hideLong || hav({lat: l.coords[0][0], lon: l.coords[0][1]}, {lat: l.coords.at(-1)[0], lon: l.coords.at(-1)[1]}) < LONG_M)
-        L.polyline(l.coords, {color: "#8a9a95", weight: 2, opacity: .7, dashArray: "2 7", lineCap: "round", interactive: false}).addTo(pathLayer);
+      if (l.routed) possible(l.coords); else unknown(l.coords);
     }
     for (const p of pts) {                           // where it was really seen
       if (!main && pts.length > 200) break;
@@ -2007,12 +2060,11 @@ function drawTrail(id, main){
     // say nothing about the route and bury the selected device's real path.
   } else if (style === "line" || style === "road") {
     // path with fade: older segments are lighter. long gaps are dashed (no reports in between)
-    for (let i = 1; i < pts.length; i++) {
-      const a = pts[i-1], b = pts[i];
-      const gap = S.raw ? b.ts - a.ts > 2*3600 : b.gap_before;
-      if (S.hideLong && (gap || hav(a, b) > LONG_M)) continue;
-      seg([[a.lat,a.lon],[b.lat,b.lon]], b.ts, gap, style === "road" ? null : undefined);
-    }
+    const list = pts.slice(1).map((b, i) => { const a = pts[i];
+      return {coords: [[a.lat, a.lon], [b.lat, b.lon]], b: b.ts, gap: S.raw ? b.ts - a.ts > 2*3600 : b.gap_before,
+              long: S.hideLong && hav(a, b) > LONG_M, routed: style === "road" ? null : undefined}; });
+    lines(list.map(x => ({...x, skip: x.gap || x.long})));
+    if (!S.hideLong) for (const x of list) if (x.gap) seg(x.coords, x.b, true);
   } else if (style === "points" && main) {
     // no lines: a dot for every place it was seen, with the time; stops get a label with from - to
     const inStop = p => tr.stops.some(st => p.ts >= st.start && p.ts <= st.end);
@@ -2025,7 +2077,7 @@ function drawTrail(id, main){
     });
   }
   if (main && pts.length > 1) {        // a wide invisible line over the path: tap it for time, speed, distance
-    L.polyline(pts.map(p => [p.lat, p.lon]), {weight: 26, opacity: 0, interactive: true, bubblingMouseEvents: false})
+    L.polyline(route ? route.legs.flatMap(l => l.coords) : pts.map(p => [p.lat, p.lon]), {weight: 26, opacity: 0, interactive: true, bubblingMouseEvents: false})
       .on("click", pathTap).addTo(pathLayer);
   }
   if (main) {
@@ -2043,7 +2095,8 @@ function drawTrail(id, main){
     const e = dv?.estimate;     // latest position only, and only when the shown range reaches it
     if (e && e.radius < 5000 && e.ts >= tr.from && e.ts <= tr.to) {
       L.circle([e.lat, e.lon], {radius: e.radius, color, weight:1.5, dashArray:"5 5", opacity:.8, fillOpacity:.1})
-        .bindPopup(`<b>Best estimate</b><br>Within about ${accTxt(e.radius).slice(1)} of this point<br>From ${e.n} report${e.n > 1 ? "s" : ""}, ${hm(e.ts)}<br><span class="note">Reports give the finder phone's position, so the tag is near it, not exactly on it.</span>`)
+        .bindPopup(isGps(id) ? `<b>${SRC.gps}</b><br>Good to about ${Math.round(e.radius)} m<br>${dayname(e.ts)}, ${hm(e.ts)}`
+          : `<b>Best estimate</b><br>Within about ${accTxt(e.radius).slice(1)} of this point<br>From ${e.n} report${e.n > 1 ? "s" : ""}, ${hm(e.ts)}<br><span class="note">Reports give the finder phone's position, so the tag is near it, not exactly on it.</span>`)
         .addTo(trailLayer);
     }
     const labels = (S.raw ? "line" : S.pathStyle) === "points";
@@ -2057,9 +2110,10 @@ function drawTrail(id, main){
         {permanent: true, direction: "right", offset: [14, 0], className: "stoplabel"});
     });
   }
-  // the path is smoothed; the bike itself stands on its newest real GPS fix, which is also what distances use
-  const fix = isGps(id) && !S.raw ? tr.points.findLast(p => p.lat != null && p.extra?.valid !== false) : null, end = pts[pts.length-1];
-  nowMarker(id, main, fix && fix.ts >= end.ts ? fix : end);
+  // where it is now: for a GPS tracker the spot the server works out (parked, the middle of its fixes there)
+  const end = pts[pts.length-1], e = S.devices.find(x => x.id === id)?.estimate;
+  const last = gps && tr.points.findLast(p => p.lat != null && p.extra?.valid !== false) || end;
+  nowMarker(id, main, gps && e && e.ts >= end.ts && e.ts <= tr.to ? {...last, lat: e.lat, lon: e.lon} : {...last, lat: end.lat, lon: end.lon});
 }
 /* where a device is now: the motorbike picture or its icon, with GPS / TAG under it */
 function nowMarker(id, main, last){
@@ -2090,7 +2144,7 @@ function reportPopup(p){
 }
 function fitAll(){
   const ll = [];
-  for (const id of S.visible) (S.tracks[id]?.points || []).forEach(p => p.lat != null && ll.push([p.lat,p.lon]));
+  for (const id of S.visible) ((isGps(id) && S.tracks[id]?.clean) || S.tracks[id]?.points || []).forEach(p => p.lat != null && ll.push([p.lat,p.lon]));
   if (!ll.length) return;
   const m = mobile(), bottom = m ? $("#panel").offsetHeight + 80 : 90;   // keep the trail clear of the sheet / replay bar
   map.fitBounds(L.latLngBounds(ll), {maxZoom: 16, paddingTopLeft: [m ? 30 : 450, m ? 130 : 90], paddingBottomRight: [30, bottom]});
@@ -2126,7 +2180,7 @@ function replayPts(){
   if (!tr) return {pts: [], t0: 0, t1: 0};
   let pts = trackPts(tr);
   if (S.clip) {
-    const c = pts.filter(p => p.ts >= S.clip.a && p.ts <= S.clip.z);
+    const c = cut(pts, S.clip.a, S.clip.z);
     const anyOther = replayIds().slice(1).some(id => trackPts(S.tracks[id]).some(p => p.ts >= S.clip.a && p.ts <= S.clip.z));
     if (c.length >= 2 || anyOther) return {pts: c.length >= 2 ? c : pts, t0: S.clip.a, t1: S.clip.z};
     S.clip = null;                       // nothing in the clip: fall back to the whole window
@@ -2141,19 +2195,22 @@ function replayPts(){
 /* one device's place and travelled line at time t (before its first report: there; after the last: there) */
 function devAt(id, t){
   const tr = S.tracks[id]; let pts = trackPts(tr);
-  if (S.clip) pts = pts.filter(p => p.ts >= S.clip.a - 1 && p.ts <= S.clip.z + 1);
+  if (S.clip) pts = cut(pts, S.clip.a, S.clip.z);
   if (pts.length < 1) return null;
   if (pts.length === 1 || t <= pts[0].ts) return {pos: [pts[0].lat, pts[0].lon], done: [[pts[0].lat, pts[0].lon]], a: pts[0], b: pts[0], i: 1, f: 0, pts, before: t < pts[0].ts};
   let i = pts.findIndex(p => p.ts >= t);
   if (i === -1) { const l = pts[pts.length-1]; return {pos: [l.lat, l.lon], done: pts.map(p => [p.lat, p.lon]), a: pts[pts.length-2], b: l, i: pts.length-1, f: 1, pts, after: true}; }
   if (i === 0) i = 1;
-  const a = pts[i-1], b = pts[i], f = b.ts === a.ts ? 1 : Math.min(1, Math.max(0, (t - a.ts) / (b.ts - a.ts)));
+  const a = pts[i-1], b = pts[i], go = leftAt(a), f = b.ts <= go ? 1 : Math.min(1, Math.max(0, (t - go) / (b.ts - go)));
   let pos = [a.lat + (b.lat - a.lat) * f, a.lon + (b.lon - a.lon) * f];
   let done = pts.slice(0, i).map(p => [p.lat, p.lon]).concat([pos]);
-  let route = !S.raw && S.pathStyle !== "line" ? S.routes[routeKey(id, tr)] : null;
-  if (route && S.clip) route = {...route, legs: route.legs.filter(l => l.b > S.clip.a && l.a < S.clip.z)};
-  if (route && route.legs.length) [done, pos] = alongRoute(route.legs, t, done, pos);
-  return {pos, done, a, b, i, f, pts, route};
+  let route = !S.raw && S.pathStyle !== "line" ? legsOf(id, tr) : null, dir = null;
+  if (route && S.clip) {                                     // worked out once per clip, not for every picture
+    if (route.of !== S.clip) { route.of = S.clip; route.part = {...route, legs: route.legs.filter(l => l.b > S.clip.a && l.a < S.clip.z)}; }
+    route = route.part;
+  }
+  if (route && route.legs.length) [done, pos, dir] = alongRoute(route.legs, t, done, pos);
+  return {pos, done, a, b, i, f, pts, route, dir};
 }
 function splitLong(done){
   if (!S.hideLong || done.length < 2) return done;
@@ -2183,7 +2240,7 @@ function moveGhosts(t){
     const el = g.marker.getElement();
     if (el) {
       el.classList.toggle("waiting", !!(x.before || x.after));
-      if (x.a && x.b && hav(x.a, x.b) > 3) turnMarker(el, bearing(x.a, x.b));
+      if (x.a && x.b && hav(x.a, x.b) > 3) turnMarker(el, x.dir ?? bearing(x.a, x.b));
     }
   }
 }
@@ -2213,11 +2270,11 @@ function resetReplay(){
   $("#replay").classList.toggle("multi", replayIds().length > 1);
   // for the live numbers while replaying: distance along the span, speeds from the raw reports
   const cum = [0];
-  for (let k = 1; k < pts.length; k++) cum.push(cum[k-1] + hav(pts[k-1], pts[k]));
+  for (let k = 1; k < pts.length; k++) cum.push(cum[k-1] + stepM(pts[k-1], pts[k]));
   const raw = (tr?.points || []).filter(p => p.lat != null && p.ts >= t0 - 1 && p.ts <= t1 + 1).sort((a, b) => a.ts - b.ts);
   const top = []; let mx = 0;
   for (const p of raw) { if (p.speed != null && p.speed > mx && p.speed < 200) mx = p.speed; top.push(mx); }
-  S.rp = {cum, raw, top, total: cum[cum.length - 1] || 0};
+  S.rp = {pts, cum, raw, top, total: cum[cum.length - 1] || 0};
   // Skip parking: the stretches any selected device was moving. The replay then plays
   // only these and jumps over the time all of them were parked.
   let moving = null;
@@ -2241,6 +2298,12 @@ function mapV(v, t0, t1){
   for (const [a, b] of iv) { const d = b - a; if (off <= d) return a + off; off -= d; }
   return iv[iv.length - 1][1];
 }
+/* and back: where on the slider a time is */
+function vOf(t, t0, t1){
+  const iv = S.rpMoving?.length ? S.rpMoving : [[t0, t1]];
+  const total = iv.reduce((s, x) => s + (x[1] - x[0]), 0);
+  return iv.reduce((s, [a, b]) => s + Math.max(0, Math.min(b, t) - a), 0) / Math.max(1, total) * 1000;
+}
 /* distance travelled, speed now and top speed so far, at replay time t (segment i-1 -> i, fraction f) */
 const speedLimit = () => +S.settings.speed_alert_kmh || +S.settings.report_speed_kmh || 60;
 function replayStats(t, pts, i, f, stopped){
@@ -2260,14 +2323,14 @@ const kmTxt = m => m >= 1000 ? (m / 1000).toFixed(m >= 10000 ? 1 : 2) + " km" : 
 function statsAt(t, pts, i, f, stopped){
   const R = S.rp; if (!R || !pts[i]) return null;
   const a = pts[i-1], b = pts[i];
-  const dist = (R.cum[i-1] || 0) + hav(a, b) * f;
+  const dist = (R.cum[i-1] || 0) + stepM(a, b) * f;
   // speed: the tracker's own reading near t (GPS); else from the path between two reports
   let j = -1, lo = 0, hi = R.raw.length - 1;
   while (lo <= hi) { const m = (lo + hi) >> 1; if (R.raw[m].ts <= t) { j = m; lo = m + 1; } else hi = m - 1; }
   let v = null;
   if (stopped) v = 0;
   else if (j >= 0 && R.raw[j].speed != null && t - R.raw[j].ts <= 120) v = R.raw[j].speed;
-  else if (b.ts > a.ts) v = hav(a, b) / (b.ts - a.ts) * 3.6;
+  else if (b.ts > leftAt(a)) v = stepM(a, b) / (b.ts - leftAt(a)) * 3.6;
   const top = j >= 0 ? R.top[j] : 0;
   // the tracker's other readings: the newest one at or before t, if it is not older than 15 min
   const near = key => {
@@ -2283,34 +2346,39 @@ function pathTap(e){
   const pts = trackPts(tr); if (pts.length < 2) return;
   const P = map.latLngToLayerPoint(e.latlng);
   let best = null;
-  for (let k = 1; k < pts.length; k++) {
-    const A = map.latLngToLayerPoint([pts[k-1].lat, pts[k-1].lon]), B = map.latLngToLayerPoint([pts[k].lat, pts[k].lon]);
-    const dx = B.x - A.x, dy = B.y - A.y, L2 = dx*dx + dy*dy;
-    const f = L2 ? Math.max(0, Math.min(1, ((P.x - A.x)*dx + (P.y - A.y)*dy) / L2)) : 0;
-    const d = Math.hypot(A.x + f*dx - P.x, A.y + f*dy - P.y);
-    if (!best || d < best.d) best = {d, k, f};
+  for (let k = 1; k < pts.length; k++) {                  // the nearest spot of every step, its share of the step's length
+    const c = [[pts[k-1].lat, pts[k-1].lon], ...(pts[k].via || []), [pts[k].lat, pts[k].lon]].map(q => map.latLngToLayerPoint(q));
+    const len = [0]; for (let j = 1; j < c.length; j++) len.push(len[j-1] + c[j-1].distanceTo(c[j]));
+    for (let j = 1; j < c.length; j++) {
+      const A = c[j-1], B = c[j], dx = B.x - A.x, dy = B.y - A.y, L2 = dx*dx + dy*dy;
+      const g = L2 ? Math.max(0, Math.min(1, ((P.x - A.x)*dx + (P.y - A.y)*dy) / L2)) : 0;
+      const d = Math.hypot(A.x + g*dx - P.x, A.y + g*dy - P.y);
+      if (!best || d < best.d) best = {d, k, f: len.at(-1) ? (len[j-1] + g * (len[j] - len[j-1])) / len.at(-1) : 0};
+    }
   }
   if (!best || best.d > 30) return;
-  const a = pts[best.k-1], b = pts[best.k], t = a.ts + (b.ts - a.ts) * best.f;
+  const a = pts[best.k-1], b = pts[best.k], t = leftAt(a) + (b.ts - leftAt(a)) * best.f;
   const st = tr.stops.find(s => t >= s.start && t <= s.end);
-  const x = statsAt(t, pts, best.k, best.f, !!st) || {};
-  const t0 = pts[0].ts, t1 = pts[pts.length-1].ts;
+  const R = S.rp?.pts || [], j = best.k - pts.indexOf(R[0]);         // the same step in the stretch the replay bar covers
+  const x = R[j-1] && R[j] && statsAt(t, R, j, best.f, !!st) || {v: st ? 0 : stepM(a, b) / Math.max(1, b.ts - leftAt(a)) * 3.6};
   const html = `<b>${hm(Math.round(t))}</b>, ${dayname(t)}<br>`
     + (st ? `Stopped${st.place ? " at " + esc(st.place) : ""} (${hm(st.start)} - ${hm(st.end)})<br>`
           : `Speed <b>${x.v == null ? "-" : Math.round(x.v) + " km/h"}</b><br>`)
-    + `Gone <b>${kmTxt(x.dist || 0)}</b> of ${kmTxt(x.total || 0)} by then`
+    + (x.total ? `Gone <b>${kmTxt(x.dist || 0)}</b> of ${kmTxt(x.total)} by then` : "")
     + (x.top ? `<br>Top speed so far ${Math.round(x.top)} km/h` : "")
+    + (isGps(id) && b.gap_before && !S.raw ? `<br><span class="note">No GPS positions here: ${b.via ? "this is the road" : "a straight line"} between two of them.</span>` : "")
     + `<br><button class="btn small" style="margin-top:6px" onclick="replayFrom(${t})">Replay from here</button>`;
-  // keep it clear of the device chips at the top and of the sheet / replay bar at the bottom
+  // keep it clear of the device chips at the top, the buttons at the side and the sheet / replay bar at the bottom
   const m = mobile();
-  L.popup({offset:[0,-4], autoPanPaddingTopLeft:[16, m ? 200 : 90],
-           autoPanPaddingBottomRight:[16, m ? $("#panel").offsetHeight + 110 : 110]})
+  L.popup({offset:[0,-4], maxWidth: m ? 250 : 300, autoPanPaddingTopLeft:[16, m ? 200 : 90],
+           autoPanPaddingBottomRight:[m ? 66 : 16, m ? $("#panel").offsetHeight + 110 : 110]})
     .setLatLng(e.latlng).setContent(html).openOn(map);
 }
 function replayFrom(t){
-  const pts = trackPts(S.tracks[S.selected]); if (pts.length < 2) return;
+  if (trackPts(S.tracks[S.selected]).length < 2) return;
   map.closePopup();
-  const v = (t - pts[0].ts) / Math.max(1, pts[pts.length-1].ts - pts[0].ts) * 1000;
+  if (S.clip && (t < S.clip.a || t > S.clip.z)) { S.clip = null; resetReplay(); }
+  const {t0, t1} = replayPts(), v = vOf(t, t0, t1);
   $("#scrub").value = v; scrubTo(v);
   $("#play").click();
 }
@@ -2334,7 +2402,7 @@ function scrubTo(v){
   if (!replayMarker) replayMarker = L.marker(pos, {icon: L.divIcon({className:"", html:`<div class="replayicon${markerCls(ic)}" style="--c:${color}"><span class="hdg"></span>${markerArt(ic)}${replayIds().length > 1 ? `<span class="gname">${esc(devName(S.selected))}</span>` : ""}</div>`, iconSize: markerSize(ic, [34,34], [20,20])}), zIndexOffset:1000, interactive:false}).addTo(map);
   replayMarker.setLatLng(pos);
   replayMarker.getElement()?.classList.toggle("waiting", !!(x.before || x.after));
-  if (hav(a, b) > 3) turnMarker(replayMarker.getElement(), bearing(a, b));
+  if (hav(a, b) > 3) turnMarker(replayMarker.getElement(), x.dir ?? bearing(a, b));
   const pc = route && route.legs.some(l => l.routed) ? PRED : color, po = pc === PRED ? .7 : .95;
   const drawn = splitLong(done);
   if (!progressLine) progressLine = L.polyline(drawn, {color: pc, weight:6, opacity: po, lineCap:"round", lineJoin:"round", smoothFactor: 1.5, interactive:false}).addTo(map);
@@ -2348,25 +2416,26 @@ function scrubTo(v){
   if (document.body.classList.contains("clean")) updateCleanBar();
   if (playing) keepInView(pos);
 }
-/* position and travelled line at time t along road-route legs */
+/* position, travelled line and direction at time t along road-route legs */
 function alongRoute(legs, t, fallbackDone, fallbackPos){
-  const out = [];
-  let pos = null;
-  for (const l of legs) {
-    if (t >= l.b) { out.push(...l.coords); pos = l.coords[l.coords.length - 1]; continue; }
-    if (t > l.a) {                                  // inside this step: cut the step at the same share of its length
-      const f = (t - l.a) / Math.max(1, l.b - l.a), c = l.coords;
-      const d = [0]; for (let k = 1; k < c.length; k++) d.push(d[k-1] + hav({lat: c[k-1][0], lon: c[k-1][1]}, {lat: c[k][0], lon: c[k][1]}));
-      const want = d[d.length - 1] * f;
-      let k = 1; while (k < c.length - 1 && d[k] < want) k++;
-      const g = d[k] === d[k-1] ? 1 : (want - d[k-1]) / (d[k] - d[k-1]);
-      pos = [c[k-1][0] + (c[k][0] - c[k-1][0]) * g, c[k-1][1] + (c[k][1] - c[k-1][1]) * g];
-      out.push(...c.slice(0, k), pos);
-    }
-    break;
+  const all = legs.all ??= legs.flatMap(l => l.coords), at = c => ({lat: c[0], lon: c[1]});
+  if (!legs.starts) { let n = 0; legs.starts = legs.map(l => (n += l.coords.length) - l.coords.length); }
+  let k = legs.findIndex(l => t < l.b);                // the step it is in (or waits before) at that time
+  if (k < 0) k = legs.length;
+  const done = all.slice(0, k < legs.length ? legs.starts[k] : all.length), l = legs[k];
+  let pos = done.at(-1) || null, dir = null;
+  if (l && t > l.a) {                                  // inside this step: cut it at the same share of its length
+    const f = (t - l.a) / Math.max(1, l.b - l.a), c = l.coords;
+    const d = [0]; for (let j = 1; j < c.length; j++) d.push(d[j-1] + hav(at(c[j-1]), at(c[j])));
+    const want = d[d.length - 1] * f;
+    let j = 1; while (j < c.length - 1 && d[j] < want) j++;
+    const g = d[j] === d[j-1] ? 1 : (want - d[j-1]) / (d[j] - d[j-1]);
+    pos = [c[j-1][0] + (c[j][0] - c[j-1][0]) * g, c[j-1][1] + (c[j][1] - c[j-1][1]) * g];
+    if (d[j] - d[j-1] > 3) dir = bearing(at(c[j-1]), at(c[j]));
+    done.push(...c.slice(0, j), pos);
   }
-  if (!out.length) return [fallbackDone, fallbackPos];
-  return [out, pos || fallbackPos];
+  if (!done.length) return [fallbackDone, fallbackPos, null];
+  return [done, pos || fallbackPos, dir];
 }
 function setPlayIcon(on){
   $("#play").innerHTML = on
@@ -2376,13 +2445,13 @@ function setPlayIcon(on){
   const cb = $("#cb-play"); if (cb) cb.innerHTML = $("#play").innerHTML;
 }
 function stopPlay(){ if (playing) cancelAnimationFrame(playing); playing = null; setPlayIcon(false); document.body.classList.remove("replaying"); }
-/* the part of the map nothing covers: below the chips, above the replay bar, beside the card */
+/* the part of the map nothing covers: below the chips, above the replay bar, beside the card or the compass */
 function openMap(){
   const m = $("#map").getBoundingClientRect(), box = el => { const r = $(el).getBoundingClientRect(); return r.width && getComputedStyle($(el)).visibility !== "hidden" ? r : null; };
-  const top = box("#topbar"), bar = box("#replay"), fab = box("#mapfab"), card = mobile() ? null : box("#panel");
+  const top = mobile() && box("#topbar"), live = box("#followchip"), bar = box("#replay"), fab = box("#mapfab"), left = box(mobile() ? "#compass" : "#panel");
   let bottom = bar ? bar.top : m.bottom;
   if (mobile() && bar && document.body.classList.contains("sheet-peek")) bottom = m.bottom - PEEK_H - 10 - bar.height;    // where it is sliding to
-  return {l: card ? card.right : m.left, r: fab ? fab.left : m.right, t: top && mobile() ? top.bottom : m.top, b: bottom};
+  return {l: left && (!mobile() || left.width < 200) ? left.right : m.left, r: fab ? fab.left : m.right, t: Math.max(m.top, top?.bottom || 0, live?.bottom || 0), b: bottom};
 }
 let playBox = null, playBoxAt = 0, panTill = 0, handsOff = 0;
 /* the played marker never leaves the open part of the map; for a few seconds after the owner moves
@@ -2401,6 +2470,7 @@ function keepInView(pos, now){
   if (!jump) panTill = at + 420;
 }
 map.on("dragstart", () => { followHands = Date.now() + 15000; });
+map.on("popupopen popupclose", e => document.body.classList.toggle("popup-on", e.type === "popupopen"));      // on a phone the compass would cover it
 map.on("dragstart zoomstart", () => { if (playing) handsOff = performance.now() + 5000; });
 $("#play").onclick = () => {
   if (playing) return stopPlay();
@@ -2429,7 +2499,7 @@ function playClip(a, z){
   $("#play").click();
 }
 function fitClip(a, z){
-  const pts = trackPts(S.tracks[S.selected]).filter(p => p.ts >= a && p.ts <= z);
+  const pts = cut(trackPts(S.tracks[S.selected]), a, z);
   if (pts.length) map.fitBounds(L.latLngBounds(pts.map(p => [p.lat, p.lon])).pad(0.25), {animate: true});
 }
 function fitTrack(id){
@@ -2449,7 +2519,7 @@ async function loadTracks(fit){
   if (!M) S.multi = null;
   const res = await Promise.all(ids.map(id => M ? trackForDays(id, M.days)
     : api(`/api/track?device=${encodeURIComponent(id)}&${windowQuery()}`)));
-  S.tracks = {}; ids.forEach((id, i) => S.tracks[id] = res[i]);
+  S.tracks = {}; ids.forEach((id, i) => S.tracks[id] = dress(id, res[i]));
   drawTrails(); renderTrail();
   if (fit) fitAll();
 }
@@ -2591,8 +2661,11 @@ function followNow(zoom){
   const d = S.devices.find(x => x.id === S.follow), p = d && (isGps(d.id) || d.last?.lat == null ? bestPoint(d) : d.last);
   if (!p) return;
   if (followLine(zoom)) {}                                  // you and the device, both in view
-  else if (zoom) map.flyTo([p.lat, p.lon], Math.max(map.getZoom(), 17), {duration:.7});
-  else map.panTo([p.lat, p.lon], {animate:true, duration:.6});
+  else {                                                    // in the middle of the part that nothing covers
+    const z = zoom ? Math.max(map.getZoom(), 17) : map.getZoom(), b = openMap(), m = $("#map").getBoundingClientRect();
+    const to = map.unproject(map.project([p.lat, p.lon], z).subtract([(b.l + b.r - m.left - m.right) / 2, (b.t + b.b - m.top - m.bottom) / 2]), z);
+    if (zoom) map.flyTo(to, z, {duration: .7}); else map.panTo(to, {animate: true, duration: .6});
+  }
   const c = $("#followchip");
   if (c && !c.hidden && d) c.firstChild.textContent = `Live: ${d.name}${p.ts === d.last?.ts && d.last.speed != null ? ` · ${Math.round(d.last.speed)} km/h` : ""} · ${hm(p.ts)} `;
 }
@@ -2606,11 +2679,10 @@ function followLine(fit){
   if (meLine) meLine.setLatLngs(ll);
   else meLine = L.polyline(ll, {color: "#1d64f2", weight: 3, dashArray: "3 8", lineCap: "round", interactive: false}).addTo(map);
   if (hav(me, p) > 20000 || document.body.classList.contains("replaying")) return false;
-  const b = openMap(), c = $("#compass").getBoundingClientRect(), m = $("#map").getBoundingClientRect();
-  const l = mobile() && c.width && c.width < 200 ? c.right : b.l;
-  const out = ll.some(q => { const z = map.latLngToContainerPoint(q), x = z.x + m.left, y = z.y + m.top; return x < l + 8 || x > b.r - 8 || y < b.t + 8 || y > b.b - 8; });
+  const b = openMap(), m = $("#map").getBoundingClientRect();
+  const out = ll.some(q => { const z = map.latLngToContainerPoint(q), x = z.x + m.left, y = z.y + m.top; return x < b.l + 8 || x > b.r - 8 || y < b.t + 24 || y > b.b - 24; });
   if (fit || (out && Date.now() > followHands))
-    map.fitBounds(ll, {paddingTopLeft: [l - m.left + 34, b.t - m.top + 34], paddingBottomRight: [m.right - b.r + 34, m.bottom - b.b + 44], maxZoom: 20, animate: true, duration: .5});
+    map.fitBounds(ll, {paddingTopLeft: [b.l - m.left + 34, b.t - m.top + 40], paddingBottomRight: [m.right - b.r + 34, m.bottom - b.b + 44], maxZoom: 20, animate: true, duration: .5});
   return true;
 }
 $("#followbtn").onclick = () => setFollow(S.follow ? null : S.selected);
@@ -2670,11 +2742,12 @@ function appAlertsOnce(){
 /* phone alerts for one device: its own switch, else on for GPS trackers and off for tags */
 function notifyOn(d){ return d.notify !== "0"; }
 /* Ask a GPS tracker for a position right now, then pull whatever Traccar has. */
-/* Locate now: a fresh GPS fix, never an old spot or a mobile-tower guess.
-   1. wake the GPS if power saving has it asleep, and ask for the position (WHERE#)
+/* Locate now: a fresh GPS fix, never an old spot shown as new or a mobile-tower guess.
+   1. ask for the position (WHERE#)
    2. pull from Traccar every 5 s until a position newer than the tap arrives that the GPS
       marked as a real fix (a cold GPS can take a minute or two to find satellites)
-   3. put power saving back on if that is what the owner chose */
+   3. with the engine off this tracker's GPS sleeps and it answers with the last spot it saw. That is
+      where the bike was parked, so the wait ends with that answer */
 async function locateNow(d){
   const btn = $("#act-locate");
   if (btn?.classList.contains("on")) return;
@@ -2691,14 +2764,15 @@ async function locateNow(d){
   }
   toast("Asking the tracker where it is (over the internet, free) ...", 5000);
   const until = Date.now() + 150000;
-  let fix = null;
-  while (Date.now() < until && !fix) {
+  let fix = null, parked = null;
+  while (Date.now() < until && !fix && !parked) {
     await new Promise(res => setTimeout(res, 5000));
     try {
       await api("/api/gps/sync", {method:"POST"});
       S.devices = await api("/api/devices");
       const dv = S.devices.find(x => x.id === d.id), p = dv?.last;
       if (p && p.lat != null && p.ts >= r.sent_at - 5 && p.extra?.valid !== false) fix = p;
+      else if (dv?.where && !dv.where.live && dv.where.ts >= r.sent_at - 5 && dv.state?.acc !== true) parked = dv.estimate || dv.where;
     } catch(e) { /* keep trying */ }
   }
   if (r.woke) api(`/api/devices/${encodeURIComponent(d.id)}/locate/done`, {method:"POST"}).catch(() => {});
@@ -2706,6 +2780,9 @@ async function locateNow(d){
   if (fix) {
     map.flyTo([fix.lat, fix.lon], Math.max(map.getZoom(), 17), {duration: .8});
     done(`Fresh GPS fix at ${hm(fix.ts)}${fix.extra?.sat ? `, ${fix.extra.sat} satellites` : ""}.`);
+  } else if (parked) {
+    map.flyTo([parked.lat, parked.lon], Math.max(map.getZoom(), 17), {duration: .8});
+    done("The tracker just answered: the bike is parked here. Its GPS sleeps while the engine is off, so this is the last spot it saw. If the bike is moved, the GPS wakes up and the map follows.", 9000);
   } else {
     done(S.devices.find(x => x.id === d.id)?.state?.gps === "off"
       ? "The tracker answered, but its GPS is asleep (engine off), so it only knows its last fix. The map shows that, marked as the last known spot."
@@ -2797,6 +2874,7 @@ const privateHost = h => /^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[0
    command becomes an sms: link with the number and the text already in it: one tap,
    then Send. This keeps working when the tracker has lost its mobile data, which is
    the moment you most need to reach it. */
+const onSec = () => +S.settings.gps_on_sec || 10;          // how often it should report with the engine on
 async function openTracker(d){
   const dlg = $("#dlg"); dlg.classList.remove("daydlg");
   const imei = d.id.replace(/^gps:/, "");
@@ -2829,6 +2907,11 @@ async function openTracker(d){
         ${phone ? "" : `<p class="note" style="margin:0 0 10px;color:var(--amber)"><b>Add the SIM number above</b> so commands can also go by SMS when the tracker is offline.</p>`}
         <h3 style="margin:4px 0 6px;font-size:13px;text-transform:uppercase;letter-spacing:.04em;opacity:.65">Current settings</h3>
         ${trackerSettings(d)}
+        <h3 style="margin:14px 0 6px;font-size:13px;text-transform:uppercase;letter-spacing:.04em;opacity:.65">Engine on: report every</h3>
+        <div class="row" style="gap:6px;margin:0 0 4px;flex-wrap:wrap">${
+          [[5, "5 sec"], [10, "10 sec"], [20, "20 sec"], [30, "30 sec"]].map(([s, lbl]) =>
+            `<button class="btn small${onSec() === s ? " primary" : ""}" data-t1="${s}">${lbl}</button>`).join("")}</div>
+        <p class="note" style="margin:0 0 4px">10&nbsp;s shows every turn and measures the road best. The tracker's factory setting is 30&nbsp;s: about 330&nbsp;m between two positions at 40&nbsp;km/h. TagTrail tells the tracker by itself and sets it again if the tracker forgets.</p>
         <h3 style="margin:14px 0 6px;font-size:13px;text-transform:uppercase;letter-spacing:.04em;opacity:.65">Engine off: report every</h3>
         <div class="row" style="gap:6px;margin:0 0 6px;flex-wrap:wrap">${
           [[30, "30 sec"], [60, "1 min"], [120, "2 min"], [300, "5 min"], [900, "15 min"]].map(([s, lbl]) =>
@@ -2836,7 +2919,7 @@ async function openTracker(d){
         <div class="row" style="gap:6px;margin:0 0 4px;align-items:center"><span class="note" style="margin:0">Or type minutes:</span>
           <input type="number" id="trk-park-min" min="0.5" max="30" step="0.5" style="width:70px" placeholder="e.g. 10">
           <button class="btn small" id="trk-park-set">Set</button></div>
-        <p class="note" style="margin:0 0 4px">Sets the tracker's own timer (<code>TIMER,30,N#</code>): while the engine is off it wakes and reports this often. Engine on stays every 30&nbsp;s. Faster means fresher, but uses the tracker's own battery quicker when the key is off.</p>
+        <p class="note" style="margin:0 0 4px">Sets the tracker's own timer (<code>TIMER,${onSec()},N#</code>): while the engine is off it wakes and reports this often. Faster means fresher, but uses the tracker's own battery quicker when the key is off.</p>
         <h3 style="margin:14px 0 6px;font-size:13px;text-transform:uppercase;letter-spacing:.04em;opacity:.65">Your own command</h3>
         <div class="row" style="gap:6px;margin:0 0 12px"><input type="text" id="trk-custom" placeholder="e.g. CXZT or TIMER,10,30#" autocomplete="off" autocapitalize="characters" style="flex:1;min-width:0;font-family:monospace">
           <button class="btn small primary" id="trk-custom-send">Send</button>${phone ? `<button class="btn small" id="trk-custom-sms">SMS</button>` : ""}</div>
@@ -2856,11 +2939,16 @@ async function openTracker(d){
     drawReplies(d, $("#trk-replies"));
     const ps = $("#trk-paste"); if (ps) ps.onclick = async () => {
       const t = await askText(`Paste the SMS ${d.name}'s tracker sent you.`, "", "Add", "area"); if (t) smsAnswer(d, t); };
+    dlg.querySelectorAll("[data-t1]").forEach(b => b.onclick = async () => {
+      try { S.settings = await api("/api/settings", {method:"POST", body:{gps_on_sec: b.dataset.t1}}); } catch(e) { return toast(e.message, 5000); }
+      dlg.querySelectorAll("[data-t1]").forEach(x => x.classList.toggle("primary", +x.dataset.t1 === onSec()));
+      toast(online ? "Saved. The tracker gets it within a minute." : "Saved. The tracker gets it as soon as it is connected.", 5000);
+    });
     const sendT2 = async (s) => {
       s = Math.round(s);
       // EC33 / GT06 manuals: T2 is 5 to 1800 s; a bigger value is silently refused by the tracker
       if (!(s >= 5 && s <= 1800)) return toast("Between 5 seconds and 30 minutes - the tracker refuses longer.", 5000);
-      const t1 = (d.config || {}).t1 || 30, lbl = s < 60 ? `${s} sec` : `${(s / 60).toFixed(s % 60 ? 1 : 0)} min`;
+      const t1 = onSec(), lbl = s < 60 ? `${s} sec` : `${(s / 60).toFixed(s % 60 ? 1 : 0)} min`;
       const ok = await sendToTracker(d, `TIMER,${t1},${s}#`, `Engine off: every ${lbl}`);
       if (ok) {   // show the choice now; TIMER_OK from the tracker confirms it on the board
         d.config = {...(d.config || {}), t2: s};
@@ -3173,7 +3261,7 @@ function bikeState(d){
       : { key: "idle", label: "Engine on", cls: "run", since };
   }
   if (acc === false) {
-    if (recentMove || (fixAge < 180 && speed >= 6))      // under 6 km/h is GPS jitter
+    if (recentMove || (fixAge < 180 && speed >= 6 && last.ts > (st.acc_since || 0)))      // under 6 km/h is GPS jitter, before the key went off it is the ride
       return { key: "move", label: "Moving while parked!", cls: "alert", since: null };
     if (S.settings.guard_enabled !== "0")
       return { key: "guard", label: "Guarding", cls: "guard", since };
@@ -3323,9 +3411,11 @@ async function loadToday(d){
    Every reading the Today card can show. The owner picks which, and in what order
    (Customize on the card, or Settings > GPS trackers). Each returns [value, label, colour]. */
 const pct = v => v == null ? "-" : `${Math.round(v)}%`;
+/* a tracker that does not say with every position whether the engine is on: its riding time is known, not the engine's */
+const ranWord = x => x.engine_known === false ? "Riding time" : "Engine ran";
 const DASH = {
   today_km:    ["Distance today",   t => [`${(t.km || 0).toFixed(1)} km`, "Today"]],
-  engine:      ["Engine run time",  t => [durMin(t.engine_minutes), "Engine ran"]],
+  engine:      ["Engine run time",  t => [durMin(t.engine_minutes), ranWord(t)]],
   top_speed:   ["Top speed today",  t => [t.max_speed != null ? `${Math.round(t.max_speed)} km/h` : "-", "Top speed"]],
   avg_speed:   ["Average speed",    t => [t.avg_speed != null ? `${Math.round(t.avg_speed)} km/h` : "-", "Avg moving"]],
   rides:       ["Rides today",      t => [String((t.rides || []).length), (t.rides || []).length === 1 ? "Ride" : "Rides"]],
@@ -3385,8 +3475,13 @@ async function openDashCustom(d){
 async function trackForDays(id, days){
   const parts = await Promise.all(days.map(iso => { const f = dayStart(new Date(iso + "T12:00").getTime() / 1000);
     return api(`/api/track?device=${encodeURIComponent(id)}&from=${f}&to=${f + 86400}`); }));
-  const out = Object.assign({}, parts[0] || {}, {points: [], clean: [], stops: []});
-  for (const p of parts) { out.points.push(...(p.points || [])); out.clean.push(...(p.clean || [])); out.stops.push(...(p.stops || [])); }
+  const out = Object.assign({}, parts[0] || {}, {points: [], clean: [], stops: [], summary: {}});
+  for (const p of parts) {
+    const last = out.clean.at(-1), first = (p.clean || [])[0];
+    if (last && first && hav(last, first) > 60) first.gap_before = true;       // days in between that were not picked
+    out.points.push(...(p.points || [])); out.clean.push(...(p.clean || [])); out.stops.push(...(p.stops || []));
+    for (const k of ["distance_m", "filled_m", "stops", "geo_points"]) out.summary[k] = (out.summary[k] || 0) + (p.summary?.[k] || 0);
+  }
   out.from = Math.min(...parts.map(p => p.from || Infinity)); out.to = Math.max(...parts.map(p => p.to || 0));
   return out;
 }
@@ -3444,7 +3539,7 @@ async function mountCalendar(host, d, month, close = () => {}){
           <button class="btn small" data-m="${shiftM(1)}" ${r.month >= thisMonth ? "disabled" : ""} aria-label="Next month">&rsaquo;</button></div>
         <div class="kv"><div><b>${r.total_km} km</b><small>This month</small></div>
           <div><b>${r.active_days}</b><small>Days ridden</small></div>
-          ${r.gps ? `<div><b>${durMin(r.engine_minutes)}</b><small>Engine ran</small></div>` : `<div><b>${r.active_days ? (r.total_km / r.active_days).toFixed(1) : 0} km</b><small>Per riding day</small></div>`}</div>
+          ${r.gps ? `<div><b>${durMin(r.engine_minutes)}</b><small>${ranWord(r)}</small></div>` : `<div><b>${r.active_days ? (r.total_km / r.active_days).toFixed(1) : 0} km</b><small>Per riding day</small></div>`}</div>
         <div class="calbar"><button class="btn small ${picking ? "primary" : ""}" data-cpick>${picking ? "Selecting days" : "Select days to play"}</button>
           ${picking ? `<button class="btn small" data-call>All ridden</button><button class="btn small" data-cnone ${sel.size ? "" : "disabled"}>Clear</button>` : ""}</div>
         <div class="cal calw">${["Sat","Sun","Mon","Tue","Wed","Thu","Fri"].map(w => `<div class="wd">${w}</div>`).join("")}<div class="wd">Week</div>${rows}</div>
@@ -3523,7 +3618,7 @@ async function openDay(d, date){
     const shift = k => { const x = new Date(day); x.setDate(x.getDate() + k); return isoDay(x.getTime()/1000); };
     const n = t.now || {};
     const kv = t.gps ? [
-      [`${(t.km || 0).toFixed(2)} km`, "Distance"], [durMin(t.engine_minutes), "Engine ran"], [String((t.rides || []).length), "Rides"],
+      [`${(t.km || 0).toFixed(2)} km`, "Distance"], [durMin(t.engine_minutes), ranWord(t)], [String((t.rides || []).length), "Rides"],
       [t.max_speed != null ? `${Math.round(t.max_speed)} km/h` : "-", "Top speed"],
       [t.avg_speed != null ? `${Math.round(t.avg_speed)} km/h` : "-", "Average moving"],
       [String(t.stops || 0), "Stops"],
@@ -3546,7 +3641,7 @@ async function openDay(d, date){
         <div class="dayacts"><button class="btn primary" data-playday="${isoDay(t.start)}">&#9654; Play this day</button>
           <button class="btn" data-cal="${isoDay(t.start).slice(0, 7)}">${ui("cal")} Calendar</button></div>
         <div class="kv">${kv.map(([v, k]) => `<div><b>${v}</b><small>${k}</small></div>`).join("")}</div>
-
+        ${t.gps ? filledNote((t.filled_km || 0) * 1000) : ""}
         ${t.gps ? `<h3>Now</h3>
           <div class="ev"><span class="dot" style="background:${n.ignition ? "#2f9e44" : "var(--line)"}"></span><span>Engine <b>${n.ignition === true ? "on" : n.ignition === false ? "off" : "unknown"}</b> &middot; last on ${hmOr(n.last_on)}, last off ${hmOr(n.last_off)}</span></div>
           ${t.state ? `<div class="ev"><span class="dot" style="background:${t.state.source === "battery" ? "var(--signal)" : "#2f9e44"}"></span><span>Power <b>${t.state.source === "battery" ? "from its own battery" : "from the bike"}</b>${t.state.volts != null ? ` &middot; ${t.state.volts.toFixed(1)} V` : ""} &middot; GPS <b>${t.state.gps === "fixed" ? "fixed" : t.state.gps === "on" ? "searching" : "asleep"}</b> &middot; checked ${hm(t.state.ts)}</span></div>` : ""}` : ""}
@@ -3790,6 +3885,8 @@ $("#capply").onclick = () => {
   S.hours = "custom"; S.from = Math.round(f); S.to = Math.round(t); loadTracks(true);
 };
 
+/* how much of a distance was ridden while the tracker gave no position */
+const filledNote = m => m >= 100 ? `<p class="note" style="margin:0 0 8px">${km(Math.round(m / 10) * 10)} of it has no GPS positions (the GPS was still waking up, or there was no signal). It is filled in ${S.settings.road_measure !== "0" ? "along the road" : "from the distance and the speed"}.</p>` : "";
 /* ---------- trail tab ---------- */
 function renderTrail(){
   const pane = $("#tab-trail");
@@ -3812,7 +3909,7 @@ function renderTrail(){
   if ((S.view || "timeline") !== "insights") html += `<div class="stats">
     <div><b>${km(sm.distance_m)}</b>${t("moved")}</div>
     <div><b>${sm.stops}</b>${t("stops")}</div>
-    <div><b>${sm.geo_points}</b>${t("reports")}</div></div>`;
+    <div><b>${sm.geo_points}</b>${t("reports")}</div></div>${filledNote(sm.filled_m)}`;
   const canPlay = tr && trackPts(tr).length >= 2;
   if (dev?.n_points) html += canPlay
     ? `<button class="btn primary playrange" id="playrange">${playSvg()} Play back this range on the map</button>`
@@ -3894,7 +3991,7 @@ async function loadInsights(dev, color){
     <div class="stats"><div><b>${st.week_km} km</b>last 7 days</div><div><b>${st.total_km} km</b>30 days</div><div><b>${st.avg_km} km</b>per active day</div></div>
     <h3 class="ih">Distance per day</h3>
     <svg class="chart" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Distance per day, last 30 days">${bars}</svg>
-    <p class="note" style="margin:4px 0 14px">Tap a bar to open that day. ${st.active_days} of 30 days had reports${st.best ? `; longest day ${dayname(st.best.day)} with ${st.best.km.toFixed(1)} km` : ""}. Distance is a lower bound: tags report only when a phone passes by.</p>
+    <p class="note" style="margin:4px 0 14px">Tap a bar to open that day. ${st.active_days} of 30 days had reports${st.best ? `; longest day ${dayname(st.best.day)} with ${st.best.km.toFixed(1)} km` : ""}. ${isGps(dev.id) ? "Distance is measured along the road, turn by turn." : "Distance is a lower bound: tags report only when a phone passes by."}</p>
     ${st.places.length ? `<h3 class="ih">Where it spends time</h3><ul class="places-bar">${st.places.map(p => `<li><span>${esc(p.name)}</span><span class="meta">${dur(p.minutes)}</span><i style="width:${(p.minutes / maxMin * 100).toFixed(0)}%;background:${color}"></i></li>`).join("")}</ul>` : ""}`;
   box.querySelectorAll(".bar").forEach(g => {
     const go = () => { S.view = "timeline"; showDay(+g.dataset.day + 43200); };
@@ -3913,7 +4010,7 @@ function buildTrips(tr, noclock){
   if (pts.length < 2) return `<div class="empty">No trips in this time range.</div>`;
   const label = (s, i) => s ? (s.place || `Stop ${i + 1}`) : null;
   const trips = [];
-  const seg = (a, b) => { const p = pts.filter(x => x.ts >= a && x.ts <= b); let d = 0; for (let i = 1; i < p.length; i++) d += hav(p[i-1], p[i]); return {d, n: p.length}; };
+  const seg = (a, b) => { const p = cut(pts, a, b); return {d: sumM(p), n: p.length}; };
   let prev = null, prevEnd = pts[0].ts;
   stops.forEach((s, i) => {
     const m = seg(prevEnd, s.start);
@@ -4077,11 +4174,10 @@ function buildTimeline(tr, color){
   const pts = trackPts(tr), stops = tr.stops;
   const items = [];
   const moveBetween = (tA, tB) => {
-    const seg = pts.filter(p => p.ts >= tA && p.ts <= tB);
+    const seg = cut(pts, tA, tB);
     if (seg.length < 2) return null;
-    let d = 0; for (let i = 1; i < seg.length; i++) d += hav(seg[i-1], seg[i]);
     const mid = seg[Math.floor(seg.length/2)];
-    return {type:"move", start: seg[0].ts, end: seg[seg.length-1].ts, dist: d, lat: mid.lat, lon: mid.lon};
+    return {type:"move", start: leftAt(seg[0]), end: seg[seg.length-1].ts, dist: sumM(seg), lat: mid.lat, lon: mid.lon};
   };
   let cursor = pts[0].ts;
   stops.forEach((s, i) => {
@@ -4496,7 +4592,7 @@ function renderSettings(){
     <div class="field wide"><div class="lbl"><b>Server address</b><span>The same address you log in to in a browser.</span></div><input type="url" data-s="traccar_url" value="${esc(s.traccar_url || "")}" placeholder="https://demo.traccar.org"></div>
     <div class="field wide"><div class="lbl"><b>Email</b><span>Your Traccar account.</span></div><input type="email" data-s="traccar_user" value="${esc(s.traccar_user || "")}" placeholder="you@example.com" autocomplete="off"></div>
     <div class="field wide"><div class="lbl"><b>Password</b><span>Kept on the board only; never sent back to this page.</span></div><input type="password" data-s="traccar_pass" value="${esc(s.traccar_pass || "")}" placeholder="${s.traccar_pass ? "unchanged" : ""}" autocomplete="new-password"></div>
-    ${num("traccar_poll_seconds", "Ask Traccar every", "How often to look for new positions.", "s", 'min="15" max="3600" step="5"')}
+    ${num("traccar_poll_seconds", "Ask Traccar every", "How often to look for new positions. During a ride it looks every 10 s by itself.", "s", 'min="15" max="3600" step="5"')}
     ${num("traccar_port", "Protocol port", "GT06, the most common, is 5023.", "", 'min="1" max="65535"')}
     <div class="field wide"><div class="lbl"><b>The maker's own platform</b><span>Name, then address and port. Kept so you can send the tracker back to it.</span></div>
       <div class="row" style="gap:6px"><input type="text" data-s="sms_alt_name" value="${esc(s.sms_alt_name || "")}" placeholder="TrackerKing" style="flex:1">
@@ -4540,7 +4636,8 @@ function renderSettings(){
     ${num("path_max_accuracy_m", "Max report error", "Less accurate reports are left out of the path.", "m", 'min="20" max="5000"')}
     ${num("path_gap_minutes", "Break the line after", "No straight line across a longer gap.", "min", 'min="5" max="1440"')}
     <label class="field"><div class="lbl"><b>Trails of the other devices</b><span>Also draw the paths of the devices you are not looking at.</span></div><input type="checkbox" class="tgl" data-s="other_trails" ${s.other_trails === "1" ? "checked" : ""}></label>
-    <div class="field"><div class="lbl"><b>Road route for</b><span>Which roads the Road path may follow.</span></div>
+    <label class="field"><div class="lbl"><b>Measure along roads</b><span>GPS trackers: where two positions are far apart or the GPS was silent, count the length of the road between them (from OpenStreetMap).</span></div><input type="checkbox" class="tgl" data-s="road_measure" ${s.road_measure !== "0" ? "checked" : ""}></label>
+    <div class="field"><div class="lbl"><b>Road route for</b><span>Which roads the possible route of a tag may follow.</span></div>
       <select data-s="route_profile">${[["bike", "Bicycle"], ["car", "Car / motorbike"], ["foot", "Walking"]].map(([v, l]) => `<option value="${v}" ${(s.route_profile || "bike") === v ? "selected" : ""}>${l}</option>`).join("")}</select></div>
   </section>
 
@@ -4566,8 +4663,8 @@ function renderSettings(){
     try { S.settings = await api("/api/settings", {method:"POST", body:{[k]: v}}); toast("Saved"); }
     catch(e) { return toast(e.message, 5000); }
     if (k === "maps_api_key") setBase(S.base);
-    if (k === "backup_tag" || /^(stop_|path_)/.test(k)) S.dayCache = {};
-    if (/^(stop_|path_|route_)/.test(k)) { S.routes = {}; loadTracks(false); }
+    if (k === "backup_tag" || /^(stop_|path_|road_)/.test(k)) S.dayCache = {};
+    if (/^(stop_|path_|route_|road_)/.test(k)) { S.routes = {}; loadTracks(false); }
     if (k === "other_trails") drawTrails();
     if (k === "show_nav_all") applyNav();
     if (k === "clock_12h") { renderHero(); renderTags(); }
@@ -5127,14 +5224,14 @@ async function renderReports(){
 function drawReport(r, q){
   const box = $("#rbody"), T = r.totals, gps = r.gps, d = S.devices.find(x => x.id === r.device) || {};
   const mins = m => m == null ? "-" : m < 60 ? `${m}<i>min</i>` : `${Math.floor(m / 60)}<i>h</i> ${m % 60}<i>m</i>`;
-  const KIC = {"Distance": "route", "Trips": "route", "Stops": "parking", "Engine time": "clock", "Parked": "parking", "Moving time": "play", "Days seen": "cal",
+  const KIC = {"Distance": "route", "Trips": "route", "Stops": "parking", "Engine time": "clock", "Riding time": "clock", "Parked": "parking", "Moving time": "play", "Days seen": "cal",
     "Top speed": "speed", "Riding score": "star", "Overspeed": "warn", "Parking": "parking", "Bike battery": "batt"};
   const kpi = (label, val, sub, color) => `<div class="kpi" style="--kc:${color}"><small><span class="ki" style="color:${color}">${gi(KIC[label] || "chart")}</span>${label}</small><b>${val}</b>${sub ? `<span>${sub}</span>` : ""}</div>`;
   const multi = r.days.length > 1;
   let h = `<div class="kpigrid">
     ${kpi("Distance", `${T.km}<i>km</i>`, multi ? `${T.active_days} active day${T.active_days === 1 ? "" : "s"} · avg ${T.active_days ? (T.km / T.active_days).toFixed(1) : 0} km` : "", "#1d64f2")}
     ${gps ? kpi("Trips", T.rides, "engine on → off", "#7c3aed") : kpi("Stops", T.stops, "places it stayed", "#7c3aed")}
-    ${gps ? kpi("Engine time", mins(T.engine_min), "ignition (ACC) on", "#16a34a") : kpi("Parked", mins(T.parked_min), "time at stops", "#16a34a")}
+    ${gps ? T.engine_known === false ? kpi("Riding time", mins(T.engine_min), "from leaving to arriving", "#16a34a") : kpi("Engine time", mins(T.engine_min), "ignition (ACC) on", "#16a34a") : kpi("Parked", mins(T.parked_min), "time at stops", "#16a34a")}
     ${gps ? kpi("Moving time", mins(T.moving_min), "speed above 3 km/h", "#0891b2") : kpi("Days seen", T.active_days, "with movement", "#0891b2")}
     ${gps ? kpi("Top speed", T.max_speed != null ? `${Math.round(T.max_speed)}<i>km/h</i>` : "-", T.avg_speed != null ? `average ${Math.round(T.avg_speed)} km/h moving` : "", "#ea580c") : ""}
     ${gps ? kpi("Riding score", T.score != null ? `${T.score}<i>/100</i>` : "-", T.score != null ? `${T.brakes} hard brakes · ${T.accels} fast starts` : "needs reports every ~10 s", T.score == null ? "#8a97ab" : T.score >= 80 ? "#16a34a" : T.score >= 60 ? "#e08a00" : "#e5484d") : ""}
@@ -5626,6 +5723,8 @@ document.addEventListener("visibilitychange", () => {
   if (document.hidden || S.meWatch == null) return;
   navigator.geolocation.clearWatch(S.meWatch); S.meWatch = null; startMyLocation();
 });
+/* the phone was allowed only its "approximate" location, or finds no GPS: up to 2 km off */
+const roughMe = () => S.me?.src === "gps" && S.me.acc >= 500;
 function mePoint(){
   if (S.me && S.me.src === "gps" && Date.now() / 1000 - S.me.ts < 900) return S.me;
   const id = S.settings.my_phone, d = id && S.devices.find(x => x.id === id && x.last?.lat != null);
@@ -5743,7 +5842,7 @@ function drawCompass(){
   put(dist, x.near ? `Within ${km(Math.max(10, Math.ceil(x.err / 5) * 5))}` : km(x.m));
   put(way, x.near ? "Look around you" : `${devIcon(d.id) === "motorbike" ? "Bike" : "It"} is ${!h.src ? `${x.dir} of you` : off < 20 ? "ahead" : off > 150 ? "behind you" : rel < 180 ? "to your right" : "to your left"}`);
   const old = Date.now() / 1000 - x.ts;
-  const doubt = x.near ? "" : !h.src ? "No compass signal, north is up" : x.err > x.m * .6 ? "Rough direction" : "";
+  const doubt = roughMe() ? "Your phone's location is rough" : x.near ? "" : !h.src ? "No compass signal, north is up" : x.err > x.m * .6 ? "Rough direction" : "";
   put(note, `${doubt ? doubt + " · " : ""}±${km(x.err)} · ${old > 120 ? span(old) + " old" : "live"}`);
   box.classList.toggle("unsure", !!doubt); box.classList.toggle("old", old > 600);
 }
@@ -5766,6 +5865,7 @@ function drawMe(){
 $("#mebtn").onclick = () => {
   const me = mePoint();
   if (!me) { startMyLocation(); return toast(S.meErr ? `Your location is not available (${S.meErr}). Mark your phone in Settings > Devices as "This is my phone" to measure from it instead.` : "Finding your location...", 6000); }
+  if (roughMe()) toast(`Your phone gives only a rough location (±${km(S.me.acc)}). In the phone's settings, open TagTrail > Permissions > Location and switch on "Use precise location". Under a roof, go near a window.`, 10000);
   map.flyTo([me.lat, me.lon], Math.max(map.getZoom(), 16), {duration: .6});
   const d = S.devices.find(x => x.id === S.selected), p = d && bestPoint(d);
   if (p && p.lat != null) map.fitBounds(L.latLngBounds([[me.lat, me.lon], [p.lat, p.lon]]).pad(.3));
@@ -6030,7 +6130,7 @@ function gOverview(G){
     <div class="row gquick gadd"><button class="btn" data-qadd="Fuel">${gi("fuel")} Fuel</button><button class="btn" data-qadd="Engine Oil">${gi("oil")} Oil</button>
       <button class="btn" data-qadd="Servicing">${gi("wrench")} Service</button><button class="btn" data-qadd="">${gi("plus")} Other</button></div>
     <div class="kpigrid">
-      <div class="kpi gtap" data-kact="odo"><small><span class="ki">${gi("gauge")}</span>Odometer <em>edit</em></small><b>${kmf(sm.odo.now)}</b><span class="gk">${sm.odo.logged ? `${kmf(sm.odo.logged)} on ${gDate(sm.odo.logged_date)}${sm.odo.has_gps ? ` + ${sm.odo.gps_km} km GPS` : ""}` : "write it with your next entry"}</span></div>
+      <div class="kpi gtap" data-kact="odo"><small><span class="ki">${gi("gauge")}</span>Odometer <em>edit</em></small><b>${kmf(sm.odo.now)}</b><span class="gk">${sm.odo.logged ? `${kmf(sm.odo.logged)} on ${gDate(sm.odo.logged_date)}${sm.odo.has_gps ? ` + ${sm.odo.add_km} km GPS` : ""}` : "write it with your next entry"}</span></div>
       <div class="kpi"><small><span class="ki">${gi("fuel")}</span>Mileage</small><b>${F.mileage_now ?? "-"}<i> km/L</i></b><span class="gk">${F.range?.method === "full" ? "last full tank<br>" : ""}average so far ${F.mileage_avg ?? "-"} km/L</span></div>
       ${!extraOn("last_fuel") ? "" : `<div class="kpi gtap" data-kact="Fuel"><small><span class="ki">${gi("fuel")}</span>Last fuel <em>+ add</em></small><b>${last ? gDate(last.date) : "-"}</b><span class="gk">${last ? `${tk(last.cost)}${last.litres ? ` · ${last.litres} L` : ""}${F.km_since_fill != null ? ` · ${kmf(F.km_since_fill)} since` : ""}` : ""}</span></div>`}
       <div class="kpi gtap" data-kact="Engine Oil"><small><span class="ki">${gi("oil")}</span>Engine oil <em>+ add</em></small><b>${oil.km_since != null ? kmf(oil.km_since) : "-"}<i> on it</i></b>
@@ -6410,6 +6510,7 @@ function openEntry(e, preset){
   const ALL = sm.categories.filter(c => c !== "Odometer");
   const label = c => c === "Paid - Hero - Servicing Center" ? "Hero (paid)" : c === "Hero - Servicing Center" ? "Hero (free)" : c === "JoyRide Card-Service" ? "JoyRide service" : c;
   const RG = sm.fuel.range, isBig = l => +l >= .9 * (RG?.tank_l || 13.8);      // that much can only be a full tank
+  let est = isNew || e.date === todayIso() ? sm.odo.now : undefined;     // the odometer on the day of the entry, by the GPS
   const val = {date: e?.date || todayIso(), cost: e?.cost ?? "", odo: e?.odo ?? (isNew && sm.odo.now ? sm.odo.now : ""),
                rate: e?.rate ?? (isNew ? sm.fuel.rate ?? "" : ""), litres: e?.litres ?? "", full: e ? !!e.full || isBig(e.litres) && !e.no_full : true, fullSet: !e || !!e.full || !!e.no_full, by: "cost",
                next: e?.next_date || "", note: e?.note || "", link: e?.link || ""};
@@ -6435,8 +6536,8 @@ function openEntry(e, preset){
           <button type="button" data-by="cost">Cost</button><button type="button" data-by="litres">Litres</button></div></div>
         <div class="g2">${costBox}
           <label>Litres <span id="ge-lauto"></span><input type="number" id="ge-lit" inputmode="decimal" min="0" step="any" value="${esc(val.litres)}" placeholder="0"></label></div>` : ""}
-      <label>Odometer (km) <span>${sm.odo.now ? `GPS estimate ${kmf(sm.odo.now)} - type the meter reading if it differs` : "the meter reading"}</span>
-        <span class="godo"><input type="number" id="ge-odo" inputmode="numeric" min="0" value="${esc(val.odo)}">${sm.odo.now ? `<button type="button" class="btn small" id="ge-useodo">Use ${kmf(sm.odo.now)}</button>` : ""}</span></label>
+      <label>Odometer (km) <span id="ge-odohint"></span>
+        <span class="godo"><input type="number" id="ge-odo" inputmode="numeric" min="0" value="${esc(val.odo)}"><button type="button" class="btn small" id="ge-useodo" hidden></button></span></label>
       <div class="gprev" id="ge-prev"></div>
       ${fuel ? `<div class="gprev" id="ge-run"></div>
         <label class="chk"><input type="checkbox" class="tgl" id="ge-full" ${val.full ? "checked" : ""}> <span><b>Full tank</b><br><small>turn it off when it was not filled to the top</small></span></label>` : ""}
@@ -6485,8 +6586,12 @@ function openEntry(e, preset){
         bits.push(`${kmf(km)} since the last refuel (${gDate(lf.date)})`);
       }
       if (cats.has("Engine Oil") && oil.odo && odo > oil.odo) bits.push(`${kmf(odo - oil.odo)} on the old oil (changed ${gDate(oil.date)} at ${kmf(oil.odo)})`);
-      if (odo && sm.odo.now && Math.abs(odo - sm.odo.now) >= 30 && isNew && $("#ge-date").value === todayIso()) bits.push(`${odo > sm.odo.now ? "+" : ""}${kmf(odo - sm.odo.now)} from the GPS estimate - your reading will be used from now on`);
+      if (odo && est && val.typed && Math.abs(odo - est) >= 3) bits.push(`${odo > est ? "+" : "-"}${kmf(Math.abs(odo - est))} from the GPS estimate. Your reading counts, and TagTrail learns from it`);
       el.innerHTML = bits.map(b => `<div>${b}</div>`).join(""); };
+    const showEst = () => { const b = $("#ge-useodo"); if (!b) return;
+      $("#ge-odohint").textContent = est ? `GPS estimate ${kmf(est)} - type the meter reading if it differs` : "the meter reading";
+      b.hidden = !est; b.textContent = est ? `Use ${kmf(est)}` : ""; };
+    showEst();
     if (fuel) ["ge-cost", "ge-rate", "ge-lit"].forEach(id => $("#" + id).oninput = hint);
     dlg.querySelectorAll("[data-by]").forEach(b => b.onclick = () => { val.by = b.dataset.by; hint(); const el = $(val.by === "cost" ? "#ge-cost" : "#ge-lit"); el.focus(); el.select(); });
     hint();
@@ -6494,16 +6599,22 @@ function openEntry(e, preset){
       const km = +$("#ge-oilkm").value, days = +$("#ge-oildays").value, odo = +$("#ge-odo").value;
       const d = new Date(($("#ge-date").value || todayIso()) + "T12:00"); d.setDate(d.getDate() + days);
       el.innerHTML = km || days ? `Next oil change: <b>${[km && odo ? kmf(odo + km) : "", days ? gDate(isoDay(d.getTime() / 1000)) : ""].filter(Boolean).join(" or ")}</b>${km && days ? ", whichever comes first" : ""}` : ""; };
-    $("#ge-odo").oninput = () => { val.odoSet = true; prevBox(); oilNext(); hint(); }; prevBox();
+    $("#ge-odo").oninput = () => { val.odoSet = val.typed = true; prevBox(); oilNext(); hint(); }; prevBox();
     // an entry for an earlier day: the odometer of that day, unless it was typed by hand
-    if (isNew) $("#ge-date").addEventListener("change", async () => {
-      const day = $("#ge-date").value; if (val.odoSet || !day || !sm.odo.now) return;
-      try { const r = await api(`/api/garage/odo?date=${day}`); if (r.odo != null && !val.odoSet && $("#ge-odo") && $("#ge-date").value === day) { $("#ge-odo").value = r.odo; prevBox(); oilNext(); } } catch(e) {}
-    });
+    const estFor = async () => {
+      const day = $("#ge-date").value; if (!day || !sm.odo.now) return;
+      try { const r = day === todayIso() ? {odo: sm.odo.now} : await api(`/api/garage/odo?date=${day}`);
+        if ($("#ge-date")?.value !== day) return;
+        est = r.odo; showEst();
+        if (isNew && !val.odoSet) $("#ge-odo").value = est ?? "";
+        prevBox(); oilNext(); hint(); } catch(e) {}
+    };
+    $("#ge-date").addEventListener("change", estFor);
+    if (est === undefined) estFor();
     ["ge-oilkm", "ge-oildays", "ge-date"].forEach(id => { const el = $("#" + id); if (el) el.addEventListener("input", oilNext); }); oilNext();
     dlg.querySelectorAll("[data-oilkm]").forEach(b => b.onclick = () => { $("#ge-oilkm").value = b.dataset.oilkm;
       dlg.querySelectorAll("[data-oilkm]").forEach(x => x.setAttribute("aria-pressed", x === b)); oilNext(); });
-    if ($("#ge-useodo")) $("#ge-useodo").onclick = () => { val.odoSet = true; $("#ge-odo").value = sm.odo.now; prevBox(); };
+    $("#ge-useodo").onclick = () => { val.odoSet = true; val.typed = false; $("#ge-odo").value = est; prevBox(); oilNext(); hint(); };
     $("#ge-files").onchange = ev => { keep(); pending.push(...ev.target.files); draw(); };
     dlg.querySelectorAll("[data-fdel]").forEach(b => b.onclick = async ev => { ev.preventDefault(); ev.stopPropagation();
       if (!(await ask("Delete this file?"))) return;
@@ -6519,13 +6630,13 @@ function openEntry(e, preset){
     keep();
     if (!cats.size) { toast("Pick what it was: Fuel, Engine Oil, Servicing..."); return; }
     const b = {date: val.date, cats: [...cats], cost: val.cost, odo: val.odo, note: val.note.trim(), link: val.link.trim()};
+    if (isNew || val.odoSet) b.meter = !!val.typed;       // read off the meter, or the GPS estimate: only a reading teaches it something
     if (cats.has("Fuel")) Object.assign(b, {rate: val.rate, litres: val.litres, full: val.full || (val.fullSet ? "no" : false)});
     if ($("#ge-next")) b.next_date = val.next;
     const btn = $("#ge-save"); btn.disabled = true; btn.textContent = "Saving...";
     try {
-      let id = e?.id;
-      if (isNew) id = (await api("/api/garage/log", {method: "POST", body: b})).id;
-      else await api(`/api/garage/log/${id}`, {method: "PATCH", body: b});
+      const r = isNew ? await api("/api/garage/log", {method: "POST", body: b}) : await api(`/api/garage/log/${e.id}`, {method: "PATCH", body: b});
+      const id = e?.id ?? r.id;
       if (pending.length) await uploadFiles(pending, {log_id: id});
       if (cats.has("Engine Oil") && val.oilkm !== undefined) {        // the owner's own oil interval
         const body = {every_km: +val.oilkm || 0, every_days: +val.oildays || 0, active: 1};
@@ -6533,37 +6644,51 @@ function openEntry(e, preset){
             await api(`/api/garage/rules/${oilRule.id}`, {method: "PATCH", body}); }
         else if (body.every_km || body.every_days) await api("/api/garage/rules", {method: "POST", body: {...body, name: "Engine oil (Mobil) change", match: "Engine Oil"}});
       }
-      dlg.close(); toast(isNew ? "Saved" : "Updated"); gRefresh();
+      dlg.close(); toast((isNew ? "Saved" : "Updated") + putRight(r)); gRefresh();
     } catch(err) { toast(err.message); btn.disabled = false; btn.textContent = "Save"; }
   }
   draw();
   if (!dlg.open) dlg.showModal();
 }
-/* the real meter reading: saved as an "Odometer" line in the log; GPS km are added after it */
+/* a reading typed by the owner also puts right the GPS estimates written since the reading before it */
+const putRight = r => r.fixed ? `. ${r.fixed === 1 ? "The GPS estimate" : `${r.fixed} GPS estimates`} between two readings put right` : "";
+/* the real meter reading: saved as an "Odometer" line in the log; GPS km are added after it, the way the bike's meter counts them */
 function openOdo(){
-  const sm = S.gar.data.summary, o = sm.odo, dlg = $("#dlg");
+  const sm = S.gar.data.summary, o = sm.odo, M = o.meter, dlg = $("#dlg");
+  const more = `${Math.abs(M.pct)}% ${M.pct < 0 ? "less" : "more"}`;
   dlg.classList.remove("daydlg");
   dlg.innerHTML = `<div class="dlg-h"><h2>Odometer</h2><button class="close" id="go-x" aria-label="Close">&times;</button></div>
     <div class="dlg-b form gform">
       <div class="godobox"><div><small>Counting from</small><b>${o.logged ? kmf(o.logged) : "-"}</b><span>${o.logged_at ? new Date(o.logged_at * 1000).toLocaleString("en-GB", {day: "numeric", month: "short", hour: "numeric", minute: "2-digit", hour12: true}) : ""}</span></div>
-        <div><small>+ GPS since then</small><b>${o.has_gps ? o.gps_km + " km" : "no GPS"}</b><span>${o.has_gps ? "added automatically" : ""}</span></div>
+        <div><small>+ GPS since then</small><b>${o.has_gps ? o.add_km + " km" : "no GPS"}</b><span>${!o.has_gps ? "" : M.pct ? `${o.gps_km} km of road ${M.pct < 0 ? "-" : "+"} ${Math.abs(M.pct)}%` : "added automatically"}</span></div>
         <div><small>= Now</small><b>${kmf(o.now)}</b><span>estimate</span></div></div>
       <p class="gsmall" style="margin:0">The newest reading in your log (a fill, an oil change or a meter reading) is the start; the GPS tracker adds every km after that moment. If the meter shows something else, type it here - the count starts again from it.</p>
+      ${o.has_gps ? `<p class="gsmall" style="margin:0">${M.own ? (M.pct ? `You set that your bike's meter counts <b>${more}</b> than the real road.` : "You set that your bike's meter counts the same as the real road.")
+        : !M.km ? "A bike's own meter counts a little more or less than the real road. TagTrail learns how much from the readings you type, here or with a refuel: it needs two that are at least 100 km apart."
+        : `${M.pct ? `Your bike's meter counts <b>${more}</b> than the real road` : "Your bike's meter counts the same as the real road"}, learnt from your readings over ${kmf(M.km)}.`} The km on the map and in Reports are always the real road.</p>` : ""}
       <div class="g2"><label>Meter reading (km)<input type="number" id="go-odo" inputmode="numeric" min="0" value="${o.now ?? ""}"></label>
         <label>Date<input type="date" id="go-date" value="${todayIso()}" max="${todayIso()}"></label></div>
       <label>Time <span>when you read it - the GPS counts from here</span><input type="time" id="go-time" value="${new Date().toTimeString().slice(0, 5)}"></label>
       <label>Note <span>optional</span><input id="go-note" placeholder="checked at the pump"></label>
-      <div class="row"><button class="btn primary" id="go-save">Save reading</button></div></div>`;
+      <div class="row"><button class="btn primary" id="go-save">Save reading</button></div>
+      ${o.has_gps ? `<details class="tech"><summary>Set the difference yourself</summary>
+        <label style="margin-top:8px">My meter counts more than the road by (%) <span>leave empty: learnt from your readings. If it counts less, put a minus in front</span>
+          <span class="godo"><input type="number" id="go-pct" step="0.1" min="-15" max="15" value="${esc(S.settings.meter_pct || "")}" placeholder="automatic${M.own ? "" : `, now ${M.pct}`}"><button type="button" class="btn small" id="go-pctsave">Save</button></span></label></details>` : ""}</div>`;
   if (!dlg.open) dlg.showModal();
   $("#go-x").onclick = () => dlg.close();
   $("#go-odo").select();
+  if ($("#go-pctsave")) $("#go-pctsave").onclick = async () => {
+    const v = $("#go-pct").value.trim();
+    if (v && Math.abs(+v) > 15) { toast("Type a number from -15 to 15"); return; }
+    try { S.settings = await api("/api/settings", {method: "POST", body: {meter_pct: v}}); dlg.close(); toast(v ? "Saved" : "TagTrail learns it from your readings"); gRefresh(); } catch(e) { toast(e.message); }
+  };
   $("#go-save").onclick = async () => {
     const v = +$("#go-odo").value;
     if (!v) { $("#go-odo").focus(); return; }
     if (o.logged && v < o.logged - 5 && !(await ask(`${kmf(v)} is less than the last reading (${kmf(o.logged)}). Save it anyway as a correction?`, "Save", false))) return;
     const at = Math.floor(new Date(`${$("#go-date").value}T${$("#go-time").value || "12:00"}`).getTime() / 1000);
-    try { await api("/api/garage/log", {method: "POST", body: {date: $("#go-date").value, at, cats: ["Odometer"], odo: v, note: $("#go-note").value.trim() || "Meter reading"}});
-      dlg.close(); toast(`Odometer set to ${kmf(v)}`); gRefresh(); } catch(e) { toast(e.message); }
+    try { const r = await api("/api/garage/log", {method: "POST", body: {date: $("#go-date").value, at, cats: ["Odometer"], odo: v, meter: true, note: $("#go-note").value.trim() || "Meter reading"}});
+      dlg.close(); toast(`Odometer set to ${kmf(v)}${putRight(r)}`); gRefresh(); } catch(e) { toast(e.message); }
   };
 }
 function fileTile(f){
@@ -7342,7 +7467,7 @@ try { if (localStorage.getItem("tt_panel") === "0") setPanel(false); } catch(e) 
 async function poll(first){
   let st;
   // live track on a GPS tracker: pull Traccar every check instead of waiting for the collector
-  if (!first && S.follow && isGps(S.follow)) await api("/api/gps/sync", {method:"POST"}).catch(() => null);
+  if (!first && S.follow && isGps(S.follow)) await api(`/api/gps/sync?device=${encodeURIComponent(S.follow)}`, {method:"POST"}).catch(() => null);
   try { st = await api("/api/status"); } catch(e) {
     $("#status").className = "pill status bad"; $("#status").innerHTML = `<span class="dot"></span><span>${t("Can\u0027t reach your board")}</span>`; return;
   }
@@ -7387,17 +7512,18 @@ function refreshPage(){
 }
 
 /* ---------- refresh ring: shows the REAL time left until the next check ---------- */
-const REFRESH_MS = 10000, HIDDEN_MS = 60000;           // out of sight: once a minute is enough
-let nextPollAt = Date.now() + REFRESH_MS, pollTimer = null;
+const REFRESH_MS = 10000, RIDING_MS = 5000, HIDDEN_MS = 60000;           // out of sight: once a minute is enough
+const riding = () => S.devices.some(d => S.visible.has(d.id) && isGps(d.id) && d.last?.speed >= 3 && Date.now() / 1000 - d.last.ts < 120);
+let waitMs = REFRESH_MS, nextPollAt = Date.now() + waitMs, pollTimer = null;
 async function tick(first){
   $("#refresh").classList.add("busy");                 // blue while the check is running
   try { await poll(first); }
   finally {
     $("#refresh").classList.remove("busy");
     clearTimeout(pollTimer);
-    const wait = document.hidden ? HIDDEN_MS : REFRESH_MS;
-    nextPollAt = Date.now() + wait;                     // next check starts 10 s after this one ended
-    pollTimer = setTimeout(() => tick(false), wait);
+    waitMs = document.hidden ? HIDDEN_MS : riding() ? RIDING_MS : REFRESH_MS;
+    nextPollAt = Date.now() + waitMs;                   // next check starts 10 s after this one ended (5 s during a ride)
+    pollTimer = setTimeout(() => tick(false), waitMs);
   }
 }
 /* back on screen: check at once instead of showing old numbers; the ring only runs while visible */
@@ -7414,7 +7540,7 @@ document.addEventListener("visibilitychange", () => {
 function drawRing(){
   if (document.hidden) return;
   const left = Math.max(0, nextPollAt - Date.now());
-  $("#refresh .bar").style.strokeDashoffset = (106.8 * left / REFRESH_MS).toFixed(2);
+  $("#refresh .bar").style.strokeDashoffset = (106.8 * left / waitMs).toFixed(2);
   $("#refresh .num").textContent = Math.ceil(left / 1000);
   ringTimer = setTimeout(drawRing, 250);                // 4 times a second, not 60: easier on the phone's battery
 }

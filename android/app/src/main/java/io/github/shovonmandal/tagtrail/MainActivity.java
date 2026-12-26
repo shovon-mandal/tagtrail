@@ -90,6 +90,7 @@ public class MainActivity extends Activity {
     private Runnable retry;                                 // the offline screen's next attempt
     private GeolocationPermissions.Callback geoCallback;    // the page waiting for the location permission
     private String geoOrigin;
+    private boolean askedPrecise;                           // asked for the exact location since the app was opened
 
     private SharedPreferences prefs;
     private WebView webView;
@@ -537,11 +538,13 @@ public class MainActivity extends Activity {
             /** "You" on the map and the riding-without-you alert need this phone's position. */
             @Override
             public void onGeolocationPermissionsShowPrompt(String origin, GeolocationPermissions.Callback callback) {
-                if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
-                        || checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED) {
+                // "Approximate" puts "You" up to 2 km away. Android offers the change to "Precise" when it is asked for again.
+                if (allowed(Manifest.permission.ACCESS_FINE_LOCATION)
+                        || (askedPrecise && allowed(Manifest.permission.ACCESS_COARSE_LOCATION))) {
                     callback.invoke(origin, true, false);
                     return;
                 }
+                askedPrecise = true;
                 geoCallback = callback;
                 geoOrigin = origin;
                 requestPermissions(new String[]{Manifest.permission.ACCESS_FINE_LOCATION,
@@ -631,13 +634,16 @@ public class MainActivity extends Activity {
         pendingDownload = null;
     }
 
+    private boolean allowed(String permission) {
+        return checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED;
+    }
+
     @Override
     public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] results) {
         super.onRequestPermissionsResult(requestCode, permissions, results);
         if (requestCode == REQ_LOCATION && geoCallback != null) {
-            boolean ok = false;
-            for (int x : results) ok |= x == PackageManager.PERMISSION_GRANTED;
-            geoCallback.invoke(geoOrigin, ok, false);
+            geoCallback.invoke(geoOrigin, allowed(Manifest.permission.ACCESS_FINE_LOCATION)
+                    || allowed(Manifest.permission.ACCESS_COARSE_LOCATION), false);
             geoCallback = null;
         }
         if (requestCode == REQ_STORAGE) {

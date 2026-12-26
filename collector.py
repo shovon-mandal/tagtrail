@@ -29,6 +29,7 @@ import db
 import events
 import features
 import gps
+import roads
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 GFMT_DIR = os.environ.get("GFMT_DIR", os.path.join(HERE, "GoogleFindMyTools"))
@@ -542,16 +543,26 @@ def gps_round():
         return wait
 
 
+def gps_follow():
+    """Between two rounds: a bike on the move is followed more closely (gps.follow)."""
+    with db.session() as c:
+        try:
+            gps.follow(c, on_new=lambda did, name, pts: events.handle_new_points(c, did, name, pts))
+        except gps.TraccarError as e:
+            print(f"[gps] {e}")
+
+
 def gps_loop(stop):
     """GPS trackers report on their own schedule, so they are polled on their own clock -
     a slow Find Hub round must never hold up the live position of a bike."""
     while not stop.is_set():
         try:
-            wait = gps_round()
+            due = time.time() + gps_round()
+            while not stop.wait(max(0, min(gps.FOLLOW_S, due - time.time()))) and due - time.time() > 2:
+                gps_follow()
         except Exception:
             traceback.print_exc()
-            wait = 60.0
-        stop.wait(wait)
+            stop.wait(60)
 
 
 def start_gps_thread():
@@ -650,6 +661,7 @@ def main():
     wait_for_internet()
     if not (args.once or args.list):
         accounts.start(threading.Event())   # extra Google accounts, one process each
+        roads.start()                   # measures the days of the GPS trackers along the roads
     gps_stop = start_gps_thread()       # GPS trackers run on their own clock, next to the tags
     client = CLIENT = FindHubClient()   # first run opens Chrome for Google login (see README)
     devices = client.list_devices()

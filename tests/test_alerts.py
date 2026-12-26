@@ -31,10 +31,10 @@ class Tracker:
 
     def __init__(self, clock):
         self.clock, self.acc, self.source, self.volts = clock, False, "battery", 4.1
-        self.online, self.answers, self.asleep = True, True, False
+        self.online, self.answers, self.asleep, self.asked = True, True, False, []
         self.lat, self.lon = HOME
         self.heard = clock[0]
-        self.route_q, self.events_q = [], []
+        self.positions, self.events_q = [], []
 
     def iso(self, ts):
         return time.strftime("%Y-%m-%dT%H:%M:%S.000+00:00", time.gmtime(ts))
@@ -45,16 +45,17 @@ class Tracker:
         return [{"id": 9, "uniqueId": "1", "name": "Bike", "status": "online" if self.online else "offline",
                  "lastUpdate": self.iso(self.heard)}]
 
-    def fix(self, metres=0, speed=0, **attrs):
-        self.route_q.append({"fixTime": self.iso(self.clock[0]), "latitude": self.lat + metres * M, "longitude": self.lon,
-                             "speed": speed / 1.852, "valid": True, "attributes": {"sat": 9, **attrs}})
+    def fix(self, metres=0, speed=0, ago=0, **attrs):
+        """A position it has sent. `ago` seconds old: kept while there was no network, sent only now."""
+        ts = self.clock[0] - ago
+        self.positions.append({"at": int(ts), "fixTime": self.iso(ts), "latitude": self.lat + metres * M, "longitude": self.lon,
+                               "speed": speed / 1.852, "valid": True, "attributes": {"sat": 9, **attrs}})
 
     def alarm(self, kind):
         self.events_q.append({"type": "alarm", "eventTime": self.iso(self.clock[0]), "attributes": {"alarm": kind}})
 
-    def route(self, *_):
-        q, self.route_q = self.route_q, []
-        return q
+    def route(self, _id, since, until):
+        return [p for p in self.positions if since <= p["at"] <= until]
 
     def alarms(self, *_):
         q, self.events_q = self.events_q, []
@@ -71,11 +72,14 @@ class Tracker:
         if not (self.online and self.answers):
             return
         text = attrs["data"]
+        self.asked.append(text)
         if text == "STATUS#":
             src = "Charging:12.1V" if self.source == "bike" else f"Only battery:{self.volts:.2f}V"
             out = f"{src};GPRS:Link Up;GPS+BD:OFF;ACC:{'ON' if self.acc else 'OFF'};Defense:ON;PWRMD:2;"
         elif text == "WHERE#":
             out = f"{'Last' if self.asleep else 'Current'} position!Lat:N{self.lat:.6f},Lon:E{self.lon:.6f},Course:0,Speed:0"
+        elif text.startswith("TIMER,"):
+            out = "TIMER_OK"
         else:
             return
         self.replies = getattr(self, "replies", []) + [{"eventTime": self.iso(self.clock[0] + 2), "attributes": {"result": out}}]
@@ -373,7 +377,9 @@ class PositionCase(BikeCase):
 
     def test_just_ridden_is_not_pulled_back_along_the_road(self):
         for m in (100, 200, 300):
-            self.t.fix(m, speed=30)
+            self.clock[0] += 10
+            self.t.lat = HOME[0] + m * M
+            self.t.fix(speed=30)
             self.run_for(30)
         self.assertAlmostEqual(self.off_by(), 300, delta=1)
 
@@ -408,7 +414,7 @@ class PositionCase(BikeCase):
         self.run_for(30)
         self.t.answers = False
         self.t.fix(400)
-        self.t.route_q[-1]["valid"] = False
+        self.t.positions[-1]["valid"] = False
         self.run_for(30)
         self.assertAlmostEqual(self.off_by(), 300, delta=1)
         self.t.online = False

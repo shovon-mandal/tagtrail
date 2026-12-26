@@ -23,6 +23,7 @@ from flask import Flask, Response, jsonify, request, send_from_directory
 
 import analysis
 import db
+import track
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 app = Flask(__name__, static_folder=os.path.join(HERE, "static"), static_url_path="/static")
@@ -378,21 +379,28 @@ def api_devices_refresh():
 
 
 # ---------------------------------------------------------------- track
+PATH_KEYS = ("ts", "ts_end", "left", "speed", "course", "accuracy", "gap_before")
+
+
 def build_track(c, device_id, since, until):
+    import gps
+    import roads
     s = db.get_settings(c)
     radius = float(request.args.get("radius", s["stop_radius_m"]))
     minutes = float(request.args.get("min", s["stop_min_minutes"]))
-    points = db.get_points(c, device_id, since, until)
-    stops = analysis.detect_stops(points, radius, minutes)
-    places = db.list_places(c)
-    for st in stops:
+    j = track.journey(c, device_id, since, until, s, radius, minutes)
+    places, path = db.list_places(c), j["path"]
+    for st in j["stops"]:
         st["place"] = analysis.label_place(st["lat"], st["lon"], places)
-    num = lambda k, d: float(s.get(k) or d)
-    clean = analysis.clean_track(points, stops, num("path_max_speed_kmh", 120),
-                                 num("path_max_accuracy_m", 200), 150, num("path_gap_minutes", 30))
-    summary = analysis.summarize(points, stops)
-    summary["distance_m"] = round(analysis.path_distance(clean))
-    return {"device": device_id, "from": since, "to": until, "points": points, "clean": clean, "stops": stops,
+    if gps.is_gps(device_id):       # hundreds of points a day: only what `points` does not say already
+        path = [{**{k: p[k] for k in PATH_KEYS if p.get(k) is not None}, "lat": round(p["lat"], 6), "lon": round(p["lon"], 6),
+                 "m": round(p["m"], 1), **({"via": json.loads(p["via"])} if p["via"] else {})} for p in path]
+        roads.want(c, device_id, j["missing"])
+    else:                           # a tag's distance is made of straight lines between its reports
+        path = [{k: v for k, v in p.items() if k not in ("m", "left")} for p in path]
+    summary = analysis.summarize(j["points"], j["stops"])
+    summary.update(distance_m=round(j["m"]), filled_m=round(j["filled_m"]))
+    return {"device": device_id, "from": since, "to": until, "points": j["points"], "clean": path, "stops": j["stops"],
             "summary": summary, "params": {"radius_m": radius, "min_minutes": minutes}}
 
 
@@ -408,19 +416,23 @@ def api_track():
 @app.get("/api/route")
 @protected
 def api_route():
-    """The cleaned path of a tag along roads (possible route), step by step with times."""
+    """The path of one device along roads, step by step with times: a tag's possible route, or what a
+    GPS tracker recorded (with the road between two fixes that are far apart)."""
+    import gps
     import routing
     device_id = request.args.get("device", "")
     since, until = time_window()
     with db.session() as c:
-        tr = build_track(c, device_id, since, until)
+        path = build_track(c, device_id, since, until)["clean"]
         st = db.get_settings(c)
         profile, vmax = st.get("route_profile", "bike"), float(st.get("path_max_speed_kmh") or 120)
+    if gps.is_gps(device_id):
+        legs = [{"a": a.get("left", a["ts_end"]), "b": b["ts"], "routed": not b["gap_before"] or bool(b.get("via")), "gap": b["gap_before"] and not b.get("via"),
+                 "coords": [[a["lat"], a["lon"]], *b.get("via", []), [b["lat"], b["lon"]]]} for a, b in zip(path, path[1:])]
+        return jsonify({"legs": legs, "profile": "gps", "errors": 0, "routed": sum(l["routed"] for l in legs), "total": len(legs)})
     with db.session() as c:          # separate session: routing may take a few seconds
-        # a Bluetooth tag: guess across longer steps (it is only seen now and then); ?strict=1 to turn off
-        import gps
-        lenient = not gps.is_gps(device_id) and request.args.get("strict") != "1"
-        return jsonify(routing.road_route(c, tr["clean"], profile, vmax, lenient))
+        # it is only seen now and then: guess across longer steps too; ?strict=1 to turn off
+        return jsonify(routing.road_route(c, path, profile, vmax, request.args.get("strict") != "1"))
 
 
 @app.get("/api/points")          # kept for the old UI / scripts
@@ -433,6 +445,7 @@ def api_points():
 @app.get("/api/export")
 @protected
 def api_export():
+    import gps
     device_id = request.args.get("device", "")
     fmt = request.args.get("format", "csv").lower()
     since, until = time_window()
@@ -449,7 +462,7 @@ def api_export():
             f'      <trkpt lat="{p["lat"]:.7f}" lon="{p["lon"]:.7f}">'
             + (f'<ele>{p["alt"]}</ele>' if p.get("alt") else "")
             + f'<time>{iso(p["ts"])}</time></trkpt>'
-            for p in analysis.geo_points(points))
+            for p in (track.good_fixes(points) if gps.is_gps(device_id) else analysis.geo_points(points)))
         gpx = ('<?xml version="1.0" encoding="UTF-8"?>\n'
                '<gpx version="1.1" creator="TagTrail" xmlns="http://www.topografix.com/GPX/1/1">\n'
                f'  <trk><name>{escape(name)}</name>\n    <trkseg>\n{pts}\n    </trkseg>\n  </trk>\n</gpx>\n')
@@ -631,12 +644,10 @@ def api_settings_save():
         for k in ("traccar_pass", "notify_token", "notify_token2"):
             if values.get(k) in ("********",):              # left untouched in the form
                 values.pop(k)
+        old = db.get_settings(c)
         db.set_settings(c, values)
-        if any(k.startswith(("stop_", "path_")) for k in values):   # distances are computed with these
-            c.execute("CREATE TABLE IF NOT EXISTS day_cache (device_id TEXT, day TEXT, data TEXT, PRIMARY KEY(device_id, day))")
-            c.execute("DELETE FROM day_cache")
-            c.execute("CREATE TABLE IF NOT EXISTS report_cache (device_id TEXT, day TEXT, data TEXT, PRIMARY KEY(device_id, day))")
-            c.execute("DELETE FROM report_cache")
+        if any(k.startswith(("stop_", "path_", "road_")) and str(v) != old.get(k) for k, v in values.items()):
+            track.forget_all(c)                             # distances are computed with these
         return jsonify(_safe_settings(db.get_settings(c)))
 
 
@@ -667,14 +678,19 @@ def api_gps_test():
 @app.post("/api/gps/sync")
 @protected
 def api_gps_sync():
-    """Fetch from Traccar right now instead of waiting for the next round."""
+    """Fetch from Traccar right now instead of waiting for the next round. ?device=<id>: only the new
+    positions of that tracker, one small request (Live track asks this every few seconds)."""
     import events
     import gps
+    device = request.args.get("device", "")
     with db.session() as c:
         if not gps.config(c)["enabled"]:
             return jsonify({"ok": False, "error": "Switch GPS trackers on first."}), 200
+        news = lambda did, name, pts: events.handle_new_points(c, did, name, pts)
         try:
-            checked, new = gps.poll(c, on_new=lambda did, name, pts: events.handle_new_points(c, did, name, pts))
+            if gps.known(device):
+                return jsonify({"ok": True, "devices": 1, "new": gps.follow(c, on_new=news, device=device)})
+            checked, new = gps.poll(c, on_new=news)
         except gps.TraccarError as e:
             db.set_status(c, gps_last_error=str(e))
             return jsonify({"ok": False, "error": str(e)}), 200
@@ -1042,6 +1058,7 @@ def share_page(token):
 
 @app.get("/s/<token>/data")
 def share_data(token):
+    import gps
     with db.session() as c:
         sh = db.get_share(c, token)
         if not sh:
@@ -1049,16 +1066,22 @@ def share_data(token):
         if sh.get("paused"):
             return jsonify({"error": "Sharing is paused by the owner.", "paused": True}), 403
         d = db.get_device(c, sh["device_id"])
-        pts = db.get_points(c, sh["device_id"], int(time.time()) - 6 * 3600)
-        geo = analysis.geo_points(pts)
+        now, since = int(time.time()), int(time.time()) - 6 * 3600
         last = c.execute("SELECT ts, lat, lon, accuracy, own_report FROM points WHERE device_id=? AND lat IS NOT NULL "
                          "ORDER BY ts DESC LIMIT 1", (sh["device_id"],)).fetchone()
         places = db.list_places(c)
-    est = analysis.best_estimate(pts) or (dict(last) | {"radius": last["accuracy"] or 50} if last else None)
+        if gps.is_gps(sh["device_id"]):              # the measured path and the spot where it stands, no stray fixes
+            here = track.standing(c, sh["device_id"])
+            est = analysis.best_estimate([dict(here, ts=here["ts_end"])] if here else [])
+            trail = track.line(track.journey(c, sh["device_id"], since, now + 60)["path"])
+        else:
+            pts = db.get_points(c, sh["device_id"], since)
+            est, trail = analysis.best_estimate(pts), [[p["lat"], p["lon"], p["ts"]] for p in analysis.geo_points(pts)][-300:]
+    est = est or (dict(last) | {"radius": last["accuracy"] or 50} if last else None)
     return jsonify({"name": d["name"], "color": d["color"], "icon": d.get("icon"), "expires_at": sh["expires_at"],
                     "last": dict(last) if last else None, "estimate": est,
                     "place": analysis.label_place(est["lat"], est["lon"], places) if est else None,
-                    "trail": [[p["lat"], p["lon"], p["ts"]] for p in geo][-300:], "now": int(time.time())})
+                    "trail": trail, "now": now})
 
 
 # ---------------------------------------------------------------- phone alerts, summary, suggestions
@@ -1327,10 +1350,11 @@ def api_garage_log_add():
     try:
         with db.session() as c:
             eid = garage.add_entry(c, body())
+            fixed = garage.put_right(c, eid)
     except ValueError as e:
         return _gerr(e)
     _sheet_soon()
-    return jsonify({"ok": True, "id": eid})
+    return jsonify({"ok": True, "id": eid, "fixed": fixed})
 
 
 def _sheet_soon():
@@ -1374,7 +1398,7 @@ def api_garage_log_edit(eid):
     try:
         with db.session() as c:
             garage.update_entry(c, eid, body())
-            return jsonify({"ok": True})
+            return jsonify({"ok": True, "fixed": garage.put_right(c, eid)})
     except (ValueError, KeyError) as e:
         return _gerr(e)
 
