@@ -304,6 +304,6 @@ def backup(path, force=False):
         _call(url, k, "tidy", before=before, monthly=monthly)
         have.tidy(before, monthly)
     remember()
-    full_note = " ".join(x for x in (late, f"Not in Drive, its 1 GB for the backup is full: {', '.join(left[:5])}"
+    full_note = " ".join(x for x in (late, f"The backup's 1 GB in Drive is full. Not sent: {', '.join(left[:5])}"
                                      f"{f' and {len(left) - 5} more' if len(left) > 5 else ''}. Keep a copy by hand." if left else "") if x)
     return {"ok": True, "account": account, "mb": round(sent / 2**20, 1), "full": full_note, "every": plan[0]}
