@@ -749,6 +749,12 @@ const mb = m => m >= 1024 ? `${(m/1024).toFixed(1)} GB` : `${Math.round(m)} MB`;
 const km = m => m >= 1000 ? `${(m/1000).toFixed(1)} km` : `${Math.round(m)} m`;
 function hav(a, b){ const R=6371008.8, r=Math.PI/180, dp=(b.lat-a.lat)*r, dl=(b.lon-a.lon)*r;
   const x=Math.sin(dp/2)**2+Math.cos(a.lat*r)*Math.cos(b.lat*r)*Math.sin(dl/2)**2; return 2*R*Math.asin(Math.sqrt(x)); }
+/* a GPS tracker's path comes measured from the server: metres of road from the point before (m), and when it left */
+const stepM = (a, b) => b.m ?? hav(a, b), leftAt = p => p.left ?? p.ts;
+function cut(pts, a, z){           // the path from time a to z, with the spot where it stood at a
+  const out = pts.filter(p => p.ts >= a && p.ts <= z), i = pts.findLastIndex(p => p.ts < a);
+  return i >= 0 && pts[i].m != null ? [pts[i], ...out] : out;
+}
 
 /* ---------- tag icons ---------- */
 const ICONS = {
@@ -1023,7 +1029,7 @@ function replayPts(){
   if (!tr) return {pts: [], t0: 0, t1: 0};
   let pts = trackPts(tr);
   if (S.clip) {
-    const c = pts.filter(p => p.ts >= S.clip.a && p.ts <= S.clip.z);
+    const c = cut(pts, S.clip.a, S.clip.z);
     if (c.length >= 2) return {pts: c, t0: S.clip.a, t1: S.clip.z};
     S.clip = null;                       // nothing in the clip: fall back to the whole window
   }
@@ -1045,7 +1051,7 @@ function resetReplay(){
   $("#rclip").hidden = !S.clip;
   // for the live numbers while replaying: distance along the span, speeds from the raw reports
   const cum = [0];
-  for (let k = 1; k < pts.length; k++) cum.push(cum[k-1] + hav(pts[k-1], pts[k]));
+  for (let k = 1; k < pts.length; k++) cum.push(cum[k-1] + stepM(pts[k-1], pts[k]));
   const raw = (tr?.points || []).filter(p => p.lat != null && p.ts >= t0 - 1 && p.ts <= t1 + 1).sort((a, b) => a.ts - b.ts);
   const top = []; let mx = 0;
   for (const p of raw) { if (p.speed != null && p.speed > mx && p.speed < 200) mx = p.speed; top.push(mx); }
@@ -1084,14 +1090,14 @@ const kmTxt = m => m >= 1000 ? (m / 1000).toFixed(m >= 10000 ? 1 : 2) + " km" : 
 function statsAt(t, pts, i, f, stopped){
   const R = S.rp; if (!R || !pts[i]) return null;
   const a = pts[i-1], b = pts[i];
-  const dist = (R.cum[i-1] || 0) + hav(a, b) * f;
+  const dist = (R.cum[i-1] || 0) + stepM(a, b) * f;
   // speed: the tracker's own reading near t (GPS); else from the path between two reports
   let j = -1, lo = 0, hi = R.raw.length - 1;
   while (lo <= hi) { const m = (lo + hi) >> 1; if (R.raw[m].ts <= t) { j = m; lo = m + 1; } else hi = m - 1; }
   let v = null;
   if (stopped) v = 0;
   else if (j >= 0 && R.raw[j].speed != null && t - R.raw[j].ts <= 120) v = R.raw[j].speed;
-  else if (b.ts > a.ts) v = hav(a, b) / (b.ts - a.ts) * 3.6;
+  else if (b.ts > leftAt(a)) v = stepM(a, b) / (b.ts - leftAt(a)) * 3.6;
   const top = j >= 0 ? R.top[j] : 0;
   return {dist, v, top, total: R.total};
 }
@@ -1143,7 +1149,7 @@ function scrubTo(v){
   if (pts.length < 2) return;
   const t = mapV(v, t0, t1);
   let i = pts.findIndex(p => p.ts >= t); if (i <= 0) i = 1;
-  const a = pts[i-1], b = pts[i], f = b.ts === a.ts ? 1 : Math.min(1, Math.max(0, (t - a.ts) / (b.ts - a.ts)));
+  const a = pts[i-1], b = pts[i], go = leftAt(a), f = b.ts <= go ? 1 : Math.min(1, Math.max(0, (t - go) / (b.ts - go)));
   let pos = [a.lat + (b.lat - a.lat) * f, a.lon + (b.lon - a.lon) * f];
   let done = pts.slice(0, i).map(p => [p.lat, p.lon]).concat([pos]);
   const route = !S.clip && !S.raw && S.pathStyle !== "line" ? S.routes[routeKey(S.selected, S.tracks[S.selected])] : null;
@@ -2402,7 +2408,7 @@ function buildTrips(tr, noclock){
   if (pts.length < 2) return `<div class="empty">No trips in this time range.</div>`;
   const label = (s, i) => s ? (s.place || `Stop ${i + 1}`) : null;
   const trips = [];
-  const seg = (a, b) => { const p = pts.filter(x => x.ts >= a && x.ts <= b); let d = 0; for (let i = 1; i < p.length; i++) d += hav(p[i-1], p[i]); return {d, n: p.length}; };
+  const seg = (a, b) => { const p = cut(pts, a, b); let d = 0; for (let i = 1; i < p.length; i++) d += stepM(p[i-1], p[i]); return {d, n: p.length}; };
   let prev = null, prevEnd = pts[0].ts;
   stops.forEach((s, i) => {
     const m = seg(prevEnd, s.start);
@@ -2547,11 +2553,11 @@ function buildTimeline(tr, color){
   const pts = trackPts(tr), stops = tr.stops;
   const items = [];
   const moveBetween = (tA, tB) => {
-    const seg = pts.filter(p => p.ts >= tA && p.ts <= tB);
+    const seg = cut(pts, tA, tB);
     if (seg.length < 2) return null;
-    let d = 0; for (let i = 1; i < seg.length; i++) d += hav(seg[i-1], seg[i]);
+    let d = 0; for (let i = 1; i < seg.length; i++) d += stepM(seg[i-1], seg[i]);
     const mid = seg[Math.floor(seg.length/2)];
-    return {type:"move", start: seg[0].ts, end: seg[seg.length-1].ts, dist: d, lat: mid.lat, lon: mid.lon};
+    return {type:"move", start: Math.max(tA, leftAt(seg[0])), end: seg[seg.length-1].ts, dist: d, lat: mid.lat, lon: mid.lon};
   };
   let cursor = pts[0].ts;
   stops.forEach((s, i) => {
