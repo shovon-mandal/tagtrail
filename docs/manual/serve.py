@@ -23,7 +23,7 @@ import routing   # noqa: E402
 import server    # noqa: E402
 
 
-def _straight(profile, pts):
+def _straight(profile, pts, bearings=None):
     legs = []
     for a, b in zip(pts, pts[1:]):
         mid = [(a["lat"] + b["lat"]) / 2, (a["lon"] + b["lon"]) / 2]

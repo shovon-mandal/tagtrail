@@ -23,6 +23,8 @@ if os.path.exists(os.environ["TAGTRAIL_DB"]):
 import db          # noqa: E402
 import demo_data   # noqa: E402
 import garage      # noqa: E402
+import roads       # noqa: E402
+import routing     # noqa: E402
 
 BIKE = "gps:350000000000017"           # not a real IMEI
 ROUTES = json.load(open(os.path.join(HERE, "routes.json"), encoding="utf-8"))   # also drawn on the sample map
@@ -36,8 +38,9 @@ def metres(a, b):
     return math.hypot((a[0] - b[0]) * 111320, (a[1] - b[1]) * 111320 * math.cos(math.radians(a[0])))
 
 
-def ride(route, start, back=False):
-    """One ride as the tracker would report it: a point every 20 s, speeding up and slowing down."""
+def ride(route, start, back=False, dead=None):
+    """One ride as the tracker would report it: a point every 10 s a few metres beside the road, speeding up and
+    slowing down. dead: the part of the road where it finds no network, (.35, .75) of its length say."""
     line = ROUTES[route][::-1] if back else ROUTES[route]
     total = sum(metres(a, b) for a, b in zip(line, line[1:]))
     out, done, t, v = [], 0.0, start, 0.0
@@ -49,14 +52,36 @@ def ride(route, start, back=False):
                 break
             x -= d
         f = x / d
-        out.append(point(t, a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, v,
-                         math.degrees(math.atan2(b[1] - a[1], b[0] - a[0])) % 360))
+        if not dead or not dead[0] < (1 - done / total if back else done / total) < dead[1]:
+            out.append(point(t, a[0] + (b[0] - a[0]) * f + R.gauss(0, 2e-5), a[1] + (b[1] - a[1]) * f + R.gauss(0, 2e-5), v,
+                             math.degrees(math.atan2((b[1] - a[1]) * math.cos(math.radians(a[0])), b[0] - a[0])) % 360))
         v = min(v + 9, R.uniform(28, 44), 10 + left / 12)
-        done += max(v, 8) / 3.6 * 20
-        t += 20
+        done += max(v, 8) / 3.6 * 10
+        t += 10
     out.append(point(t, *line[-1], 0, 0))
     out.append(point(t + 30, *line[-1], 0, 0, False))
     return out, t + 30
+
+
+def sample_road(profile, way, bearings=None):
+    """The road between two spots, as the road service would answer: along the sample routes."""
+    legs = []
+    for a, b in zip(way, way[1:]):
+        at = lambda p, line: min(range(len(line)), key=lambda i: metres(line[i], (p["lat"], p["lon"])))
+        off = lambda line: metres(line[at(a, line)], (a["lat"], a["lon"])) + metres(line[at(b, line)], (b["lat"], b["lon"]))
+        line = min((fine(r) for r in ROUTES.values()), key=off)
+        i, j = at(a, line), at(b, line)
+        legs.append({"coords": [list(p) for p in (line[i:j + 1] if i <= j else line[j:i + 1][::-1])], "snap_a": 5, "snap_b": 5})
+    return legs
+
+
+def fine(line, every=25):
+    """The same line with a corner at least every 25 m."""
+    out = [tuple(line[0])]
+    for a, b in zip(line, line[1:]):
+        n = max(1, round(metres(a, b) / every))
+        out += [(a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n) for k in range(1, n + 1)]
+    return out
 
 
 def point(t, lat, lon, speed, course, on=True):
@@ -81,7 +106,7 @@ def bike(c):
         for route, start, rev in plan:
             if start > NOW - 1500:
                 continue
-            got, end = ride(route, start, rev)
+            got, end = ride(route, start, rev, (.33, .77) if route == "home-office" and back % 4 == 0 else None)
             pts += got
     last = pts[-1]
     for t in range(last["ts"] + 600, NOW - 60, 1800):           # parked: a quiet report now and then
@@ -93,7 +118,7 @@ def bike(c):
               (NOW - 90 * 86400, NOW - 40, NOW - 20, BIKE))
     import gps
     gps.record_reply(c, BIKE, NOW - 300, "Charging:12.6V; ACC:OFF; GPRS:Link Up; GPS:FIXED, SVS Used in fix:11; NW Signal Level:Strong; Defense:ON; PWRMD:1;")
-    gps.record_reply(c, BIKE, NOW - 3600, "DEMO_GT06_v01; IMEI:350000000000017; IP:demo.traccar.org Port:5023; Apn:internet; timezone:E,6,0; T1:20; T2:300; PWRMD:1;")
+    gps.record_reply(c, BIKE, NOW - 3600, "DEMO_GT06_v01; IMEI:350000000000017; IP:demo.traccar.org Port:5023; Apn:internet; timezone:E,6,0; T1:10; T2:300; PWRMD:1;")
 
 
 def log(c):
@@ -153,6 +178,9 @@ def main():
         for t, dev, ev, msg in ((3600 * 3, BIKE, "ignition", "My bike: engine started at Home"), (3600 * 26, BIKE, "watch", "My bike moved while parked near Office")):
             c.execute("INSERT INTO alerts(device_id, event, ts, message, seen, pushed, lat, lon) VALUES (?,?,?,?,1,1,22.8178,89.5512)", (dev, ev, NOW - t, msg))
         db.set_status(c, last_run=NOW, alive=NOW, last_new=2, last_error="", mode="", gps_last_run=NOW, gps_devices=1, started=NOW - 86400 * 6, backup_at=NOW - 3600 * 8, conn_checked=NOW)
+    routing._osrm = sample_road
+    while roads.work() <= 20:                                           # the roads of the stretches without network, day by day
+        pass
     print("sample database ready")
 
 

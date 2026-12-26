@@ -396,6 +396,8 @@ def build_track(c, device_id, since, until):
         path = [{**{k: p[k] for k in PATH_KEYS if p.get(k) is not None}, "lat": round(p["lat"], 6), "lon": round(p["lon"], 6),
                  "m": round(p["m"], 1), **({"via": json.loads(p["via"])} if p["via"] else {})} for p in path]
         roads.want(c, device_id, j["missing"])
+    else:                           # a tag's distance is made of straight lines between its reports
+        path = [{k: v for k, v in p.items() if k not in ("m", "left")} for p in path]
     summary = analysis.summarize(j["points"], j["stops"])
     summary.update(distance_m=round(j["m"]), filled_m=round(j["filled_m"]))
     return {"device": device_id, "from": since, "to": until, "points": j["points"], "clean": path, "stops": j["stops"],
@@ -425,7 +427,7 @@ def api_route():
         st = db.get_settings(c)
         profile, vmax = st.get("route_profile", "bike"), float(st.get("path_max_speed_kmh") or 120)
     if gps.is_gps(device_id):
-        legs = [{"a": a.get("left", a["ts_end"]), "b": b["ts"], "routed": bool(b.get("via")), "gap": b["gap_before"] and not b.get("via"),
+        legs = [{"a": a.get("left", a["ts_end"]), "b": b["ts"], "routed": not b["gap_before"] or bool(b.get("via")), "gap": b["gap_before"] and not b.get("via"),
                  "coords": [[a["lat"], a["lon"]], *b.get("via", []), [b["lat"], b["lon"]]]} for a, b in zip(path, path[1:])]
         return jsonify({"legs": legs, "profile": "gps", "errors": 0, "routed": sum(l["routed"] for l in legs), "total": len(legs)})
     with db.session() as c:          # separate session: routing may take a few seconds
@@ -676,14 +678,19 @@ def api_gps_test():
 @app.post("/api/gps/sync")
 @protected
 def api_gps_sync():
-    """Fetch from Traccar right now instead of waiting for the next round."""
+    """Fetch from Traccar right now instead of waiting for the next round. ?device=<id>: only the new
+    positions of that tracker, one small request (Live track asks this every few seconds)."""
     import events
     import gps
+    device = request.args.get("device", "")
     with db.session() as c:
         if not gps.config(c)["enabled"]:
             return jsonify({"ok": False, "error": "Switch GPS trackers on first."}), 200
+        news = lambda did, name, pts: events.handle_new_points(c, did, name, pts)
         try:
-            checked, new = gps.poll(c, on_new=lambda did, name, pts: events.handle_new_points(c, did, name, pts))
+            if gps.known(device):
+                return jsonify({"ok": True, "devices": 1, "new": gps.follow(c, on_new=news, device=device)})
+            checked, new = gps.poll(c, on_new=news)
         except gps.TraccarError as e:
             db.set_status(c, gps_last_error=str(e))
             return jsonify({"ok": False, "error": str(e)}), 200

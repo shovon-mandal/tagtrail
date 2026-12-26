@@ -376,18 +376,28 @@ def poll(c, tc=None, on_new=None):
     return checked, total_new
 
 
-def follow(c, tc=None, on_new=None):
-    """Between two full rounds: the new positions of the trackers that are on the move, one small request
-    each, so the bike on the map is seconds behind and not half a minute. Returns the number of new points."""
+def known(device_id):
+    """Has a full round of this process seen this tracker? Only then can follow() ask for it."""
+    return device_id in _TRACCAR_ID
+
+
+def follow(c, tc=None, on_new=None, device=None):
+    """Between two full rounds: the new positions of the trackers that are on the move (or of `device`), one
+    small request each, so the bike on the map is seconds behind and not half a minute. Returns how many are new."""
     now, n = int(time.time()), 0
     for did, traccar_id in list(_TRACCAR_ID.items()):
         row = c.execute("SELECT name FROM devices WHERE id=? AND removed=0 AND archived=0", (did,)).fetchone()
-        if not row or not moving(c, did, now):
+        if not row or not (did == device if device else moving(c, did, now)):
             continue
         tc = tc or client(c)
         if tc is None:
             break
-        new = db.insert_points(c, did, _positions(tc.route(traccar_id, _newest(c, did) + 1, now + 60)))
+        last = _newest(c, did)
+        if not last:
+            continue
+        c.commit()
+        new = db.insert_points(c, did, _positions(tc.route(traccar_id, last + 1, now + 60)))
+        _note_silences(c, did, last, new)
         n += len(new)
         if new and on_new:
             on_new(did, row["name"], new)
