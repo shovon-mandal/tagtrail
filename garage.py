@@ -86,6 +86,9 @@ CREATE TABLE IF NOT EXISTS garage_log (
     at INTEGER                          -- unix time it happened (form timestamp / when saved), for the odometer
 );
 CREATE INDEX IF NOT EXISTS idx_garage_log_date ON garage_log(date);
+CREATE TABLE IF NOT EXISTS garage_gone (         -- deleted in TagTrail, still in the Google Sheet: a sync leaves it out
+    fts INTEGER, date TEXT, cats TEXT, cost REAL, odo REAL
+);
 CREATE TABLE IF NOT EXISTS garage_files (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     name TEXT NOT NULL, stored TEXT NOT NULL, mime TEXT, size INTEGER, ts INTEGER,
@@ -126,6 +129,10 @@ def init(c):
         c.execute("ALTER TABLE garage_log ADD COLUMN fts INTEGER")
     if "edited" not in cols:          # 1 = changed in TagTrail: a sheet sync does not overwrite it
         c.execute("ALTER TABLE garage_log ADD COLUMN edited INTEGER NOT NULL DEFAULT 0")
+    if "meter" not in cols:           # 1 = read off the bike's meter, 0 = the GPS estimate was left as it was
+        c.execute("ALTER TABLE garage_log ADD COLUMN meter INTEGER")
+    if "day_part" not in cols:        # how much of that day's GPS km (0-1) was ridden before it was written
+        c.execute("ALTER TABLE garage_log ADD COLUMN day_part REAL")
     if "v" not in [r[1] for r in c.execute("PRAGMA table_info(garage_km)")]:
         c.execute("ALTER TABLE garage_km ADD COLUMN v INTEGER NOT NULL DEFAULT 0")
     if "details" not in [r[1] for r in c.execute("PRAGMA table_info(garage_docs)")]:
@@ -348,6 +355,8 @@ def update_entry(c, eid, b):
 def delete_entry(c, eid):
     for f in c.execute("SELECT id FROM garage_files WHERE log_id=?", (eid,)).fetchall():
         delete_file(c, f["id"])
+    c.execute("INSERT INTO garage_gone SELECT CASE WHEN src='app' THEN at ELSE fts END, date, cats, cost, odo "
+              "FROM garage_log WHERE id=? AND pushed=1", (eid,))
     c.execute("DELETE FROM garage_log WHERE id=?", (eid,))
 
 
@@ -458,7 +467,8 @@ def import_rows(c, filename, data, replace=False):
 def import_table(c, rows, docs=(), replace=False, src="import"):
     """Rows with a header like the Google Form sheet. A row is matched to one already here by
     its form Timestamp (to the second), else by date + kind + cost + odometer. A sheet row that
-    changed in the sheet is updated here, unless it was edited in TagTrail."""
+    changed in the sheet is updated here, unless it was edited in TagTrail. An entry deleted in TagTrail
+    does not come back with the next sync (it does when the file is imported by hand)."""
     if not rows:
         raise ValueError("The file is empty")
     head = [str(h or "").strip().lower() for h in rows[0]]
@@ -477,17 +487,20 @@ def import_table(c, rows, docs=(), replace=False, src="import"):
         raise ValueError("Could not find the Date and Purpose columns in the first row")
     if replace:
         c.execute("DELETE FROM garage_log WHERE src IN ('import', 'sheet')")
-    seen = {(r["date"], r["cats"], r["cost"], r["odo"] or None) for r in c.execute("SELECT date, cats, cost, odo FROM garage_log")}
+    def ident(r):
+        return r["date"], r["cats"], r["cost"], r["odo"] or None
+
+    def around(t):                   # Google and TagTrail may round the seconds differently
+        return (t, t - 1, t + 1, t - 2, t + 2) if t else ()
+    cols = "id, at, fts, src, edited, pushed, date, cats, cost, odo, note, rate, litres, next_date, link"
+    seen = {ident(r) for r in c.execute("SELECT date, cats, cost, odo FROM garage_log")}
     by_at = {}                       # form timestamp -> rows here with it (usually one)
-    ts_count = {}                    # how often each timestamp is in the incoming sheet
-    for r in rows[1:]:
-        t = _parse_dt(r[ix["ts"]]) if ix["ts"] is not None and r and ix["ts"] < len(r) else None
-        if t:
-            ts_count[int(t.timestamp())] = ts_count.get(int(t.timestamp()), 0) + 1
-    for r in c.execute("SELECT id, at, fts, src, edited, date, cats, cost, odo, note, rate, next_date, link FROM garage_log "
-                       "WHERE fts IS NOT NULL OR (src='app' AND at IS NOT NULL)"):
+    for r in c.execute(f"SELECT {cols} FROM garage_log WHERE fts IS NOT NULL OR (src='app' AND at IS NOT NULL)"):
         by_at.setdefault(r["fts"] or r["at"], []).append(dict(r))   # a TagTrail entry comes back with its own time
+    gone = [dict(r) for r in c.execute("SELECT * FROM garage_gone")] if src == "sheet" else []
+    gone_at, gone_as = {r["fts"] for r in gone if r["fts"]}, {ident(r) for r in gone if not r["fts"]}
     added = skipped = updated = 0
+    answers, told = [], {}           # the sheet's rows; form timestamp -> what the sheet has for it
     for r in rows[1:]:
         if not r or all(v in (None, "") for v in r):
             continue
@@ -503,41 +516,55 @@ def import_table(c, rows, docs=(), replace=False, src="import"):
         if extra:
             note = (extra + (" - " + note if note else "")).strip()
         nd = _parse_dt(get("next"))
-        odo = _num(get("odo")) or None          # 0 in the form means "not written"
-        cost = _num(get("cost"))
         at = int(tsd.timestamp()) if tsd else None
-        b = {"date": d.isoformat(), "cats": cats, "cost": cost, "odo": odo, "note": note,
-             "rate": _num(get("rate")), "litres": _num(get("litres")), "link": str(get("link") or ""),
+        b = {"date": d.isoformat(), "cats": cats, "cost": _num(get("cost")),
+             "odo": _num(get("odo")) or None,          # 0 in the form means "not written"
+             "note": note, "rate": _num(get("rate")), "litres": _num(get("litres")), "link": str(get("link") or ""),
              "next_date": nd.date().isoformat() if nd else None, "full": "Fuel" in cats and _is_full(note), "at": at}
-        cands = next((by_at[t] for t in ((at, at - 1, at + 1, at - 2, at + 2) if at else ()) if t in by_at), [])
-        key = (b["date"], ",".join(cats), cost, odo)
-        hit = next((h for h in cands if (h["date"], h["cats"], h["cost"], h["odo"] or None) == key), None)
-        if hit is None and len(cands) == 1 and ts_count.get(at, 1) == 1 and cands[0]["src"] in ("import", "sheet"):
-            hit = cands[0]                  # one answer with this time, its contents changed in the sheet
+        key = ident({**b, "cats": ",".join(cats)})
+        near = next((t for t in around(at) if t in by_at), at)
+        answers.append((b, near, key))
+        told.setdefault(near, []).append(key)
+    for b, near, key in answers:
+        at, cands = b["at"], by_at.get(near, []) if near else []
+        hit = next((h for h in cands if ident(h) == key), None)
+        if hit is None and cands:
+            # same time, other contents: the entry that looks like nothing in the sheet any more was changed,
+            # there or here (one made in TagTrail is in the sheet only after it was sent)
+            left = [h for h in cands if not h.get("met") and ident(h) not in told[near] and (h["src"] != "app" or h["pushed"])]
+            alone = len(left) == 1 and sum(k not in map(ident, cands) for k in told[near]) == 1
+            hit = left[0] if alone else next((h for h in left if (h["date"], h["cats"]) == key[:2]), None)
         if hit:
             # the same form answer: refresh it if it changed in the sheet (not if edited here)
-            if hit["src"] in ("import", "sheet") and not hit["edited"]:
-                now = (b["date"], ",".join(cats), cost, odo, note, b["rate"], b["next_date"], b["link"])
+            hit["met"] = True
+            if not hit["edited"] and (hit["src"] != "app" or ident(hit) != key):
+                now = (*key, b["note"], b["rate"], b["next_date"], b["link"])
                 old = (hit["date"], hit["cats"], hit["cost"], hit["odo"], hit["note"], hit["rate"], hit["next_date"], hit["link"])
                 if now != old:
-                    c.execute("UPDATE garage_log SET date=?, cats=?, cost=?, odo=?, note=?, rate=?, next_date=?, link=?, "
-                              "litres=? WHERE id=?", (*now, b["litres"] or (fuel_litres(cost, b["rate"], note) if "Fuel" in cats else None), hit["id"]))
+                    litres = b["litres"] or (fuel_litres(b["cost"], b["rate"], b["note"]) if "Fuel" in b["cats"] else None)
+                    if hit["src"] == "app" and (b["cost"], b["rate"]) == (hit["cost"], hit["rate"]):
+                        litres = hit["litres"]           # typed in TagTrail; the sheet has no litres
+                    moved = b["date"] != hit["date"]
+                    c.execute("UPDATE garage_log SET date=?, cats=?, cost=?, odo=?, note=?, rate=?, next_date=?, link=?, litres=?, "
+                              "meter=CASE WHEN odo IS ? THEN meter ELSE 1 END, at=?, day_part=CASE WHEN ? THEN NULL ELSE day_part END "
+                              "WHERE id=?", (*now, litres, b["odo"], _at_for(b["date"], at) if moved else hit["at"], moved, hit["id"]))
                     updated += 1
             skipped += 1
             continue
-        if (d.isoformat(), ",".join(cats), cost, odo) in seen:
+        if key in gone_as or any(t in gone_at for t in around(at)):
+            skipped += 1
+            continue
+        if key in seen:
             if at:              # imported before the time was kept: add the exact times now
                 c.execute("UPDATE garage_log SET at=?, fts=? WHERE date=? AND cats=? AND cost IS ? AND odo IS ? "
-                          "AND src IN ('import','sheet') AND fts IS NULL",
-                          (_at_for(d.isoformat(), at), at, d.isoformat(), ",".join(cats), cost, odo))
+                          "AND src IN ('import','sheet') AND fts IS NULL", (_at_for(b["date"], at), at, *key))
             skipped += 1
             continue
         eid = add_entry(c, b, src=src)
         c.execute("UPDATE garage_log SET pushed=1, fts=? WHERE id=?", (at, eid))   # from the sheet: never sent back
-        seen.add((d.isoformat(), ",".join(cats), cost, odo))
+        seen.add(key)
         if at:
-            by_at.setdefault(at, []).append(dict(c.execute("SELECT id, at, fts, src, edited, date, cats, cost, odo, note, rate, next_date, link "
-                                       "FROM garage_log WHERE id=?", (eid,)).fetchone()))
+            by_at.setdefault(near, []).append(dict(c.execute(f"SELECT {cols} FROM garage_log WHERE id=?", (eid,)).fetchone()))
         added += 1
     docs_added = 0
     for dct in docs:
