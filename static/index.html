@@ -379,7 +379,8 @@ body.panel-off #paneltoggle svg{transform:rotate(180deg)}
 .netchip{display:inline-flex;align-items:center;gap:6px;border:0;border-radius:999px;padding:4px 12px;font-family:inherit;font-size:12.5px;font-weight:600;line-height:1.25;text-align:left;color:var(--nc);background:color-mix(in srgb,var(--nc) 13%,var(--surface));--nc:var(--muted)}
 .netchip::before{content:"";width:9px;height:9px;border-radius:50%;background:currentColor;flex:none} .netchip b{font-weight:800}
 .netchip.online{--nc:#2f9e44} .netchip.quiet{--nc:var(--amber)} .netchip.silent{--nc:var(--signal)}
-.gpschip.sleep{color:var(--muted);background:var(--mist)}
+.gpschip.off,.gpschip.unknown{color:var(--ink-2);background:var(--mist)} .gpschip.off::before,.gpschip.unknown::before{background:none;border:2px solid currentColor;box-sizing:border-box}
+button.gpschip{border:0;font-family:inherit;line-height:1.25;cursor:pointer}
 .bikestate{display:inline-flex;align-items:center;gap:7px;font-size:14px;font-weight:700;border-radius:999px;padding:4px 13px;line-height:1.2}
 .bikestate b{font-weight:700}
 .bikestate .bsago{font-weight:600;opacity:.65;font-size:12.5px}
@@ -3115,7 +3116,7 @@ function renderStatusStrip(){
   const v = fresh && p.speed != null ? Math.round(p.speed) : 0;
   const acc = x.ignition ?? st.acc;
   const volts = x.power ?? st.volts, vc = volts == null ? "var(--off)" : volts < 11.8 ? "var(--signal)" : volts < 12.2 ? "var(--amber)" : "var(--ok)";
-  const g = st.gps, sats = x.sat, gl = g === "fixed" || x.valid ? "Locked" : g === "on" ? "Searching" : g === "off" ? "Asleep" : sats != null ? "Locked" : "-";
+  const g = gpsState(d), gl = {on: "Locked", searching: "Searching", off: "Asleep", unknown: "-"}[g.key], sats = g.key === "on" ? g.sats : null;   // the same word as the chip under the name
   const bars = gsmBars(d), lim = speedLimit();
   const guard = b.key === "guard" ? ["Armed", "var(--park)"] : b.cls === "alert" ? ["ALARM", "var(--signal)"] : d.watch_on ? ["Watching", "var(--signal)"] : b.cls === "run" ? ["Riding", "var(--ok)"] : ["Off", "var(--off)"];
   const T = (icon, label, val, sub, color, extra = "") => `<div class="st-tile ${extra}" style="--tc:${color}"><span class="st-ic">${icon}</span><b>${val}</b><small>${label}${sub ? ` · ${sub}` : ""}</small></div>`;
@@ -3290,6 +3291,30 @@ function netState(d){
   return {key: "silent", label: "Tracker not connected", sub: was,
     why: "Nothing has come from the tracker for longer than normal. It may be switched off, out of battery, or have no network. TagTrail can't tell which."};
 }
+/* Is the tracker's GPS on right now? The newest word counts: its STATUS# reply (GPS on, fixed or off) or a real
+   fix after that. Asleep, some trackers repeat their last spot as if it were new, so after "off" only a moving
+   one counts. "On" is believed for a while only; "off" until something newer comes or the tracker goes silent. */
+function gpsState(d){
+  const now = Date.now() / 1000, p = d.last || {}, x = p.extra || {}, st = d.state || {}, net = netState(d).key;
+  const poll = (+S.settings.status_poll_minutes || 10) * 60;
+  const fix = p.lat != null && x.valid !== false && x.src !== "where" && p.ts > (st.gps ? st.ts || 0 : 0)
+    && now - p.ts < Math.max(300, 3 * onSec()) && (st.gps !== "off" || p.speed > 2);
+  const told = now - (st.ts || 0) < 2 * Math.max(poll, st.source === "battery" ? 1800 : 0) + 300;
+  const sats = fix ? x.sat : st.sats, was = ago(fix ? p.ts : st.ts || p.ts || now);
+  if (net !== "silent" && net !== "unknown") {
+    if (fix || st.gps === "fixed" && told) return {key: "on", label: "GPS on", sub: sats != null ? `${sats} satellites` : "", sats,
+      why: `The tracker's GPS is on and knows where it is (${was}).`};
+    if (st.gps === "on" && told) return {key: "searching", label: "GPS on", sub: "searching",
+      why: `The tracker's GPS is on but has not found its satellites yet (${was}). Under a roof this can take long.`};
+    if (st.gps === "off") return {key: "off", label: "GPS off", sub: "asleep",
+      why: `The tracker said its GPS is off (${was}). It sleeps while the engine is off to save battery, and wakes when the bike moves.`};
+  }
+  return {key: "unknown", label: "GPS not known", sub: "", why: "The tracker has not said lately if its GPS is on or off."};
+}
+function gpsChip(d){
+  const g = gpsState(d);
+  return `<button type="button" class="gpschip ${g.key}" data-gpsst="${esc(d.id)}">${g.label}${g.sub ? ` · ${g.sub}` : ""}</button>`;
+}
 function netChip(d){
   const n = netState(d);
   return `<button type="button" class="netchip ${n.key}" data-net="${esc(d.id)}"><b>${n.label}</b> ${n.sub}</button>`;
@@ -3297,7 +3322,11 @@ function netChip(d){
 document.addEventListener("click", e => {
   const b = e.target.closest?.("[data-net]"), d = b && S.devices.find(x => x.id === b.dataset.net);
   if (d) toast(netState(d).why, 9000);
+  const g = e.target.closest?.("[data-gpsst]"), k = g && S.devices.find(x => x.id === g.dataset.gpsst);
+  if (k) toast(gpsState(k).why, 9000);
 });
+setInterval(() => document.querySelectorAll("[data-gpsst]").forEach(b => {
+  const d = S.devices.find(x => x.id === b.dataset.gpsst); if (d) b.outerHTML = gpsChip(d); }), 15000);
 setInterval(() => document.querySelectorAll("[data-net]").forEach(b => {        // "heard 5 min ago" keeps counting
   const d = S.devices.find(x => x.id === b.dataset.net); if (d) b.outerHTML = netChip(d); }), 15000);
 function bikeStateBadge(d){
@@ -3308,6 +3337,7 @@ function bikeStateBadge(d){
   const net = netState(d);                         // said only when it matters; always under Details
   return `<span class="glsay ${s.cls}"><i></i><span>${say}</span></span>
     <span class="glsub">${off ? `Engine off${s.since ? ` since ${hm(s.since)}` : ""}${s.key === "guard" ? " · guarded" : ""}` : s.since ? `since ${hm(s.since)}` : ""}</span>
+    ${gpsChip(d)}
     ${net.key === "silent" || net.key === "unknown" ? netChip(d) : ""}`;
 }
 
