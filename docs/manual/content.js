@@ -71,6 +71,8 @@ table([["আমি চাই...", "I want to..."], ["App-এ কোথায়"
   [["JoyRide card রাখতে", "Keep the JoyRide card"], "**Monitor > Bike papers > JoyRide cards**", "{@joyride}"],
   [["Tax token, licence দেখাতে", "Show the tax token or licence"], "**Monitor > Bike papers**", "{@documents}"],
   [["Google Drive-এ backup নিতে", "Back up to Google Drive"], "**Garage > Files**", "{@drive}"],
+  [["হাতে backup নামাতে", "Download a backup by hand"], "**Me > Settings > Backup**", "{@pcbackup}"],
+  [["Backup থেকে data ফেরাতে", "Get data back from a backup"], ["PC থেকে board-এ", "From a PC, on the board"], "{@restorewhat}"],
   [["কোন alert phone-এ আসবে ঠিক করতে", "Choose which alerts reach the phone"], "**Me > Notifications**", "{@notify}"],
   [["চুরি ঠেকানোর সব কিছু চালু আছে কিনা দেখতে", "Check that all the theft protection is on"], "**Me > Theft protection**", "{@protect}"],
   [["Bike চুরি হলে", "Act when the bike is stolen"], "**Me > Emergency**", "{@stolen}"],
@@ -448,7 +450,12 @@ pic("service", "Garage > Service", [
   ["Odometer", ["ঠিক না থাকলে বদলান।", "Correct it if it is wrong."]]],
   [["**Reminder বদলাতে** সেটায় চাপুন: **Every km** আর **Every days**-এর যেটা আগে হবে সেটাতেই মনে করাবে, 0 মানে ওটা ধরবে না। Reminder দিনে একবার, সকাল ৯টার পর আসে।", "**To change a reminder** tap it: **Every km** or **Every days**, whichever comes first; 0 means not used. Reminders come once a day after 9 AM."]]),
 
-ch("drive", ["Google Drive backup", "Google Drive backup"], ["Board-এর memory card নষ্ট হলেও যেন কিছু না হারায়। একবার setup, তারপর প্রতিদিন নিজে।", "So nothing is lost if the board's memory card dies. Set it up once and it runs every day."]),
+ch("drive", ["Backup আর restore", "Backup and restore"], ["Board-এর memory card নষ্ট হলেও যেন কিছু না হারায়।", "So nothing is lost if the board's memory card dies."]),
+table([["তিন রকম backup", "Three kinds of backup"], ["কোথায় থাকে", "Where it is kept"], ["কে করে", "Who does it"]], [
+  [["Google Drive, প্রতিদিন", "Google Drive, every day"], ["আপনার Drive-এর **TagTrail backup** folder-এ", "The folder **TagTrail backup** in your Drive"], ["একবার setup {@drivesetup}, তারপর নিজে", "Set up once {@drivesetup}, then by itself"]],
+  [["নিজের হাতে", "By hand"], ["যেখানে রাখবেন: PC, Drive, pen drive", "Wherever you put it: PC, Drive, USB stick"], ["আপনি, যখন ইচ্ছা {@pcbackup}", "You, whenever you like {@pcbackup}"]],
+  [["Board-এর ভেতরে", "On the board"], ["Board-এর memory card-এ, তাই card নষ্ট হলে এটাও যায়", "On the board's memory card, so it is lost with the card"], ["নিজে, প্রতিদিন, শেষ ৭টা", "By itself, every day, the last 7"]]]),
+note(["Backup থেকে ফেরাতে চাইলে সরাসরি {@restorewhat}-এ যান। শুধু phone বদলালে restore লাগে না।", "To get data back, go straight to {@restorewhat}. A new phone alone needs no restore."]),
 table([["Drive-এর folder", "Folder in Drive"], ["ভেতরে কী", "What is inside"]], [
   ["TagTrail backup / **database**", ["পুরো TagTrail: সব location, Garage, settings। শেষ ১৪ দিন, আর এক বছর পর্যন্ত প্রতি মাসের ১ তারিখেরটা।", "All of TagTrail: locations, Garage, settings. The last 14 days, and the 1st of each month for a year."]],
   ["TagTrail backup / **location**", ["মাস ধরে সব location, Excel-এ খোলে।", "All locations by month, opens in Excel."]],
@@ -479,24 +486,93 @@ steps([
   [["Web app URL copy করুন", "Copy the Web app URL"], ["শেষে `/exec` থাকবে। Browser-এর উপরের address না।", "It ends in `/exec`. Not the address at the top of the browser."]],
   [["TagTrail-এ paste করে Connect", "Paste it in TagTrail and Connect"], ["ছবির 2 আর 3।", "Numbers 2 and 3 on the picture."]],
   ["Back up now", ["প্রথমবার কয়েক মিনিট লাগতে পারে। তারপর Google Drive-এ **TagTrail backup** folder দেখুন।", "The first time can take a few minutes. Then look for the folder **TagTrail backup** in Google Drive."]]], 6),
+p(["**রোজ চলছে কিনা দেখতে:** **Garage > Files**-এ **Last copy**-তে সময় আর নিচে আপনার Gmail দেখায়। ২ দিনের বেশি পুরনো হলে বা লাল লেখা থাকলে **Back up now** চেপে দেখুন কী বলে।", "**To see that it runs:** **Garage > Files** shows **Last copy** with the time, and your Gmail below it. If it is over 2 days old or there is red text, tap **Back up now** and see what it says."]),
 h("drivefix", ["Drive-এ সমস্যা হলে", "If Drive has a problem"]),
 table([["কী দেখাচ্ছে", "What it says"], ["কী করবেন", "What to do"]], [
   ["Google did not run the script", ["**Who has access** ঠিক নেই। Script-এ **Deploy > Manage deployments**, pencil চেপে **Anyone** দিন, Version-এ **New version**, Deploy।", "**Who has access** is wrong. In the script: **Deploy > Manage deployments**, the pencil, **Anyone**, Version: **New version**, Deploy."]],
   ["wrong key", ["TagTrail থেকে script আবার copy করে পুরনোটার উপর paste, save, তারপর **New version** দিয়ে Deploy।", "Copy the script from TagTrail again, paste it over the old one, save, and Deploy a **New version**."]],
   ["The address should look like...", ["ভুল link। `https://script.google.com/macros/s/` দিয়ে শুরু আর `/exec` দিয়ে শেষ হবে।", "Wrong link. It starts with `https://script.google.com/macros/s/` and ends in `/exec`."]]]),
-h("restore", ["Board নষ্ট হলে backup থেকে ফেরানো", "Restoring from a backup"]),
-p(["নতুন board বা card-এ আগে TagTrail install করে নিন। তারপর Drive-এর **database** folder থেকে সবচেয়ে নতুন `.db.gz` file-টা নামিয়ে board-এর home folder-এ রাখুন, আর এগুলো চালান:", "Install TagTrail on the new board or card first. Download the newest `.db.gz` from the **database** folder in Drive, put it in the board's home folder, and run:"]),
+h("pcbackup", ["নিজের হাতে backup: নামানো আর Drive-এ রাখা", "A backup by hand: download it and keep it in Drive"]),
+p(["নিজের আলাদা একটা copy রাখতে চাইলে এভাবে। উপরের setup লাগে না। Phone থেকেও হয়, PC-তে সহজ। মাসে একবার করলেই যথেষ্ট।", "For a separate copy of your own. It does not need the setup above. The phone works too; a PC is easier. Once a month is enough."]),
+pic("backup", "Me > Settings > Backup", [
+  [["Board-এর copy", "Copies on the board"], ["শেষ ৭ দিনের, যেটা চান **Download**। **Back up now** দিয়ে board-এই আজকের একটা copy হয়, Drive-এ যায় না।", "The last 7 days; **Download** the one you want. **Back up now** here makes today's copy on the board, not in Drive."]],
+  ["Download everything now", ["এই মুহূর্তের সব data এক file-এ। হাতে backup নিতে এটাই চাপুন।", "All data as it is right now, in one file. This is the one for a backup by hand."]]]),
+steps([
+  [["Data নামান", "Download the data"], ["**Me > Settings > Backup**, তারপর **Download everything now**-এর পাশে **Download**। File-এর নাম হবে `tagtrail-backup-20260115-2130.db`-এর মতো, থাকবে Downloads folder-এ।", "**Me > Settings > Backup**, then **Download** beside **Download everything now**. The file is named like `tagtrail-backup-20260115-2130.db` and lands in Downloads."]],
+  [["ছবি আর PDF নামান", "Download the pictures and PDFs"], ["ওগুলো ওই file-এ থাকে না। কাগজ: **Monitor > Bike papers**, প্রতিটায় **Download**। Receipt আর ছবি: **Garage > Files**, প্রতিটার নিচে download চিহ্ন।", "They are not in that file. Papers: **Monitor > Bike papers**, **Download** on each. Receipts and pictures: **Garage > Files**, the download sign under each."]],
+  [["Drive-এ folder বানান", "Make a folder in Drive"], ["PC-তে **drive.google.com** খুলে **New > New folder**, নাম দিন যেমন **TagTrail by hand**। Phone-এ Drive app-এর **+ > Folder**।", "On a PC open **drive.google.com**, **New > New folder**, and name it, for example **TagTrail by hand**. On the phone: **+ > Folder** in the Drive app."]],
+  [["Upload করুন", "Upload"], ["Folder-টা খুলে **New > File upload** (phone-এ **+ > Upload**), তারপর নামানো file গুলো বাছুন।", "Open the folder, **New > File upload** (phone: **+ > Upload**), and choose the downloaded files."]],
+  [["মিলিয়ে দেখুন", "Check it"], ["Drive-এ file-এর নাম আর size ঠিক আছে কিনা দেখুন। তারপর Downloads থেকে মুছতে পারেন।", "See that the name and size in Drive are right. Then you can delete it from Downloads."]]]),
+note(["নিজের file **TagTrail backup** folder-এ রাখবেন না, আলাদা folder-এ রাখুন। TagTrail ওই folder-এর পুরনো database copy নিজে মোছে। আলাদা folder-এর কিছুতে হাত দেয় না, তাই পুরনোগুলো নিজে মুছবেন।", "Keep your own files in a separate folder, not in **TagTrail backup**: TagTrail clears old database copies there. It never touches your other folders, so delete old ones there yourself."]),
+warn(["Backup file-এ আপনার সব location, Traccar-এর password আর Drive script-এর key থাকে। Folder-টা কারও সাথে share করবেন না, file-ও কাউকে পাঠাবেন না।", "A backup file holds all your locations, the Traccar password and the key of the Drive script. Do not share the folder or send the file to anyone."]),
+
+h("restorewhat", ["Restore: আপনার কী করা লাগবে", "Restore: what you need to do"]),
+table([["কী হয়েছে", "What happened"], ["কী করবেন", "What to do"]], [
+  [["নতুন phone, বা app মুছে গেছে", "A new phone, or the app was deleted"], ["Restore লাগবে না। {@newphone}", "Nothing to restore. {@newphone}"]],
+  [["Board ঠিক আছে, কিন্তু ভুলে data মুছে গেছে", "The board works, but data was deleted by mistake"], ["শুধু data ফেরান। {@restore}", "Put the data back. {@restore}"]],
+  [["Board বা memory card নষ্ট", "The board or its memory card died"], ["আগে নতুন board তৈরি {@newboard}, তারপর data {@restore}, শেষে {@afterrestore}", "First the new board {@newboard}, then the data {@restore}, then {@afterrestore}"]]]),
+h("newphone", ["শুধু phone বদলালে: restore লাগে না", "Only a new phone: nothing to restore"]),
+p(["সব data board-এ থাকে, phone-এ না। তাই phone হারালে, বদলালে বা app মুছলে কিছুই হারায় না।", "All data is on the board, not on the phone. A lost or new phone, or a deleted app, loses nothing."]),
+steps([
+  [["App install করুন", "Install the app"], ["GitHub-এ `shovon-mandal/tagtrail` > Releases > **android-latest** থেকে `TagTrail.apk`।", "`TagTrail.apk` from GitHub: `shovon-mandal/tagtrail` > Releases > **android-latest**."]],
+  [["Server address আর password দিন", "Type the server address and password"], ["আগের phone-এ যা ছিল তা-ই। সব আগের মতো দেখাবে।", "The same as on the old phone. Everything is there as before."]],
+  [["Phone-এর alert চালু করুন", "Turn on the phone's alerts"], ["Permission প্রতি phone-এ আলাদা, তাই আবার দিতে হয়। {@phonealerts}", "Permissions belong to each phone, so give them again. {@phonealerts}"]]]),
+note(["পুরনো phone হারিয়ে গেলে board-এর TagTrail password বদলে ফেলা ভালো।", "If the old phone was lost, it is best to change the TagTrail password on the board."]),
+
+h("newboard", ["নতুন board বা card তৈরি করা", "Prepare a new board or card"]),
+p(["শুধু board বা card বদলালে লাগে। Board-এ আগে Linux (যেমন Armbian) বসিয়ে internet চালু করে নিন। কাজটা PC থেকে, ১ ঘণ্টার মতো লাগে। লেখার নিয়ম {@board}: USER = board-এর login নাম, BOARD-IP = board-এর IP।", "Only after a new board or card. First put Linux (such as Armbian) on it and connect it to the internet. Do this from a PC; it takes about an hour. As in {@board}, USER is the board's login name and BOARD-IP its address."]),
+steps([
+  [["TagTrail নামান", "Get TagTrail"], ["PowerShell-এ `ssh USER@BOARD-IP` দিয়ে board-এ ঢুকে নিচেরটা চালান। **HOST IDENTIFICATION HAS CHANGED** দেখালে PC-তে একবার `ssh-keygen -R BOARD-IP` চালিয়ে আবার ঢুকুন, board নতুন বলে এমন হয়।", "In PowerShell get into the board with `ssh USER@BOARD-IP` and run the lines below. If it says **HOST IDENTIFICATION HAS CHANGED**, run `ssh-keygen -R BOARD-IP` once on the PC and try again: it is because the board is new."]]]),
+code(`sudo apt-get update && sudo apt-get install -y git
+git clone https://github.com/shovon-mandal/tagtrail.git ~/tagtrail
+mkdir -p ~/tagtrail/GoogleFindMyTools/Auth`),
+steps([
+  [["PC-তে tag-এর Google login করুন", "Log in to the tags' Google account on the PC"], ["নিরাপত্তার জন্য এটা backup-এ থাকে না। GitHub-এ `shovon-mandal/tagtrail` খুলে **Code > Download ZIP**, তারপর **Extract All**। ভেতরের `chrome_fix.py` file-টা `login-tool` folder-এ copy করে সেখানে `start-login`-এ double-click। বাকিটা {@accsteps}-এর মতো, তবে **নিজের main account** দিয়ে। শেষে `tagtrail-login-...json` file পাবেন।", "For safety it is not in the backup. On GitHub open `shovon-mandal/tagtrail`, **Code > Download ZIP**, then **Extract All**. Copy `chrome_fix.py` into the `login-tool` folder and double-click `start-login` there. The rest is as on {@accsteps}, but with **your own main account**. You get a file `tagtrail-login-...json`."]],
+  [["Login file board-এ পাঠান", "Send the login file to the board"], ["File-টা Downloads-এ রেখে PC-তে **নতুন** একটা PowerShell খুলে, `NAME` বদলে চালান:", "Put the file in Downloads, open a **new** PowerShell on the PC, change `NAME` and run:"]]], 2),
+code("scp \"$HOME\\Downloads\\tagtrail-login-NAME.json\" USER@BOARD-IP:"),
+steps([
+  [["Install চালান", "Run the install"], ["Board-এর window-তে নিচেরটা। ১০ থেকে ৪০ মিনিট লাগে। Password চাইলে আগের TagTrail password-টাই দিন, Tailscale চাইলে `y`, আর যে link দেখাবে সেটা খুলে login করুন।", "In the board's window. It takes 10 to 40 minutes. Give the same TagTrail password as before, answer `y` for Tailscale, and open the link it shows to log in."]]], 4),
+code(`mv ~/tagtrail-login-*.json ~/tagtrail/GoogleFindMyTools/Auth/secrets.json
+cd ~/tagtrail && bash deploy/setup-board.sh`),
+note(["এখন TagTrail খুললে সব খালি দেখাবে, এটা স্বাভাবিক। **এখানে নতুন করে Google Drive connect করবেন না**, আগে data ফেরান। Backup-এর ভেতরেই Drive-এর পুরনো connection আছে। কাজ শেষে PC থেকে login file মুছে Recycle Bin খালি করুন।", "TagTrail is empty now; that is normal. **Do not connect Google Drive here**, put the data back first: the backup already holds the old Drive connection. When done, delete the login file from the PC and empty the Recycle Bin."]),
+
+h("restore", ["Backup থেকে data ফেরানো", "Put the data back from a backup"]),
+warn(["Board-এ এখন যা data আছে তার জায়গায় backup-এর data বসবে। Backup-এর পরের location বা খরচ তাতে থাকবে না। এখনকার data মোছে না, `old-db` folder-এ সরে যায়।", "The backup takes the place of the data now on the board. Locations and costs newer than the backup will not be in it. The present data is not deleted; it moves to the folder `old-db`."]),
+steps([
+  [["Backup file নামান", "Download the backup file"], ["PC-তে **drive.google.com** খুলুন। নিজে হওয়া backup: **TagTrail backup > database**-এর সবচেয়ে নতুন `tagtrail-DATE.db.gz`। হাতে রাখা backup: আপনার folder-এর `tagtrail-backup-DATE.db`। Right-click করে **Download**।", "On the PC open **drive.google.com**. Automatic backup: the newest `tagtrail-DATE.db.gz` in **TagTrail backup > database**. Backup by hand: `tagtrail-backup-DATE.db` in your own folder. Right-click, **Download**."]],
+  [["Board-এ পাঠান", "Send it to the board"], ["PC-র PowerShell-এ, `FILE`-এর জায়গায় file-এর পুরো নাম দিয়ে:", "In PowerShell on the PC, with the full file name in place of `FILE`:"]]]),
+code("scp \"$HOME\\Downloads\\FILE\" USER@BOARD-IP:"),
+steps([
+  [["Board-এ ঢুকে file-টা বসান", "Get into the board and put it in place"], ["`ssh USER@BOARD-IP` দিয়ে ঢুকুন। File-এর নাম দেখে **যেকোনো একটা** অংশ চালান, `DATE` বদলে।", "Get in with `ssh USER@BOARD-IP`. Run **one** of these two, by the file's name, with its real `DATE`."]]], 3),
+p(["**নাম `.db.gz` দিয়ে শেষ হলে** (Drive-এ নিজে হওয়া backup) আগে file-টা পরীক্ষা করুন। **FILE OK** না এলে থামুন আর আবার নামান:", "**The name ends in `.db.gz`** (the automatic backup): test the file first. If **FILE OK** does not show, stop and download it again:"]),
+code("gunzip -t ~/tagtrail-DATE.db.gz && echo FILE OK"),
+p(["ঠিক থাকলে বসান:", "If it is OK, put it in place:"]),
 code(`cd ~/tagtrail
 sudo systemctl stop tagtrail-web tagtrail-collector
 mkdir -p ~/old-db && mv tagtrail.db* ~/old-db/
 gunzip -c ~/tagtrail-DATE.db.gz > tagtrail.db
 sudo systemctl start tagtrail-web tagtrail-collector`),
-p(["`DATE`-এর জায়গায় file-এর আসল তারিখ বসবে। নামের শেষে `.part01of02` থাকলে সব টুকরা নামিয়ে আগে জোড়া দিন: `cat ~/tagtrail-*.part* > ~/full.db.gz`, তারপর `full.db.gz` ব্যবহার করুন।", "Put the file's real date in place of `DATE`. If the name ends in `.part01of02`, download every part and join them first: `cat ~/tagtrail-*.part* > ~/full.db.gz`, then use `full.db.gz`."]),
-p(["ছবি আর PDF গুলো Drive-এর **files** folder-এ আলাদা থাকে, দরকারেরটা app-এ আবার upload করুন। Tag-এর Google login নিরাপত্তার জন্য backup-এ থাকে না, তাই আবার login করতে হবে।", "Pictures and PDFs are in the **files** folder; upload the ones you need again. The tags' Google login is not in the backup, for safety, so log in again."]),
-h("pcbackup", ["PC-তে হাতে backup", "A backup to the PC by hand"]),
-pic("backup", "Me > Settings > Backup", [
-  [["Board-এর copy", "Copies on the board"], ["শেষ ৭ দিনের। **Back up now** দিয়ে এখনই একটা নেওয়া যায়।", "The last 7 days. **Back up now** makes one right away."]],
-  ["Download everything now", ["পুরোটা এক file-এ PC-তে।", "Everything in one file, to the PC."]]]),
+p(["**নাম শুধু `.db` দিয়ে শেষ হলে** (হাতে নামানো backup):", "**The name ends in `.db` only** (downloaded by hand):"]),
+code(`cd ~/tagtrail
+sudo systemctl stop tagtrail-web tagtrail-collector
+mkdir -p ~/old-db && mv tagtrail.db* ~/old-db/
+cp ~/tagtrail-backup-DATE.db tagtrail.db
+sudo systemctl start tagtrail-web tagtrail-collector`),
+steps([
+  [["TagTrail খুলে মিলিয়ে দেখুন", "Open TagTrail and check"], ["**Garage**-এর খরচ, **Calendar**-এর পুরনো দিন আর **Places** দেখুন। সব থাকলে কাজ শেষ।", "Look at the costs in **Garage**, older days in **Calendar**, and **Places**. If they are there, it worked."]]], 4),
+p(["**নামের শেষে `.part01of02` থাকলে** backup-টা বড় বলে টুকরা করা। একই তারিখের সব টুকরা board-এ পাঠিয়ে আগে এটা চালান, তারপর উপরের `.db.gz` অংশটা:", "**If the name ends in `.part01of02`** the backup is in pieces because it is big. Send every piece of that date to the board and run this first, then the `.db.gz` part above:"]),
+code("cat ~/tagtrail-DATE.db.gz.part* > ~/tagtrail-DATE.db.gz"),
+p(["**ভুল backup বসিয়ে ফেললে** একই নিয়মে অন্য তারিখেরটা বসান। তবে তার আগে `mv ~/old-db ~/old-db-1` চালান, নইলে আগের data-র উপর লেখা হয়ে যাবে।", "**Wrong backup?** Do the same with another date. First run `mv ~/old-db ~/old-db-1`, or the data saved there is overwritten."]),
+
+h("afterrestore", ["Restore-এর পরে যা বাকি", "What is left after a restore"]),
+table([["কী", "What"], ["কী করবেন", "What to do"], ["কখন", "When"]], [
+  [["ছবি আর PDF", "Pictures and PDFs"], ["নাম থাকবে, কিন্তু খুলবে না। Drive-এর **TagTrail backup > files** (বা নিজের folder) থেকে নামান। কাগজে **Bike papers > Update PDF**। Receipt হলে **Garage > Files**-এ পুরনোটা মুছে **Upload**।", "Their names are there but they do not open. Download them from **TagTrail backup > files** (or your own folder). Papers: **Bike papers > Update PDF**. Receipts: delete the old one in **Garage > Files**, then **Upload**."], ["নতুন board বা card", "New board or card"]],
+  [["বাইরে থেকে খোলা", "Opening it from outside"], ["Tailscale-এর website-এ **Machines** থেকে পুরনো board মুছে নতুনটার নাম আগের মতো করুন। তারপর `bash deploy/funnel.sh`। Address বদলে গেলে phone-এ নতুনটা দিন।", "On Tailscale's website, under **Machines**, remove the old board and give the new one its name. Then `bash deploy/funnel.sh`. If the address changed, type the new one on the phone."], ["নতুন board বা card", "New board or card"]],
+  [["নিজের alert server", "Your own alert server"], ["`bash deploy/ntfy.sh off`, তারপর `bash deploy/ntfy.sh`। শুধু আগে চালু থাকলে।", "`bash deploy/ntfy.sh off`, then `bash deploy/ntfy.sh`. Only if you used it before."], ["নতুন board বা card", "New board or card"]],
+  [["অন্য Google account", "Other Google accounts"], ["প্রতিটার login file আবার যোগ করুন। {@account}", "Add each login file again. {@account}"], ["নতুন board বা card", "New board or card"]],
+  [["Google Drive", "Google Drive"], ["নতুন করে connect লাগে না। **Garage > Files**-এ **Back up now** চেপে দেখুন হয় কিনা।", "No need to connect again. Tap **Back up now** in **Garage > Files** to see that it works."], ["সবসময়", "Always"]],
+  [["Alert", "Alerts"], ["**Notifications > Send a test alert** চেপে দেখুন phone-এ আসে কিনা।", "Tap **Notifications > Send a test alert** and see if it arrives."], ["সবসময়", "Always"]]]),
+p(["`deploy/` দিয়ে শুরু command-এর আগে board-এ `cd ~/tagtrail` লিখে নেবেন।", "Before a command that starts with `bash deploy/`, type `cd ~/tagtrail` on the board."]),
 
 ch("documents", ["Documents: কাগজপত্র আর JoyRide card", "Documents: papers and JoyRide cards"], ["Tax token, registration, licence আর JoyRide card সব phone-এ। Monitor page-এর **Bike papers** button থেকে এক চাপে খোলে।", "Tax token, registration, licence and JoyRide cards on the phone. They open with one tap on **Bike papers** on the Monitor page."]),
 pic("documents", "Monitor > Bike papers", [
@@ -835,6 +911,7 @@ bullets([
   ["Bike-এর মিটারের সাথে app-এর Odometer মেলান।", "Match the app's Odometer with the bike's meter."],
   ["Tracker-এর SIM-এ টাকা আর data-র মেয়াদ দেখুন।", "Check the credit and data of the tracker's SIM."],
   ["**Garage > Files**-এ Drive backup-এর Last copy কবে দেখুন।", "In **Garage > Files** see when the last Drive copy was made."],
+  ["নিজের একটা backup নামিয়ে Drive-এ রাখুন। {@pcbackup}", "Download a backup of your own and keep it in Drive. {@pcbackup}"],
   ["**Notifications > Send a test alert** চেপে দেখুন phone-এ আসে কিনা।", "Tap **Notifications > Send a test alert** and see if it arrives."],
   ["Tag-এর charge দেখুন।", "Check the tags' batteries."],
   ["Emergency-এর তথ্য ঠিক আছে কিনা দেখুন।", "Check that the Emergency details are right."]]),
