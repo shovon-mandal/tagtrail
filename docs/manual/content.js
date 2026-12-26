@@ -597,11 +597,11 @@ pic("protect", ["Me > Theft protection (Android app-এ)", "Me > Theft protectio
   ["Board is watching", ["Board চলছে আর tracker-এর খবর পাচ্ছে।", "The board runs and hears the tracker's server."]],
   ["Shock alarm", ["পার্ক করা bike-এ ধাক্কা লাগলে টের পাবে কিনা।", "Whether a knock on the parked bike is felt."]],
   ["Alerts in this app", ["এই phone alert পাচ্ছে কিনা।", "Whether this phone gets the alerts."]],
-  ["Riding without you", ["**Allow** চেপে location-এ **Allow all the time** বাছুন। তখন app বন্ধ থাকলেও কাজ করে।", "Tap **Allow** and choose **Allow all the time** for location. Then it also works with the app closed."]],
-  ["Board down warning", ["Phone ১৫ মিনিট পরপর board-কে জিজ্ঞেস করে। আধা ঘণ্টা উত্তর না পেলে জানায়।", "The phone asks the board every 15 minutes and tells you after half an hour without an answer."]],
+  ["Riding without you", ["**Allow** চেপে location-এ **Allow all the time** বাছুন। তখন app বন্ধ থাকলেও কাজ করে।", "Tap **Allow**, then **Allow all the time**. It then works with the app closed."]],
+  ["Board down warning", ["Phone ১৫ মিনিট পরপর board-কে জিজ্ঞেস করে। আধা ঘণ্টা উত্তর না পেলে জানায়।", "The phone checks the board every 15 minutes and warns after half an hour of silence."]],
   [["App যা পারে না", "What it cannot do"], ["App খবর দেয়, bike আটকে রাখে না। Disc lock বা chain-ও লাগান।", "The app tells you, it does not hold the bike. Use a disc lock or chain too."]]]),
-note(["**Location কখন নেওয়া হয়:** শুধু ইঞ্জিন চালু হলে আর তার পরের কয়েক মিনিটে, সব মিলিয়ে ৩ বার। সেটা যায় শুধু আপনার নিজের board-এ।", "**When the phone looks up its place:** only when the engine starts and in the few minutes after, 3 times in all. It goes only to your own board."]),
-warn(["**The bike is NOT guarded** লেখা এলে বাসার কারেন্ট বা internet নেই, বা Traccar বন্ধ। তখন চুরির alert আসবে না, তাই bike চোখের সামনে রাখুন। Board আর router একটা ছোট UPS-এ রাখলে কারেন্ট গেলেও পাহারা চলে।", "**The bike is NOT guarded** means the power or internet at home is out, or Traccar is down. No theft alert can come then, so keep the bike in sight. With the board and the router on a small UPS, the guard goes on through a power cut."]),
+note(["**Location কখন নেওয়া হয়:** শুধু ইঞ্জিন চালু হলে আর তার পরের কয়েক মিনিটে, সব মিলিয়ে ৩ বার। সেটা যায় শুধু আপনার নিজের board-এ।", "**When the phone looks up its place:** 3 times after the engine starts. It goes only to your own board."]),
+warn(["**The bike is NOT guarded** লেখা এলে বাসার কারেন্ট বা internet নেই, বা Traccar বন্ধ। তখন চুরির alert আসবে না, তাই bike চোখের সামনে রাখুন। Board আর router একটা ছোট UPS-এ রাখলে কারেন্ট গেলেও পাহারা চলে।", "**The bike is NOT guarded** means home power or internet, or Traccar, is down and no theft alert can come: keep the bike in sight. A small UPS for the board and router keeps the guard on."]),
 
 ch("places", ["Places: জায়গা আর geofence", "Places and geofences"], ["বাসা, office বা university-র নাম দিন। তখন report-এ নাম দেখাবে, আর চাইলে ঢোকা-বের হওয়ার alert আসবে।", "Name your home, office or university. Reports then show the name, and you can get an alert on entering or leaving."]),
 pic("places", "Me > Places & geofences", [
