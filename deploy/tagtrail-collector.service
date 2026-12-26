@@ -1,0 +1,15 @@
+# Copy to /etc/systemd/system/, edit User and paths, then:
+#   sudo systemctl enable --now tagtrail-collector tagtrail-web
+[Unit]
+Description=TagTrail collector (Google Find Hub poller)
+After=network-online.target
+
+[Service]
+User=pi
+WorkingDirectory=/home/pi/tagtrail
+ExecStart=/home/pi/tagtrail/.venv/bin/python collector.py
+Restart=always
+RestartSec=60
+
+[Install]
+WantedBy=multi-user.target

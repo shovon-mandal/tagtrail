@@ -1,0 +1,78 @@
+# Builds the TagTrail Android app (APK) on GitHub's servers.
+# Runs when anything in android/ changes, or by hand: Actions > Build Android APK > Run workflow.
+# The APK is attached to the "android-latest" release, so it can be downloaded straight from the phone.
+name: Build Android APK
+
+on:
+  push:
+    paths:
+      - 'android/**'
+      - '.github/workflows/android.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Version number (every build is newer, so the app's self-update offers it)
+        run: echo "VERSION_CODE=$((1000 + GITHUB_RUN_NUMBER))" >> "$GITHUB_ENV"
+
+      # One signing key for every build, so the app's self-update installs over the old app.
+      # Repo Settings > Secrets and variables > Actions: ANDROID_KEYSTORE_B64 + ANDROID_KEYSTORE_PASSWORD.
+      - name: Signing key
+        id: key
+        env:
+          KS: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KS" ]; then echo "$KS" | base64 -d > android/tagtrail.keystore; echo "signed=yes" >> "$GITHUB_OUTPUT"; echo "signing with the TagTrail key";
+          else echo "::warning::ANDROID_KEYSTORE_B64 secret not set - this APK is signed with a throw-away debug key and will not install over the old app, so it is not published"; fi
+
+      # the release build: a debuggable APK is open to other tools on the phone and looks suspicious to scanners
+      - name: Build APK
+        working-directory: android
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: gradle assembleRelease --no-daemon --stacktrace
+
+      - name: Rename APK and write version.json (read by the app's self-update)
+        run: |
+          cp android/app/build/outputs/apk/release/app-release.apk TagTrail.apk
+          NAME=$(grep -oP "versionName '\K[0-9.]+" android/app/build.gradle)     # the one place it is set
+          echo "{\"versionCode\": $VERSION_CODE, \"versionName\": \"$NAME.$VERSION_CODE\", \"commit\": \"$GITHUB_SHA\"}" > version.json
+          cat version.json
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TagTrail-apk
+          path: TagTrail.apk
+
+      # Only main reaches phones: the app updates itself from this release. Other branches keep
+      # their APK as a build artifact (above) for testing.
+      - name: Publish to the android-latest release
+        if: github.ref == 'refs/heads/main' && steps.key.outputs.signed == 'yes'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: android-latest
+          name: TagTrail Android app (latest build)
+          body: |
+            Download **TagTrail.apk** on your phone and open it to install.
+            Android may ask to allow installing apps from this source - allow it once.
+            The app shows the map from your TagTrail server (PC / Raspberry Pi / VPS).
+          files: |
+            TagTrail.apk
+            version.json
+          make_latest: true
