@@ -106,7 +106,7 @@ pic("card", ["Card পুরো খোলা", "The card fully open"], [
   ["Playback", ["আগের পথ আবার চালিয়ে দেখা।", "Replay an earlier path."]],
   ["Calendar", ["কোন দিন কত km, মাস ধরে।", "Km for each day of the month."]],
   ["Command", ["Tracker-এ command পাঠানো। Tag হলে এখানে **Nearby** থাকে।", "Send the tracker a command. A tag has **Nearby** here."]],
-  ["Watch", ["পার্ক করে চালু করুন। ১৫০ মিটারের বেশি সরলে alert।", "Turn on after parking. Alerts if it moves more than 150 m."]],
+  ["Watch", ["পার্ক করে চালু করুন। ১৫০ মিটারের বেশি সরলে alert। নামের নিচে তখন **Watch: left its spot at...** লেখা থাকে: কখন সরেছিল আর এখন কোথায়। **লাল** = দেখা দরকার, **ধূসর** = পুরনো ঘটনা (bike আগের জায়গায়, save করা জায়গায় বা আপনার কাছে)। নিজে সরালে লেখাটায় চেপে **Watch from here** দিন।", "Turn on after parking. Alerts if it moves more than 150 m. Under the name it then says **Watch: left its spot at...**: when it moved and where it is now. **Red** = check it, **grey** = past (the bike is back, at a saved place, or with you). If you moved it yourself, tap that line and **Watch from here**."]],
   ["Share", ["কাউকে live link দেওয়া।", "Give someone a live link."]],
   ["Navigate", ["Google Maps-এ রাস্তা দেখায়।", "Shows the way in Google Maps."]],
   ["Panic", ["Watch চালু হয়, ১০ মিনিট ধরে ১৫ সেকেন্ড পরপর খোঁজে, আর share খোলে।", "Turns Watch on, looks every 15 seconds for 10 minutes, and opens Share."]],

@@ -1123,7 +1123,7 @@ def watch_events(c, device_id, device_name, geo, places):
     where = analysis.label_place(p["lat"], p["lon"], places)
     near = f", now near {where}" if where else ""
     if not d.get("watch_alerted"):
-        c.execute("UPDATE devices SET watch_alerted=1 WHERE id=?", (device_id,))
+        c.execute("UPDATE devices SET watch_alerted=? WHERE id=?", (int(p["ts"]), device_id))   # when it left
         out.append((None, "watch", p["ts"], f"{device_name} moved {dist} m from where it was parked{near}", p["lat"], p["lon"]))
     else:
         key = f"watch_update_{device_id}"

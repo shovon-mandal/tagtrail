@@ -401,6 +401,8 @@ button.gpschip{border:0;font-family:inherit;line-height:1.25;cursor:pointer}
 @keyframes bspulse{0%,100%{opacity:1}50%{opacity:.35}}
 .watchchip{display:inline-flex;align-items:center;gap:6px;margin-top:5px;font-size:calc(12.5px*var(--ts,1));font-weight:600;color:var(--signal);background:color-mix(in srgb,var(--signal) 11%,transparent);border-radius:999px;padding:1px 10px}
 .watchchip::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--signal);animation:blink 1.6s infinite}
+.watchchip.calm{color:var(--ink-2);background:var(--mist)} .watchchip.calm::before{background:currentColor;animation:none}
+.watchchip::before{flex:none} button.watchchip{border:0;font-family:inherit;text-align:left;line-height:1.3;padding:3px 10px;border-radius:14px;cursor:pointer}
 @keyframes blink{50%{opacity:.25}}
 @media (prefers-reduced-motion: reduce){.watchchip::before{animation:none}}
 
@@ -3357,6 +3359,34 @@ setInterval(() => document.querySelectorAll("[data-gpsst]").forEach(b => {
   const d = S.devices.find(x => x.id === b.dataset.gpsst); if (d) b.outerHTML = gpsChip(d); }), 15000);
 setInterval(() => document.querySelectorAll("[data-net]").forEach(b => {        // "heard 5 min ago" keeps counting
   const d = S.devices.find(x => x.id === b.dataset.net); if (d) b.outerHTML = netChip(d); }), 15000);
+/* Watch: what it saw, and when. It keeps the first move until it is set again, so a ride of the owner's own would
+   look like an alarm for good. Red while the thing is away from the watched spot and nothing says it is all right;
+   calm when it is back there, stands at a saved place, or is right where this phone is. */
+function watchState(d){
+  if (!d.watch_on) return null;
+  if (!d.watch_alerted) return {alarm: false, text: d.watch_lat == null ? "Watch on, waiting for a fresh report" : `${d.watch_auto ? "Night guard" : "Watch on"} since ${hmOr(d.watch_since)}`};
+  const at = d.watch_alerted > 1 ? d.watch_alerted                                   // older boards kept only yes or no
+    : (S.alerts || []).filter(a => a.device_id === d.id && a.event === "watch" && a.ts >= d.watch_since).pop()?.ts;
+  const p = bestPoint(d), m = p && d.watch_lat != null ? hav(p, {lat: d.watch_lat, lon: d.watch_lon}) : null;
+  const b = isGps(d.id) ? bikeState(d) : {}, me = distFromMe(d), place = placeAt(p);
+  const back = m != null && m <= (d.watch_radius || 150), near = me?.near && me.src === "gps";
+  const alarm = !!theftState() || b.cls === "alert" || !(back || near || place && b.key !== "running");
+  const now = back ? "back there now" : place ? `now at ${place}` : near ? "now with you" : m != null ? `now ${km(m)} away` : "";
+  return {alarm, moved: true, at, now, text: `Watch: left its spot${at ? ` at ${hmOr(at)}` : ""}${now ? `, ${now}` : ""}`};
+}
+function watchChip(d){
+  const w = watchState(d); if (!w) return "";
+  const cls = `watchchip${w.alarm ? "" : " calm"}`;
+  return w.moved ? `<button type="button" class="${cls}" data-watchinfo="${esc(d.id)}">${esc(w.text)}</button>` : `<span class="${cls}">${esc(w.text)}</span>`;
+}
+async function watchInfo(d){
+  const w = watchState(d); if (!w?.moved) return;
+  const yes = await ask(`${d.watch_auto ? "Night guard turned Watch on" : "Watch was turned on"} at ${hmOr(d.watch_since)}. ${w.at ? `At ${hmOr(w.at)}` : "Later"} ${d.name} went more than ${Math.round(d.watch_radius || 150)} m from where it stood${w.now ? `, ${w.now}` : ""}.\n\nIf that was you, watch it from where it is now and this line goes away. The Watching button turns Watch off.\n\nIf it was not you, close this and use Panic or Theft mode.`, "Watch from here", false);
+  if (yes) toggleWatch({...d, watch_on: 0});
+}
+document.addEventListener("click", e => {
+  const b = e.target.closest?.("[data-watchinfo]"), d = b && S.devices.find(x => x.id === b.dataset.watchinfo); if (d) watchInfo(d);
+});
 function bikeStateBadge(d){
   const s = bikeState(d);
   const place = d.last ? (d.last.semantic || placeAt(d.last)) : null, off = s.key === "guard" || s.key === "parked";
@@ -3383,7 +3413,7 @@ function renderHero(){
   h.innerHTML = `<div class="ringav" style="--c:${d.color}" title="${esc(d.last_ts ? dayname(d.last_ts) + " " + hm(d.last_ts) : "")}">
       <svg class="fresh" viewBox="0 0 64 64" aria-hidden="true"><circle class="bg" cx="32" cy="32" r="29"/><circle class="fg" cx="32" cy="32" r="29" stroke-dasharray="${C.toFixed(1)}" stroke-dashoffset="${(C * (1 - fresh)).toFixed(1)}"/></svg>
       ${avatar({...d, last_error: ""})}</div>
-    <div class="who"><h1>${esc(d.name)}</h1>${isGps(d.id) ? `<div id="bikestate">${bikeStateBadge(d)}</div>` : `<p>${line}</p><div data-dist="${esc(d.id)}">${distBadge(d)}</div>`}${pairDist()}${d.watch_on ? `<span class="watchchip">${d.watch_alerted ? "Moved while watched" : d.watch_lat == null ? "Watch on, waiting for a fresh report" : (d.watch_auto ? "Night guard since " : "Watching since ") + hm(d.watch_since)}</span>` : ""}${d.last_error ? `<button class="flag" data-gosys>${t("One tag has a problem")}</button>` : ""}</div>
+    <div class="who"><h1>${esc(d.name)}</h1>${isGps(d.id) ? `<div id="bikestate">${bikeStateBadge(d)}</div>` : `<p>${line}</p><div data-dist="${esc(d.id)}">${distBadge(d)}</div>`}${pairDist()}${watchChip(d)}${d.last_error ? `<button class="flag" data-gosys>${t("One tag has a problem")}</button>` : ""}</div>
     <div class="herowide">${isGps(d.id) ? gpsStatus(d) : ""}<div class="today" id="today" hidden></div></div>`;
   drawGlance();
   h.querySelectorAll("[data-gosys]").forEach(b => b.onclick = () => switchTab("system"));
@@ -5120,7 +5150,7 @@ function devStatus(d){
     if (b.key === "idle") return {key: "moving", label: "Engine on", c: "var(--ok)"};
     return {key: "parked", label: b.key === "guard" ? "Parked · guarded" : "Parked", c: "var(--park)"};
   }
-  if (d.watch_alerted) return {key: "alarm", label: "Moved while watched", c: "var(--signal)"};
+  if (watchState(d)?.moved && watchState(d).alarm) return {key: "alarm", label: "Left the watched spot", c: "var(--signal)"};
   if (d.last_error) return {key: "offline", label: "Tag problem", c: "var(--off)"};
   const silent = (+S.settings.silent_hours || 12) * 3600;
   if (!d.last_ts) return {key: "offline", label: "No report yet", c: "var(--off)"};
