@@ -93,7 +93,8 @@ pic("monitor", "Monitor", [
   [["এখনকার অবস্থা", "State now"], ["Parked, Moving, Engine on... আর কতক্ষণ ধরে।", "Parked, Moving, Engine on... and since when."]],
   [["তিনটা সংখ্যা", "Three numbers"], ["আপনার থেকে দূরত্ব, reserve পর্যন্ত কত km, শেষ কখন খবর এসেছে।", "Distance from you, km until reserve, and when it was last heard."]],
   ["Bike papers", ["Tax token, registration, licence এক চাপে।", "Tax token, registration and licence in one tap."]],
-  [["নিচের menu", "Bottom menu"], ["পাঁচটা page: Monitor, Devices, Garage, Alerts, Me।", "Five pages: Monitor, Devices, Garage, Alerts, Me."]]]),
+  [["নিচের menu", "Bottom menu"], ["পাঁচটা page: Monitor, Devices, Garage, Alerts, Me।", "Five pages: Monitor, Devices, Garage, Alerts, Me."]],
+  [["GPS on না off", "GPS on or off"], ["**GPS on** = চালু, পাশে কয়টা satellite। **searching** = চালু, satellite খুঁজছে। **GPS off** = ইঞ্জিন বন্ধ, GPS ঘুমাচ্ছে। **GPS not known** = tracker অনেকক্ষণ জানায়নি। চাপলে কারণ দেখায়।", "**GPS on** = on, with the number of satellites. **searching** = on, still looking for satellites. **GPS off** = engine off, the GPS sleeps. **GPS not known** = the tracker has not said for a while. Tap it to see why."]]]),
 h("card", ["Card-এর button গুলো", "The buttons on the card"]),
 p(["দাগটা ধরে card উপরে টানলে বা নিচে scroll করলে সব button দেখা যায়। Tag-এ **Locate now**-এর জায়গায় **Ring** থাকে। আপনার কোনো phone কাছে (Bluetooth range-এ) থাকলে তবেই tag বাজে।", "Drag the card up, or scroll it, to see all buttons. A tag has **Ring** in place of **Locate now**. It rings only when a phone of yours is within Bluetooth range."]),
 pic("card", ["Card পুরো খোলা", "The card fully open"], [

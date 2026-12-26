@@ -19,7 +19,7 @@ const KPI = "#tab-reports .kpi,#tab-reports .rkpi,#tab-reports div";
 
 // id: {h: screen height, go: what to run, then: a second step, box: {number: selector or [selectors]}}
 const SHOTS = {
-  monitor: {h: 844, go: `${tab("trail")}; sheet("half")`, box: {1: "#status", 2: "#refresh", 3: "#tags", 4: "#compass", 5: "#mapfab", 6: "#replay", 7: "#handle", 8: "#hero", 9: "#gltiles", 10: "#docbtn", 11: "#appnav"}},
+  monitor: {h: 844, go: `${tab("trail")}; sheet("half")`, box: {1: "#status", 2: "#refresh", 3: "#tags", 4: "#compass", 5: "#mapfab", 6: "#replay", 7: "#handle", 8: "#hero", 9: "#gltiles", 10: "#docbtn", 11: "#appnav", 12: "#hero .gpschip"}},
   card: {h: 1500, go: `${tab("trail")}; sheet("full")`, box: {1: "#act-locate", 2: "#act-follow", 3: "#act-play", 4: "#act-cal", 5: "#act-tracker", 6: "#act-watch", 7: "#act-share", 8: row("#actions a", "Navigate"), 9: "#act-panic", 10: "#act-theft", 11: ".notifyrow", 12: "#hdtoggle", 13: "#range", 14: "#playrange", 15: "[data-view=timeline]", 16: "[data-view=insights]"}},
   live: {h: 844, go: `${tab("trail")}; sheet("mini"); setFollow(${bike}.id)`, wait: 2500, box: {1: "#followchip", 2: "#followchip button", 3: "#compass", 4: "#act-follow"}, after: "setFollow(null)"},
   layers: {h: 844, go: `${tab("trail")}; sheet("mini"); document.querySelector("#layersbtn").click()`, box: {1: "#basemaps", 2: "#themeseg", 3: "#pathseg", 4: "#pathmode", 5: "#heatbtn"}, after: `document.querySelector("#layerspop").classList.remove("on","open")`},
