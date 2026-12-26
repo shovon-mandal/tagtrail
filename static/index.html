@@ -2443,13 +2443,13 @@ function setPlayIcon(on){
   const cb = $("#cb-play"); if (cb) cb.innerHTML = $("#play").innerHTML;
 }
 function stopPlay(){ if (playing) cancelAnimationFrame(playing); playing = null; setPlayIcon(false); document.body.classList.remove("replaying"); }
-/* the part of the map nothing covers: below the chips, above the replay bar, beside the card */
+/* the part of the map nothing covers: below the chips, above the replay bar, beside the card or the compass */
 function openMap(){
   const m = $("#map").getBoundingClientRect(), box = el => { const r = $(el).getBoundingClientRect(); return r.width && getComputedStyle($(el)).visibility !== "hidden" ? r : null; };
-  const top = box("#topbar"), bar = box("#replay"), fab = box("#mapfab"), card = mobile() ? null : box("#panel");
+  const top = mobile() && box("#topbar"), live = box("#followchip"), bar = box("#replay"), fab = box("#mapfab"), left = box(mobile() ? "#compass" : "#panel");
   let bottom = bar ? bar.top : m.bottom;
   if (mobile() && bar && document.body.classList.contains("sheet-peek")) bottom = m.bottom - PEEK_H - 10 - bar.height;    // where it is sliding to
-  return {l: card ? card.right : m.left, r: fab ? fab.left : m.right, t: top && mobile() ? top.bottom : m.top, b: bottom};
+  return {l: left && (!mobile() || left.width < 200) ? left.right : m.left, r: fab ? fab.left : m.right, t: Math.max(m.top, top?.bottom || 0, live?.bottom || 0), b: bottom};
 }
 let playBox = null, playBoxAt = 0, panTill = 0, handsOff = 0;
 /* the played marker never leaves the open part of the map; for a few seconds after the owner moves
@@ -2658,8 +2658,11 @@ function followNow(zoom){
   const d = S.devices.find(x => x.id === S.follow), p = d && (isGps(d.id) || d.last?.lat == null ? bestPoint(d) : d.last);
   if (!p) return;
   if (followLine(zoom)) {}                                  // you and the device, both in view
-  else if (zoom) map.flyTo([p.lat, p.lon], Math.max(map.getZoom(), 17), {duration:.7});
-  else map.panTo([p.lat, p.lon], {animate:true, duration:.6});
+  else {                                                    // in the middle of the part that nothing covers
+    const z = zoom ? Math.max(map.getZoom(), 17) : map.getZoom(), b = openMap(), m = $("#map").getBoundingClientRect();
+    const to = map.unproject(map.project([p.lat, p.lon], z).subtract([(b.l + b.r - m.left - m.right) / 2, (b.t + b.b - m.top - m.bottom) / 2]), z);
+    if (zoom) map.flyTo(to, z, {duration: .7}); else map.panTo(to, {animate: true, duration: .6});
+  }
   const c = $("#followchip");
   if (c && !c.hidden && d) c.firstChild.textContent = `Live: ${d.name}${p.ts === d.last?.ts && d.last.speed != null ? ` · ${Math.round(d.last.speed)} km/h` : ""} · ${hm(p.ts)} `;
 }
@@ -2673,11 +2676,10 @@ function followLine(fit){
   if (meLine) meLine.setLatLngs(ll);
   else meLine = L.polyline(ll, {color: "#1d64f2", weight: 3, dashArray: "3 8", lineCap: "round", interactive: false}).addTo(map);
   if (hav(me, p) > 20000 || document.body.classList.contains("replaying")) return false;
-  const b = openMap(), c = $("#compass").getBoundingClientRect(), m = $("#map").getBoundingClientRect();
-  const l = mobile() && c.width && c.width < 200 ? c.right : b.l;
-  const out = ll.some(q => { const z = map.latLngToContainerPoint(q), x = z.x + m.left, y = z.y + m.top; return x < l + 8 || x > b.r - 8 || y < b.t + 8 || y > b.b - 8; });
+  const b = openMap(), m = $("#map").getBoundingClientRect();
+  const out = ll.some(q => { const z = map.latLngToContainerPoint(q), x = z.x + m.left, y = z.y + m.top; return x < b.l + 8 || x > b.r - 8 || y < b.t + 24 || y > b.b - 24; });
   if (fit || (out && Date.now() > followHands))
-    map.fitBounds(ll, {paddingTopLeft: [l - m.left + 34, b.t - m.top + 34], paddingBottomRight: [m.right - b.r + 34, m.bottom - b.b + 44], maxZoom: 20, animate: true, duration: .5});
+    map.fitBounds(ll, {paddingTopLeft: [b.l - m.left + 34, b.t - m.top + 40], paddingBottomRight: [m.right - b.r + 34, m.bottom - b.b + 44], maxZoom: 20, animate: true, duration: .5});
   return true;
 }
 $("#followbtn").onclick = () => setFollow(S.follow ? null : S.selected);

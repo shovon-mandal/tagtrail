@@ -17,7 +17,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(os.path.dirname(HERE)))
 if not os.environ.get("TAGTRAIL_DB"):
     sys.exit("Set TAGTRAIL_DB to a throwaway file first: this script fills it with sample data.")
-if os.path.exists(os.environ["TAGTRAIL_DB"]):
+if __name__ == "__main__" and os.path.exists(os.environ["TAGTRAIL_DB"]):
     sys.exit("That database already exists. Give the path of a new one.")
 
 import db          # noqa: E402
