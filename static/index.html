@@ -5720,6 +5720,8 @@ document.addEventListener("visibilitychange", () => {
   if (document.hidden || S.meWatch == null) return;
   navigator.geolocation.clearWatch(S.meWatch); S.meWatch = null; startMyLocation();
 });
+/* the phone was allowed only its "approximate" location, or finds no GPS: up to 2 km off */
+const roughMe = () => S.me?.src === "gps" && S.me.acc >= 500;
 function mePoint(){
   if (S.me && S.me.src === "gps" && Date.now() / 1000 - S.me.ts < 900) return S.me;
   const id = S.settings.my_phone, d = id && S.devices.find(x => x.id === id && x.last?.lat != null);
@@ -5837,7 +5839,7 @@ function drawCompass(){
   put(dist, x.near ? `Within ${km(Math.max(10, Math.ceil(x.err / 5) * 5))}` : km(x.m));
   put(way, x.near ? "Look around you" : `${devIcon(d.id) === "motorbike" ? "Bike" : "It"} is ${!h.src ? `${x.dir} of you` : off < 20 ? "ahead" : off > 150 ? "behind you" : rel < 180 ? "to your right" : "to your left"}`);
   const old = Date.now() / 1000 - x.ts;
-  const doubt = x.near ? "" : !h.src ? "No compass signal, north is up" : x.err > x.m * .6 ? "Rough direction" : "";
+  const doubt = roughMe() ? "Your phone's location is rough" : x.near ? "" : !h.src ? "No compass signal, north is up" : x.err > x.m * .6 ? "Rough direction" : "";
   put(note, `${doubt ? doubt + " · " : ""}±${km(x.err)} · ${old > 120 ? span(old) + " old" : "live"}`);
   box.classList.toggle("unsure", !!doubt); box.classList.toggle("old", old > 600);
 }
@@ -5860,6 +5862,7 @@ function drawMe(){
 $("#mebtn").onclick = () => {
   const me = mePoint();
   if (!me) { startMyLocation(); return toast(S.meErr ? `Your location is not available (${S.meErr}). Mark your phone in Settings > Devices as "This is my phone" to measure from it instead.` : "Finding your location...", 6000); }
+  if (roughMe()) toast(`Your phone gives only a rough location (±${km(S.me.acc)}). In the phone's settings, open TagTrail > Permissions > Location and switch on "Use precise location". Under a roof, go near a window.`, 10000);
   map.flyTo([me.lat, me.lon], Math.max(map.getZoom(), 16), {duration: .6});
   const d = S.devices.find(x => x.id === S.selected), p = d && bestPoint(d);
   if (p && p.lat != null) map.fitBounds(L.latLngBounds([[me.lat, me.lon], [p.lat, p.lon]]).pad(.3));
