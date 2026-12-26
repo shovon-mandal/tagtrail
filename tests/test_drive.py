@@ -143,17 +143,29 @@ class Drive(unittest.TestCase):
     def copies(self):
         return sorted(n[18:28] for n in self.store if n.startswith("database/"))
 
-    def test_with_room_all_the_copies_stay(self):
-        self.run_days(100, 10_000, 1_000_000)
-        self.assertEqual(sum(not d.endswith("-01") for d in self.copies()) >= 14, True)
-        self.assertGreaterEqual(sum(d.endswith("-01") for d in self.copies()), 3)
+    def last(self, days):
+        return [(self.day - datetime.timedelta(days=n)).isoformat() for n in range(days, -1, -1)]
 
-    def test_tight_the_monthly_copies_go_first_and_the_newest_stays(self):
+    def test_with_room_exactly_the_last_30_days_stay(self):
+        _, r = self.run_days(100, 10_000, 1_000_000)
+        self.assertEqual(self.copies(), self.last(30))
+        self.assertEqual(r[-1]["days"], 30)
+        self.assertGreaterEqual(sum(n.startswith("location/") for n in self.store), 5)     # finished months are never removed
+
+    def test_copies_of_the_old_rule_older_than_30_days_go(self):
+        for d in ("2020-01-01", "2020-01-02"):
+            self.store[f"database/tagtrail-{d}.db.gz"] = b"old"
+        self.run_days(1, 10_000, 1_000_000)
+        self.assertEqual(self.copies(), self.last(0))
+
+    def test_tight_the_oldest_copies_go_first_and_the_newest_stays(self):
         _, r = self.run_days(120, 10_000, 520_000)
         self.assertEqual({x["every"] for x in r}, {1})
         self.assertEqual({x["full"] for x in r}, {""})
         self.assertEqual(self.copies()[-1], self.day.isoformat())
-        self.assertLessEqual(sum(d < (self.day - datetime.timedelta(days=14)).isoformat() for d in self.copies()), 1)
+        self.assertLess(r[-1]["days"], 30)
+        self.assertEqual(self.copies(), self.last(r[-1]["days"]))              # an unbroken row up to today
+        self.assertIn("files/1-card.jpg", self.store)
 
     def test_tighter_a_full_copy_every_few_days_and_the_papers_stay(self):
         _, r = self.run_days(120, 60_000, 1_000_000)

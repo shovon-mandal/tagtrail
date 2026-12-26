@@ -1813,7 +1813,7 @@ def files_size_mb():
 def drive_backup(c, backup_path=None, force=False):
     """Copy the newest database backup and the Garage files to Google Drive with rclone.
     Setup once on the board:  sudo apt install rclone  ->  rclone config  (new remote, type 'drive',
-    name it e.g. gdrive)  ->  in TagTrail: Garage > Backup > Drive folder 'gdrive:TagTrail'."""
+    name it e.g. gdrive)  ->  in TagTrail: the setting gdrive_remote = 'gdrive:TagTrail'."""
     s = db.get_settings(c)
     remote, web = (s.get("gdrive_remote") or "").strip(), (s.get("gdrive_script") or "").strip()
     if not remote and not web:
@@ -1839,7 +1839,7 @@ def drive_backup(c, backup_path=None, force=False):
             import drive
             r = drive.backup(backup_path or features.daily_backup(c, force=True), force=force)
             db.set_status(c, gdrive_date=today, gdrive_at=int(time.time()), gdrive_error="", gdrive_account=r["account"], gdrive_mb=r["mb"],
-                          gdrive_full=r["full"], gdrive_every=r["every"])
+                          gdrive_full=r["full"], gdrive_every=r["every"], gdrive_days=r["days"])
             return r
         if backup_path:
             subprocess.run(["rclone", "copy", backup_path, remote.rstrip("/") + "/database", "--max-age", "48h"],

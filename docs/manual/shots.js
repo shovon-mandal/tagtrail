@@ -10,6 +10,7 @@ const tab = n => `closeAll(); switchTab(${JSON.stringify(n)})`;
 const joy = `closeAll(); switchTab("docs"); setTimeout(() => document.querySelector("[data-dv=joyride]").click(), 600)`;
 const gar = v => `closeAll(); S.gar = S.gar || {}; S.gar.view = "${v}"; switchTab("garage")`;
 const set = n => `closeAll(); openSettings(${JSON.stringify(n)})`;
+const noDrive = `Object.assign(S.gar.data.drive, {script: "", at: 0, account: ""}); gFiles(S.gar.data)`;   // as it is before Drive is connected
 const bike = "S.devices[0]";
 const dev = n => `#tab-devices .devlist>li:nth-child(1) ${n}`;
 const secs = n => `.setlist section[data-name="${n}"]`;
@@ -39,9 +40,9 @@ const SHOTS = {
   oil: {h: 1000, go: `${gar("overview")}; openEntry(null, "Engine Oil")`, box: {1: "[data-pc]*", 2: "#ge-cost", 3: "#ge-odo", 4: ".goil", 5: "#ge-next"}},
   log: {h: 1230, go: gar("log"), box: {1: "#gs-url", 2: "#gs-code", 3: "#gs-sync", 4: "#g-q", 5: "#g-year", 6: "#g-list [data-ge]", 7: "#g-add"}},
   service: {h: 1380, go: gar("service"), box: {1: "text:#gbody li|Engine oil", 2: "[data-gron='2']", 3: "#g-newrule", 4: "#g-check", 5: "#g-odo"}},
-  files: {h: 760, go: gar("files"), box: {1: "#g-up", 2: "#tab-garage [data-how=drive]", 3: "#gd-setup"}},
-  drive: {h: 760, go: `${gar("files")}; driveSetup()`, box: {1: "#dr-copy", 2: "#dr-url", 3: "#dr-save", 4: "#dlg [data-how=drive]"}},
-  backup: {h: 720, go: set("Backup"), top: secs("Backup"), box: {1: "#s-backups", 2: row(`${secs("Backup")} .field`, "Download everything")}},
+  files: {h: 980, go: gar("files"), then: noDrive, box: {1: "#g-up", 2: "#tab-garage [data-how=drive]", 3: "#gd-setup", 4: "#gd-dl .btn"}},
+  drive: {h: 760, go: gar("files"), then: `${noDrive}; driveSetup()`, box: {1: "#dr-copy", 2: "#dr-url", 3: "#dr-save", 4: "#dlg [data-how=drive]"}},
+  backup: {h: 720, go: gar("files"), then: `document.querySelector("#gd-dl").closest(".rcard").scrollIntoView()`, box: {1: "#tab-garage .okline", 2: "#g-rnow", 3: "#gd-dl .btn", 4: "#gd-setup"}},
   documents: {h: 900, go: tab("docs"), box: {1: "#tab-docs [data-dv]*", 2: "#tab-docs [data-dq='']", 3: "#d-pdf", 4: "#tab-docs .dcard [data-dupd]", 5: "#tab-docs .dedit"}},
   joycards: {h: 620, go: joy, box: {1: "#tab-docs [data-dv=joyride]", 2: "#jc-new", 3: "text:#dlist .mt span|done on it", 4: "#dlist [data-dupd]", 5: "#dlist .dedit"}},
   alerts: {h: 760, go: `${tab("alerts")}; S.alertOpen = S.alerts.find(a => a.event === "watch").id; renderAlerts()`, box: {1: ".akinds", 2: "#tab-alerts [data-map]", 3: "#tab-alerts [data-pin]", 4: "#tab-alerts [data-mutekind]", 5: "#tab-alerts [data-del]", 6: row("#tab-alerts li span,#tab-alerts li small", "Sent to phone")}},
@@ -56,7 +57,7 @@ const SHOTS = {
   search: {h: 760, go: `closeAll(); S.meQ = "speed"; switchTab("me"); renderMe()`, box: {1: "#me-q", 2: "#tab-me .findres li:nth-child(1)", 3: "#tab-me .findres li:nth-child(3) .fw"}, after: `S.meQ = ""; renderMe()`},
   help: {h: 844, go: `${tab("me")}; openHelp()`, box: {1: "#howto [data-g1=tag]", 2: "#howto [data-man]", 3: "#howto .mandl"}},
   guide: {h: 844, go: `${tab("me")}; openGuide("tag")`, then: `document.querySelectorAll("#howto [data-st]")[0].click()`, box: {1: "#howto .howneed", 2: "#howto [data-st='0']", 3: "#howto [data-x]"}},
-  settings: {h: 1330, go: `closeAll(); S.setOpen = null; S.setQ = ""; switchTab("settings")`, box: {1: "text:#tab-settings li,#tab-settings .merow,#tab-settings label|Theft sound", 2: "#set-q", 3: secs("Phone alerts"), 4: secs("Bike guard"), 5: secs("Night guard"), 6: secs("Devices"), 7: secs("Extra items"), 8: secs("GPS server"), 9: secs("Backup")}},
+  settings: {h: 1330, go: `closeAll(); S.setOpen = null; S.setQ = ""; switchTab("settings")`, box: {1: "text:#tab-settings li,#tab-settings .merow,#tab-settings label|Theft sound", 2: "#set-q", 3: secs("Phone alerts"), 4: secs("Bike guard"), 5: secs("Night guard"), 6: secs("Devices"), 7: secs("Extra items"), 8: secs("GPS server")}},
   system: {h: 1480, go: tab("system"), wait: 2500, box: {1: "#tab-system .syshero,#tab-system .hbox,#tab-system .sys-top,text:#tab-system div|Checked", 2: "text:#tab-system li|GPS trackers", 3: "#sys-restart", 4: "#sys-refresh"}},
   details: {h: 1240, go: `${tab("trail")}; sheet("full"); document.querySelector("#panel").classList.contains("hd-open") || document.querySelector("#hdtoggle").click(); setTimeout(() => document.querySelector("#panel").scrollTo({top: document.querySelector("#panel").scrollTop + document.querySelector("#hdtoggle").getBoundingClientRect().top - 90}), 500)`, box: {1: "#hdtoggle", 2: "#herodetail"}, after: `document.querySelector("#hdtoggle").click()`},
   tagcard: {h: 1000, go: `${tab("trail")}; selectOnly(S.devices[1].id); sheet("full"); setTimeout(() => document.querySelector("#panel").scrollTo({top: 0, behavior: "instant"}), 1500)`, wait: 2500, box: {1: "#hero", 2: "#act-ring", 3: row("#actions a,#actions button", "Nearby"), 4: "#act-watch", 5: "#act-share", 6: row("#actions a", "Navigate")}, after: `selectOnly(${bike}.id)`},

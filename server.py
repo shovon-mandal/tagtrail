@@ -1269,6 +1269,8 @@ def api_health():
                 "interval": db_settings.get("traccar_poll_seconds", "30")},
         "board": _board(),
         "backup": {"at": int(st.get("backup_at") or 0), "count": len(__import__("features").list_backups()),
+                   "drive": bool(db_settings.get("gdrive_script") or db_settings.get("gdrive_remote")), "drive_at": int(st.get("gdrive_at") or 0),
+                   "drive_error": st.get("gdrive_error", ""),
                    "drive_full": st.get("gdrive_full", "") if db_settings.get("gdrive_script") else ""},
         "started": int(st.get("started") or 0),
     })
@@ -1360,7 +1362,7 @@ def api_garage():
                         "drive": {"remote": db.get_settings(c).get("gdrive_remote", ""), "script": db.get_settings(c).get("gdrive_script", ""),
                                   "account": st.get("gdrive_account", ""), "mb": st.get("gdrive_mb", ""), "at": int(st.get("gdrive_at") or 0),
                                   "error": st.get("gdrive_error", ""), "full": st.get("gdrive_full", ""),
-                                  "used": st.get("gdrive_used", ""), "every": int(st.get("gdrive_every") or 1), "rclone": bool(__import__("shutil").which("rclone"))}})
+                                  "used": st.get("gdrive_used", ""), "every": int(st.get("gdrive_every") or 1), "days": int(st.get("gdrive_days") or 30), "rclone": bool(__import__("shutil").which("rclone"))}})
 
 
 @app.get("/api/garage/log")

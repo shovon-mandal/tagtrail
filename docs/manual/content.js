@@ -71,7 +71,7 @@ table([["আমি চাই...", "I want to..."], ["App-এ কোথায়"
   [["JoyRide card রাখতে", "Keep the JoyRide card"], "**Monitor > Bike papers > JoyRide cards**", "{@joyride}"],
   [["Tax token, licence দেখাতে", "Show the tax token or licence"], "**Monitor > Bike papers**", "{@documents}"],
   [["Google Drive-এ backup নিতে", "Back up to Google Drive"], "**Garage > Files**", "{@drive}"],
-  [["হাতে backup নামাতে", "Download a backup by hand"], "**Me > Settings > Backup**", "{@pcbackup}"],
+  [["হাতে backup নামাতে", "Download a backup by hand"], "**Garage > Files**", "{@pcbackup}"],
   [["Backup থেকে data ফেরাতে", "Get data back from a backup"], ["PC থেকে board-এ", "From a PC, on the board"], "{@restorewhat}"],
   [["কোন alert phone-এ আসবে ঠিক করতে", "Choose which alerts reach the phone"], "**Me > Notifications**", "{@notify}"],
   [["চুরি ঠেকানোর সব কিছু চালু আছে কিনা দেখতে", "Check that all the theft protection is on"], "**Me > Theft protection**", "{@protect}"],
@@ -452,21 +452,22 @@ pic("service", "Garage > Service", [
   [["**Reminder বদলাতে** সেটায় চাপুন: **Every km** আর **Every days**-এর যেটা আগে হবে সেটাতেই মনে করাবে, 0 মানে ওটা ধরবে না। Reminder দিনে একবার, সকাল ৯টার পর আসে।", "**To change a reminder** tap it: **Every km** or **Every days**, whichever comes first; 0 means not used. Reminders come once a day after 9 AM."]]),
 
 ch("drive", ["Backup আর restore", "Backup and restore"], ["Board-এর memory card নষ্ট হলেও যেন কিছু না হারায়।", "So nothing is lost if the board's memory card dies."]),
-table([["তিন রকম backup", "Three kinds of backup"], ["কোথায় থাকে", "Where it is kept"], ["কে করে", "Who does it"]], [
+table([["দুই রকম backup", "Two kinds of backup"], ["কোথায় থাকে", "Where it is kept"], ["কে করে", "Who does it"]], [
   [["Google Drive, প্রতিদিন", "Google Drive, every day"], ["আপনার Drive-এর **TagTrail backup** folder-এ", "The folder **TagTrail backup** in your Drive"], ["একবার setup {@drivesetup}, তারপর নিজে", "Set up once {@drivesetup}, then by itself"]],
-  [["নিজের হাতে", "By hand"], ["যেখানে রাখবেন: PC, Drive, pen drive", "Wherever you put it: PC, Drive, USB stick"], ["আপনি, যখন ইচ্ছা {@pcbackup}", "You, whenever you like {@pcbackup}"]],
-  [["Board-এর ভেতরে", "On the board"], ["Board-এর memory card-এ, তাই card নষ্ট হলে এটাও যায়", "On the board's memory card, so it is lost with the card"], ["নিজে, প্রতিদিন, শেষ ৭টা", "By itself, every day, the last 7"]]]),
+  [["নিজের হাতে", "By hand"], ["যেখানে রাখবেন: PC, Drive, pen drive", "Wherever you put it: PC, Drive, USB stick"], ["আপনি, যখন ইচ্ছা {@pcbackup}", "You, whenever you like {@pcbackup}"]]]),
+p(["দুটোই এক জায়গায়: **Garage > Files**-এর **Google Drive backup**। Drive connect না করলে শুধু board-এর memory card-এ শেষ ৭ দিনের copy থাকে, card নষ্ট হলে সেটাও যায়। তাই Drive connect করে রাখুন।", "Both are in one place: **Google Drive backup** in **Garage > Files**. Without Drive the only copies are the last 7 days on the board's memory card, and they are lost with the card. So connect Drive."]),
 note(["Backup থেকে ফেরাতে চাইলে সরাসরি {@restorewhat}-এ যান। শুধু phone বদলালে restore লাগে না।", "To get data back, go straight to {@restorewhat}. A new phone alone needs no restore."]),
 table([["Drive-এর folder", "Folder in Drive"], ["ভেতরে কী", "What is inside"]], [
-  ["TagTrail backup / **database**", ["পুরো TagTrail: সব location, Garage, settings। শেষ ১৪ দিন, আর এক বছর পর্যন্ত প্রতি মাসের ১ তারিখেরটা, যতক্ষণ ৫০০ MB-তে ধরে।", "All of TagTrail: locations, Garage, settings. The last 14 days, and the 1st of each month for a year, while 500 MB has room."]],
+  ["TagTrail backup / **database**", ["পুরো TagTrail: সব location, Garage, settings। শেষ ৩০ দিনের, প্রতিদিন একটা, যতক্ষণ ৫০০ MB-তে ধরে।", "All of TagTrail: locations, Garage, settings. One for each of the last 30 days, while 500 MB has room."]],
   ["TagTrail backup / **location**", ["মাস ধরে সব location, Excel-এ খোলে।", "All locations by month, opens in Excel."]],
   ["TagTrail backup / **garage**", ["সব খরচের তালিকা, Excel-এ খোলে।", "The list of costs, opens in Excel."]],
   ["TagTrail backup / **files**", ["আপলোড করা ছবি আর PDF।", "The pictures and PDFs you added."]]]),
-note(["**Drive-এ ৫০০ MB-র বেশি জায়গা নেয় না**, Drive-এর Trash সহ। জায়গা কমে এলে আগে বাদ যায় মাসের ১ তারিখের পুরনো database copy, তারপর পুরনো দিনের copy, তারপর পুরো copy ২, ৩ বা ৭ দিন পরপর যায়। সবচেয়ে নতুন পুরো copy, শেষ হওয়া মাসের location আর আপনার ছবি-PDF কখনো মোছে না। কিছু না ধরলে **Garage > Files**-এ লাল লেখায় জানায়।", "**It never takes more than 500 MB of your Drive**, Drive's trash included. When that gets tight, the old copies of the 1st of the month go first, then the older daily copies, then a full copy is sent every 2, 3 or 7 days. The newest full copy, the locations of finished months and your pictures and PDFs are never deleted. If something does not fit, **Garage > Files** says so in red."]),
+note(["**Drive-এ ৫০০ MB-র বেশি জায়গা নেয় না**, Drive-এর Trash সহ। জায়গা কমে এলে সবচেয়ে পুরনো database copy আগে মোছে, তাই ৩০ দিনের কম থাকতে পারে। তাতেও না ধরলে পুরো copy ২, ৩ বা ৭ দিন পরপর যায়। সবচেয়ে নতুন পুরো copy, শেষ হওয়া মাসের location আর আপনার ছবি-PDF কখনো মোছে না। কিছু না ধরলে **Garage > Files**-এ লাল লেখায় জানায়।", "**It never takes more than 500 MB of your Drive**, Drive's trash included. When that gets tight, the oldest database copies go first, so there may be fewer than 30 days. If that is not enough, a full copy is sent every 2, 3 or 7 days. The newest full copy, the locations of finished months and your pictures and PDFs are never deleted. If something does not fit, **Garage > Files** says so in red."]),
 pic("files", "Garage > Files", [
   ["Upload", ["Receipt, warranty card, bike-এর ছবি।", "Receipts, warranty cards, bike pictures."]],
   ["How to", ["Drive setup-এর নিয়ম, app-এর ভেতরে।", "How to set up Drive, inside the app."]],
-  ["Connect Google Drive", ["Setup এখান থেকে শুরু।", "Setup starts here."]]],
+  ["Connect Google Drive", ["Setup এখান থেকে শুরু।", "Setup starts here."]],
+  ["Download a copy", ["হাতে backup নামানো {@pcbackup}।", "A backup by hand {@pcbackup}."]]],
   [["**PC-তে করলে সবচেয়ে সহজ।** যে Gmail-এ backup চান, Chrome-এ সেটায় login থাকুন।", "**Easiest on a PC**, with Chrome signed in to the Gmail that should keep the backup."],
    ["সাধারণ Gmail ব্যবহার করুন। University বা office account-এ অনেক সময় **Anyone** option বন্ধ থাকে।", "Use a normal Gmail. University and office accounts often block the **Anyone** option."]]),
 h("drivesetup", ["Setup: ধাপে ধাপে", "Setup, step by step"]),
@@ -497,11 +498,13 @@ table([["কী দেখাচ্ছে", "What it says"], ["কী করব�
   [["500 MB in Drive is full", "500 MB in Drive is full"], ["যা যায়নি তার নাম লেখা থাকে। Copy হলে পরে নিজে যায়, পুরনো copy Trash থেকে ৩০ দিনে মুছলে। ছবি বা PDF হলে নিজের হাতে রাখুন {@pcbackup}।", "It names what was not sent. A full copy goes later by itself, when old copies leave the trash after 30 days. Keep pictures or PDFs by hand {@pcbackup}."]]]),
 h("pcbackup", ["নিজের হাতে backup: নামানো আর Drive-এ রাখা", "A backup by hand: download it and keep it in Drive"]),
 p(["নিজের আলাদা একটা copy রাখতে চাইলে এভাবে। উপরের setup লাগে না। Phone থেকেও হয়, PC-তে সহজ। মাসে একবার করলেই যথেষ্ট।", "For a separate copy of your own. It does not need the setup above. The phone works too; a PC is easier. Once a month is enough."]),
-pic("backup", "Me > Settings > Backup", [
-  [["Board-এর copy", "Copies on the board"], ["শেষ ৭ দিনের, যেটা চান **Download**। **Back up now** দিয়ে board-এই আজকের একটা copy হয়, Drive-এ যায় না।", "The last 7 days; **Download** the one you want. **Back up now** here makes today's copy on the board, not in Drive."]],
-  ["Download everything now", ["এই মুহূর্তের সব data এক file-এ। হাতে backup নিতে এটাই চাপুন।", "All data as it is right now, in one file. This is the one for a backup by hand."]]]),
+pic("backup", ["Garage > Files, Drive connect করার পর", "Garage > Files, once Drive is connected"], [
+  ["Last copy", ["Drive-এ শেষ copy কবে গেছে, কোন Gmail-এ, কত জায়গা লেগেছে।", "When the last copy went to Drive, to which Gmail, and the space used."]],
+  ["Back up now", ["এখনই Drive-এ একটা copy পাঠায়।", "Sends a copy to Drive right now."]],
+  ["Download a copy", ["এই মুহূর্তের সব data এক file-এ। হাতে backup নিতে এটাই চাপুন।", "All data as it is right now, in one file. This is the one for a backup by hand."]],
+  ["Change", ["অন্য Drive-এ বদলাতে বা বন্ধ করতে।", "To use another Drive or disconnect."]]]),
 steps([
-  [["Data নামান", "Download the data"], ["**Me > Settings > Backup**, তারপর **Download everything now**-এর পাশে **Download**। File-এর নাম হবে `tagtrail-backup-20260115-2130.db`-এর মতো, থাকবে Downloads folder-এ।", "**Me > Settings > Backup**, then **Download** beside **Download everything now**. The file is named like `tagtrail-backup-20260115-2130.db` and lands in Downloads."]],
+  [["Data নামান", "Download the data"], ["**Garage > Files**, তারপর **Download a copy**-এর পাশে **Download**। File-এর নাম হবে `tagtrail-backup-20260115-2130.db`-এর মতো, থাকবে Downloads folder-এ।", "**Garage > Files**, then **Download** beside **Download a copy**. The file is named like `tagtrail-backup-20260115-2130.db` and lands in Downloads."]],
   [["ছবি আর PDF নামান", "Download the pictures and PDFs"], ["ওগুলো ওই file-এ থাকে না। কাগজ: **Monitor > Bike papers**, প্রতিটায় **Download**। Receipt আর ছবি: **Garage > Files**, প্রতিটার নিচে download চিহ্ন।", "They are not in that file. Papers: **Monitor > Bike papers**, **Download** on each. Receipts and pictures: **Garage > Files**, the download sign under each."]],
   [["Drive-এ folder বানান", "Make a folder in Drive"], ["PC-তে **drive.google.com** খুলে **New > New folder**, নাম দিন যেমন **TagTrail by hand**। Phone-এ Drive app-এর **+ > Folder**।", "On a PC open **drive.google.com**, **New > New folder**, and name it, for example **TagTrail by hand**. On the phone: **+ > Folder** in the Drive app."]],
   [["Upload করুন", "Upload"], ["Folder-টা খুলে **New > File upload** (phone-এ **+ > Upload**), তারপর নামানো file গুলো বাছুন।", "Open the folder, **New > File upload** (phone: **+ > Upload**), and choose the downloaded files."]],
@@ -812,8 +815,7 @@ pic("settings", "Me > Settings", [
   ["Night guard", ["রাতে নিজে Watch।", "Watch by itself at night."]],
   ["Devices", ["নাম, icon, archive।", "Name, icon, archive."]],
   ["Extra items", ["লুকানো জিনিস ফেরত আনা।", "Bring hidden items back."]],
-  ["GPS server", ["Traccar login।", "Traccar login."]],
-  ["Backup", ["Copy নামানো।", "Download a copy."]]],
+  ["GPS server", ["Traccar login।", "Traccar login."]]],
   [["Settings বদলালে নিজে save হয়, আলাদা Save নেই।", "Changes save by themselves. There is no Save button."]]),
 h("bikeguard", "Bike guard"),
 pic("bikeguard", "Settings > Bike guard", [
