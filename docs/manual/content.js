@@ -453,31 +453,66 @@ pic("service", "Garage > Service", [
 
 ch("drive", ["Backup আর restore", "Backup and restore"], ["Board-এর memory card নষ্ট হলেও যেন কিছু না হারায়।", "So nothing is lost if the board's memory card dies."]),
 table([["দুই রকম backup", "Two kinds of backup"], ["কোথায় থাকে", "Where it is kept"], ["কে করে", "Who does it"]], [
-  [["Google Drive, প্রতিদিন", "Google Drive, every day"], ["আপনার Drive-এর **TagTrail backup** folder-এ", "The folder **TagTrail backup** in your Drive"], ["একবার setup {@drivesetup}, তারপর নিজে", "Set up once {@drivesetup}, then by itself"]],
+  [["Google Drive, প্রতিদিন", "Google Drive, every day"], ["আপনার Drive-এর **TagTrail** folder-এ (script দিয়ে হলে **TagTrail backup**)", "The folder **TagTrail** in your Drive (**TagTrail backup** with the script)"], ["একবার setup {@drivesetup}, তারপর নিজে", "Set up once {@drivesetup}, then by itself"]],
   [["নিজের হাতে", "By hand"], ["যেখানে রাখবেন: PC, Drive, pen drive", "Wherever you put it: PC, Drive, USB stick"], ["আপনি, যখন ইচ্ছা {@pcbackup}", "You, whenever you like {@pcbackup}"]]]),
 p(["দুটোই এক জায়গায়: **Garage > Files**-এর **Google Drive backup**। Drive connect না করলে শুধু board-এর memory card-এ শেষ ৭ দিনের copy থাকে, card নষ্ট হলে সেটাও যায়। তাই Drive connect করে রাখুন।", "Both are in one place: **Google Drive backup** in **Garage > Files**. Without Drive the only copies are the last 7 days on the board's memory card, and they are lost with the card. So connect Drive."]),
 note(["Backup থেকে ফেরাতে চাইলে সরাসরি {@restorewhat}-এ যান। শুধু phone বদলালে restore লাগে না।", "To get data back, go straight to {@restorewhat}. A new phone alone needs no restore."]),
 table([["Drive-এর folder", "Folder in Drive"], ["ভেতরে কী", "What is inside"]], [
-  ["TagTrail backup / **database**", ["পুরো TagTrail: সব location, Garage, settings। শেষ ৩০ দিনের, প্রতিদিন একটা, যতক্ষণ ৫০০ MB-তে ধরে।", "All of TagTrail: locations, Garage, settings. One for each of the last 30 days, while 500 MB has room."]],
-  ["TagTrail backup / **location**", ["মাস ধরে সব location, Excel-এ খোলে।", "All locations by month, opens in Excel."]],
-  ["TagTrail backup / **garage**", ["সব খরচের তালিকা, Excel-এ খোলে।", "The list of costs, opens in Excel."]],
-  ["TagTrail backup / **files**", ["আপলোড করা ছবি আর PDF।", "The pictures and PDFs you added."]]]),
-note(["**Drive-এ ৫০০ MB-র বেশি জায়গা নেয় না**, Drive-এর Trash সহ। জায়গা কমে এলে সবচেয়ে পুরনো database copy আগে মোছে, তাই ৩০ দিনের কম থাকতে পারে। তাতেও না ধরলে পুরো copy ২, ৩ বা ৭ দিন পরপর যায়। সবচেয়ে নতুন পুরো copy, শেষ হওয়া মাসের location আর আপনার ছবি-PDF কখনো মোছে না। কিছু না ধরলে **Garage > Files**-এ লাল লেখায় জানায়।", "**It never takes more than 500 MB of your Drive**, Drive's trash included. When that gets tight, the oldest database copies go first, so there may be fewer than 30 days. If that is not enough, a full copy is sent every 2, 3 or 7 days. The newest full copy, the locations of finished months and your pictures and PDFs are never deleted. If something does not fit, **Garage > Files** says so in red."]),
+  ["TagTrail / **database**", ["পুরো TagTrail: সব location, Garage, settings। শেষ ৩০ দিনের, প্রতিদিন একটা, যতক্ষণ ৫০০ MB-তে ধরে।", "All of TagTrail: locations, Garage, settings. One for each of the last 30 days, while 500 MB has room."]],
+  ["TagTrail / **location**", ["মাস ধরে সব location, Excel-এ খোলে।", "All locations by month, opens in Excel."]],
+  ["TagTrail / **garage**", ["সব খরচের তালিকা, Excel-এ খোলে।", "The list of costs, opens in Excel."]],
+  ["TagTrail / **files**", ["আপলোড করা ছবি আর PDF।", "The pictures and PDFs you added."]]]),
+note(["**Drive-এ ৫০০ MB-র বেশি জায়গা নেয় না**। জায়গা কমে এলে সবচেয়ে পুরনো database copy আগে মোছে, তাই ৩০ দিনের কম থাকতে পারে। তাতেও না ধরলে পুরো copy ২, ৩ বা ৭ দিন পরপর যায়। সবচেয়ে নতুন পুরো copy, শেষ হওয়া মাসের location আর আপনার ছবি-PDF কখনো মোছে না। কিছু না ধরলে **Garage > Files**-এ লাল লেখায় জানায়।", "**It never takes more than 500 MB of your Drive**. When that gets tight, the oldest database copies go first, so there may be fewer than 30 days. If that is not enough, a full copy is sent every 2, 3 or 7 days. The newest full copy, the locations of finished months and your pictures and PDFs are never deleted. If something does not fit, **Garage > Files** says so in red."]),
 pic("files", "Garage > Files", [
   ["Upload", ["Receipt, warranty card, bike-এর ছবি।", "Receipts, warranty cards, bike pictures."]],
   ["How to", ["Drive setup-এর নিয়ম, app-এর ভেতরে।", "How to set up Drive, inside the app."]],
   ["Connect Google Drive", ["Setup এখান থেকে শুরু।", "Setup starts here."]],
   ["Download a copy", ["হাতে backup নামানো {@pcbackup}।", "A backup by hand {@pcbackup}."]]],
-  [["**PC-তে করলে সবচেয়ে সহজ।** যে Gmail-এ backup চান, Chrome-এ সেটায় login থাকুন।", "**Easiest on a PC**, with Chrome signed in to the Gmail that should keep the backup."],
-   ["সাধারণ Gmail ব্যবহার করুন। University বা office account-এ অনেক সময় **Anyone** option বন্ধ থাকে।", "Use a normal Gmail. University and office accounts often block the **Anyone** option."]]),
-h("drivesetup", ["Setup: ধাপে ধাপে", "Setup, step by step"]),
-pic("drive", ["Connect Google Drive চাপার পর", "After Connect Google Drive"], [
+  [["সাধারণ Gmail ব্যবহার করুন। টাকা বা card লাগে না।", "Use a normal Gmail. It is free and needs no bank card."],
+   ["দুইভাবে connect করা যায়: **Google login** (নিচে), অথবা **script** {@drivescript}। Script আগে থেকে চালু থাকলে সেটাও চলবে, বদলানো বাধ্যতামূলক না।", "There are two ways to connect: a **Google login** (below) or a **script** {@drivescript}. If the script already works, it goes on working; you do not have to change."]]),
+h("drivesetup", ["Google login দিয়ে setup", "Setup with a Google login"]),
+p(["প্রথমবার আপনার নিজের একটা free **Google key** লাগে। PC-তে ১০ মিনিটের মতো, একবারই। Key থাকলে সোজা ধাপ 6-এ যান।", "The first time you need a free **Google key** of your own: about 10 minutes on a PC, once. If you have it, go to step 6."]),
+steps([
+  [["Project বানান", "Make a project"], ["PC-তে **console.cloud.google.com/projectcreate** খুলে নাম দিন, যেমন **My apps**, তারপর **Create**।", "On the PC open **console.cloud.google.com/projectcreate**, give a name such as **My apps**, and tap **Create**."]],
+  [["Drive API চালু করুন", "Switch on the Drive API"], ["উপরের search-এ **Google Drive API** খুঁজে খুলুন, তারপর **Enable**। উপরে নিজের project বাছা আছে কিনা দেখুন।", "Find **Google Drive API** in the search at the top, open it and tap **Enable**. See that your project is chosen at the top."]],
+  [["Login page-এর তথ্য দিন", "Fill in the login page"], ["**Google Auth Platform > Get started**। App name **TagTrail**, email নিজেরটা, Audience **External**।", "**Google Auth Platform > Get started**. App name **TagTrail**, your own email, Audience **External**."]],
+  [["Publish করুন", "Publish it"], ["**Audience > Publish app**। **In production** লেখা থাকতে হবে, নইলে ৭ দিন পরপর login শেষ হয়ে যাবে।", "**Audience > Publish app**. It must say **In production**, or the login ends every 7 days."]],
+  [["Key বানান", "Make the key"], ["**Clients > Create client**। Type **TVs and Limited Input devices**, নাম **TagTrail**। Google secret একবারই দেখায়, তাই ধাপ 6 শেষ না হওয়া পর্যন্ত window-টা খোলা রাখুন।", "**Clients > Create client**. Type **TVs and Limited Input devices**, name **TagTrail**. Google shows the secret only once, so keep that window open until step 6 is done."]]]),
+pic("drive", ["ধাপ 6: Garage > Files > Connect Google Drive", "Step 6: Garage > Files > Connect Google Drive"], [
+  ["Client ID", ["Google থেকে copy করে এখানে।", "Copied from Google."]],
+  ["Client secret", ["এটাও। কাউকে দেখাবেন না।", "This too. Show it to nobody."]],
+  ["Log in with Google", ["চাপলে একটা code আসে।", "Gives you a code."]],
+  ["How to", ["এই ধাপগুলোই, app-এর ভেতরে।", "These steps, inside the app."]],
+  ["Use a script", ["Key ছাড়া অন্য উপায় {@drivescript}।", "The way without a key {@drivescript}."]]]),
+pic("drivecode", ["ধাপ 7: Google-এ code লেখা", "Step 7: type the code at Google"], [
+  ["Code", ["আপনার code অন্য রকম হবে।", "Yours will be different."]],
+  ["Copy", ["Code copy করে।", "Copies the code."]],
+  [["Google-এর ঠিকানা", "Google's address"], ["এই phone-এ বা অন্য phone/PC-তে খুলে code লিখুন, account বাছুন, **Allow**।", "Open it here or on another phone or PC, type the code, choose the account, **Allow**."]],
+  ["Waiting for Google...", ["এই page খোলা রেখে ফিরে আসুন। হয়ে গেলে **Connected to ...@gmail.com** দেখাবে।", "Come back to this page. It says **Connected to ...@gmail.com** when done."]]]),
+steps([
+  ["Back up now", ["প্রথমবার কয়েক মিনিট লাগতে পারে। তারপর Google Drive-এ **TagTrail** folder দেখুন।", "The first time can take a few minutes. Then look for the folder **TagTrail** in Google Drive."]]], 8),
+note(["TagTrail শুধু নিজের রাখা file দেখতে পায়, Drive-এর আর কিছু না। **আগে script ব্যবহার করলে:** পুরনো copy **TagTrail backup** folder-এই থাকে, হারায় না, আর ৫০০ MB-র হিসাবে একবারই ধরা হয়। নতুন copy যায় **TagTrail** folder-এ। Script-টা মুছবেন না, ৩০ দিন পর পুরনো copy ওটাই সরায়।", "TagTrail sees only the files it put there, nothing else in your Drive. **If you used the script before:** its copies stay in the folder **TagTrail backup**, nothing is lost, and they count once in the 500 MB. New copies go to the folder **TagTrail**. Do not delete the script: it clears those old copies after 30 days."]),
+p(["**রোজ চলছে কিনা দেখতে:** **Garage > Files**-এ **Last copy**-তে সময় আর নিচে আপনার Gmail দেখায়। ২ দিনের বেশি পুরনো হলে বা লাল লেখা থাকলে **Back up now** চেপে দেখুন কী বলে।", "**To see that it runs:** **Garage > Files** shows **Last copy** with the time, and your Gmail below it. If it is over 2 days old or there is red text, tap **Back up now** and see what it says."]),
+h("drivefix", ["Drive-এ সমস্যা হলে", "If Drive has a problem"]),
+table([["কী দেখাচ্ছে", "What it says"], ["কী করবেন", "What to do"]], [
+  ["Google does not know this Client ID", ["Client-এর type ভুল। **TVs and Limited Input devices** দিয়ে নতুন একটা বানান।", "The client has the wrong type. Make a new one with **TVs and Limited Input devices**."]],
+  ["The Google Drive API is not switched on", ["ধাপ 2 আবার করুন, উপরে ঠিক project বেছে।", "Do step 2 again, with the right project chosen at the top."]],
+  ["Google has ended the login", ["**Change > Log in again**। প্রতি সপ্তাহে হলে ধাপ 4 হয়নি।", "**Change > Log in again**. If it happens every week, step 4 was not done."]],
+  [["Publish app চাপা যায় না", "Publish app cannot be tapped"], ["**Branding**-এ নিজের একটা home page আর privacy page-এর ঠিকানা আর domain দিয়ে Save করুন।", "Under **Branding** give the address of a home page and a privacy page of yours, with the domain, and save."]],
+  ["Google hasn't verified this app", ["এটা আপনার নিজের। **Advanced** চেপে এগিয়ে যান।", "It is your own. Tap **Advanced** and go on."]],
+  ["Google did not run the script", ["**Who has access** ঠিক নেই। Script-এ **Deploy > Manage deployments**, pencil চেপে **Anyone** দিন, Version-এ **New version**, Deploy।", "**Who has access** is wrong. In the script: **Deploy > Manage deployments**, the pencil, **Anyone**, Version: **New version**, Deploy."]],
+  ["wrong key", ["TagTrail থেকে script আবার copy করে পুরনোটার উপর paste, save, তারপর **New version** দিয়ে Deploy।", "Copy the script from TagTrail again, paste it over the old one, save, and Deploy a **New version**."]],
+  ["The address should look like...", ["ভুল link। `https://script.google.com/macros/s/` দিয়ে শুরু আর `/exec` দিয়ে শেষ হবে।", "Wrong link. It starts with `https://script.google.com/macros/s/` and ends in `/exec`."]],
+  [["500 MB in Drive is full", "500 MB in Drive is full"], ["যা যায়নি তার নাম লেখা থাকে। Copy হলে পরে নিজে যায় (script দিয়ে হলে পুরনো copy Trash থেকে ৩০ দিনে মুছলে)। ছবি বা PDF হলে নিজের হাতে রাখুন {@pcbackup}।", "It names what was not sent. A full copy goes later by itself (with the script: when old copies leave the trash after 30 days). Keep pictures or PDFs by hand {@pcbackup}."]]]),
+h("drivescript", ["অন্য উপায়: script দিয়ে, Google key ছাড়া", "The other way: a script, without a Google key"]),
+p(["PC-তে করলে সহজ, আর যে Gmail-এ backup চান Chrome-এ সেটায় login থাকুন। University বা office account-এ অনেক সময় **Anyone** option বন্ধ থাকে।", "Easiest on a PC, with Chrome signed in to the Gmail that should keep the backup. University and office accounts often block the **Anyone** option."]),
+pic("drivescript", ["Connect Google Drive > Use a script", "Connect Google Drive > Use a script"], [
   ["Copy script", ["আগে এটা চাপুন।", "Tap this first."]],
   ["Web app URL", ["শেষে Google থেকে পাওয়া link এখানে।", "The link from Google goes here at the end."]],
   ["Connect", ["ঠিক থাকলে **Connected to ...@gmail.com** দেখাবে।", "Shows **Connected to ...@gmail.com** when it worked."]],
   ["How to", ["আটকে গেলে।", "If you get stuck."]]]),
 steps([
-  [["Script copy করুন", "Copy the script"], ["PC-তে TagTrail খুলে **Garage > Files > Connect Google Drive**, তারপর **Copy script**। এই tab খোলা রাখুন। Script-এর ভেতরে গোপন key আছে, কাউকে দেখাবেন না।", "On the PC open **Garage > Files > Connect Google Drive**, then **Copy script**. Keep this tab open. The script holds a secret key: show it to nobody."]],
+  [["Script copy করুন", "Copy the script"], ["PC-তে TagTrail খুলে **Garage > Files > Connect Google Drive > Use a script**, তারপর **Copy script**। এই tab খোলা রাখুন। Script-এর ভেতরে গোপন key আছে, কাউকে দেখাবেন না।", "On the PC open **Garage > Files > Connect Google Drive > Use a script**, then **Copy script**. Keep this tab open. The script holds a secret key: show it to nobody."]],
   [["Google-এ paste করুন", "Paste it at Google"], ["নতুন tab-এ **script.google.com** খুলে **New project**। Code-এর ঘরে click করে Ctrl+A, Ctrl+V, তারপর Ctrl+S।", "In a new tab open **script.google.com** and choose **New project**. Click in the code, then Ctrl+A, Ctrl+V, Ctrl+S."]]]),
 p(["ধাপ 3 থেকে 5 Google-এর page-এ। নিচের তিনটা আঁকা নমুনা, আসল page একটু আলাদা দেখাতে পারে।", "Steps 3 to 5 are on Google's page. These three are drawings; the real page may look a little different."]),
 cards([
@@ -489,13 +524,6 @@ steps([
   [["Web app URL copy করুন", "Copy the Web app URL"], ["শেষে `/exec` থাকবে। Browser-এর উপরের address না।", "It ends in `/exec`. Not the address at the top of the browser."]],
   [["TagTrail-এ paste করে Connect", "Paste it in TagTrail and Connect"], ["ছবির 2 আর 3।", "Numbers 2 and 3 on the picture."]],
   ["Back up now", ["প্রথমবার কয়েক মিনিট লাগতে পারে। তারপর Google Drive-এ **TagTrail backup** folder দেখুন।", "The first time can take a few minutes. Then look for the folder **TagTrail backup** in Google Drive."]]], 6),
-p(["**রোজ চলছে কিনা দেখতে:** **Garage > Files**-এ **Last copy**-তে সময় আর নিচে আপনার Gmail দেখায়। ২ দিনের বেশি পুরনো হলে বা লাল লেখা থাকলে **Back up now** চেপে দেখুন কী বলে।", "**To see that it runs:** **Garage > Files** shows **Last copy** with the time, and your Gmail below it. If it is over 2 days old or there is red text, tap **Back up now** and see what it says."]),
-h("drivefix", ["Drive-এ সমস্যা হলে", "If Drive has a problem"]),
-table([["কী দেখাচ্ছে", "What it says"], ["কী করবেন", "What to do"]], [
-  ["Google did not run the script", ["**Who has access** ঠিক নেই। Script-এ **Deploy > Manage deployments**, pencil চেপে **Anyone** দিন, Version-এ **New version**, Deploy।", "**Who has access** is wrong. In the script: **Deploy > Manage deployments**, the pencil, **Anyone**, Version: **New version**, Deploy."]],
-  ["wrong key", ["TagTrail থেকে script আবার copy করে পুরনোটার উপর paste, save, তারপর **New version** দিয়ে Deploy।", "Copy the script from TagTrail again, paste it over the old one, save, and Deploy a **New version**."]],
-  ["The address should look like...", ["ভুল link। `https://script.google.com/macros/s/` দিয়ে শুরু আর `/exec` দিয়ে শেষ হবে।", "Wrong link. It starts with `https://script.google.com/macros/s/` and ends in `/exec`."]],
-  [["500 MB in Drive is full", "500 MB in Drive is full"], ["যা যায়নি তার নাম লেখা থাকে। Copy হলে পরে নিজে যায়, পুরনো copy Trash থেকে ৩০ দিনে মুছলে। ছবি বা PDF হলে নিজের হাতে রাখুন {@pcbackup}।", "It names what was not sent. A full copy goes later by itself, when old copies leave the trash after 30 days. Keep pictures or PDFs by hand {@pcbackup}."]]]),
 h("pcbackup", ["নিজের হাতে backup: নামানো আর Drive-এ রাখা", "A backup by hand: download it and keep it in Drive"]),
 p(["নিজের আলাদা একটা copy রাখতে চাইলে এভাবে। উপরের setup লাগে না। Phone থেকেও হয়, PC-তে সহজ। মাসে একবার করলেই যথেষ্ট।", "For a separate copy of your own. It does not need the setup above. The phone works too; a PC is easier. Once a month is enough."]),
 pic("backup", ["Garage > Files, Drive connect করার পর", "Garage > Files, once Drive is connected"], [
@@ -509,8 +537,8 @@ steps([
   [["Drive-এ folder বানান", "Make a folder in Drive"], ["PC-তে **drive.google.com** খুলে **New > New folder**, নাম দিন যেমন **TagTrail by hand**। Phone-এ Drive app-এর **+ > Folder**।", "On a PC open **drive.google.com**, **New > New folder**, and name it, for example **TagTrail by hand**. On the phone: **+ > Folder** in the Drive app."]],
   [["Upload করুন", "Upload"], ["Folder-টা খুলে **New > File upload** (phone-এ **+ > Upload**), তারপর নামানো file গুলো বাছুন।", "Open the folder, **New > File upload** (phone: **+ > Upload**), and choose the downloaded files."]],
   [["মিলিয়ে দেখুন", "Check it"], ["Drive-এ file-এর নাম আর size ঠিক আছে কিনা দেখুন। তারপর Downloads থেকে মুছতে পারেন।", "See that the name and size in Drive are right. Then you can delete it from Downloads."]]]),
-note(["নিজের file **TagTrail backup** folder-এ রাখবেন না, আলাদা folder-এ রাখুন। TagTrail ওই folder-এর পুরনো database copy নিজে মোছে। আলাদা folder-এর কিছুতে হাত দেয় না, তাই পুরনোগুলো নিজে মুছবেন।", "Keep your own files in a separate folder, not in **TagTrail backup**: TagTrail clears old database copies there. It never touches your other folders, so delete old ones there yourself."]),
-warn(["Backup file-এ আপনার সব location, Traccar-এর password আর Drive script-এর key থাকে। Folder-টা কারও সাথে share করবেন না, file-ও কাউকে পাঠাবেন না।", "A backup file holds all your locations, the Traccar password and the key of the Drive script. Do not share the folder or send the file to anyone."]),
+note(["নিজের file **TagTrail** বা **TagTrail backup** folder-এ রাখবেন না, আলাদা folder-এ রাখুন। TagTrail ওই দুই folder-এর পুরনো database copy নিজে মোছে। আলাদা folder-এর কিছুতে হাত দেয় না, তাই পুরনোগুলো নিজে মুছবেন।", "Keep your own files in a separate folder, not in **TagTrail** or **TagTrail backup**: TagTrail clears old database copies there. It never touches your other folders, so delete old ones there yourself."]),
+warn(["Backup file-এ আপনার সব location, Traccar-এর password আর Google Drive-এর login বা script-এর key থাকে। Folder-টা কারও সাথে share করবেন না, file-ও কাউকে পাঠাবেন না।", "A backup file holds all your locations, the Traccar password and the login or key for the Drive backup. Do not share the folder or send the file to anyone."]),
 
 h("restorewhat", ["Restore: আপনার কী করা লাগবে", "Restore: what you need to do"]),
 table([["কী হয়েছে", "What happened"], ["কী করবেন", "What to do"]], [
@@ -545,7 +573,7 @@ note(["এখন TagTrail খুললে সব খালি দেখাবে
 h("restore", ["Backup থেকে data ফেরানো", "Put the data back from a backup"]),
 warn(["Board-এ এখন যা data আছে তার জায়গায় backup-এর data বসবে। Backup-এর পরের location বা খরচ তাতে থাকবে না। এখনকার data মোছে না, `old-db` folder-এ সরে যায়।", "The backup takes the place of the data now on the board. Locations and costs newer than the backup will not be in it. The present data is not deleted; it moves to the folder `old-db`."]),
 steps([
-  [["Backup file নামান", "Download the backup file"], ["PC-তে **drive.google.com** খুলুন। নিজে হওয়া backup: **TagTrail backup > database**-এর সবচেয়ে নতুন `tagtrail-DATE.db.gz`। হাতে রাখা backup: আপনার folder-এর `tagtrail-backup-DATE.db`। Right-click করে **Download**।", "On the PC open **drive.google.com**. Automatic backup: the newest `tagtrail-DATE.db.gz` in **TagTrail backup > database**. Backup by hand: `tagtrail-backup-DATE.db` in your own folder. Right-click, **Download**."]],
+  [["Backup file নামান", "Download the backup file"], ["PC-তে **drive.google.com** খুলুন। নিজে হওয়া backup: **TagTrail > database**-এর (script দিয়ে হলে **TagTrail backup > database**-এর) সবচেয়ে নতুন `tagtrail-DATE.db.gz`। হাতে রাখা backup: আপনার folder-এর `tagtrail-backup-DATE.db`। Right-click করে **Download**।", "On the PC open **drive.google.com**. Automatic backup: the newest `tagtrail-DATE.db.gz` in **TagTrail > database** (with the script: **TagTrail backup > database**). Backup by hand: `tagtrail-backup-DATE.db` in your own folder. Right-click, **Download**."]],
   [["Board-এ পাঠান", "Send it to the board"], ["PC-র PowerShell-এ, `FILE`-এর জায়গায় file-এর পুরো নাম দিয়ে:", "In PowerShell on the PC, with the full file name in place of `FILE`:"]]]),
 code("scp \"$HOME\\Downloads\\FILE\" USER@BOARD-IP:"),
 steps([
@@ -572,7 +600,7 @@ p(["**ভুল backup বসিয়ে ফেললে** একই নিয�
 
 h("afterrestore", ["Restore-এর পরে যা বাকি", "What is left after a restore"]),
 table([["কী", "What"], ["কী করবেন", "What to do"], ["কখন", "When"]], [
-  [["ছবি আর PDF", "Pictures and PDFs"], ["নাম থাকবে, কিন্তু খুলবে না। Drive-এর **TagTrail backup > files** (বা নিজের folder) থেকে নামান। কাগজে **Bike papers > Update PDF**। Receipt হলে **Garage > Files**-এ পুরনোটা মুছে **Upload**।", "Their names are there but they do not open. Download them from **TagTrail backup > files** (or your own folder). Papers: **Bike papers > Update PDF**. Receipts: delete the old one in **Garage > Files**, then **Upload**."], ["নতুন board বা card", "New board or card"]],
+  [["ছবি আর PDF", "Pictures and PDFs"], ["নাম থাকবে, কিন্তু খুলবে না। Drive-এর **TagTrail > files** আর **TagTrail backup > files** (বা নিজের folder) থেকে নামান। কাগজে **Bike papers > Update PDF**। Receipt হলে **Garage > Files**-এ পুরনোটা মুছে **Upload**।", "Their names are there but they do not open. Download them from **TagTrail > files** and **TagTrail backup > files** (or your own folder). Papers: **Bike papers > Update PDF**. Receipts: delete the old one in **Garage > Files**, then **Upload**."], ["নতুন board বা card", "New board or card"]],
   [["বাইরে থেকে খোলা", "Opening it from outside"], ["Tailscale-এর website-এ **Machines** থেকে পুরনো board মুছে নতুনটার নাম আগের মতো করুন। তারপর `bash deploy/funnel.sh`। Address বদলে গেলে phone-এ নতুনটা দিন।", "On Tailscale's website, under **Machines**, remove the old board and give the new one its name. Then `bash deploy/funnel.sh`. If the address changed, type the new one on the phone."], ["নতুন board বা card", "New board or card"]],
   [["নিজের alert server", "Your own alert server"], ["`bash deploy/ntfy.sh off`, তারপর `bash deploy/ntfy.sh`। শুধু আগে চালু থাকলে।", "`bash deploy/ntfy.sh off`, then `bash deploy/ntfy.sh`. Only if you used it before."], ["নতুন board বা card", "New board or card"]],
   [["অন্য Google account", "Other Google accounts"], ["প্রতিটার login file আবার যোগ করুন। {@account}", "Add each login file again. {@account}"], ["নতুন board বা card", "New board or card"]],

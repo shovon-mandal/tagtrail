@@ -630,7 +630,8 @@ def _safe_settings(s):
     """The Traccar password never leaves the server; the app only needs to know it is set."""
     s = dict(s)
     s["traccar_pass"] = "********" if s.get("traccar_pass") else ""
-    s.pop("gdrive_key", None)                        # only inside the script itself
+    for k in ("gdrive_key", "gdrive_client_id", "gdrive_client_secret", "gdrive_token"):
+        s.pop(k, None)                               # the Drive's key and login never leave the server
     for k in ("notify_token", "notify_token2"):      # ntfy access tokens stay on the board too
         s[k] = "********" if s.get(k) else ""
     return s
@@ -1269,9 +1270,9 @@ def api_health():
                 "interval": db_settings.get("traccar_poll_seconds", "30")},
         "board": _board(),
         "backup": {"at": int(st.get("backup_at") or 0), "count": len(__import__("features").list_backups()),
-                   "drive": bool(db_settings.get("gdrive_script") or db_settings.get("gdrive_remote")), "drive_at": int(st.get("gdrive_at") or 0),
+                   "drive": any(db_settings.get(k) for k in ("gdrive_token", "gdrive_script", "gdrive_remote")), "drive_at": int(st.get("gdrive_at") or 0),
                    "drive_error": st.get("gdrive_error", ""),
-                   "drive_full": st.get("gdrive_full", "") if db_settings.get("gdrive_script") else ""},
+                   "drive_full": st.get("gdrive_full", "") if db_settings.get("gdrive_token") or db_settings.get("gdrive_script") else ""},
         "started": int(st.get("started") or 0),
     })
 
@@ -1360,6 +1361,7 @@ def api_garage():
                                   "at": int(st.get("gsheet_at") or 0), "error": st.get("gsheet_error", ""),
                                   "last": json.loads(st.get("gsheet_last") or "{}")},
                         "drive": {"remote": db.get_settings(c).get("gdrive_remote", ""), "script": db.get_settings(c).get("gdrive_script", ""),
+                                  "login": bool(db.get_settings(c).get("gdrive_token")), "client": bool(db.get_settings(c).get("gdrive_client_id")),
                                   "account": st.get("gdrive_account", ""), "mb": st.get("gdrive_mb", ""), "at": int(st.get("gdrive_at") or 0),
                                   "error": st.get("gdrive_error", ""), "full": st.get("gdrive_full", ""),
                                   "used": st.get("gdrive_used", ""), "every": int(st.get("gdrive_every") or 1), "days": int(st.get("gdrive_days") or 30), "rclone": bool(__import__("shutil").which("rclone"))}})
@@ -1665,8 +1667,80 @@ def api_drive_connect():
         return _gerr(e)
     with db.session() as c:
         db.set_settings(c, {"gdrive_script": url})
-        db.set_status(c, gdrive_error="", gdrive_account=who.get("account", ""), gdrive_try=0, gdrive_date="")
+        if not db.get_settings(c).get("gdrive_token"):      # the Google login goes first: its state is what the page shows
+            db.set_status(c, gdrive_error="", gdrive_account=who.get("account", ""), gdrive_try=0, gdrive_date="")
     return jsonify({"ok": True, "account": who.get("account", "")})
+
+
+@app.post("/api/drive/login")
+@protected
+def api_drive_login():
+    """Start a Google login: {"client_id", "client_secret"}, both empty = the ones already saved. Gives the code to type at Google."""
+    import gdrive
+    b = body()
+    cid, secret = (b.get("client_id") or "").strip(), (b.get("client_secret") or "").strip()
+    with db.session() as c:
+        s = db.get_settings(c)
+    if not cid and not secret:
+        cid, secret = s.get("gdrive_client_id", ""), s.get("gdrive_client_secret", "")
+    try:
+        j = gdrive.start(cid, secret)
+    except (ValueError, OSError, KeyError) as e:
+        return _gerr(e)
+    with db.session() as c:
+        db.set_status(c, gdrive_login=json.dumps({**j, "id": cid, "secret": secret, "next": 0}))
+    return jsonify({k: j[k] for k in ("user_code", "url", "wait", "until")})
+
+
+@app.post("/api/drive/login/check")
+@protected
+def api_drive_login_check():
+    """Has the owner typed the code and allowed it? {"state": "none" | "waiting" | "done"}"""
+    import gdrive
+    with db.session() as c:
+        p = json.loads(db.get_status(c).get("gdrive_login") or "{}")
+    now = time.time()
+    if not p:
+        return jsonify({"state": "none"})
+    if now > p["until"]:
+        with db.session() as c:
+            db.set_status(c, gdrive_login="")
+        return _gerr("The code is too old. Start again.")
+    if now < p["next"]:
+        return jsonify({"state": "waiting"})
+    try:
+        r = gdrive.finish(p["id"], p["secret"], p["device_code"])
+        if r is None or r == "slow":
+            p["wait"] += 5 if r else 0
+            p["next"] = now + p["wait"] - 1
+            with db.session() as c:
+                db.set_status(c, gdrive_login=json.dumps(p))
+            return jsonify({"state": "waiting", "wait": p["wait"]})
+        new = {"gdrive_client_id": p["id"], "gdrive_client_secret": p["secret"], "gdrive_token": r["refresh_token"]}
+        account = gdrive.Login(new, r.get("access_token")).account()
+    except OSError:
+        return jsonify({"state": "waiting"})          # no internet for a moment
+    except ValueError as e:
+        with db.session() as c:
+            db.set_status(c, gdrive_login="")
+        return _gerr(e)
+    with db.session() as c:
+        db.set_settings(c, new)
+        db.set_status(c, gdrive_login="", gdrive_error="", gdrive_account=account, gdrive_try=0, gdrive_date="")
+    return jsonify({"state": "done", "account": account})
+
+
+@app.delete("/api/drive/login")
+@protected
+def api_drive_logout():
+    """Log out of Google. The copies stay in Drive; a script connected before takes over again."""
+    import gdrive
+    with db.session() as c:
+        token = gdrive.forget(c)
+        db.set_status(c, gdrive_login="", gdrive_error="", gdrive_account="", gdrive_try=0, gdrive_date="")
+    if token:
+        gdrive.revoke(token)
+    return jsonify({"ok": True})
 
 
 @app.post("/api/garage/drive")

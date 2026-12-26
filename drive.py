@@ -1,7 +1,8 @@
 """
 TagTrail - everything copied to the owner's own Google Drive, every day.
 
-The owner pastes a small script (script() below) at script.google.com while signed in to the Google account
+Two ways to connect. With the Google login (gdrive.py) TagTrail writes into the folder "TagTrail" itself. Without
+it, by a script: the owner pastes a small script (script() below) at script.google.com while signed in to the Google account
 that should hold the backup, and gives TagTrail its web app address. The script runs as the owner, writes
 only into the folder "TagTrail backup", and accepts nothing without the key inside it. TagTrail never gets
 a Google password or any other access to the Drive.
@@ -18,6 +19,9 @@ change. When it gets tight PLANS says what gives way, in this order: the unfinis
 database anyway), the oldest database copies, then a full copy every 2, 3 or 7 days.
 The newest whole database copy, the finished months and the owner's files are never removed; what does not fit
 any more is not sent, and the page says so.
+
+From the script to the login, in the same Drive: what the script sent stays where it is, still counts, and is not
+sent again; its old database copies still go when they are too old. In another Drive everything is sent again.
 
 Not copied: the Google logins of the tags (secrets.json, accounts/). Make those again on a PC if needed.
 """
@@ -123,7 +127,9 @@ def _put(url, k, folder, name, data, mime):
 
 
 class Sent:
-    """What TagTrail has put in the Drive: {"n": folder/name, "b": bytes, "x": the day it went to the trash}."""
+    """What TagTrail has put in the Drive: {"n": folder/name, "b": bytes, "x": the day it went to the trash,
+    "id": only for a file sent with the Google login}. The script's files and the login's are in two folders,
+    neither can touch the other's, and both count."""
 
     def __init__(self, items, today):
         self.day = today.toordinal()
@@ -136,20 +142,28 @@ class Sent:
         return [i for i in self.items if not i.get("x") and i["n"].startswith(folder + "/")]
 
     def fits(self, size):
-        return self.used() + size <= LIMIT              # the old copy stays in the trash, so the new one is all extra
+        return self.used() + size <= LIMIT              # the old copy stays until the new one is safe, so the new one is all extra
 
     def add(self, name, size):
+        """A file sent through the script, which puts the one it replaces in the trash."""
         for i in self.items:
-            if i["n"] == name and not i.get("x"):
+            if i["n"] == name and not i.get("x") and not i.get("id"):
                 i["x"] = self.day
         self.items.append({"n": name, "b": size})
 
-    def tidy(self, before):
-        """The same rule as "tidy" in the script."""
+    def copies(self, before="9999", login=False):
+        """The database copies made before that day, oldest first: the script's, or the login's."""
+        out = []
         for i in self.live("database"):
             m = re.match(r"database/tagtrail-(\d{4}-\d{2}-\d{2})", i["n"])
-            if m and m[1] < before:
-                i["x"] = self.day
+            if m and m[1] < before and bool(i.get("id")) == login:
+                out.append((m[1], i))
+        return [i for _, i in sorted(out, key=lambda x: x[0])]
+
+    def tidy(self, before):
+        """The same rule as "tidy" in the script."""
+        for i in self.copies(before):
+            i["x"] = self.day
 
 
 def guess_sent(size, day_one, today):
@@ -168,15 +182,16 @@ def guess_sent(size, day_one, today):
     return out
 
 
-def needs(plan, full, month, fixed):
-    """Bytes in the Drive once this plan has run for a while: `full` one database copy, `month` one month's CSV."""
+def needs(plan, full, month, fixed, trash=TRASH_DAYS):
+    """Bytes in the Drive once this plan has run for a while: `full` one database copy, `month` one month's CSV,
+    `trash` how many days a removed file still counts (0 with the Google login, which removes for good)."""
     every, days, daily_csv = plan
-    copies = -(-days // every) + 1 + -(-TRASH_DAYS // every)
-    return fixed + full * copies + (month * 20 if daily_csv else month)
+    copies = -(-days // every) + 1 + max(1, -(-trash // every))
+    return fixed + full * copies + month * (1 if not daily_csv else 20 if trash else 2)
 
 
-def choose(full, month, fixed):
-    return next((p for p in PLANS if needs(p, full, month, fixed) <= LIMIT * ROOM), PLANS[-1])
+def choose(full, month, fixed, trash=TRASH_DAYS):
+    return next((p for p in PLANS if needs(p, full, month, fixed, trash) <= LIMIT * ROOM), PLANS[-1])
 
 
 def location_csv(c, month):
@@ -199,25 +214,38 @@ def backup(path, force=False):
     the full copy goes even if the plan has it on another day. Opens its own short sessions, so the database is
     never held while a slow upload runs."""
     import garage
+    import gdrive
     with db.session() as c:
         s, st, k = db.get_settings(c), db.get_status(c), key(c)
-        url = (s.get("gdrive_script") or "").strip()
+        script_url = (s.get("gdrive_script") or "").strip()
+        me = gdrive.Login(s) if gdrive.ready(s) else None
+        url = "login" if me else script_url
         done = json.loads(st.get("gdrive_done") or "{}")
         first = c.execute("SELECT MIN(ts) FROM points WHERE lat IS NOT NULL").fetchone()[0]
         files = [dict(r) for r in c.execute("SELECT id, name, stored, mime FROM garage_files")]
         log = garage.export_csv(c).encode("utf-8-sig")
     today = datetime.date.today()
-    who = hello(url, k)
+    who = {"account": me.account()} if me else hello(url, k)
+    trash = 0 if me else TRASH_DAYS
     with open(path, "rb") as f:
         full = gzip.compress(f.read(), 6)
     day_one = datetime.date.fromtimestamp(first) if first else today
     known, account = done.get("sent"), who.get("account", "")
-    if done.get("url") != url:                      # another address: everything goes again
+    if done.get("url") and "login" in (url, done["url"]) and done.get("account") == account and known is not None:
+        done["url"] = url                           # script <-> login in the same Drive: what is there stays there
+    elif done.get("url") != url:                    # another address: everything goes again
         if done.get("account", account) != account:
             known = []                              # another Drive too, an empty one
         elif known is None:
             known = guess_sent(len(full), day_one, today) if done.get("url") else []
         done = {"url": url, "months": [], "files": [], "last": done.get("last") if known else None}
+    if me:                                          # what is really there now, also after the owner tidied up by hand
+        done["root"] = me.open(done.get("root") or "")
+        there = me.files()
+        gone = {i["n"] for i in known or [] if i.get("id")} - {i["n"] for i in there}
+        known = [i for i in known or [] if not i.get("id")] + there
+        done["files"] = [n for n in done["files"] if not any(g.startswith(f"files/{n}-") for g in gone)]
+        done["months"] = [m for m in done["months"] if f"location/location-{m}.csv" not in gone]
     paths = {f["id"]: os.path.join(garage.FILES_DIR, f["stored"]) for f in files}
     if known is None:                               # connected before there was a list
         known = guess_sent(len(full), day_one, today)
@@ -233,7 +261,28 @@ def backup(path, force=False):
         with db.session() as c:
             db.set_status(c, gdrive_done=json.dumps(done), gdrive_used=round(have.used() / 2**20, 1))
 
+    def drop(items):
+        for i in items:
+            me.remove(i["id"])
+            have.items.remove(i)
+            remember()
+
+    def fits(size):
+        """With the login the oldest copies make room at once, never the newest."""
+        if me:
+            old = have.copies(login=True)[:-1]
+            while old and not have.fits(size):
+                drop([old.pop(0)])
+        return have.fits(size)
+
     def put(folder, name, data, mime):
+        if me:
+            label = f"{folder}/{name}"
+            before = [i for i in have.live(folder) if i["n"] == label and i.get("id")]
+            have.items.append({"n": label, "b": len(data), "id": me.put(folder, name, data, mime)})
+            remember()
+            drop(before)                            # the new copy is safe first
+            return len(data)
         sent = 0
         parts = [data[i:i + PART] for i in range(0, len(data), PART)] or [b""]
         for n, part in enumerate(parts):
@@ -245,25 +294,25 @@ def backup(path, force=False):
         return sent
 
     sent, late, left = 0, "", []
-    fixed = sum(i["b"] for i in have.live("location") + have.live("files")) + len(log) * (TRASH_DAYS + 1)
+    fixed = sum(i["b"] for i in have.live("location") + have.live("files")) + len(log) * (trash + 1)
     month = max([i["b"] for i in have.live("location")] or [0])
-    plan = choose(len(full), month, fixed)
+    plan = choose(len(full), month, fixed, trash)
     last = done.get("last")
     due = force or not last or (today - datetime.date.fromisoformat(last)).days >= plan[0]
-    if due and have.fits(len(full)):
+    if due and fits(len(full)):
         sent += put("database", os.path.basename(path) + ".gz", full, "application/gzip")
         done["last"] = last = today.isoformat()
     elif due:
         late = "The full copy of today was not sent: the backup's 500 MB in Drive is full. " + (
-            f"The one of {last} is still there. " if last else "") + "It goes by itself when older copies have left Drive's trash (30 days)."
-    if have.fits(len(log)):
+            f"The one of {last} is still there. " if last else "") + ("" if me else "It goes by itself when older copies have left Drive's trash (30 days).")
+    if fits(len(log)):
         sent += put("garage", "bike-log.csv", log, "text/csv")
     else:
         left.append("bike-log.csv")
 
     def room(size):
         """Things that stay for good may not take the place of the full copies."""
-        return have.fits(size) and needs(PLANS[-1], len(full), month, fixed + size) <= LIMIT
+        return needs(PLANS[-1], len(full), month, fixed + size, trash) <= LIMIT and fits(size)
 
     for f in files:                                 # the owner's papers before the readable extras
         p = paths[f["id"]]
@@ -301,8 +350,15 @@ def backup(path, force=False):
     if done.get("last"):                            # never the newest whole copy
         before = min((today - datetime.timedelta(days=plan[1])).isoformat(), done["last"])
         # the script in the owner's account can also spare the 1st of each month since "monthly": none are kept
-        _call(url, k, "tidy", before=before, monthly=today.isoformat())
-        have.tidy(before)
+        if me:
+            drop(have.copies(before, login=True))
+        if not me or (script_url and have.copies(before)):
+            try:
+                _call(script_url, k, "tidy", before=before, monthly=today.isoformat())
+                have.tidy(before)
+            except (ValueError, OSError):           # with the login the script is only needed for its own old copies
+                if not me:
+                    raise
     remember()
     full_note = " ".join(x for x in (late, f"The backup's 500 MB in Drive is full. Not sent: {', '.join(left[:5])}"
                                      f"{f' and {len(left) - 5} more' if len(left) > 5 else ''}. Keep a copy by hand." if left else "") if x)

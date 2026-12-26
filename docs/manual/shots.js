@@ -10,7 +10,7 @@ const tab = n => `closeAll(); switchTab(${JSON.stringify(n)})`;
 const joy = `closeAll(); switchTab("docs"); setTimeout(() => document.querySelector("[data-dv=joyride]").click(), 600)`;
 const gar = v => `closeAll(); S.gar = S.gar || {}; S.gar.view = "${v}"; switchTab("garage")`;
 const set = n => `closeAll(); openSettings(${JSON.stringify(n)})`;
-const noDrive = `Object.assign(S.gar.data.drive, {script: "", at: 0, account: ""}); gFiles(S.gar.data)`;   // as it is before Drive is connected
+const noDrive = `Object.assign(S.gar.data.drive, {login: false, client: false, script: "", at: 0, account: ""}); gFiles(S.gar.data)`;   // as it is before Drive is connected
 const bike = "S.devices[0]";
 const dev = n => `#tab-devices .devlist>li:nth-child(1) ${n}`;
 const secs = n => `.setlist section[data-name="${n}"]`;
@@ -41,8 +41,10 @@ const SHOTS = {
   log: {h: 1230, go: gar("log"), box: {1: "#gs-url", 2: "#gs-code", 3: "#gs-sync", 4: "#g-q", 5: "#g-year", 6: "#g-list [data-ge]", 7: "#g-add"}},
   service: {h: 1380, go: gar("service"), box: {1: "text:#gbody li|Engine oil", 2: "[data-gron='2']", 3: "#g-newrule", 4: "#g-check", 5: "#g-odo"}},
   files: {h: 980, go: gar("files"), then: noDrive, box: {1: "#g-up", 2: "#tab-garage [data-how=drive]", 3: "#gd-setup", 4: "#gd-dl .btn"}},
-  drive: {h: 760, go: gar("files"), then: `${noDrive}; driveSetup()`, box: {1: "#dr-copy", 2: "#dr-url", 3: "#dr-save", 4: "#dlg [data-how=drive]"}},
-  backup: {h: 720, go: gar("files"), then: `document.querySelector("#gd-dl").closest(".rcard").scrollIntoView()`, box: {1: "#tab-garage .okline", 2: "#g-rnow", 3: "#gd-dl .btn", 4: "#gd-setup"}},
+  drive: {h: 760, go: gar("files"), then: `${noDrive}; driveSetup()`, box: {1: "#dr-cid", 2: "#dr-sec", 3: "#dr-login", 4: "#dlg [data-how=drive]", 5: "#dr-script"}},
+  drivecode: {h: 620, go: gar("files"), then: `${noDrive}; driveSetup(); driveCode({user_code: "ABCD-EFGH", url: "https://www.google.com/device", wait: 600})`, box: {1: "#dr-code", 2: "#dr-ccopy", 3: "#dr-open", 4: "#dr-wait"}},
+  drivescript: {h: 760, go: gar("files"), then: `${noDrive}; void driveScript()`, box: {1: "#dr-copy", 2: "#dr-url", 3: "#dr-save", 4: "#dlg [data-how=drivescript]"}},
+  backup: {h: 720, go: gar("files"), then: `Object.assign(S.gar.data.drive, {login: true, client: true, at: Date.now() / 1000 - 28800, account: "you@gmail.com"}); gFiles(S.gar.data); setTimeout(() => document.querySelector("#gd-dl").closest(".rcard").scrollIntoView(), 200)`, box: {1: "#tab-garage .okline", 2: "#g-rnow", 3: "#gd-dl .btn", 4: "#gd-setup"}},
   documents: {h: 900, go: tab("docs"), box: {1: "#tab-docs [data-dv]*", 2: "#tab-docs [data-dq='']", 3: "#d-pdf", 4: "#tab-docs .dcard [data-dupd]", 5: "#tab-docs .dedit"}},
   joycards: {h: 620, go: joy, box: {1: "#tab-docs [data-dv=joyride]", 2: "#jc-new", 3: "text:#dlist .mt span|done on it", 4: "#dlist [data-dupd]", 5: "#dlist .dedit"}},
   alerts: {h: 760, go: `${tab("alerts")}; S.alertOpen = S.alerts.find(a => a.event === "watch").id; renderAlerts()`, box: {1: ".akinds", 2: "#tab-alerts [data-map]", 3: "#tab-alerts [data-pin]", 4: "#tab-alerts [data-mutekind]", 5: "#tab-alerts [data-del]", 6: row("#tab-alerts li span,#tab-alerts li small", "Sent to phone")}},
