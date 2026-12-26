@@ -64,7 +64,7 @@ GPS trackers are read through a [Traccar](https://www.traccar.org/) server - the
 - **Documents** (Monitor > Bike papers, or Me > Documents), in two parts, **Papers** and **JoyRide cards** (each card with the services done on it, counted from the log): tax token, registration, driving licence and any other document you add (type your own kind, e.g. NID or purchase receipt). Attach photos / PDFs, **open with one tap** (pictures in a full-screen viewer, PDFs in the phone's own viewer in the Android app 1.7+) and **download** one file or all. Optional number and expiry date - reminder 30, 7 and 1 days before expiry and on the day.
 - **Files**: receipts, warranty cards and photos kept on the board, loose or attached to an entry. The files of a document are in Documents.
 - **Riding score** 0-100 per trip and per day (hard braking, fast starts, speeding, night riding), in Reports and the Garage.
-- **Google Drive backup** of the database and files every day (rclone).
+- **Google Drive backup** of everything, every day (Garage > Files): the last 30 days in at most 500 MB, the oldest copies go first; papers and past months' locations stay. **Download a copy** by hand is in the same place.
 
 **Calendar**
 - Km ridden on every day of the month, with week totals and the month's km, riding days and engine time. Tap a day for its rides (and play the day or one ride); press and hold, or "Select days", to pick several days and **play them one after another** on the map, nights and parking skipped. On the Monitor (Calendar button) and in Playback.
@@ -77,7 +77,7 @@ GPS trackers are read through a [Traccar](https://www.traccar.org/) server - the
 **Runs by itself**
 - **Adaptive polling**: moving or watched tags are checked often, parked ones every few minutes, which keeps the Google login safe. **Check now** on demand.
 - **Tells you when TagTrail itself has a problem**: Google stops answering for every tag (expired login, no internet), or the board was off ("offline for 2 h, probably a power cut").
-- **Daily backup** of the database on the board (last 7 kept, downloadable from Settings).
+- **Safety copies** of the database on the board (last 7 days, in `backups/`), made for the Google Drive backup.
 - **System page** that checks collector, Google login, phone alerts, every tag, storage and auto-update, and says how to fix each problem; one-click collector restart.
 - Full-screen map, floating tag chips, app-style navigation, swipeable sheet on phones, dark mode, optional password.
 - One tap hides the panel for a full-screen map, on phone and PC; one tap brings it back. 12-hour or 24-hour clock.

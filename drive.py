@@ -6,8 +6,8 @@ that should hold the backup, and gives TagTrail its web app address. The script 
 only into the folder "TagTrail backup", and accepts nothing without the key inside it. TagTrail never gets
 a Google password or any other access to the Drive.
 
-  database/   the whole database, packed: every location, alert, place, setting and the garage (14 days,
-              and the first of each month for a year, while that fits)
+  database/   the whole database, packed: every location, alert, place, setting and the garage (the last
+              30 days, while that fits)
   location/   one readable CSV per month
   garage/     the bike log as CSV
   files/      receipts, papers and photos
@@ -15,7 +15,7 @@ a Google password or any other access to the Drive.
 Never more than 500 MB (LIMIT), with what TagTrail itself put in the Drive's trash: Google counts the trash for
 30 days. TagTrail keeps its own list of what it sent (status gdrive_done, "sent"), so the owner's script needs no
 change. When it gets tight PLANS says what gives way, in this order: the unfinished month's CSV (it is in the
-database anyway), the monthly database copies, the older daily ones, then a full copy every 2, 3 or 7 days.
+database anyway), the oldest database copies, then a full copy every 2, 3 or 7 days.
 The newest whole database copy, the finished months and the owner's files are never removed; what does not fit
 any more is not sent, and the page says so.
 
@@ -38,9 +38,9 @@ PART = 15 * 2**20            # one upload; Apps Script takes 50 MB of text, and 
 LIMIT = 500 * 2**20             # the most the backup may take in the Drive, trash included
 ROOM = 0.93                  # a plan has to fit in this much of it: databases grow
 TRASH_DAYS = 31              # Google empties the trash after 30 days
-# (a full copy every .. days, kept for .. days, the 1st of the month for .. months, the unfinished month's CSV daily)
-PLANS = [(1, 14, 12, True), (1, 14, 12, False), (1, 14, 6, False), (1, 14, 3, False), (1, 14, 0, False),
-         (1, 7, 0, False), (1, 3, 0, False), (2, 4, 0, False), (3, 6, 0, False), (7, 14, 0, False)]
+# (a full copy every .. days, kept for .. days, the unfinished month's CSV daily)
+PLANS = [(1, 30, True), (1, 30, False), (1, 25, False), (1, 20, False), (1, 15, False), (1, 10, False),
+         (1, 7, False), (1, 3, False), (2, 4, False), (3, 6, False), (7, 14, False)]
 
 
 def key(c):
@@ -144,11 +144,11 @@ class Sent:
                 i["x"] = self.day
         self.items.append({"n": name, "b": size})
 
-    def tidy(self, before, monthly):
+    def tidy(self, before):
         """The same rule as "tidy" in the script."""
         for i in self.live("database"):
-            m = re.match(r"database/tagtrail-(\d{4}-\d{2}-(\d{2}))", i["n"])
-            if m and m[1] < before and not (m[2] == "01" and m[1] >= monthly):
+            m = re.match(r"database/tagtrail-(\d{4}-\d{2}-\d{2})", i["n"])
+            if m and m[1] < before:
                 i["x"] = self.day
 
 
@@ -170,8 +170,8 @@ def guess_sent(size, day_one, today):
 
 def needs(plan, full, month, fixed):
     """Bytes in the Drive once this plan has run for a while: `full` one database copy, `month` one month's CSV."""
-    every, days, monthly, daily_csv = plan
-    copies = -(-days // every) + 1 + -(-TRASH_DAYS // every) + (monthly + 1 if monthly else 0)
+    every, days, daily_csv = plan
+    copies = -(-days // every) + 1 + -(-TRASH_DAYS // every)
     return fixed + full * copies + (month * 20 if daily_csv else month)
 
 
@@ -285,7 +285,7 @@ def backup(path, force=False):
     for m in months:
         # last month once more on the first days of the new one: late tag reports still come in
         final = m < (today - datetime.timedelta(days=5)).strftime("%Y-%m")
-        if m in done["months"] or not (final or plan[3]):
+        if m in done["months"] or not (final or plan[2]):
             continue
         with db.session() as c:
             data = location_csv(c, m).encode("utf-8-sig")
@@ -300,10 +300,10 @@ def backup(path, force=False):
             remember()
     if done.get("last"):                            # never the newest whole copy
         before = min((today - datetime.timedelta(days=plan[1])).isoformat(), done["last"])
-        monthly = (today - datetime.timedelta(days=plan[2] * 31 - 2 if plan[2] else 0)).isoformat()
-        _call(url, k, "tidy", before=before, monthly=monthly)
-        have.tidy(before, monthly)
+        # the script in the owner's account can also spare the 1st of each month since "monthly": none are kept
+        _call(url, k, "tidy", before=before, monthly=today.isoformat())
+        have.tidy(before)
     remember()
     full_note = " ".join(x for x in (late, f"The backup's 500 MB in Drive is full. Not sent: {', '.join(left[:5])}"
                                      f"{f' and {len(left) - 5} more' if len(left) > 5 else ''}. Keep a copy by hand." if left else "") if x)
-    return {"ok": True, "account": account, "mb": round(sent / 2**20, 1), "full": full_note, "every": plan[0]}
+    return {"ok": True, "account": account, "mb": round(sent / 2**20, 1), "full": full_note, "every": plan[0], "days": plan[1]}

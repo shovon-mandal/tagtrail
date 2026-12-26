@@ -186,7 +186,9 @@ def main():
                                                       "model": "Sample 125, black", "owner": "Sample Owner", "phone": "01700-000000"})})
         for t, dev, ev, msg in ((3600 * 3, BIKE, "ignition", "My bike: engine started at Home"), (3600 * 26, BIKE, "watch", "My bike moved while parked near Office")):
             c.execute("INSERT INTO alerts(device_id, event, ts, message, seen, pushed, lat, lon) VALUES (?,?,?,?,1,1,22.8178,89.5512)", (dev, ev, NOW - t, msg))
-        db.set_status(c, last_run=NOW, alive=NOW, last_new=2, last_error="", mode="", gps_last_run=NOW, gps_devices=1, started=NOW - 86400 * 6, backup_at=NOW - 3600 * 8, conn_checked=NOW)
+        db.set_status(c, last_run=NOW, alive=NOW, last_new=2, last_error="", mode="", gps_last_run=NOW, gps_devices=1, started=NOW - 86400 * 6, backup_at=NOW - 3600 * 8, conn_checked=NOW,
+                      gdrive_at=NOW - 3600 * 8, gdrive_account="you@gmail.com", gdrive_mb="3.2", gdrive_used="96", gdrive_days=30, gdrive_every=1)
+        db.set_settings(c, {"gdrive_script": "https://script.google.com/macros/s/SAMPLE/exec"})
     routing._osrm = sample_road
     while roads.work() <= 20:                                           # the roads of the stretches without network, day by day
         pass

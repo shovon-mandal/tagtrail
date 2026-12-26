@@ -4775,12 +4775,6 @@ function renderSettings(){
       <select data-s="route_profile">${[["bike", "Bicycle"], ["car", "Car / motorbike"], ["foot", "Walking"]].map(([v, l]) => `<option value="${v}" ${(s.route_profile || "bike") === v ? "selected" : ""}>${l}</option>`).join("")}</select></div>
   </section>
 
-  <section class="card"><h3>Backup</h3>
-    <p class="note">The board makes a copy of the database every day and keeps the last 7. Copies live on the same SD card, so download one to your PC now and then.</p>
-    <div id="s-backups"></div>
-    <div class="field"><div class="lbl"><b>Download everything now</b><span>All history, places and settings in one file.</span></div><a class="btn small" href="/api/backup" download>Download</a></div>
-  </section>
-
   <section class="card"><h3>Advanced</h3>
     <div class="field wide"><div class="lbl"><b>Notification URL</b><span>Set by itself. Change it only for a webhook of your own.</span></div><input type="url" data-s="notify_url" value="${esc(s.notify_url)}" placeholder="https://ntfy.sh/..."></div>
     <div class="field wide"><div class="lbl"><b>Password hint</b><span>Anyone can see it on the login page. Never the password itself.</span></div><input type="text" data-s="password_hint" value="${esc(s.password_hint || "")}" placeholder="for example Q9" autocomplete="off"></div>
@@ -4868,7 +4862,6 @@ function renderSettings(){
     S.devices = await api(`/api/devices/${encodeURIComponent(inp.dataset.ng)}`, {method:"PATCH", body:{night_guard: inp.checked}});
     toast(inp.checked ? "Night guard on" : "Night guard off"); renderSettings();
   });
-  loadBackups();
   pane.querySelectorAll("[data-myphone]").forEach(r => r.onchange = async () => {
     S.settings = await api("/api/settings", {method:"POST", body:{my_phone: r.dataset.myphone}});
     toast("Saved"); renderHero(); renderTrail(); drawTrails();
@@ -4925,16 +4918,6 @@ function renderSettings(){
     if (f === "hidden" && v) { S.visible.delete(id); if (S.selected === id) S.selected = S.devices.find(d => !d.hidden)?.id || null; if (S.selected) S.visible.add(S.selected); }
     toast(f === "hidden" ? (v ? "Hidden from the map. Still tracked." : "Shown on the map again") : "Saved"); renderTags(); loadTracks(false);
   });
-}
-
-async function loadBackups(){
-  const box = $("#s-backups"); if (!box) return;
-  let list = [];
-  try { list = await api("/api/backups"); } catch(e) {}
-  box.innerHTML = (list.length ? list.map(b => `<div class="field"><div class="lbl"><b>${dayname(b.ts)}</b><span>${b.size_mb} MB, made ${hm(b.ts)}</span></div><a class="btn small" href="/api/backups/${encodeURIComponent(b.name)}" download>Download</a></div>`).join("")
-    : `<div class="field"><div class="lbl"><b>No copies yet</b><span>The first one is made within a minute after tracking starts.</span></div></div>`)
-    + `<div class="field"><div class="lbl"><b>Make a copy now</b></div><button class="btn small" id="s-backup-now">Back up now</button></div>`;
-  $("#s-backup-now").onclick = async () => { await api("/api/backups", {method:"POST"}); toast("Backup made"); loadBackups(); };
 }
 
 /* ---------- archive: hide a tag you are not using, with everything about it ---------- */
@@ -5060,11 +5043,11 @@ function healthChecks(){
   }
   // backups
   if (h.mode !== "demo") {
-    if (h.backup.drive_full) out.push({level:"warn", title:"Google Drive backup", detail: esc(h.backup.drive_full), fix: "Garage, Files: see how much of the 500 MB is used."});
-    const old = !h.backup.at || now - h.backup.at > 2 * 86400;
-    out.push({level: old ? "warn" : "ok", title:"Daily backup",
-      detail: h.backup.at ? `Last copy ${ago(h.backup.at)}, ${h.backup.count} kept on the board.` : "No copy yet.",
-      fix: old ? "Settings, Backup: press Back up now. If it fails, check free storage." : null});
+    const B = h.backup, old = !B.drive_at || now - B.drive_at > 2 * 86400;
+    if (B.drive) out.push({level: old || B.drive_error || B.drive_full ? "warn" : "ok", title:"Google Drive backup",
+      detail: (B.drive_at ? `Last copy ${ago(B.drive_at)}.` : "No copy yet.") + (B.drive_error ? ` ${esc(B.drive_error)}` : "") + (B.drive_full ? ` ${esc(B.drive_full)}` : ""),
+      fix: old || B.drive_error ? "Garage, Files: press Back up now and see what it says." : B.drive_full ? "Garage, Files: see how much of the 500 MB is used." : null});
+    else out.push({level:"warn", title:"Google Drive backup", detail:"Not connected. If the board's SD card dies, everything is lost.", fix:"Garage, Files: Connect Google Drive."});
   }
   // storage
   const low = h.disk.free_mb < 300;
@@ -5562,7 +5545,7 @@ function renderMe(){
     <div class="megroup"><h4>System</h4><ul>
       ${row("me-help", "info", "#1d64f2", "Help and how to", "New tag, GPS tracker, Google account, Drive, manual")}
       ${row("me-system", "pulse", bad ? "#e5484d" : "#16a34a", "System health", lvl ? (lvl === "ok" ? "Everything is working" : "Something needs a look") : "Board, trackers, storage")}
-      ${row("me-settings", "gear", "#475569", "Settings", "Alerts, devices, GPS server, theme, backup")}
+      ${row("me-settings", "gear", "#475569", "Settings", "Alerts, devices, GPS server, theme")}
     </ul></div>`;
   const go = (id, fn) => { const el = $("#" + id); if (el) el.onclick = fn; };
   go("me-places", () => switchTab("places"));
@@ -7073,12 +7056,14 @@ async function gFiles(G){
       <div class="row"><a class="btn small" href="/api/garage/files/${f.id}?download=1">${gi("download")}</a><button class="btn small" data-fren="${f.id}">Rename</button><button class="btn small danger" data-fdel2="${f.id}">${ui("trash")}</button></div></div>`).join("")}</div>`
       : `<div class="empty">No files yet.</div>`}</div>
     <div class="rcard"><div class="row" style="justify-content:space-between"><h3 class="gh" style="margin:0">${gi("cloud")} Google Drive backup</h3>${howBtn("drive")}</div>
-      <p class="gsmall">Every day all locations, the garage, documents and settings are copied to the folder "TagTrail backup" in your Google Drive, so nothing is lost if the board's SD card dies. It never takes more than 500 MB: when that gets tight, the oldest database copies go first.</p>
-      ${D.script || D.remote ? `<div class="okline"><div>${D.at ? `Last copy ${ago(D.at)}${D.mb ? `, ${D.mb} MB` : ""}` : "Connected. No copy yet"}${D.account ? `<br><small>${esc(D.account)}</small>` : ""}${D.script && D.used ? `<br><small>About ${Math.ceil(D.used)} MB of 500 MB used, Drive's trash included</small>` : ""}${D.script && D.every > 1 ? `<br><small>A full copy every ${D.every} days, to stay within 500 MB</small>` : ""}</div></div>` : ""}
+      <p class="gsmall">Every day all locations, the garage, documents and settings are copied to the folder "TagTrail backup" in your Google Drive, so nothing is lost if the board's SD card dies. The last 30 days are kept, in at most 500 MB: when that gets tight, the oldest copies go first. Your papers and past months' locations are never removed.</p>
+      ${D.script || D.remote ? "" : `<p class="gsmall">Not connected yet. Until then the only copies are the last 7 days on the board's own SD card.</p>`}
+      ${D.script || D.remote ? `<div class="okline"><div>${D.at ? `Last copy ${ago(D.at)}${D.mb ? `, ${D.mb} MB` : ""}` : "Connected. No copy yet"}${D.account ? `<br><small>${esc(D.account)}</small>` : ""}${D.script && D.used ? `<br><small>About ${Math.ceil(D.used)} MB of 500 MB used, Drive's trash included</small>` : ""}${D.script && D.days < 30 ? `<br><small>Copies of the last ${D.days} days fit in 500 MB now</small>` : ""}${D.script && D.every > 1 ? `<br><small>A full copy every ${D.every} days, to stay within 500 MB</small>` : ""}</div></div>` : ""}
       ${D.script && D.full ? `<div class="problem">${esc(D.full)}</div>` : ""}
       ${D.error ? `<div class="problem">${esc(D.error)}</div>` : ""}
       <div class="row" style="flex-wrap:wrap;margin-top:8px"><button class="btn small ${D.script ? "" : "primary"}" id="gd-setup">${D.script ? "Change" : "Connect Google Drive"}</button>
-        ${D.script || D.remote ? `<button class="btn small primary" id="g-rnow">Back up now</button>` : ""}</div></div>`;
+        ${D.script || D.remote ? `<button class="btn small primary" id="g-rnow">Back up now</button>` : ""}</div>
+      <div class="field" id="gd-dl" style="margin-top:8px"><div class="lbl"><b>Download a copy</b><span>All history, places and settings in one file, to keep by hand. Pictures and PDFs are not in it.</span></div><a class="btn small" href="/api/backup" download>Download</a></div></div>`;
   $("#g-up").onclick = () => pickFiles({});
   box.querySelectorAll("[data-fdel2]").forEach(b => b.onclick = async () => { if (!(await ask("Delete this file from the board?"))) return;
     S.gar.files = await api(`/api/garage/files/${b.dataset.fdel2}`, {method: "DELETE"}); gRefresh(); });
@@ -7533,8 +7518,6 @@ const SETROWS = {   // in this order: [icon, colour, what is inside, more words 
     "interval seconds am pm 24 hour time format delete old"],
   "Stops and path": ["route", "#64748b", "What counts as a stop, path cleaning",
     "road route trail speed"],
-  "Backup": ["share", "#16a34a", "Daily copies, download everything",
-    "export save copy database restore"],
   "Advanced": ["gear", "#64748b", "Password hint, addresses, app version",
     "update version key webhook url classic"],
 };
@@ -7614,7 +7597,7 @@ function findItems(){
     const n = c.dataset.name, [ic, col, sub, words] = SETROWS[n] || ["gear", "#475569", "", ""];
     add({t: n, s: sub, w: "Settings", k: words, ic, c: col, set: 1, go: () => openSettings(n)});
     for (const f of c.querySelectorAll(".setb .field")) {
-      const t = label(f), s = note(f); if (!t || f.closest("#s-backups")) continue;
+      const t = label(f), s = note(f); if (!t) continue;
       add({t, s, w: "Settings > " + n, up: n, ic, c: col, set: 1, go: () => { openSettings(n);
         showHit(() => [...document.querySelectorAll(`.setlist section[data-name="${n}"] .setb .field`)].find(x => label(x) === t && note(x) === s), 400); }});
     }
@@ -7650,7 +7633,8 @@ function findItems(){
   if (gps) add({t: "Correct a day's km", s: "Type the right km with edit, next to Distance", w: "Reports", k: "distance wrong edit meter odometer kilometre", ic: "chart", c: "#0891b2", go: () => switchTab("reports")});
   add({t: "Service reminders", s: "After how many km or days to remind you", w: "Garage > Service", k: "engine oil mobil servicing maintenance", ic: "gear", c: "#e08a00", go: garage("service")});
   add({t: "Google Sheet sync", s: "Costs from your Google Form sheet", w: "Garage > Log", k: "excel import url", ic: "list", c: "#16a34a", go: garage("log")});
-  add({t: "Google Drive backup", s: "Everything copied to your Drive every day", w: "Garage > Files", k: "cloud save connect", ic: "share", c: "#16a34a", go: garage("files")});
+  add({t: "Google Drive backup", s: "Everything copied to your Drive every day", w: "Garage > Files", k: "cloud save connect copy database restore", ic: "share", c: "#16a34a", go: garage("files")});
+  add({t: "Download a backup", s: "All history, places and settings in one file", w: "Garage > Files", k: "export save copy database by hand", ic: "share", c: "#16a34a", go: garage("files", () => showHit(() => $("#gd-dl"))) });
   // the how-tos
   for (const [k, g] of Object.entries(GUIDES)) add({t: g.t, s: g.s, w: "Help and how to", k: "how guide", ic: g.ic, c: g.c, go: () => openGuide(k)});
   return out;
