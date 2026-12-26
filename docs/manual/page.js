@@ -101,6 +101,7 @@ function buildGuide(guide, shots, lang, stamp) {
   let held = [];
   const add = node => { put([...held, node]); held = []; };
   const lines = [];
+  const beforeCode = b => (guide.body[guide.body.indexOf(b) + 1] || {}).k === "code";   // a command stays with the line that introduces it
   for (const b of guide.body) {
     if (b.k === "ch") {
       chapterNo++;
@@ -111,14 +112,16 @@ function buildGuide(guide, shots, lang, stamp) {
     } else if (b.k === "h") {
       const n = el(`<h2>${rich(b.t)}</h2>`);
       n.id = b.id; held.push(n); lines.push([b.id, t(b.t), ""]);
-    } else if (b.k === "p") { const n = el(`<p>${rich(b.t)}</p>`); if (held.length) held.push(n); else add(n); }
+    } else if (b.k === "p") { const n = el(`<p>${rich(b.t)}</p>`); if (held.length || beforeCode(b)) held.push(n); else add(n); }
     else if (b.k === "note" || b.k === "warn" || b.k === "ex") add(box(b));
     else if (b.k === "code") add(el(`<pre>${esc(t(b.t))}</pre>`));
     else if (b.k === "bullets") add(el(`<ul>${b.list.map(x => `<li>${rich(x)}</li>`).join("")}</ul>`));
     else if (b.k === "steps") {
       const list = b.list.map(([a, x], i) => el(`<div class="step"><span class="n">${b.from + i}</span><div><b>${rich(a)}</b>${t(x) ? `<br>${rich(x)}` : ""}</div></div>`));
       if (held.length && list.length > 1) held.push(list.shift());   // never a heading with one step alone under it
+      const last = beforeCode(b) && list.pop();
       list.forEach(add);
+      if (last) held.push(last);
     }
     else if (b.k === "pic") {
       // the lines and the box that follow belong to the picture: better a smaller picture than one line alone on a page
