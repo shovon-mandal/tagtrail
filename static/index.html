@@ -2745,8 +2745,9 @@ function appAlertsField(){
   else if (on === "on" && state === "Connected" && A.ntfyInstalled()) h += `<div class="field"><div class="lbl"><b>You can remove the ntfy app</b><span>TagTrail now gets every alert itself. While ntfy is still installed, alerts can come twice.</span></div><button class="btn small" id="s-rmntfy">Uninstall ntfy</button></div>`;
   if (on === "on" && A.setAlertFlags) {
     const row = (id, lbl, sub, val) => `<div class="field"><div class="lbl"><b>${lbl}</b><span>${sub}</span></div><input type="checkbox" class="tgl" id="${id}" ${val ? "checked" : ""}></div>`;
-    h += row("s-apop", "Pop up on screen", "Theft alerts show over whatever is on the screen.", popup)
+    h += row("s-apop", "Pop up on screen", "Every alert drops down over whatever is on the screen. Reports stay quiet.", popup)
        + row("s-avib", "Vibration", "Buzz the phone.", vibe);
+    if (popup && A.openNotificationSettings) h += `<div class="field"><div class="lbl"><b>${A.popupBlocked() ? "Android is blocking the pop-ups" : "No pop-up showing?"}</b><span>In the phone's own settings, allow notifications for TagTrail and switch on "Banners", "Floating" or "Pop on screen".</span></div><button class="btn small" id="s-popset">Open</button></div>`;
     if (A.openAlertSettings) h += `<div class="field"><div class="lbl"><b>Theft tone</b><span>Pick another tone in Android's settings.</span></div><button class="btn small" id="s-achan">Open</button></div>`;
   }
   return h;
@@ -4816,6 +4817,7 @@ function renderSettings(){
   { const rm = $("#s-rmntfy"); if (rm) rm.onclick = () => window.TagTrailApp.openNtfyInfo(); }
   const applyFlags = () => window.TagTrailApp.setAlertFlags($("#s-apop").checked, theftSound(), $("#s-avib").checked);
   ["s-apop", "s-avib"].forEach(id => { const e = $("#" + id); if (e) e.onchange = applyFlags; });
+  { const ps = $("#s-popset"); if (ps) ps.onclick = () => window.TagTrailApp.openNotificationSettings(); }
   { const ac = $("#s-achan"); if (ac) ac.onclick = () => window.TagTrailApp.openAlertSettings(); }
   if (test) test.onclick = async () => {
     try {
