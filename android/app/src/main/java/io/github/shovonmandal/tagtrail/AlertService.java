@@ -62,8 +62,8 @@ public class AlertService extends Service {
     static final String K_SOURCES = "alerts_sources"; // JSON list of {server, topic, token}: board first, then backup
     static final String K_CHECKED = "alerts_checked"; // when the board was last asked for that list
     static final String K_STATE = "alerts_state";     // what the Settings page shows
-    // Three independent switches (default on). Pop-up = theft/urgent alerts show on top of the
-    // screen (heads-up); Sound and Vibrate are separate, so "pop up but no sound, no vibration"
+    // Three independent switches (default on). Pop-up = every alert that reaches the phone shows on
+    // top of the screen (heads-up), late ones excepted; Sound and Vibrate are separate, so "pop up but no sound, no vibration"
     // is possible. Android fixes a channel's sound/importance at creation, so the chosen
     // combination is baked into the channel id and a change makes fresh channels.
     static final String K_POPUP = "alerts_popup";
@@ -77,7 +77,7 @@ public class AlertService extends Service {
         return !ctx.getSharedPreferences(PREFS, MODE_PRIVATE).getString(k, k.equals(K_SOUND) ? "0" : "1").equals("0");
     }
     static String key(Context ctx) {
-        return (flag(ctx, K_POPUP) ? "p1" : "p0") + (flag(ctx, K_SOUND) ? "s1" : "s0") + (flag(ctx, K_VIBE) ? "v1" : "v0");
+        return (flag(ctx, K_POPUP) ? "p1" : "p0") + (flag(ctx, K_SOUND) ? "s1" : "s0") + (flag(ctx, K_VIBE) ? "v1" : "v0") + "_2";     // _2: Android never lets an app raise an old channel to a pop-up
     }
     static String chTheft(Context ctx) { return "tt_theft_" + key(ctx); }
     static String chAlert(Context ctx) { return "tt_alerts_" + key(ctx); }
@@ -486,17 +486,18 @@ public class AlertService extends Service {
         theft.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
         nm.createNotificationChannel(theft);
 
-        NotificationChannel alert = new NotificationChannel(chAlert(ctx), "Alerts", NotificationManager.IMPORTANCE_DEFAULT);
+        NotificationChannel alert = new NotificationChannel(chAlert(ctx), "Alerts",
+                popup ? NotificationManager.IMPORTANCE_HIGH : NotificationManager.IMPORTANCE_DEFAULT);
         alert.setDescription("Engine, places, battery and other alerts");
         alert.enableVibration(vib);
         alert.setSound(snd ? sound : null, snd ? aa : null);
         nm.createNotificationChannel(alert);
 
-        // safety alerts the owner wants without a sound (tracker alarms, went silent, problems):
-        // shown and vibrating, never a tone
+        // the other alerts without a sound (fuel, service, papers, problems, the test):
+        // on top of the screen and vibrating, never a tone
         NotificationChannel quiet = new NotificationChannel(chQuiet(ctx), "Safety alerts (vibrate, no sound)",
-                NotificationManager.IMPORTANCE_DEFAULT);
-        quiet.setDescription("Tracker alarms, tracker gone silent, TagTrail problems - vibration only");
+                popup ? NotificationManager.IMPORTANCE_HIGH : NotificationManager.IMPORTANCE_DEFAULT);
+        quiet.setDescription("Fuel, service, papers, TagTrail problems, the test - vibration only");
         quiet.setSound(null, null);
         quiet.enableVibration(vib);
         if (vib) quiet.setVibrationPattern(new long[]{0, 300, 150, 300});
@@ -524,6 +525,19 @@ public class AlertService extends Service {
             if ((id.startsWith("tt_theft_") || id.startsWith("tt_alerts_") || id.startsWith("tt_info_") || id.startsWith("tt_quiet_") || id.startsWith("tt_buzz_"))
                     && !id.endsWith(key(ctx))) nm.deleteNotificationChannel(id);
         }
+    }
+
+    /** Pop-ups are wanted, but Android's own settings hold them back (all notifications off, or a channel turned down). */
+    static boolean popupBlocked(Context ctx) {
+        if (Build.VERSION.SDK_INT < 26 || !flag(ctx, K_POPUP)) return false;
+        NotificationManager nm = ctx.getSystemService(NotificationManager.class);
+        if (!nm.areNotificationsEnabled()) return true;
+        createChannels(ctx);
+        for (String id : new String[]{chTheft(ctx), chBuzz(ctx), chQuiet(ctx), chAlert(ctx)}) {
+            NotificationChannel ch = nm.getNotificationChannel(id);
+            if (ch != null && ch.getImportance() < NotificationManager.IMPORTANCE_HIGH) return true;
+        }
+        return false;
     }
 
     private Notification.Builder builder(String channel) {
@@ -582,7 +596,7 @@ public class AlertService extends Service {
                 .setAutoCancel(true)
                 .setContentIntent(PendingIntent.getActivity(ctx, GUARD_ID, open, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
         if (Build.VERSION.SDK_INT < 26) {
-            b.setPriority(fine ? Notification.PRIORITY_LOW : Notification.PRIORITY_DEFAULT);
+            b.setPriority(fine ? Notification.PRIORITY_LOW : flag(ctx, K_POPUP) ? Notification.PRIORITY_HIGH : Notification.PRIORITY_DEFAULT);
             b.setDefaults(!fine && flag(ctx, K_VIBE) ? Notification.DEFAULT_VIBRATE : 0);
         }
         try {
@@ -626,9 +640,8 @@ public class AlertService extends Service {
                 .setContentIntent(openAlerts(id));
         if (Build.VERSION.SDK_INT < 26) {        // channels do this on newer Android
             boolean popup = flag(this, K_POPUP);
-            b.setPriority(hush ? Notification.PRIORITY_LOW : theft ? (popup ? Notification.PRIORITY_HIGH : Notification.PRIORITY_DEFAULT)
-                    : vibrateOnly ? Notification.PRIORITY_DEFAULT
-                    : prio <= 2 ? Notification.PRIORITY_LOW : Notification.PRIORITY_DEFAULT);
+            b.setPriority(hush || (!theft && !vibrateOnly && prio <= 2) ? Notification.PRIORITY_LOW
+                    : popup ? Notification.PRIORITY_HIGH : Notification.PRIORITY_DEFAULT);
             int d = 0;
             if (flag(this, K_SOUND) && !vibrateOnly && !hush) d |= Notification.DEFAULT_SOUND;
             if (flag(this, K_VIBE) && !hush) d |= Notification.DEFAULT_VIBRATE;

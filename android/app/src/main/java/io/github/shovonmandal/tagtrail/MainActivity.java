@@ -724,6 +724,23 @@ public class MainActivity extends Activity {
             AlertService.setFlags(MainActivity.this, popup, sound, vibrate);
         }
 
+        /** Does Android itself hold the pop-ups back? */
+        @JavascriptInterface
+        public boolean popupBlocked() {
+            return AlertService.popupBlocked(MainActivity.this);
+        }
+
+        /** Android's notification page of this app: some phones have their own switch for pop-ups there. */
+        @JavascriptInterface
+        public void openNotificationSettings() {
+            if (Build.VERSION.SDK_INT < 26) {
+                runOnUiThread(() -> showAppSettings());
+                return;
+            }
+            startActivity(new Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                    .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, getPackageName()));
+        }
+
         /** Open Android's own settings for the theft channel, to fine-tune sound per type. */
         @JavascriptInterface
         public void openAlertSettings() {

@@ -115,7 +115,7 @@ function find(sel) {
     const page = await ctx.newPage();
     page.on("pageerror", e => console.log("page error:", e.message));
     await page.addInitScript(() => { window.closeAll = () => document.querySelectorAll("dialog[open]").forEach(d => d.close()); });
-    if (app) await page.addInitScript(() => { window.TagTrailApp = {appAlerts: () => "on|Connected|101", refreshAppAlerts() {}, ntfyInstalled: () => false, setAlertFlags() {}, setAppAlerts() {}, version: () => "", setDark() {}, online() {},
+    if (app) await page.addInitScript(() => { window.TagTrailApp = {appAlerts: () => "on|Connected|101", refreshAppAlerts() {}, ntfyInstalled: () => false, setAlertFlags() {}, popupBlocked: () => false, openNotificationSettings() {}, setAppAlerts() {}, version: () => "", setDark() {}, online() {},
       guardState: () => JSON.stringify({notifications: true, battery: true, location: true, always: false, watch: true, seen: Date.now() / 1000 - 300, bad: 0})}; });
     await page.route(u => u.origin !== new URL(BASE).origin, r => {          // no request leaves this computer
       const u = r.request().url(); let m = u.match(/x=(\d+)&y=(\d+)&z=(\d+)/), n = m && [m[1], m[2], m[3]];
