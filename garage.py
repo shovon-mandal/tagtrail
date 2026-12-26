@@ -1837,8 +1837,9 @@ def drive_backup(c, backup_path=None, force=False):
     try:
         if web:
             import drive
-            r = drive.backup(backup_path or features.daily_backup(c, force=True))
-            db.set_status(c, gdrive_date=today, gdrive_at=int(time.time()), gdrive_error="", gdrive_account=r["account"], gdrive_mb=r["mb"])
+            r = drive.backup(backup_path or features.daily_backup(c, force=True), force=force)
+            db.set_status(c, gdrive_date=today, gdrive_at=int(time.time()), gdrive_error="", gdrive_account=r["account"], gdrive_mb=r["mb"],
+                          gdrive_full=r["full"], gdrive_every=r["every"])
             return r
         if backup_path:
             subprocess.run(["rclone", "copy", backup_path, remote.rstrip("/") + "/database", "--max-age", "48h"],

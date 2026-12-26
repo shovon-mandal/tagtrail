@@ -1268,7 +1268,8 @@ def api_health():
                 "devices": int(st.get("gps_devices") or 0),
                 "interval": db_settings.get("traccar_poll_seconds", "30")},
         "board": _board(),
-        "backup": {"at": int(st.get("backup_at") or 0), "count": len(__import__("features").list_backups())},
+        "backup": {"at": int(st.get("backup_at") or 0), "count": len(__import__("features").list_backups()),
+                   "drive_full": st.get("gdrive_full", "") if db_settings.get("gdrive_script") else ""},
         "started": int(st.get("started") or 0),
     })
 
@@ -1358,7 +1359,8 @@ def api_garage():
                                   "last": json.loads(st.get("gsheet_last") or "{}")},
                         "drive": {"remote": db.get_settings(c).get("gdrive_remote", ""), "script": db.get_settings(c).get("gdrive_script", ""),
                                   "account": st.get("gdrive_account", ""), "mb": st.get("gdrive_mb", ""), "at": int(st.get("gdrive_at") or 0),
-                                  "error": st.get("gdrive_error", ""), "rclone": bool(__import__("shutil").which("rclone"))}})
+                                  "error": st.get("gdrive_error", ""), "full": st.get("gdrive_full", ""),
+                                  "used": st.get("gdrive_used", ""), "every": int(st.get("gdrive_every") or 1), "rclone": bool(__import__("shutil").which("rclone"))}})
 
 
 @app.get("/api/garage/log")
@@ -1697,7 +1699,7 @@ def api_garage_drive_state():
     with db.session() as c:
         st = db.get_status(c)
     return jsonify({"busy": time.time() - float(st.get("gdrive_busy") or 0) < 3600, "at": int(st.get("gdrive_at") or 0),
-                    "error": st.get("gdrive_error", ""), "mb": st.get("gdrive_mb", "")})
+                    "error": st.get("gdrive_error", ""), "full": st.get("gdrive_full", ""), "mb": st.get("gdrive_mb", "")})
 
 
 # ---------------------------------------------------------------- theft mode
