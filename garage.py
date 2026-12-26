@@ -19,6 +19,7 @@ import json
 import os
 import re
 import shutil
+import statistics
 import subprocess
 import sys
 import time
@@ -108,11 +109,13 @@ CREATE TABLE IF NOT EXISTS garage_rules (
     last_date TEXT, last_odo REAL       -- set by hand when it was done outside the log
 );
 CREATE TABLE IF NOT EXISTS garage_reserve (      -- the owner's reserve button: on = went on reserve, off = not on it
-    id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, odo REAL, is_on INTEGER NOT NULL
+    id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, odo REAL, is_on INTEGER NOT NULL,
+    typed INTEGER                                -- 0 = odo is the GPS estimate of that moment, 1 = typed by the owner
 );
 CREATE TABLE IF NOT EXISTS garage_km (           -- GPS km per finished day
     day TEXT PRIMARY KEY, km REAL NOT NULL,
-    v INTEGER NOT NULL DEFAULT 0                 -- measured by this track.VERSION; anything else: measure it again
+    v INTEGER NOT NULL DEFAULT 0                 -- measured by this track.VERSION; minus: by an older one, and its
+                                                 -- positions are gone; anything else: measure it again
 );
 """
 
@@ -133,6 +136,8 @@ def init(c):
         c.execute("ALTER TABLE garage_log ADD COLUMN meter INTEGER")
     if "day_part" not in cols:        # how much of that day's GPS km (0-1) was ridden before it was written
         c.execute("ALTER TABLE garage_log ADD COLUMN day_part REAL")
+    if "typed" not in [r[1] for r in c.execute("PRAGMA table_info(garage_reserve)")]:
+        c.execute("ALTER TABLE garage_reserve ADD COLUMN typed INTEGER")
     if "v" not in [r[1] for r in c.execute("PRAGMA table_info(garage_km)")]:
         c.execute("ALTER TABLE garage_km ADD COLUMN v INTEGER NOT NULL DEFAULT 0")
     if "details" not in [r[1] for r in c.execute("PRAGMA table_info(garage_docs)")]:
@@ -314,6 +319,10 @@ def _clean_entry(b, old=None):
             if v is not None and v < 0:
                 raise ValueError(f"{k} cannot be negative")
             e[k] = v
+    if "meter" in b:                       # the page says whether the odometer was typed or is the GPS estimate
+        e["meter"] = None if b["meter"] is None or not e.get("odo") else 1 if b["meter"] else 0
+    elif old and e.get("odo") != old.get("odo"):
+        e["meter"] = None
     for k in ("note", "link"):
         if k in b:
             e[k] = str(b.get(k) or "")[:2000]
@@ -324,6 +333,7 @@ def _clean_entry(b, old=None):
     if "at" in b or "date" in b:
         if b.get("at") or not old or (old.get("date") != e.get("date")):
             e["at"] = _at_for(e.get("date"), b.get("at"))
+            e["day_part"] = None
     if "Fuel" in _cats(e.get("cats")) and not e.get("litres"):
         e["litres"] = fuel_litres(e.get("cost"), e.get("rate"), e.get("note"))
     return e
@@ -334,7 +344,7 @@ def add_entry(c, b, src="app"):
     e.setdefault("cats", "Other")
     if "date" not in e:
         e["date"] = _today().isoformat()
-    cols = ["date", "cats", "cost", "odo", "note", "litres", "rate", "full", "next_date", "link", "at"]
+    cols = ["date", "cats", "cost", "odo", "note", "litres", "rate", "full", "next_date", "link", "at", "meter"]
     e["at"] = e.get("at") or _at_for(e["date"])
     vals = [e.get(k) if k not in ("note", "link") else (e.get(k) or "") for k in cols]
     vals[cols.index("full")] = e.get("full") or 0
@@ -348,7 +358,7 @@ def update_entry(c, eid, b):
     if not old:
         raise KeyError("No such entry")
     e = _clean_entry(b, dict(old))
-    keys = ["date", "cats", "cost", "odo", "note", "litres", "rate", "full", "next_date", "link", "at"]
+    keys = ["date", "cats", "cost", "odo", "note", "litres", "rate", "full", "next_date", "link", "at", "meter", "day_part"]
     c.execute(f"UPDATE garage_log SET {', '.join(k + '=?' for k in keys)}, edited=1 WHERE id=?", [e.get(k) for k in keys] + [eid])
 
 
@@ -500,6 +510,7 @@ def import_table(c, rows, docs=(), replace=False, src="import"):
     gone = [dict(r) for r in c.execute("SELECT * FROM garage_gone")] if src == "sheet" else []
     gone_at, gone_as = {r["fts"] for r in gone if r["fts"]}, {ident(r) for r in gone if not r["fts"]}
     added = skipped = updated = 0
+    read = []                        # entries that brought an odometer
     answers, told = [], {}           # the sheet's rows; form timestamp -> what the sheet has for it
     for r in rows[1:]:
         if not r or all(v in (None, "") for v in r):
@@ -549,6 +560,7 @@ def import_table(c, rows, docs=(), replace=False, src="import"):
                               "meter=CASE WHEN odo IS ? THEN meter ELSE 1 END, at=?, day_part=CASE WHEN ? THEN NULL ELSE day_part END "
                               "WHERE id=?", (*now, litres, b["odo"], _at_for(b["date"], at) if moved else hit["at"], moved, hit["id"]))
                     updated += 1
+                    read.append(hit["id"])
             skipped += 1
             continue
         if key in gone_as or any(t in gone_at for t in around(at)):
@@ -563,9 +575,12 @@ def import_table(c, rows, docs=(), replace=False, src="import"):
         eid = add_entry(c, b, src=src)
         c.execute("UPDATE garage_log SET pushed=1, fts=? WHERE id=?", (at, eid))   # from the sheet: never sent back
         seen.add(key)
+        read.append(eid)
         if at:
             by_at.setdefault(near, []).append(dict(c.execute(f"SELECT {cols} FROM garage_log WHERE id=?", (eid,)).fetchone()))
         added += 1
+    for eid in read:
+        put_right(c, eid)
     docs_added = 0
     for dct in docs:
         if not c.execute("SELECT 1 FROM garage_docs WHERE title=?", (dct["title"],)).fetchone():
@@ -643,10 +658,12 @@ def keep_day_km(c, d):
     """Measure one finished day and store its kilometres. (Positions are pruned after a while; the daily km
     are kept for the odometer.)"""
     dev = gps_device(c)
-    old = c.execute("SELECT km FROM garage_km WHERE day=?", (d.isoformat(),)).fetchone()
-    km = old["km"] if old and not track.whole_day(c, dev, d) else \
-        track.km(c, dev, track.midnight(d), track.midnight(d + datetime.timedelta(days=1)) - 1)
-    c.execute("INSERT OR REPLACE INTO garage_km(day, km, v) VALUES (?,?,?)", (d.isoformat(), round(km, 3), track.VERSION))
+    old = c.execute("SELECT km, v FROM garage_km WHERE day=?", (d.isoformat(),)).fetchone()
+    if old and not track.whole_day(c, dev, d):
+        km, v = old["km"], track.VERSION if old["v"] == track.VERSION or not old["km"] else -track.VERSION
+    else:
+        km, v = track.km(c, dev, track.midnight(d), track.midnight(d + datetime.timedelta(days=1)) - 1), track.VERSION
+    c.execute("INSERT OR REPLACE INTO garage_km(day, km, v) VALUES (?,?,?)", (d.isoformat(), round(km, 3), v))
 
 
 def update_gps_km(c, days_back=60, since=None):
@@ -657,7 +674,7 @@ def update_gps_km(c, days_back=60, since=None):
     first = c.execute("SELECT MIN(ts) FROM points WHERE device_id=?", (dev,)).fetchone()[0] if dev else None
     if not first:
         return 0
-    have = {r["day"]: r["v"] == track.VERSION for r in c.execute("SELECT day, v FROM garage_km")}
+    have = {r["day"]: abs(r["v"]) == track.VERSION for r in c.execute("SELECT day, v FROM garage_km")}
     d = max(datetime.date.fromtimestamp(first), _today() - datetime.timedelta(days=days_back))
     n = 0
     while d < _today():
@@ -675,13 +692,16 @@ def _today_km(c):
 
 
 def odo_on(c, date_iso):
-    """The odometer at the end of a past day, from the GPS, for an entry written down later."""
+    """The odometer at the end of a past day, from the GPS, for an entry written down later. None for a day
+    before the tracker."""
     d, o = _d(date_iso), odometer(c)
     dev = gps_device(c)
     if not d or o["now"] is None or d >= _today() or not dev:
         return o["now"]
+    if d.isoformat() < (c.execute("SELECT MIN(day) FROM garage_km").fetchone()[0] or ""):
+        return None
     end = int(datetime.datetime.combine(d + datetime.timedelta(days=1), datetime.time()).timestamp()) - 1
-    return max(0, round(o["now"] - _gps_km_since(c, dev, end)))
+    return max(0, round(o["now"] - _gps_km_since(c, dev, end) * o["meter"]["x"]))
 
 
 def _gps_km_since(c, dev, at):
@@ -703,7 +723,7 @@ def odometer(c):
     """The odometer now: the newest reading written in the log (the sheet's last fuel, an oil
     change, or a meter reading) plus what the GPS tracker drove from that very moment on:
     the rest of that day from the positions, every full day after it from the stored daily km,
-    and today so far."""
+    and today so far. The bike's own meter counts those km a little differently: see meter_ratio."""
     # the newest reading wins (a correction written today may be lower than an old typo)
     r = c.execute("SELECT date, odo, at FROM garage_log WHERE odo IS NOT NULL AND odo > 0 "
                   "ORDER BY COALESCE(at, 0) DESC, date DESC, id DESC LIMIT 1").fetchone()
@@ -713,12 +733,134 @@ def odometer(c):
                       "ORDER BY COALESCE(at, 0) DESC, id DESC LIMIT 1", (newest_date,)).fetchone()
     dev = gps_device(c)
     if not r:
-        return {"now": None, "logged": None, "logged_date": None, "logged_at": None, "gps_km": 0.0, "has_gps": dev is not None}
+        return {"now": None, "logged": None, "logged_date": None, "logged_at": None, "gps_km": 0.0, "add_km": 0.0,
+                "has_gps": dev is not None, "meter": meter_ratio(c)}
     base, day = r["odo"], _d(r["date"])
     at = r["at"] or int(datetime.datetime.combine(day, datetime.time(23, 59)).timestamp())
     gps_km = _gps_km_since(c, dev, at) if dev else 0.0
-    return {"now": round(base + gps_km), "logged": base, "logged_date": r["date"], "logged_at": at,
-            "gps_km": round(gps_km, 1), "has_gps": dev is not None}
+    meter = meter_ratio(c)
+    return {"now": round(base + gps_km * meter["x"]), "logged": base, "logged_date": r["date"], "logged_at": at,
+            "gps_km": round(gps_km, 1), "add_km": round(gps_km * meter["x"], 1), "has_gps": dev is not None, "meter": meter}
+
+
+# ---------------------------------------------------------------- the bike's own meter against the GPS
+# The GPS measures the road. A bike's meter counts a few per cent more (or less), and the odometer here has to say
+# what that meter says. So the difference is learnt from the readings the owner types. Only the estimated odometer
+# uses it; the km on the map, of a day and in Reports are always the road's.
+READ = "COALESCE(meter, src <> 'app' OR cats = 'Odometer')"      # read off the meter (an answer of the form always is)
+SPAN_KM = 100          # two readings closer together say too little: a meter shows whole km
+SPANS = 8              # so many of the newest stretches between readings count, so a new tyre is noticed
+
+
+def _gps_count(c, dev):
+    """The GPS km as one running count, like an odometer. Returns a function: log row -> (the count when it was written,
+    days not measured well before that day, the same with that day), None where the GPS cannot say."""
+    try:
+        update_gps_km(c)
+    except Exception as e:
+        print(f"[garage] gps km: {e}")
+    days, total, bad, prev = {}, 0.0, 0, None
+    for r in c.execute("SELECT day, km, v FROM garage_km ORDER BY day").fetchall():
+        d = _d(r["day"])
+        bad += prev is not None and (d - prev).days > 1                 # days in between were never stored
+        days[d] = (total, r["km"], bad, bad + (r["v"] != track.VERSION and r["km"] > 0))
+        total, bad, prev = total + r["km"], days[d][3], d
+
+    def count(e, timed=False, keep=True):
+        d = datetime.date.fromtimestamp(e["at"])
+        if d == _today():
+            return total + track.km(c, dev, track.midnight(d), e["at"]), bad, bad
+        if d not in days:
+            return None                                                 # before the tracker
+        before, km, bad0, bad1 = days[d]
+        if timed and km > 2 and datetime.datetime.fromtimestamp(e["at"]).time() == datetime.time(23, 59):
+            return None                                                 # only the date is known, and it was ridden that day
+        part = e["day_part"] if km else 0.0
+        if part is None:
+            if not track.whole_day(c, dev, d):
+                return None
+            part = round(min(1.0, track.km(c, dev, track.midnight(d), e["at"]) / km), 4)
+            if keep:                                                    # for when the positions are deleted
+                c.execute("UPDATE garage_log SET day_part=? WHERE id=?", (part, e["id"]))
+        return before + part * km, bad0, bad1
+    return count
+
+
+def meter_ratio(c):
+    """How many km the bike's meter counts for one km of road: {"x": 1.02, "pct": 2.0, "km": learnt over so many GPS km,
+    "own": typed by the owner}. 1 until it is known."""
+    own = _num(db.get_settings(c).get("meter_pct"))
+    if own is not None:
+        own = max(-15.0, min(15.0, own))
+        return {"x": 1 + own / 100, "pct": round(own, 1), "km": 0, "own": True}
+    out, dev = {"x": 1.0, "pct": 0.0, "km": 0, "own": False}, gps_device(c)
+    rows = c.execute(f"SELECT id, odo, at, day_part FROM garage_log WHERE odo > 0 AND at IS NOT NULL AND {READ} "
+                     "ORDER BY at DESC, id DESC LIMIT 60").fetchall()[::-1]
+    if not dev or len(rows) < 2:
+        return out
+    count, spans, a = _gps_count(c, dev), [], None
+    for r in rows:
+        b = count(r, timed=True)
+        if b is None:
+            continue
+        if a:
+            meter, gps, whole = r["odo"] - a[0], b[0] - a[1], b[2] == a[2]
+            if whole and meter >= 0 and gps < SPAN_KM:
+                continue                                                # too short: on to the next reading
+            if whole and .88 <= meter / gps <= 1.15:                    # else a typing mistake, or the tracker was off
+                spans.append((meter, gps))
+        a = (r["odo"], b[0], b[1])
+    spans = spans[-SPANS:]
+    mid = statistics.median(m / g for m, g in spans) if spans else 1
+    spans = [(m, g) for m, g in spans if abs(m / g - mid) <= .05]
+    if not spans:
+        return out
+    # Together, not one by one: a reading typed 5 km late makes one stretch too long and the next as much too short.
+    # What remains is an error of some km at both ends: over 150 km it weighs as much as knowing nothing.
+    gps = sum(g for _, g in spans)
+    x = 1 + (sum(m for m, _ in spans) / gps - 1) * gps ** 2 / (gps ** 2 + 150 ** 2)
+    return {**out, "x": round(x, 4), "pct": round((x - 1) * 100, 1), "km": round(gps)}
+
+
+def put_right(c, eid):
+    """The meter was read for this entry. The GPS estimates written between it and the readings before and after it are
+    worked out again from both ends, so the km between two refuels, and with them the mileage, are right.
+    Returns how many entries changed."""
+    rows = c.execute(f"SELECT id, at, odo, meter, day_part, {READ} AS was_read FROM garage_log WHERE odo > 0 AND at IS NOT NULL "
+                     "ORDER BY at, id").fetchall()
+    i = next((k for k, r in enumerate(rows) if r["id"] == eid and r["was_read"]), None)
+    dev = gps_device(c)
+    if i is None or not dev:
+        return 0
+    todo, n = [], 0
+    for step in (-1, 1):
+        j = i + step
+        while 0 <= j < len(rows) and rows[j]["meter"] == 0:
+            j += step
+        if 0 <= j < len(rows):
+            part = rows[min(i, j):max(i, j) + 1]
+            marks = c.execute("SELECT id, at, NULL AS day_part FROM garage_reserve WHERE typed=0 AND at > ? AND at < ?",
+                              (part[0]["at"], part[-1]["at"])).fetchall()
+            if len(part) > 2 or marks:
+                todo.append((part, marks))
+    count = _gps_count(c, dev) if todo else None
+    for part, marks in todo:
+        a, *mid, b = [count(r) for r in part]
+        if None in (a, *mid, b) or b[2] != a[1] or b[0] <= a[0]:
+            continue
+        x = (part[-1]["odo"] - part[0]["odo"]) / (b[0] - a[0])
+        if not .85 <= x <= 1.2:                                         # a typing mistake, or the tracker was off
+            continue
+        for r, g in zip(part[1:-1], mid):
+            odo = round(part[0]["odo"] + (g[0] - a[0]) * x)
+            if odo != r["odo"]:
+                c.execute("UPDATE garage_log SET odo=?, edited=1 WHERE id=?", (odo, r["id"]))
+                n += 1
+        for m in marks:                                                 # "On reserve" was pressed on the same estimate
+            g = count(m, keep=False)
+            if g:
+                c.execute("UPDATE garage_reserve SET odo=? WHERE id=?", (round(part[0]["odo"] + (g[0] - a[0]) * x), m["id"]))
+    return n
 
 
 # ---------------------------------------------------------------- fuel: how far to the next refuel
@@ -781,7 +923,8 @@ def set_reserve(c, on, odo=None):
         if now is None or not start <= odo <= now:
             raise ValueError(f"Write a reading between {start:.0f} and {now or 0:.0f} km")
     c.execute("DELETE FROM garage_reserve WHERE at >= ?", (since,))
-    c.execute("INSERT INTO garage_reserve(at, odo, is_on) VALUES (?,?,?)", (int(time.time()), now if odo is None else odo, 1 if on else 0))
+    c.execute("INSERT INTO garage_reserve(at, odo, is_on, typed) VALUES (?,?,?,?)",
+              (int(time.time()), now if odo is None else odo, 1 if on else 0, 0 if odo is None else 1))
 
 
 FULL_PART = 0.9        # this much of (reserve to full) in one go can only be a full tank, marked or not
@@ -951,7 +1094,7 @@ def fuel_range(c, log, odo):
     if last["odo"] and odo["now"] is not None:
         out["used_km"] = max(0, round(odo["now"] - last["odo"]))
     elif odo["has_gps"]:                      # the odometer was not written at the pump: GPS km since then
-        out["used_km"] = round(_gps_km_since(c, gps_device(c), last["at"] or _at_for(last["date"])))
+        out["used_km"] = round(_gps_km_since(c, gps_device(c), last["at"] or _at_for(last["date"])) * odo["meter"]["x"])
         if odo["now"] is not None:
             last = {**last, "odo": odo["now"] - out["used_km"]}
     rate = next((e["rate"] for e in reversed(fills) if e.get("rate")), None)

@@ -90,6 +90,7 @@ DEFAULT_SETTINGS = {
     "tank_l": "",                # litres from reserve to full; empty = learnt from the refuels (starts at 13.8)
     "fuel_kmpl": "",             # km/L typed by the owner; empty = worked out from the refuels
     "reserve_l": "2.2",            # what the reserve holds; never counted in the km left
+    "meter_pct": "",             # the bike's meter counts so many % more than the road; empty = learnt from the readings
     "bike_facts": "{}",          # JSON {reg, chassis, engine, model, owner, phone}: Emergency page, wins over the papers
     "show_nav_all": "0",         # 1 = Reports and Documents in the bottom menu too
     "show_me_links": "0",        # double entries hidden to keep the screens short; Settings > Extra items shows them again

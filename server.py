@@ -1350,10 +1350,11 @@ def api_garage_log_add():
     try:
         with db.session() as c:
             eid = garage.add_entry(c, body())
+            fixed = garage.put_right(c, eid)
     except ValueError as e:
         return _gerr(e)
     _sheet_soon()
-    return jsonify({"ok": True, "id": eid})
+    return jsonify({"ok": True, "id": eid, "fixed": fixed})
 
 
 def _sheet_soon():
@@ -1397,7 +1398,7 @@ def api_garage_log_edit(eid):
     try:
         with db.session() as c:
             garage.update_entry(c, eid, body())
-            return jsonify({"ok": True})
+            return jsonify({"ok": True, "fixed": garage.put_right(c, eid)})
     except (ValueError, KeyError) as e:
         return _gerr(e)
 

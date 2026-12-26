@@ -6130,7 +6130,7 @@ function gOverview(G){
     <div class="row gquick gadd"><button class="btn" data-qadd="Fuel">${gi("fuel")} Fuel</button><button class="btn" data-qadd="Engine Oil">${gi("oil")} Oil</button>
       <button class="btn" data-qadd="Servicing">${gi("wrench")} Service</button><button class="btn" data-qadd="">${gi("plus")} Other</button></div>
     <div class="kpigrid">
-      <div class="kpi gtap" data-kact="odo"><small><span class="ki">${gi("gauge")}</span>Odometer <em>edit</em></small><b>${kmf(sm.odo.now)}</b><span class="gk">${sm.odo.logged ? `${kmf(sm.odo.logged)} on ${gDate(sm.odo.logged_date)}${sm.odo.has_gps ? ` + ${sm.odo.gps_km} km GPS` : ""}` : "write it with your next entry"}</span></div>
+      <div class="kpi gtap" data-kact="odo"><small><span class="ki">${gi("gauge")}</span>Odometer <em>edit</em></small><b>${kmf(sm.odo.now)}</b><span class="gk">${sm.odo.logged ? `${kmf(sm.odo.logged)} on ${gDate(sm.odo.logged_date)}${sm.odo.has_gps ? ` + ${sm.odo.add_km} km GPS` : ""}` : "write it with your next entry"}</span></div>
       <div class="kpi"><small><span class="ki">${gi("fuel")}</span>Mileage</small><b>${F.mileage_now ?? "-"}<i> km/L</i></b><span class="gk">${F.range?.method === "full" ? "last full tank<br>" : ""}average so far ${F.mileage_avg ?? "-"} km/L</span></div>
       ${!extraOn("last_fuel") ? "" : `<div class="kpi gtap" data-kact="Fuel"><small><span class="ki">${gi("fuel")}</span>Last fuel <em>+ add</em></small><b>${last ? gDate(last.date) : "-"}</b><span class="gk">${last ? `${tk(last.cost)}${last.litres ? ` · ${last.litres} L` : ""}${F.km_since_fill != null ? ` · ${kmf(F.km_since_fill)} since` : ""}` : ""}</span></div>`}
       <div class="kpi gtap" data-kact="Engine Oil"><small><span class="ki">${gi("oil")}</span>Engine oil <em>+ add</em></small><b>${oil.km_since != null ? kmf(oil.km_since) : "-"}<i> on it</i></b>
@@ -6510,6 +6510,7 @@ function openEntry(e, preset){
   const ALL = sm.categories.filter(c => c !== "Odometer");
   const label = c => c === "Paid - Hero - Servicing Center" ? "Hero (paid)" : c === "Hero - Servicing Center" ? "Hero (free)" : c === "JoyRide Card-Service" ? "JoyRide service" : c;
   const RG = sm.fuel.range, isBig = l => +l >= .9 * (RG?.tank_l || 13.8);      // that much can only be a full tank
+  let est = isNew || e.date === todayIso() ? sm.odo.now : undefined;     // the odometer on the day of the entry, by the GPS
   const val = {date: e?.date || todayIso(), cost: e?.cost ?? "", odo: e?.odo ?? (isNew && sm.odo.now ? sm.odo.now : ""),
                rate: e?.rate ?? (isNew ? sm.fuel.rate ?? "" : ""), litres: e?.litres ?? "", full: e ? !!e.full || isBig(e.litres) && !e.no_full : true, fullSet: !e || !!e.full || !!e.no_full, by: "cost",
                next: e?.next_date || "", note: e?.note || "", link: e?.link || ""};
@@ -6535,8 +6536,8 @@ function openEntry(e, preset){
           <button type="button" data-by="cost">Cost</button><button type="button" data-by="litres">Litres</button></div></div>
         <div class="g2">${costBox}
           <label>Litres <span id="ge-lauto"></span><input type="number" id="ge-lit" inputmode="decimal" min="0" step="any" value="${esc(val.litres)}" placeholder="0"></label></div>` : ""}
-      <label>Odometer (km) <span>${sm.odo.now ? `GPS estimate ${kmf(sm.odo.now)} - type the meter reading if it differs` : "the meter reading"}</span>
-        <span class="godo"><input type="number" id="ge-odo" inputmode="numeric" min="0" value="${esc(val.odo)}">${sm.odo.now ? `<button type="button" class="btn small" id="ge-useodo">Use ${kmf(sm.odo.now)}</button>` : ""}</span></label>
+      <label>Odometer (km) <span id="ge-odohint"></span>
+        <span class="godo"><input type="number" id="ge-odo" inputmode="numeric" min="0" value="${esc(val.odo)}"><button type="button" class="btn small" id="ge-useodo" hidden></button></span></label>
       <div class="gprev" id="ge-prev"></div>
       ${fuel ? `<div class="gprev" id="ge-run"></div>
         <label class="chk"><input type="checkbox" class="tgl" id="ge-full" ${val.full ? "checked" : ""}> <span><b>Full tank</b><br><small>turn it off when it was not filled to the top</small></span></label>` : ""}
@@ -6585,8 +6586,12 @@ function openEntry(e, preset){
         bits.push(`${kmf(km)} since the last refuel (${gDate(lf.date)})`);
       }
       if (cats.has("Engine Oil") && oil.odo && odo > oil.odo) bits.push(`${kmf(odo - oil.odo)} on the old oil (changed ${gDate(oil.date)} at ${kmf(oil.odo)})`);
-      if (odo && sm.odo.now && Math.abs(odo - sm.odo.now) >= 30 && isNew && $("#ge-date").value === todayIso()) bits.push(`${odo > sm.odo.now ? "+" : ""}${kmf(odo - sm.odo.now)} from the GPS estimate - your reading will be used from now on`);
+      if (odo && est && val.typed && Math.abs(odo - est) >= 3) bits.push(`${odo > est ? "+" : "-"}${kmf(Math.abs(odo - est))} from the GPS estimate. Your reading counts, and TagTrail learns from it`);
       el.innerHTML = bits.map(b => `<div>${b}</div>`).join(""); };
+    const showEst = () => { const b = $("#ge-useodo"); if (!b) return;
+      $("#ge-odohint").textContent = est ? `GPS estimate ${kmf(est)} - type the meter reading if it differs` : "the meter reading";
+      b.hidden = !est; b.textContent = est ? `Use ${kmf(est)}` : ""; };
+    showEst();
     if (fuel) ["ge-cost", "ge-rate", "ge-lit"].forEach(id => $("#" + id).oninput = hint);
     dlg.querySelectorAll("[data-by]").forEach(b => b.onclick = () => { val.by = b.dataset.by; hint(); const el = $(val.by === "cost" ? "#ge-cost" : "#ge-lit"); el.focus(); el.select(); });
     hint();
@@ -6594,16 +6599,22 @@ function openEntry(e, preset){
       const km = +$("#ge-oilkm").value, days = +$("#ge-oildays").value, odo = +$("#ge-odo").value;
       const d = new Date(($("#ge-date").value || todayIso()) + "T12:00"); d.setDate(d.getDate() + days);
       el.innerHTML = km || days ? `Next oil change: <b>${[km && odo ? kmf(odo + km) : "", days ? gDate(isoDay(d.getTime() / 1000)) : ""].filter(Boolean).join(" or ")}</b>${km && days ? ", whichever comes first" : ""}` : ""; };
-    $("#ge-odo").oninput = () => { val.odoSet = true; prevBox(); oilNext(); hint(); }; prevBox();
+    $("#ge-odo").oninput = () => { val.odoSet = val.typed = true; prevBox(); oilNext(); hint(); }; prevBox();
     // an entry for an earlier day: the odometer of that day, unless it was typed by hand
-    if (isNew) $("#ge-date").addEventListener("change", async () => {
-      const day = $("#ge-date").value; if (val.odoSet || !day || !sm.odo.now) return;
-      try { const r = await api(`/api/garage/odo?date=${day}`); if (r.odo != null && !val.odoSet && $("#ge-odo") && $("#ge-date").value === day) { $("#ge-odo").value = r.odo; prevBox(); oilNext(); } } catch(e) {}
-    });
+    const estFor = async () => {
+      const day = $("#ge-date").value; if (!day || !sm.odo.now) return;
+      try { const r = day === todayIso() ? {odo: sm.odo.now} : await api(`/api/garage/odo?date=${day}`);
+        if ($("#ge-date")?.value !== day) return;
+        est = r.odo; showEst();
+        if (isNew && !val.odoSet) $("#ge-odo").value = est ?? "";
+        prevBox(); oilNext(); hint(); } catch(e) {}
+    };
+    $("#ge-date").addEventListener("change", estFor);
+    if (est === undefined) estFor();
     ["ge-oilkm", "ge-oildays", "ge-date"].forEach(id => { const el = $("#" + id); if (el) el.addEventListener("input", oilNext); }); oilNext();
     dlg.querySelectorAll("[data-oilkm]").forEach(b => b.onclick = () => { $("#ge-oilkm").value = b.dataset.oilkm;
       dlg.querySelectorAll("[data-oilkm]").forEach(x => x.setAttribute("aria-pressed", x === b)); oilNext(); });
-    if ($("#ge-useodo")) $("#ge-useodo").onclick = () => { val.odoSet = true; $("#ge-odo").value = sm.odo.now; prevBox(); };
+    $("#ge-useodo").onclick = () => { val.odoSet = true; val.typed = false; $("#ge-odo").value = est; prevBox(); oilNext(); hint(); };
     $("#ge-files").onchange = ev => { keep(); pending.push(...ev.target.files); draw(); };
     dlg.querySelectorAll("[data-fdel]").forEach(b => b.onclick = async ev => { ev.preventDefault(); ev.stopPropagation();
       if (!(await ask("Delete this file?"))) return;
@@ -6619,13 +6630,13 @@ function openEntry(e, preset){
     keep();
     if (!cats.size) { toast("Pick what it was: Fuel, Engine Oil, Servicing..."); return; }
     const b = {date: val.date, cats: [...cats], cost: val.cost, odo: val.odo, note: val.note.trim(), link: val.link.trim()};
+    if (isNew || val.odoSet) b.meter = !!val.typed;       // read off the meter, or the GPS estimate: only a reading teaches it something
     if (cats.has("Fuel")) Object.assign(b, {rate: val.rate, litres: val.litres, full: val.full || (val.fullSet ? "no" : false)});
     if ($("#ge-next")) b.next_date = val.next;
     const btn = $("#ge-save"); btn.disabled = true; btn.textContent = "Saving...";
     try {
-      let id = e?.id;
-      if (isNew) id = (await api("/api/garage/log", {method: "POST", body: b})).id;
-      else await api(`/api/garage/log/${id}`, {method: "PATCH", body: b});
+      const r = isNew ? await api("/api/garage/log", {method: "POST", body: b}) : await api(`/api/garage/log/${e.id}`, {method: "PATCH", body: b});
+      const id = e?.id ?? r.id;
       if (pending.length) await uploadFiles(pending, {log_id: id});
       if (cats.has("Engine Oil") && val.oilkm !== undefined) {        // the owner's own oil interval
         const body = {every_km: +val.oilkm || 0, every_days: +val.oildays || 0, active: 1};
@@ -6633,37 +6644,51 @@ function openEntry(e, preset){
             await api(`/api/garage/rules/${oilRule.id}`, {method: "PATCH", body}); }
         else if (body.every_km || body.every_days) await api("/api/garage/rules", {method: "POST", body: {...body, name: "Engine oil (Mobil) change", match: "Engine Oil"}});
       }
-      dlg.close(); toast(isNew ? "Saved" : "Updated"); gRefresh();
+      dlg.close(); toast((isNew ? "Saved" : "Updated") + putRight(r)); gRefresh();
     } catch(err) { toast(err.message); btn.disabled = false; btn.textContent = "Save"; }
   }
   draw();
   if (!dlg.open) dlg.showModal();
 }
-/* the real meter reading: saved as an "Odometer" line in the log; GPS km are added after it */
+/* a reading typed by the owner also puts right the GPS estimates written since the reading before it */
+const putRight = r => r.fixed ? `. ${r.fixed === 1 ? "The GPS estimate" : `${r.fixed} GPS estimates`} between two readings put right` : "";
+/* the real meter reading: saved as an "Odometer" line in the log; GPS km are added after it, the way the bike's meter counts them */
 function openOdo(){
-  const sm = S.gar.data.summary, o = sm.odo, dlg = $("#dlg");
+  const sm = S.gar.data.summary, o = sm.odo, M = o.meter, dlg = $("#dlg");
+  const more = `${Math.abs(M.pct)}% ${M.pct < 0 ? "less" : "more"}`;
   dlg.classList.remove("daydlg");
   dlg.innerHTML = `<div class="dlg-h"><h2>Odometer</h2><button class="close" id="go-x" aria-label="Close">&times;</button></div>
     <div class="dlg-b form gform">
       <div class="godobox"><div><small>Counting from</small><b>${o.logged ? kmf(o.logged) : "-"}</b><span>${o.logged_at ? new Date(o.logged_at * 1000).toLocaleString("en-GB", {day: "numeric", month: "short", hour: "numeric", minute: "2-digit", hour12: true}) : ""}</span></div>
-        <div><small>+ GPS since then</small><b>${o.has_gps ? o.gps_km + " km" : "no GPS"}</b><span>${o.has_gps ? "added automatically" : ""}</span></div>
+        <div><small>+ GPS since then</small><b>${o.has_gps ? o.add_km + " km" : "no GPS"}</b><span>${!o.has_gps ? "" : M.pct ? `${o.gps_km} km of road ${M.pct < 0 ? "-" : "+"} ${Math.abs(M.pct)}%` : "added automatically"}</span></div>
         <div><small>= Now</small><b>${kmf(o.now)}</b><span>estimate</span></div></div>
       <p class="gsmall" style="margin:0">The newest reading in your log (a fill, an oil change or a meter reading) is the start; the GPS tracker adds every km after that moment. If the meter shows something else, type it here - the count starts again from it.</p>
+      ${o.has_gps ? `<p class="gsmall" style="margin:0">${M.own ? (M.pct ? `You set that your bike's meter counts <b>${more}</b> than the real road.` : "You set that your bike's meter counts the same as the real road.")
+        : !M.km ? "A bike's own meter counts a little more or less than the real road. TagTrail learns how much from the readings you type, here or with a refuel: it needs two that are at least 100 km apart."
+        : `${M.pct ? `Your bike's meter counts <b>${more}</b> than the real road` : "Your bike's meter counts the same as the real road"}, learnt from your readings over ${kmf(M.km)}.`} The km on the map and in Reports are always the real road.</p>` : ""}
       <div class="g2"><label>Meter reading (km)<input type="number" id="go-odo" inputmode="numeric" min="0" value="${o.now ?? ""}"></label>
         <label>Date<input type="date" id="go-date" value="${todayIso()}" max="${todayIso()}"></label></div>
       <label>Time <span>when you read it - the GPS counts from here</span><input type="time" id="go-time" value="${new Date().toTimeString().slice(0, 5)}"></label>
       <label>Note <span>optional</span><input id="go-note" placeholder="checked at the pump"></label>
-      <div class="row"><button class="btn primary" id="go-save">Save reading</button></div></div>`;
+      <div class="row"><button class="btn primary" id="go-save">Save reading</button></div>
+      ${o.has_gps ? `<details class="tech"><summary>Set the difference yourself</summary>
+        <label style="margin-top:8px">My meter counts more than the road by (%) <span>leave empty: learnt from your readings. If it counts less, put a minus in front</span>
+          <span class="godo"><input type="number" id="go-pct" step="0.1" min="-15" max="15" value="${esc(S.settings.meter_pct || "")}" placeholder="automatic${M.own ? "" : `, now ${M.pct}`}"><button type="button" class="btn small" id="go-pctsave">Save</button></span></label></details>` : ""}</div>`;
   if (!dlg.open) dlg.showModal();
   $("#go-x").onclick = () => dlg.close();
   $("#go-odo").select();
+  if ($("#go-pctsave")) $("#go-pctsave").onclick = async () => {
+    const v = $("#go-pct").value.trim();
+    if (v && Math.abs(+v) > 15) { toast("Type a number from -15 to 15"); return; }
+    try { S.settings = await api("/api/settings", {method: "POST", body: {meter_pct: v}}); dlg.close(); toast(v ? "Saved" : "TagTrail learns it from your readings"); gRefresh(); } catch(e) { toast(e.message); }
+  };
   $("#go-save").onclick = async () => {
     const v = +$("#go-odo").value;
     if (!v) { $("#go-odo").focus(); return; }
     if (o.logged && v < o.logged - 5 && !(await ask(`${kmf(v)} is less than the last reading (${kmf(o.logged)}). Save it anyway as a correction?`, "Save", false))) return;
     const at = Math.floor(new Date(`${$("#go-date").value}T${$("#go-time").value || "12:00"}`).getTime() / 1000);
-    try { await api("/api/garage/log", {method: "POST", body: {date: $("#go-date").value, at, cats: ["Odometer"], odo: v, note: $("#go-note").value.trim() || "Meter reading"}});
-      dlg.close(); toast(`Odometer set to ${kmf(v)}`); gRefresh(); } catch(e) { toast(e.message); }
+    try { const r = await api("/api/garage/log", {method: "POST", body: {date: $("#go-date").value, at, cats: ["Odometer"], odo: v, meter: true, note: $("#go-note").value.trim() || "Meter reading"}});
+      dlg.close(); toast(`Odometer set to ${kmf(v)}${putRight(r)}`); gRefresh(); } catch(e) { toast(e.message); }
   };
 }
 function fileTile(f){
