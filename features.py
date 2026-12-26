@@ -16,6 +16,7 @@ import time
 import analysis
 import db
 import events
+import track
 
 ACTIVE_WINDOW_S = 30 * 60      # a tag counts as moving if it moved in the last 30 minutes ...
 ACTIVE_MOVE_M = 150            # ... by more than this
@@ -95,15 +96,11 @@ def build_summary(c, day_start, day_end):
     for d in db.list_devices(c):
         if d.get("hidden"):
             continue
-        pts = db.get_points(c, d["id"], day_start, day_end)
-        geo = analysis.geo_points(pts)
-        if not geo:
+        j = track.journey(c, d["id"], day_start, day_end - 1, s)
+        if not analysis.geo_points(j["points"]):
             lines.append(f"{d['name']}: not seen")
             continue
-        stops = analysis.detect_stops(pts, _num(s, "stop_radius_m", 60), _num(s, "stop_min_minutes", 10))
-        clean = analysis.clean_track(pts, stops, _num(s, "path_max_speed_kmh", 120),
-                                     _num(s, "path_max_accuracy_m", 200), 150, _num(s, "path_gap_minutes", 30))
-        km = analysis.path_distance(clean) / 1000
+        km, stops = j["m"] / 1000, j["stops"]
         time_at = {}
         for st in stops:
             name = analysis.label_place(st["lat"], st["lon"], places) or "unnamed place"
@@ -153,10 +150,11 @@ def build_weekly(c, end_day=None):
         seen = sum(1 for x in sums if x["reports"])
         if d.get("source") == "gps":
             eng = sum(x.get("engine_minutes") or 0 for x in sums)
-            rides = sum(x.get("rides") or 0 for x in sums)
+            rides = sum(len(x.get("rides") or []) for x in sums)
             top = max([x["max_speed"] for x in sums if x.get("max_speed")] or [0])
             busiest = max(sums, key=lambda x: x["km"])
-            line = (f"{d['name']}: {km:.1f} km, {rides} ride{'s' if rides != 1 else ''}, engine {_fmt_dur(eng)}"
+            engine = "engine" if any(x.get("engine_known") for x in sums) else "riding"
+            line = (f"{d['name']}: {km:.1f} km, {rides} ride{'s' if rides != 1 else ''}, {engine} {_fmt_dur(eng)}"
                     + (f", top {top:.0f} km/h" if top else "")
                     + (f". Most: {datetime.date.fromisoformat(busiest['date']).strftime('%a')} {busiest['km']:.1f} km" if busiest["km"] else ""))
             st = d.get("state") or {}
@@ -239,28 +237,14 @@ def dismiss_place(c, key):
 def stats(c, device_id, days=30):
     """Per-day distance / stops / reports for the last `days` days, plus the places
     where the tag spent most time. Days are local days of the board."""
-    s = db.get_settings(c)
     places = db.list_places(c)
-    today = datetime.datetime.combine(datetime.date.today(), datetime.time())
-    first = today - datetime.timedelta(days=days - 1)
-    pts_all = db.get_points(c, device_id, int(first.timestamp()))
     out, time_at = [], {}
-    for i in range(days):
-        start = first + datetime.timedelta(days=i)
-        a, b = int(start.timestamp()), int((start + datetime.timedelta(days=1)).timestamp())
-        pts = [p for p in pts_all if a <= p["ts"] < b]
-        geo = analysis.geo_points(pts)
-        km = stops_n = 0
-        if geo:
-            stops = analysis.detect_stops(pts, _num(s, "stop_radius_m", 60), _num(s, "stop_min_minutes", 10))
-            clean = analysis.clean_track(pts, stops, _num(s, "path_max_speed_kmh", 120),
-                                         _num(s, "path_max_accuracy_m", 200), 150, _num(s, "path_gap_minutes", 30))
-            km = analysis.path_distance(clean) / 1000
-            stops_n = len(stops)
-            for st in stops:
-                name = analysis.label_place(st["lat"], st["lon"], places) or "Unnamed places"
-                time_at[name] = time_at.get(name, 0) + st["minutes"]
-        out.append({"day": a, "km": round(km, 2), "stops": stops_n, "reports": len(geo)})
+    for i in range(days - 1, -1, -1):
+        x = day_item(c, device_id, datetime.date.today() - datetime.timedelta(days=i))
+        for lat, lon, minutes in x["at"]:
+            name = analysis.label_place(lat, lon, places) or "Unnamed places"
+            time_at[name] = time_at.get(name, 0) + minutes
+        out.append({"day": _day_bounds(x["date"])[0], "km": x["km"], "stops": len(x["at"]), "reports": x["reports"]})
     week = sum(d["km"] for d in out[-7:])
     active = [d for d in out if d["reports"]]
     top = sorted(time_at.items(), key=lambda kv: -kv[1])[:5]
@@ -281,17 +265,6 @@ def _day_bounds(day=None):
         d = datetime.date.today()
     start = datetime.datetime.combine(d, datetime.time())
     return int(start.timestamp()), int((start + datetime.timedelta(days=1)).timestamp()), d.isoformat()
-
-
-def _distance_km(c, pts, s):
-    """Same cleaning as the map and Insights, so every screen shows the same number."""
-    geo = analysis.geo_points(pts)
-    if len(geo) < 2:
-        return 0.0, 0
-    stops = analysis.detect_stops(pts, _num(s, "stop_radius_m", 60), _num(s, "stop_min_minutes", 10))
-    clean = analysis.clean_track(pts, stops, _num(s, "path_max_speed_kmh", 120),
-                                 _num(s, "path_max_accuracy_m", 200), 150, _num(s, "path_gap_minutes", 30))
-    return analysis.path_distance(clean) / 1000, len(stops)
 
 
 def _changes(pts, field):
@@ -316,6 +289,28 @@ def _latest(pts, field, fallback=None):
     return fallback
 
 
+_EVER = {}
+
+
+def _ever(c, device_id, field, now):
+    """Does this tracker send this reading with its positions at all? (The EC33 tells the engine state only
+    when it is asked.) Looked up once an hour, so the Today card need not read a month of points for nothing."""
+    k = (db.DB_PATH, device_id, field)
+    at, yes = _EVER.get(k, (0, True))
+    if abs(now - at) > 3600:
+        yes = c.execute("SELECT 1 FROM points WHERE device_id=? AND ts>=? AND extra LIKE ? LIMIT 1",
+                        (device_id, now - 30 * 86400, f'%"{field}":%')).fetchone() is not None
+        _EVER[k] = (now, yes)
+    return yes
+
+
+def _reading(c, device_id, field, a, b):
+    """The newest value of one reading between two unix times, None when it was not sent."""
+    r = c.execute("SELECT extra FROM points WHERE device_id=? AND ts>=? AND ts<? AND extra LIKE ? ORDER BY ts DESC LIMIT 1",
+                  (device_id, a, b, f'%"{field}":%')).fetchone()
+    return json.loads(r["extra"]).get(field) if r else None
+
+
 def _recent_history(c, device_id, now, days=(2, 7, 30)):
     """The recent points the Today card needs for 'last engine on / off' and 'power lost /
     back'. Reading all 30 days (tens of thousands of points, each with its JSON) on every
@@ -327,8 +322,10 @@ def _recent_history(c, device_id, now, days=(2, 7, 30)):
         pts = db.get_points(c, device_id, now - d * 86400)
         if n == len(days) - 1:
             return pts
-        ok = _latest(pts, "power") is not None
+        ok = bool(pts) and (_latest(pts, "power") is not None or not _ever(c, device_id, "power", now))
         for field in ("ignition", "charge"):
+            if not _ever(c, device_id, field, now):
+                continue
             ch = _changes(pts, field)
             for want in (True, False):
                 i = next((k for k in range(len(ch) - 1, -1, -1) if ch[k][1] is want), None)
@@ -353,36 +350,71 @@ def _engine_now(pts, state):
     return p_val
 
 
-def day_summary(c, device_id, day=None):
+def _rides(c, device_id, j, a, b, places):
+    """The rides of one day [a, b): ([{on, off (None = still riding), minutes, km, from, to}], seconds the
+    engine ran, whether the tracker says so). A tracker that does not send the engine state with its
+    positions gets its rides from the movement; the seconds are then the time on the road."""
+    pts, path, now = j["points"], j["path"], int(time.time())
+    before = _reading(c, device_id, "ignition", a - 2 * 86400, a)      # a ride may have started before midnight
+    known = before is not None or any("ignition" in (p.get("extra") or {}) for p in pts)
+    rides = []
+    if known:
+        on_since = a if before else None
+        for ts, on in _changes(pts, "ignition"):
+            if on and on_since is None:
+                on_since = ts
+            elif not on and on_since is not None:
+                rides.append({"on": on_since, "off": ts})
+                on_since = None
+        if on_since is not None:                    # still running at the end of the day (or now)
+            rides.append({"on": on_since, "off": None})
+    else:
+        rides = [{"on": r["on"], "off": r["off"]} for r in track.rides(path)]
+        if rides and now < b and now - rides[-1]["off"] < track.RIDE_GAP_S:
+            rides[-1]["off"] = None
+    spot = lambda p: {"lat": p["lat"], "lon": p["lon"], "place": analysis.label_place(p["lat"], p["lon"], places)}
+    seconds = 0
+    for r, nxt in zip(rides, rides[1:] + [{"on": b}]):
+        end = r["off"] or min(b, now)
+        last = min(end + 120, nxt["on"] - 1)        # the spot it came to rest at is often reported just after
+        seconds += max(0, end - r["on"])
+        r["minutes"] = round(max(0, end - r["on"]) / 60)
+        r["km"] = round(track.metres(path, r["on"] - 1, last) / 1000, 2)
+        on_way = [p for p in path if p["ts"] <= last]
+        if on_way:
+            r["from"] = spot(next((p for p in reversed(on_way) if p["ts"] <= r["on"]), on_way[0]))
+            r["to"] = spot(on_way[-1])
+    return rides, seconds, known
+
+
+def day_summary(c, device_id, day=None, brief=False):
     """Everything about one device on one day, for the Today card and the day details.
 
     For every device: distance, stops, reports, first and last report.
     For a GPS tracker also: how long the engine ran, top and average moving speed,
     rides (engine on -> off), battery low/high, and every engine and power change
     with its time - plus the last engine on/off and power change ever, even when
-    that happened before this day."""
+    that happened before this day. `brief`: only the numbers of the day itself."""
     import gps
-    s = db.get_settings(c)
     a, b, iso = _day_bounds(day)
-    pts = db.get_points(c, device_id, a, b - 1)
-    km, n_stops = _distance_km(c, pts, s)
-    geo = analysis.geo_points(pts)
-    out = {"date": iso, "start": a, "end": b, "km": round(km, 2), "stops": n_stops, "reports": len(geo),
+    j = track.journey(c, device_id, a, b - 1)
+    pts, geo = j["points"], analysis.geo_points(j["points"])
+    out = {"date": iso, "start": a, "end": b, "km": round(j["m"] / 1000, 2), "stops": len(j["stops"]), "reports": len(geo),
            "first": geo[0]["ts"] if geo else None, "last": geo[-1]["ts"] if geo else None,
+           "at": [[round(x["lat"], 6), round(x["lon"], 6), x["minutes"]] for x in j["stops"]],
            "gps": gps.is_gps(device_id)}
     if not out["gps"]:
         return out
 
-    # look back a little so a ride that started before midnight is counted from the right state
-    before = db.get_points(c, device_id, a - 2 * 86400, a - 1)
-    def state_before(field):
-        return next((bool(p["extra"][field]) for p in reversed(before)
-                     if (p.get("extra") or {}).get(field) is not None), None)
+    rides, engine_s, known = _rides(c, device_id, j, a, b, db.list_places(c))
+    out.update(engine_minutes=round(engine_s / 60), engine_known=known, rides=rides, filled_km=round(j["filled_m"] / 1000, 2))
+    if brief:
+        return out
 
     def real_changes(field):
         """Changes during the day. The first reading only says what the state was, so it
         counts as a change only when it differs from the last reading of the day before."""
-        ch, prev = _changes(pts, field), state_before(field)
+        ch, prev = _changes(pts, field), _reading(c, device_id, field, a - 2 * 86400, a)
         # with no earlier reading, only the unremarkable state (engine off, power connected)
         # is dropped: an engine found running is worth listing as a start
         boring = {"ignition": False, "charge": True}[field]
@@ -390,41 +422,17 @@ def day_summary(c, device_id, day=None):
             ch = ch[1:]
         return ch
 
-    ign_prev = state_before("ignition")
-    ign = real_changes("ignition")
-    pwr = real_changes("charge")
-
-    # engine run time and rides: walk the on/off changes across the day
     now = int(time.time())
-    on_since = a if ign_prev else None
-    engine_s, rides = 0, []
-    for ts, on in _changes(pts, "ignition"):       # every reading's state, not only the changes shown
-        if on and on_since is None:
-            on_since = ts
-        elif not on and on_since is not None:
-            engine_s += ts - on_since
-            rides.append({"on": on_since, "off": ts, "minutes": round((ts - on_since) / 60)})
-            on_since = None
-    if on_since is not None:                       # still running at the end of the day (or now)
-        end = min(b, now)
-        engine_s += max(0, end - on_since)
-        rides.append({"on": on_since, "off": None, "minutes": round(max(0, end - on_since) / 60)})
-    for r in rides:                                # distance of each ride, and where it began and ended
-        seg = [p for p in pts if r["on"] <= p["ts"] <= (r["off"] or b)]
-        r["km"] = round(_distance_km(c, seg, s)[0], 2)
-        g = analysis.geo_points(seg)
-        if g:
-            r["from"] = {"lat": g[0]["lat"], "lon": g[0]["lon"], "place": analysis.label_place(g[0]["lat"], g[0]["lon"], db.list_places(c))}
-            r["to"] = {"lat": g[-1]["lat"], "lon": g[-1]["lon"], "place": analysis.label_place(g[-1]["lat"], g[-1]["lon"], db.list_places(c))}
-
+    ign = real_changes("ignition")
     speeds = [p["speed"] for p in pts if isinstance(p.get("speed"), (int, float))]
     moving = [v for v in speeds if v >= 3]
     volts = [p["extra"]["power"] for p in pts if isinstance((p.get("extra") or {}).get("power"), (int, float))]
 
     # the last engine / power change ever, not just today (a bike parked since yesterday)
     hist = _recent_history(c, device_id, now)
+    dev = db.get_device(c, device_id) or {}
     try:
-        out["state"] = json.loads((db.get_device(c, device_id) or {}).get("state") or "null")
+        out["state"] = json.loads(dev.get("state") or "null")
     except ValueError:
         out["state"] = None
     last_ign = _changes(hist, "ignition")
@@ -435,8 +443,6 @@ def day_summary(c, device_id, day=None):
     lx = latest.get("extra") or {}
 
     out.update({
-        "engine_minutes": round(engine_s / 60),
-        "rides": rides,
         "max_speed": round(max(speeds), 1) if speeds else None,
         "avg_speed": round(sum(moving) / len(moving), 1) if moving else None,
         "volts_min": round(min(volts), 2) if volts else None,
@@ -456,46 +462,43 @@ def day_summary(c, device_id, day=None):
     })
     out["events"].sort(key=lambda e: e["ts"])
     out["backup"] = backup_status(c, device_id, a, b)
-    dev = db.get_device(c, device_id) or {}
-    try:
-        out["state"] = json.loads(dev.get("state") or "null")
-    except ValueError:
-        out["state"] = None
     out["power_mode"] = dev.get("power_mode") or ""
     return out
 
 
+def day_item(c, device_id, d):
+    """The numbers of one day (a date) for the calendar and Insights. A finished day is measured once and kept
+    until track.forget() drops it, because new reports or road lengths came in for it. Today is always fresh."""
+    iso, today = d.isoformat(), datetime.date.today()
+    row = c.execute("SELECT data FROM day_cache WHERE device_id=? AND day=?", (device_id, iso)).fetchone() if d < today else None
+    item = json.loads(row["data"]) if row else {}
+    if item.get("v") != track.VERSION and item and not track.whole_day(c, device_id, d):
+        item = {"at": [], **item}                   # its reports are deleted: the numbers from then stay
+    elif item.get("v") != track.VERSION:
+        x = day_summary(c, device_id, iso, brief=True)
+        item = {"v": track.VERSION, "date": iso, "km": x["km"], "reports": x["reports"], "engine_minutes": x.get("engine_minutes"),
+                "engine_known": x.get("engine_known"), "rides": len(x.get("rides") or []), "first": x["first"], "last": x["last"], "at": x["at"]}
+        if d < today:
+            c.execute("INSERT OR REPLACE INTO day_cache(device_id, day, data) VALUES (?,?,?)", (device_id, iso, json.dumps(item)))
+    return item
+
+
 def calendar(c, device_id, month=None):
-    """Distance and engine time for every day of a month, for the calendar view.
-    Finished days are cached (their history no longer changes); today is always fresh."""
+    """Distance and engine time for every day of a month, for the calendar view."""
     import gps
     today = datetime.date.today()
     first = datetime.date.fromisoformat(month + "-01") if month else today.replace(day=1)
     nxt = (first.replace(day=28) + datetime.timedelta(days=4)).replace(day=1)
-    c.execute("CREATE TABLE IF NOT EXISTS day_cache (device_id TEXT, day TEXT, data TEXT, PRIMARY KEY(device_id, day))")
     days, d = [], first
     while d < nxt:
-        iso = d.isoformat()
-        if d > today:
-            days.append({"date": iso, "future": True})
-        else:
-            row = c.execute("SELECT data FROM day_cache WHERE device_id=? AND day=?", (device_id, iso)).fetchone() if d < today else None
-            if row:
-                days.append(json.loads(row["data"]))
-            else:
-                full = day_summary(c, device_id, iso)
-                item = {"date": iso, "km": full["km"], "reports": full["reports"],
-                        "engine_minutes": full.get("engine_minutes"), "rides": len(full.get("rides") or []),
-                        "first": full.get("first"), "last": full.get("last")}
-                if d < today:
-                    c.execute("INSERT OR REPLACE INTO day_cache(device_id, day, data) VALUES (?,?,?)",
-                              (device_id, iso, json.dumps(item)))
-                days.append(item)
+        days.append({"date": d.isoformat(), "future": True} if d > today else
+                    {k: v for k, v in day_item(c, device_id, d).items() if k not in ("v", "at")})
         d += datetime.timedelta(days=1)
     done = [x for x in days if not x.get("future")]
     return {"month": first.strftime("%Y-%m"), "gps": gps.is_gps(device_id), "days": days,
             "total_km": round(sum(x.get("km") or 0 for x in done), 1),
             "active_days": sum(1 for x in done if (x.get("km") or 0) > 0.2),
+            "engine_known": any(x.get("engine_known") for x in done),
             "engine_minutes": sum(x.get("engine_minutes") or 0 for x in done)}
 
 
@@ -518,7 +521,7 @@ def backup_status(c, gps_id, a=None, b=None):
     out = {"id": tag, "name": d["name"], "last": t_last["ts"] if t_last else None, "km": None,
            "apart_m": None, "newer": False}
     if a is not None:
-        out["km"] = round(_distance_km(c, db.get_points(c, tag, a, b - 1), db.get_settings(c))[0], 2)
+        out["km"] = round(track.km(c, tag, a, b - 1), 2)
     if t_last and g_last:
         out["apart_m"] = round(analysis.haversine(t_last["lat"], t_last["lon"], g_last["lat"], g_last["lon"]))
         # the tag has fresher news than a GPS that has gone quiet for half an hour: worth shouting about
@@ -537,11 +540,10 @@ def day_overview(c, day=None):
     for d in db.list_devices(c):
         if d.get("hidden"):
             continue
-        pts = db.get_points(c, d["id"], a, b - 1)
-        km, _ = _distance_km(c, pts, s)
+        j = track.journey(c, d["id"], a, b - 1, s)
         rows.append({"id": d["id"], "name": d["name"], "color": d["color"], "icon": d.get("icon"),
                      "source": "gps" if gps.is_gps(d["id"]) else "tag",
-                     "km": round(km, 2), "reports": len(analysis.geo_points(pts))})
+                     "km": round(j["m"] / 1000, 2), "reports": len(analysis.geo_points(j["points"]))})
     return {"date": iso, "devices": rows}
 
 
@@ -679,7 +681,7 @@ def heat(c, device_id, days=30, cell_m=60):
 
 
 # ---------------------------------------------------------------- reports (Reports tab)
-REPORT_CACHE_V = 3          # 3: riding score per ride
+REPORT_CACHE_V = f"4.{track.VERSION}"      # 3: riding score per ride, 4: distance along the road
 MAX_REPORT_DAYS = 62
 
 
@@ -724,19 +726,14 @@ def ride_score(seg, limit):
 def _report_day(c, device_id, a, b, s, places, limit, is_gps):
     """Numbers for one local day: distance, parking, moving / engine time, speeds,
     overspeed events, rides and battery. Pure function of the stored points."""
-    pts = db.get_points(c, device_id, a, b - 1)
-    geo = analysis.geo_points(pts)
-    out = {"start": a, "km": 0.0, "reports": len(geo), "stops": 0, "parked_min": 0,
+    j = track.journey(c, device_id, a, b - 1, s)
+    pts, stops, geo = j["points"], j["stops"], analysis.geo_points(j["points"])
+    out = {"start": a, "km": round(j["m"] / 1000, 2), "reports": len(geo), "stops": len(stops), "parked_min": 0,
            "moving_min": 0, "engine_min": None, "max_speed": None, "avg_speed": None,
            "overspeed": [], "rides": [], "volts_min": None, "volts_max": None, "battery_min": None,
            "first": geo[0]["ts"] if geo else None, "last": geo[-1]["ts"] if geo else None, "limit": limit}
     if not geo:
         return out
-    stops = analysis.detect_stops(pts, _num(s, "stop_radius_m", 60), _num(s, "stop_min_minutes", 10))
-    clean = analysis.clean_track(pts, stops, _num(s, "path_max_speed_kmh", 120),
-                                 _num(s, "path_max_accuracy_m", 200), 150, _num(s, "path_gap_minutes", 30))
-    out["km"] = round(analysis.path_distance(clean) / 1000, 2)
-    out["stops"] = len(stops)
     out["parked_min"] = sum(st["minutes"] for st in stops)
     out["parks"] = [{"start": st["start"], "end": st["end"], "minutes": st["minutes"],
                      "lat": round(st["lat"], 6), "lon": round(st["lon"], 6),
@@ -779,36 +776,13 @@ def _report_day(c, device_id, a, b, s, places, limit, is_gps):
             e["max"] = round(e["max"], 1)
             e["seconds"] = e["end"] - e["start"]
 
-    # engine time and rides from the ignition (ACC) wire
-    before = db.get_points(c, device_id, a - 86400, a - 1)
-    ign_prev = next((bool(p["extra"]["ignition"]) for p in reversed(before)
-                     if (p.get("extra") or {}).get("ignition") is not None), None)
-    on_since = a if ign_prev else None
-    engine_s, rides = 0, []
-    for ts, on in _changes(pts, "ignition"):
-        if on and on_since is None:
-            on_since = ts
-        elif not on and on_since is not None:
-            engine_s += ts - on_since
-            rides.append({"on": on_since, "off": ts})
-            on_since = None
-    if on_since is not None:
-        end = min(b, int(time.time()))
-        engine_s += max(0, end - on_since)
-        rides.append({"on": on_since, "off": None})
-    has_ign = any((p.get("extra") or {}).get("ignition") is not None for p in pts) or ign_prev is not None
-    out["engine_min"] = round(engine_s / 60) if has_ign else None
+    rides, engine_s, out["engine_known"] = _rides(c, device_id, j, a, b, places)
+    out["engine_min"] = round(engine_s / 60)
     for r in rides:
         seg = [p for p in pts if r["on"] <= p["ts"] <= (r["off"] or b)]
-        r["minutes"] = round(((r["off"] or min(b, int(time.time()))) - r["on"]) / 60)
-        r["km"] = round(_distance_km(c, seg, s)[0], 2)
         sp = [p["speed"] for p in seg if isinstance(p.get("speed"), (int, float))]
         r["max_speed"] = round(max(sp), 1) if sp else None
         r.update(ride_score(seg, limit))
-        g = analysis.geo_points(seg)
-        if g:
-            r["from"] = {"lat": g[0]["lat"], "lon": g[0]["lon"], "place": analysis.label_place(g[0]["lat"], g[0]["lon"], places)}
-            r["to"] = {"lat": g[-1]["lat"], "lon": g[-1]["lon"], "place": analysis.label_place(g[-1]["lat"], g[-1]["lon"], places)}
     out["rides"] = [r for r in rides if r["minutes"] >= 1 or r["km"] >= 0.1]
     scored = [r for r in out["rides"] if r.get("score") is not None and r["km"] >= 0.5]
     km = sum(r["km"] for r in scored)
@@ -841,7 +815,6 @@ def report(c, device_id, start=None, end=None, limit=None):
     limit = float(limit)
     is_gps = gps.is_gps(device_id)
     places = db.list_places(c)
-    c.execute("CREATE TABLE IF NOT EXISTS report_cache (device_id TEXT, day TEXT, data TEXT, PRIMARY KEY(device_id, day))")
 
     days, d = [], d0
     while d <= d1:
@@ -854,7 +827,7 @@ def report(c, device_id, start=None, end=None, limit=None):
             if row:
                 try:
                     item = json.loads(row["data"])
-                    if item.get("v") != REPORT_CACHE_V or item.get("limit") != limit:
+                    if (item.get("v") != REPORT_CACHE_V or item.get("limit") != limit) and track.whole_day(c, device_id, d):
                         item = None
                 except ValueError:
                     item = None
@@ -878,6 +851,7 @@ def report(c, device_id, start=None, end=None, limit=None):
         "active_days": sum(1 for x in days if (x.get("km") or 0) > 0.2),
         "moving_min": sum(tot("moving_min")),
         "engine_min": sum(eng) if eng else None,
+        "engine_known": any(x.get("engine_known") for x in days),
         "parked_min": sum(tot("parked_min")),
         "stops": sum(tot("stops")),
         "rides": sum(len(x.get("rides") or []) for x in days),

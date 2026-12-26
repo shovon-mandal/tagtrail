@@ -11,6 +11,7 @@ is the most likely way between them, not a recorded track.
 """
 import hashlib
 import json
+import threading
 import time
 import urllib.request
 
@@ -37,7 +38,7 @@ LENIENT = {"max_step": 10000, "detour": 2.0, "detour_m": 300, "snap": 120}
 STRICT = {"max_step": MAX_STEP_M, "detour": DETOUR, "detour_m": DETOUR_M, "snap": SNAP_M}
 
 UA = "TagTrail/1.0 (personal tag tracker; https://github.com/shovon-mandal/tagtrail)"
-_last_call = [0.0]
+_last_call, _turn = [0.0], threading.Lock()
 
 
 def _key(profile, a, b, lenient=False):
@@ -55,14 +56,16 @@ def _store(c, key, coords):
               (key, json.dumps(coords), int(time.time())))
 
 
-def _osrm(profile, pts):
-    """One request for a run of waypoints. Returns per-leg coordinate lists ([[lat, lon], ...])."""
-    wait = 1.1 - (time.time() - _last_call[0])          # at most one request per second
-    if wait > 0:
-        time.sleep(wait)
-    _last_call[0] = time.time()
+def _osrm(profile, pts, bearings=None):
+    """One request for a run of waypoints. Returns per-leg coordinate lists ([[lat, lon], ...]).
+    `bearings`: the direction of travel at each waypoint in degrees, None where it is not known."""
+    with _turn:                                         # at most one request per second
+        time.sleep(max(0, min(1.1, 1.1 - (time.time() - _last_call[0]))))
+        _last_call[0] = time.time()
     coords = ";".join(f"{p['lon']:.6f},{p['lat']:.6f}" for p in pts)
     url = f"{SERVERS[profile]}/route/v1/driving/{coords}?overview=false&steps=true&geometries=geojson&continue_straight=false"
+    if bearings and any(b is not None for b in bearings):
+        url += "&bearings=" + ";".join("" if b is None else f"{round(b) % 360},50" for b in bearings)
     req = urllib.request.Request(url, headers={"User-Agent": UA})
     with urllib.request.urlopen(req, timeout=20) as r:
         data = json.loads(r.read().decode())

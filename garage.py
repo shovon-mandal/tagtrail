@@ -25,6 +25,7 @@ import time
 import uuid
 
 import db
+import track
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 FILES_DIR = os.environ.get("TAGTRAIL_FILES", os.path.join(HERE, "files"))
@@ -106,7 +107,10 @@ CREATE TABLE IF NOT EXISTS garage_rules (
 CREATE TABLE IF NOT EXISTS garage_reserve (      -- the owner's reserve button: on = went on reserve, off = not on it
     id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, odo REAL, is_on INTEGER NOT NULL
 );
-CREATE TABLE IF NOT EXISTS garage_km (day TEXT PRIMARY KEY, km REAL NOT NULL);   -- GPS km per day
+CREATE TABLE IF NOT EXISTS garage_km (           -- GPS km per finished day
+    day TEXT PRIMARY KEY, km REAL NOT NULL,
+    v INTEGER NOT NULL DEFAULT 0                 -- measured by this track.VERSION; anything else: measure it again
+);
 """
 
 
@@ -122,6 +126,8 @@ def init(c):
         c.execute("ALTER TABLE garage_log ADD COLUMN fts INTEGER")
     if "edited" not in cols:          # 1 = changed in TagTrail: a sheet sync does not overwrite it
         c.execute("ALTER TABLE garage_log ADD COLUMN edited INTEGER NOT NULL DEFAULT 0")
+    if "v" not in [r[1] for r in c.execute("PRAGMA table_info(garage_km)")]:
+        c.execute("ALTER TABLE garage_km ADD COLUMN v INTEGER NOT NULL DEFAULT 0")
     if "details" not in [r[1] for r in c.execute("PRAGMA table_info(garage_docs)")]:
         # facts read off the document PDF or typed in: {"Chassis no.": "...", "Blood group": "..."}
         c.execute("ALTER TABLE garage_docs ADD COLUMN details TEXT NOT NULL DEFAULT '{}'")
@@ -606,46 +612,39 @@ def gps_device(c):
     return r["id"] if r else None
 
 
-def update_gps_km(c, days_back=60):
-    """Store the GPS tracker's distance for every finished day not stored yet (positions are
-    pruned after a while; the daily km are kept for the odometer)."""
-    import features
+def keep_day_km(c, d):
+    """Measure one finished day and store its kilometres. (Positions are pruned after a while; the daily km
+    are kept for the odometer.)"""
     dev = gps_device(c)
-    if not dev:
-        return 0
-    s = db.get_settings(c)
-    have = {r["day"] for r in c.execute("SELECT day FROM garage_km")}
-    first = c.execute("SELECT MIN(ts) FROM points WHERE device_id=?", (dev,)).fetchone()[0]
+    old = c.execute("SELECT km FROM garage_km WHERE day=?", (d.isoformat(),)).fetchone()
+    km = old["km"] if old and not track.whole_day(c, dev, d) else \
+        track.km(c, dev, track.midnight(d), track.midnight(d + datetime.timedelta(days=1)) - 1)
+    c.execute("INSERT OR REPLACE INTO garage_km(day, km, v) VALUES (?,?,?)", (d.isoformat(), round(km, 3), track.VERSION))
+
+
+def update_gps_km(c, days_back=60, since=None):
+    """Store the GPS tracker's distance for every finished day not stored yet. Days from the date `since` on
+    that need measuring again (track.forget, a better way of measuring) are done now too; the rest of those
+    is worked off in the background (roads.py)."""
+    dev = gps_device(c)
+    first = c.execute("SELECT MIN(ts) FROM points WHERE device_id=?", (dev,)).fetchone()[0] if dev else None
     if not first:
         return 0
-    start = max(datetime.date.fromtimestamp(first), _today() - datetime.timedelta(days=days_back))
-    n, d = 0, start
+    have = {r["day"]: r["v"] == track.VERSION for r in c.execute("SELECT day, v FROM garage_km")}
+    d = max(datetime.date.fromtimestamp(first), _today() - datetime.timedelta(days=days_back))
+    n = 0
     while d < _today():
         iso = d.isoformat()
-        if iso not in have:
-            a = int(datetime.datetime.combine(d, datetime.time()).timestamp())
-            pts = db.get_points(c, dev, a, a + 86400 - 1)
-            km = features._distance_km(c, pts, s)[0] if pts else 0.0
-            c.execute("INSERT OR REPLACE INTO garage_km(day, km) VALUES (?,?)", (iso, round(km, 2)))
+        if iso not in have or (since and d >= since and not have[iso]):
+            keep_day_km(c, d)
             n += 1
         d += datetime.timedelta(days=1)
     return n
 
 
 def _today_km(c):
-    import features
     dev = gps_device(c)
-    if not dev:
-        return 0.0
-    a = int(datetime.datetime.combine(_today(), datetime.time()).timestamp())
-    pts = db.get_points(c, dev, a)
-    return features._distance_km(c, pts, db.get_settings(c))[0] if pts else 0.0
-
-
-def _km_between(c, dev, a, b):
-    import features
-    pts = db.get_points(c, dev, a, b)
-    return features._distance_km(c, pts, db.get_settings(c))[0] if len(pts) > 1 else 0.0
+    return track.km(c, dev, track.midnight(_today()), int(time.time()) + 60) if dev else 0.0
 
 
 def odo_on(c, date_iso):
@@ -660,15 +659,14 @@ def odo_on(c, date_iso):
 
 def _gps_km_since(c, dev, at):
     """What the GPS tracker drove from unix time `at` until now."""
-    try:
-        update_gps_km(c)              # fills only the finished days not stored yet
-    except Exception as e:
-        print(f"[garage] gps km: {e}")
     today, at_day = _today(), datetime.date.fromtimestamp(at)
     if at_day >= today:
-        return _km_between(c, dev, at, int(time.time()))
-    day_end = int(datetime.datetime.combine(at_day + datetime.timedelta(days=1), datetime.time()).timestamp())
-    km = _km_between(c, dev, at, day_end - 1)                                  # rest of that day
+        return track.km(c, dev, at, int(time.time()) + 60)
+    try:
+        update_gps_km(c, since=at_day)
+    except Exception as e:
+        print(f"[garage] gps km: {e}")
+    km = track.km(c, dev, at, track.midnight(at_day + datetime.timedelta(days=1)) - 1)      # rest of that day
     km += c.execute("SELECT COALESCE(SUM(km),0) FROM garage_km WHERE day > ? AND day < ?",
                     (at_day.isoformat(), today.isoformat())).fetchone()[0] or 0.0
     return km + _today_km(c)
