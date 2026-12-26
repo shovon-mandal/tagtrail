@@ -923,17 +923,32 @@ def api_stats():
 @app.post("/api/me/location")
 @protected
 def api_me_location():
-    """The TagTrail app / browser sends this phone's own GPS position while it is open, so the
-    board can tell 'the bike is riding without you' (possible theft)."""
+    """This phone's own position: from the page while it is open, and from the app by itself when the
+    engine is started (Whereabouts.java). So the board can tell 'the bike is riding without you'
+    (possible theft). `age`: how many seconds old the position is."""
+    import events
     b = request.get_json(silent=True) or {}
     try:
         lat, lon = float(b["lat"]), float(b["lon"])
     except (KeyError, TypeError, ValueError):
         return jsonify({"error": "lat and lon needed"}), 400
-    acc = float(b.get("acc") or 50)
+    try:
+        acc, age = float(b.get("acc") or 50), min(3600.0, max(0.0, float(b.get("age") or 0)))
+    except (TypeError, ValueError):
+        return jsonify({"error": "bad acc or age"}), 400
     with db.session() as c:
-        db.set_status(c, me_loc=json.dumps({"lat": lat, "lon": lon, "acc": round(acc), "ts": int(time.time())}))
+        db.set_status(c, me_loc=json.dumps({"lat": lat, "lon": lon, "acc": round(acc), "ts": int(time.time() - age)}))
+        events.phone_located(c)
     return jsonify({"ok": True})
+
+
+@app.get("/api/guard")
+@protected
+def api_guard():
+    """Asked by the phone app every 15 minutes: no answer, or ok=false, means nobody watches the bike."""
+    import features
+    with db.session() as c:
+        return jsonify(features.guard_state(c))
 
 
 @app.get("/api/report")

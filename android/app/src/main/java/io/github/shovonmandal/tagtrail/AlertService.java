@@ -86,6 +86,7 @@ public class AlertService extends Service {
     static String chQuiet(Context ctx) { return "tt_quiet_" + key(ctx); }
 
     private static final int RUN_ID = 1;
+    private static final int GUARD_ID = 2;
 
     private static final long CHECK_MS = 15 * 60_000L;          // BootReceiver looks in this often
     private static final long REFRESH_MS = 6 * 3600_000L;       // ask the board for its addresses again
@@ -418,7 +419,10 @@ public class AlertService extends Service {
                         if (!"message".equals(m.optString("event"))) continue;
                         if (wake != null) wake.acquire(10_000);      // stay awake until it is on the screen
                         String id = m.optString("id", "");
-                        if (isNew(m, id)) show(m);
+                        if (isNew(m, id)) {
+                            show(m);
+                            if (asksWhere(m)) Whereabouts.report(AlertService.this, 0, null);
+                        }
                         if (!id.isEmpty()) p.edit().putString(sinceKey, id).apply();
                     }
                 } catch (Exception e) {
@@ -431,6 +435,14 @@ public class AlertService extends Service {
                 pause(backoff);
                 backoff = Math.min(backoff * 2, 60000);
             }
+        }
+
+        /** The engine was just started, and the board wants to know if this phone is with the bike. */
+        private boolean asksWhere(JSONObject m) {
+            JSONArray tags = m.optJSONArray("tags");
+            if (tags == null || System.currentTimeMillis() / 1000 - m.optLong("time", 0) > 600) return false;
+            for (int i = 0; i < tags.length(); i++) if ("tt_where".equals(tags.optString(i))) return true;
+            return false;
         }
 
         /** Not seen before - neither this id, nor the same alert through the other address
@@ -525,15 +537,58 @@ public class AlertService extends Service {
     }
 
     private Notification runningNotification() {
+        boolean bad = Watchdog.bad(this);
+        String why = prefs(this).getString(Watchdog.K_WHY, "");
         Notification.Builder b = builder(CH_RUN)
                 .setSmallIcon(R.drawable.ic_stat_tagtrail)
-                .setColor(0xFF4F46E5)
-                .setContentTitle("TagTrail is on guard")
-                .setContentText("Waiting for alerts. No other app needed.")
+                .setColor(bad ? 0xFFDC2626 : 0xFF4F46E5)
+                .setContentTitle(bad ? "The bike is NOT guarded" : "TagTrail is on guard")
+                .setContentText(bad ? sentence(why) : "Waiting for alerts. No other app needed.")
                 .setOngoing(true)
                 .setContentIntent(openAlerts(0));
         if (Build.VERSION.SDK_INT < 26) b.setPriority(Notification.PRIORITY_MIN);
         return b.build();
+    }
+
+    private static String sentence(String s) {
+        return s.isEmpty() ? "" : Character.toUpperCase(s.charAt(0)) + s.substring(1) + ".";
+    }
+
+    /** The small lasting notification says what is true now. */
+    static void refreshRunning() {
+        MAIN.post(() -> {
+            AlertService s = self;
+            if (s == null) return;
+            try {
+                ((NotificationManager) s.getSystemService(NOTIFICATION_SERVICE)).notify(RUN_ID, s.runningNotification());
+            } catch (Exception ignored) {
+            }
+        });
+    }
+
+    /** From Watchdog: nobody watches the bike (vibrates, never a sound), or it is guarded again (quiet). */
+    static void guardNote(Context ctx, boolean fine, long since, String why) {
+        createChannels(ctx);
+        String from = android.text.format.DateFormat.format("h:mm a", since).toString();
+        String msg = fine ? "The board answers again. It was away from about " + from + "."
+                : sentence(why) + " No theft alert can come since about " + from + ". Keep an eye on the bike.";
+        Intent open = new Intent(ctx, MainActivity.class).setAction(Intent.ACTION_MAIN).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        Notification.Builder b = (Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(ctx, fine ? chInfo(ctx) : chQuiet(ctx)) : new Notification.Builder(ctx))
+                .setSmallIcon(R.drawable.ic_stat_tagtrail)
+                .setColor(fine ? 0xFF4F46E5 : 0xFFDC2626)
+                .setContentTitle(fine ? "The bike is guarded again" : "The bike is NOT guarded")
+                .setContentText(msg)
+                .setStyle(new Notification.BigTextStyle().bigText(msg))
+                .setAutoCancel(true)
+                .setContentIntent(PendingIntent.getActivity(ctx, GUARD_ID, open, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
+        if (Build.VERSION.SDK_INT < 26) {
+            b.setPriority(fine ? Notification.PRIORITY_LOW : Notification.PRIORITY_DEFAULT);
+            b.setDefaults(!fine && flag(ctx, K_VIBE) ? Notification.DEFAULT_VIBRATE : 0);
+        }
+        try {
+            ((NotificationManager) ctx.getSystemService(NOTIFICATION_SERVICE)).notify(GUARD_ID, b.build());
+        } catch (SecurityException ignored) {
+        }
     }
 
     private synchronized void show(JSONObject m) {

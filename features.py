@@ -626,6 +626,41 @@ def offline_check(c):
     db.set_status(c, alive=int(time.time()), started=int(time.time()))
 
 
+BLIND_AFTER_S = 30 * 60       # the free Traccar servers have short breaks: only a long one is worth a ring
+
+
+def guard_blind(c, error):
+    """Without Traccar nobody watches the bike. `error`: what the last round said ("" = it worked).
+    Told once after BLIND_AFTER_S, and again when the bike is watched again."""
+    import events
+    now, st = int(time.time()), db.get_status(c)
+    since, told = int(float(st.get("blind_since") or 0)), st.get("blind_told") == "1"
+    if not error:
+        if since:
+            db.set_status(c, blind_since=0, blind_told="0")
+        if told:
+            events.emit(c, "*", None, "system", now, f"The bike is guarded again. Traccar did not answer for {_fmt_dur((now - since) / 60)}.")
+        return
+    # after a stop of TagTrail itself the clock starts again: nobody asked Traccar in between
+    if not since or now - int(float(st.get("blind_seen") or 0)) > 600:
+        since = now
+    db.set_status(c, blind_since=since, blind_seen=now)
+    if not told and now - since >= BLIND_AFTER_S:
+        db.set_status(c, blind_told="1")
+        events.emit(c, "*", None, "system", now,
+                    f"The bike is NOT guarded: Traccar has not answered for {_fmt_dur((now - since) / 60)} ({error[:80]}). Theft alerts cannot come until it does.")
+
+
+def guard_state(c):
+    """For the phone app, which asks every 15 minutes: is TagTrail itself at work? The board's own alerts
+    cover everything else, but a stopped collector cannot tell anybody."""
+    if db.get_settings(c).get("traccar_enabled") != "1":
+        return {"ok": True, "why": ""}
+    last = int(float(db.get_status(c).get("gps_last_run") or 0))
+    ok = time.time() - last < 600
+    return {"ok": ok, "why": "" if ok else "tracking on the board has stopped"}
+
+
 # ---------------------------------------------------------------- daily backup on the board
 BACKUP_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "backups")
 KEEP_BACKUPS = 7

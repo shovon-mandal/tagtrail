@@ -49,7 +49,8 @@ const SHOTS = {
   places: {h: 760, go: tab("places"), box: {1: "#addplace", 2: "#addhere", 3: "#tab-places li:nth-child(1) [data-f=name]", 4: "#tab-places li:nth-child(1) [data-go]", 5: "#tab-places li:nth-child(1) [data-f=radius_m]", 6: "#tab-places li:nth-child(1) [data-f=alert]", 7: "#tab-places li:nth-child(1) [data-del]"}},
   newplace: {h: 700, go: `${tab("places")}; openPlaceForm({lat: 22.8219, lon: 89.5583}); document.querySelector("#pf-name").value = "Library"`, box: {1: "#pf-name", 2: "#pf-r", 3: "#pf-alert", 4: "#pf-save"}},
   reports: {h: 1130, go: tab("reports"), wait: 3500, box: {1: "#rep-cal .calnav,#rep-calbox .calnav,#tab-reports .calnav", 2: "#tab-reports [data-cpick]", 3: "#tab-reports [data-rr]*", 4: "text:#tab-reports .kpi,#tab-reports .rkpi,#tab-reports div|Distance", 5: "text:#tab-reports .kpi,#tab-reports .rkpi,#tab-reports div|Trips"}},
-  me: {h: 1370, go: tab("me"), box: {1: "#me-emerg", 2: "#me-reports", 3: "#me-docs", 4: "#me-places", 5: "#me-cmd", 6: "text:#tab-me li|Theft sound", 7: "#me-notify", 8: "#me-speed", 9: "#me-loc", 10: "#me-help", 11: "#me-system", 12: "#me-settings"}},
+  protect: {h: 1500, app: 1, go: tab("protect"), wait: 2500, box: {1: "#tab-protect .overall", 2: row("#tab-protect li", "Board is watching"), 3: row("#tab-protect li", "Shock alarm"), 4: row("#tab-protect li", "Alerts in this app"), 5: row("#tab-protect li", "Riding without you"), 6: row("#tab-protect li", "Board down warning"), 7: "#pt-limit"}},
+  me: {h: 1430, go: tab("me"), box: {1: "#me-emerg", 2: "#me-reports", 3: "#me-docs", 4: "#me-places", 5: "#me-cmd", 6: "#me-protect", 7: "text:#tab-me li|Theft sound", 8: "#me-notify", 9: "#me-speed", 10: "#me-loc", 11: "#me-help", 12: "#me-system", 13: "#me-settings"}},
   help: {h: 844, go: `${tab("me")}; openHelp()`, box: {1: "#howto [data-g1=tag]", 2: "#howto [data-man]", 3: "#howto .mandl"}},
   guide: {h: 844, go: `${tab("me")}; openGuide("tag")`, then: `document.querySelectorAll("#howto [data-st]")[0].click()`, box: {1: "#howto .howneed", 2: "#howto [data-st='0']", 3: "#howto [data-x]"}},
   settings: {h: 1330, go: `closeAll(); S.setOpen = null; S.setQ = ""; switchTab("settings")`, box: {1: "text:#tab-settings li,#tab-settings .merow,#tab-settings label|Theft sound", 2: "#set-q", 3: secs("Phone alerts"), 4: secs("Bike guard"), 5: secs("Night guard"), 6: secs("Devices"), 7: secs("Extra items"), 8: secs("GPS server"), 9: secs("Backup")}},
@@ -109,7 +110,8 @@ function find(sel) {
     const page = await ctx.newPage();
     page.on("pageerror", e => console.log("page error:", e.message));
     await page.addInitScript(() => { window.closeAll = () => document.querySelectorAll("dialog[open]").forEach(d => d.close()); });
-    if (app) await page.addInitScript(() => { window.TagTrailApp = {appAlerts: () => "on|Connected|101", refreshAppAlerts() {}, ntfyInstalled: () => false, setAlertFlags() {}, setAppAlerts() {}, version: () => "", setDark() {}, online() {}}; });
+    if (app) await page.addInitScript(() => { window.TagTrailApp = {appAlerts: () => "on|Connected|101", refreshAppAlerts() {}, ntfyInstalled: () => false, setAlertFlags() {}, setAppAlerts() {}, version: () => "", setDark() {}, online() {},
+      guardState: () => JSON.stringify({notifications: true, battery: true, location: true, always: false, watch: true, seen: Date.now() / 1000 - 300, bad: 0})}; });
     await page.route(u => u.origin !== new URL(BASE).origin, r => {          // no request leaves this computer
       const u = r.request().url(); let m = u.match(/x=(\d+)&y=(\d+)&z=(\d+)/), n = m && [m[1], m[2], m[3]];
       if (!n && (m = u.match(/\/(\d+)\/(\d+)\/(\d+)(@2x)?\.png/))) n = [m[2], m[3], m[1]];

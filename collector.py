@@ -531,12 +531,14 @@ def gps_round():
             checked, new = gps.poll(c, on_new=lambda did, name, pts: events.handle_new_points(c, did, name, pts))
             db.set_status(c, gps_last_run=int(time.time()), gps_last_error="",
                           gps_devices=checked, gps_last_new=new)
+            features.guard_blind(c, "")
             if new:
                 print(f"[gps] {checked} tracker(s), {new} new position(s)")
             if events.holding(c):       # a possible theft waits for the tracker's answer: look again at once
                 wait = min(wait, 5.0)
         except gps.TraccarError as e:
             db.set_status(c, gps_last_run=int(time.time()), gps_last_error=str(e))
+            features.guard_blind(c, str(e))
             print(f"[gps] {e}")
             wait = max(wait, 60.0)      # a server that is down is not hammered
         return wait

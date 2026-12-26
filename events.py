@@ -177,6 +177,9 @@ def priority_for(event, quiet, silent=False):
     return "high" if p == "urgent" else p
 
 
+ASK_PHONE = {"ignition", "unusual"}      # the engine was started: is the owner's phone with the bike?
+
+
 def send_notification(url, title, message, event=None, lat=None, lon=None, quiet=False, token="", silent=False):
     """POST to ntfy.sh (or any webhook). ntfy reads the headers: priority, emoji tag,
     and a tap action that opens the location in Google Maps."""
@@ -186,9 +189,11 @@ def send_notification(url, title, message, event=None, lat=None, lon=None, quiet
         return str(s).encode("ascii", "ignore").decode()
     headers = {"Title": ascii_header(title) or "TagTrail",
                # tt_urgent: the app pops it up on the screen and vibrates longer, still without a sound
+               # tt_where: the app answers with this phone's position (Whereabouts.java), for "Riding without you"
                # tt_vibrate: the TagTrail app shows it on its "vibrate, no sound" channel (other apps: just silent)
                "Tags": TAGS.get(event, "round_pushpin") + (",tt_vibrate" if silent and not (quiet and event not in URGENT) else "")
-                       + (",tt_urgent" if event in URGENT or event in NEVER_MUTED else ""),
+                       + (",tt_urgent" if event in URGENT or event in NEVER_MUTED else "")
+                       + (",tt_where" if event in ASK_PHONE else ""),
                "Priority": priority_for(event, quiet, silent)}
     # Tapping the notification opens TagTrail itself at its Alerts page (the phone app catches
     # the tagtrail:// deep link; on anything else it harmlessly does nothing). Google Maps is a
@@ -271,6 +276,7 @@ def handle_new_points(c, device_id, device_name, new_points, notify=True):
     found += speed_events(c, device_id, device_name, new_points, settings)
     found += backup_events(c, device_id, device_name, geo, settings, places)
     found += trip_events(c, device_id, device_name, new_points, settings, places)
+    found += started_without_owner(c, device_id, device_name, settings, places)
     found += away_events(c, device_id, device_name, new_points, settings, places)
 
     for place_id, event, ts, text, lat, lon in found:
@@ -365,6 +371,67 @@ def owner_is_at(c, settings, lat, lon):
         and analysis.haversine(me["lat"], me["lon"], lat, lon) <= 100 + me["acc"]
 
 
+def engine_started_at(c, device_id):
+    """When the engine that runs now was started (the time of its alert, which is stored even when that
+    kind is switched off), or None when it is off."""
+    if db.get_status(c).get(f"ign_{device_id}") != "1":
+        return None
+    r = c.execute("SELECT MAX(ts) FROM alerts WHERE device_id=? AND event IN ('ignition','unusual')", (device_id,)).fetchone()
+    return r[0]
+
+
+def told_away(c, device_id):
+    """The owner already knows that this engine start was not theirs."""
+    start = engine_started_at(c, device_id)
+    return bool(start) and int(db.get_status(c).get(f"away_at_{device_id}") or 0) >= start
+
+
+START_WINDOW_S = 900      # an engine start is compared with the phone for this long; later away_events does it
+CITY_MPS = 17             # 60 km/h: how far the bike may have gone between its position and the phone's
+
+
+def started_without_owner(c, device_id, device_name, settings, places):
+    """Possible theft, known within a minute: the engine was just started and the owner's phone is far
+    from the bike. The app sends its position by itself when an engine alert reaches it (see
+    send_notification, tt_where). Needs a real fix of the bike and a phone position, both from
+    after the start and at most 2 minutes apart."""
+    if not device_id.startswith("gps:") or settings.get("away_alert", "1") != "1":
+        return []
+    start = engine_started_at(c, device_id)
+    if not start or time.time() - start > START_WINDOW_S or told_away(c, device_id):
+        return []
+    me = owner_position(c, settings)
+    if not me or me["ts"] < start - 60 or me["acc"] > 300:
+        return []
+    bike = None
+    for r in c.execute("SELECT ts, lat, lon, extra FROM points WHERE device_id=? AND lat IS NOT NULL AND ts BETWEEN ? AND ? "
+                       "ORDER BY ABS(ts - ?)", (device_id, max(start - 60, me["ts"] - 120), me["ts"] + 120, me["ts"])):
+        if '"valid":false' not in (r["extra"] or "").replace(" ", ""):      # a mobile-tower guess proves nothing
+            bike = r
+            break
+    if not bike:
+        return []
+    try:
+        far_m = max(150.0, float(settings.get("away_m") or 500))
+    except ValueError:
+        far_m = 500.0
+    apart = analysis.haversine(me["lat"], me["lon"], bike["lat"], bike["lon"])
+    if apart - me["acc"] - abs(bike["ts"] - me["ts"]) * CITY_MPS <= far_m:
+        return []
+    db.set_status(c, **{f"away_at_{device_id}": int(time.time())})
+    return [(None, "away", int(time.time()),
+             f"Possible theft: {device_name} was started but your phone is {apart / 1000:.1f} km away"
+             f" (near {_where(c, bike['lat'], bike['lon'], places)})", bike["lat"], bike["lon"])]
+
+
+def phone_located(c):
+    """The owner's phone just sent where it is: was a bike started without it?"""
+    settings, places = db.get_settings(c), db.list_places(c)
+    for d in c.execute("SELECT id, name FROM devices WHERE source='gps' AND removed=0 AND archived=0").fetchall():
+        for _, event, ts, text, lat, lon in started_without_owner(c, d["id"], d["name"], settings, places):
+            emit(c, d["id"], None, event, ts, text, lat, lon)
+
+
 def away_events(c, device_id, device_name, new_points, settings, places):
     """Possible theft: the bike is riding (real GPS fix, 8 km/h or more) and the owner's phone,
     located AFTER the ride started, is further than away_m from it. Once per ride. No phone
@@ -393,7 +460,7 @@ def away_events(c, device_id, device_name, new_points, settings, places):
         if not st.get("ride"):
             st = {"ride": p["ts"], "last_move": p["ts"], "told": False}
         st["last_move"] = p["ts"]
-        if st.get("told"):
+        if st.get("told") or told_away(c, device_id):
             continue
         me = owner_position(c, settings)
         if not me or me["ts"] < st["ride"] - 120 or abs(p["ts"] - me["ts"]) > 900:
@@ -410,6 +477,7 @@ def away_events(c, device_id, device_name, new_points, settings, places):
         gap = analysis.haversine(me["lat"], me["lon"], bk["lat"], bk["lon"]) - min(me["acc"], 300) - lag_m
         if gap > far_m:
             st["told"] = True
+            db.set_status(c, **{f"away_at_{device_id}": int(time.time())})
             out.append((None, "away", p["ts"],
                         f"Possible theft: {device_name} is moving at {round(p.get('speed') or 0)} km/h but your phone is "
                         f"{analysis.haversine(me['lat'], me['lon'], bk['lat'], bk['lon']) / 1000:.1f} km away"
