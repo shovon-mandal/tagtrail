@@ -1809,13 +1809,14 @@ def files_size_mb():
     return round(total / 2**20, 1)
 
 
-# ---------------------------------------------------------------- Google Drive backup (rclone)
+# ---------------------------------------------------------------- Google Drive backup (login or script: drive.py, or rclone)
 def drive_backup(c, backup_path=None, force=False):
     """Copy the newest database backup and the Garage files to Google Drive with rclone.
     Setup once on the board:  sudo apt install rclone  ->  rclone config  (new remote, type 'drive',
     name it e.g. gdrive)  ->  in TagTrail: the setting gdrive_remote = 'gdrive:TagTrail'."""
     s = db.get_settings(c)
-    remote, web = (s.get("gdrive_remote") or "").strip(), (s.get("gdrive_script") or "").strip()
+    import gdrive
+    remote, web = (s.get("gdrive_remote") or "").strip(), gdrive.ready(s) or (s.get("gdrive_script") or "").strip()
     if not remote and not web:
         return {"ok": False, "why": "not set up"}
     if not web and not shutil.which("rclone"):

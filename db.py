@@ -69,6 +69,9 @@ DEFAULT_SETTINGS = {
     "gsheet_secret": "",          # shared secret in that Apps Script (made by TagTrail)
     "gdrive_script": "",          # web app address of the owner's backup script (drive.py)
     "gdrive_key": "",             # the key inside that script (made by TagTrail, never shown on a page)
+    "gdrive_client_id": "",       # the owner's own Google client for the Drive login (gdrive.py)
+    "gdrive_client_secret": "",   # ... and its secret; never shown on a page
+    "gdrive_token": "",           # the Drive login itself; never shown on a page
     "gdrive_remote": "",          # rclone remote + folder for the Google Drive backup, e.g. gdrive:TagTrail
     "unusual_from": "1",          # rides starting between these hours count as unusual (theft alert)
     "unusual_to": "5",

@@ -6525,10 +6525,27 @@ const GUIDES = {
       ["The account is added but has no tags", "The tag is not paired to that account. Look in Find Hub on that phone."],
       ["Later a red error shows under the account", "Google may have ended the login, for example after a password change. Do these steps again with the same account; it replaces the old login."]],
     go: ["Open Google accounts", () => openAccounts()]},
-  drive: {t: "Google Drive backup", ic: "cloud", c: "#16a34a", s: "Everything copied to your Drive every day", where: "Once, on a PC, about 5 minutes",
+  drive: {t: "Google Drive backup", ic: "cloud", c: "#16a34a", s: "Everything copied to your Drive every day", where: "The key once, on a PC, about 10 minutes. The login on any phone",
+    need: "A normal Gmail. It is free: no bank card is needed. If you already have a key for TagTrail, start at step 6.",
+    steps: [["Make a project", 'On the PC open <a href="https://console.cloud.google.com/projectcreate" target="_blank" rel="noopener">console.cloud.google.com</a>, signed in to your Gmail. Name it, for example <b>My apps</b>, and tap <b>Create</b>. One project does for all your apps.'],
+      ["Switch on the Drive API", 'Open <a href="https://console.cloud.google.com/apis/library/drive.googleapis.com" target="_blank" rel="noopener">Google Drive API</a>, see that your project is chosen at the top, and tap <b>Enable</b>.'],
+      ["Fill in the login page", 'Open <a href="https://console.cloud.google.com/auth/overview" target="_blank" rel="noopener">Google Auth Platform</a> and tap <b>Get started</b>. App name: <b>TagTrail</b>, your own email twice, Audience: <b>External</b>.'],
+      ["Publish it", "Under <b>Audience</b> tap <b>Publish app</b>, so it says <b>In production</b>. If it stays on Testing, Google ends the login every 7 days."],
+      ["Make the key", "Under <b>Clients</b> tap <b>Create client</b>. Application type: <b>TVs and Limited Input devices</b>, name: <b>TagTrail</b>. Google shows the secret only once, so leave that window open until step 6 is done."],
+      ["Put the key in TagTrail", "<b>Garage &gt; Files &gt; Connect Google Drive</b> (or <b>Change</b>). Paste the <b>Client ID</b> and the <b>Client secret</b> and tap <b>Log in with Google</b>."],
+      ["Type the code at Google", "TagTrail shows a short code and an address. Open the address, type the code, choose the account that should keep the backup and tap <b>Allow</b>."],
+      ["Make the first copy", "Back in TagTrail tap <b>Back up now</b>. Then look in Google Drive for the folder <b>TagTrail</b>. From now on it runs every day by itself."]],
+    help: [["\"Google does not know this Client ID\"", "The client has another type. Make a new one with the type TVs and Limited Input devices."],
+      ["\"The Google Drive API is not switched on\"", "Do step 2 again, with the right project chosen at the top."],
+      ["\"Google has ended the login\"", "Log in again with Change. If it happens every week, do step 4."],
+      ["Publish app cannot be tapped", "Under <b>Branding</b> Google may first want a home page and a privacy page of yours, with their domain. Save those, then publish."],
+      ["Google says the app is not verified", "It is your own. Tap <b>Advanced</b> and go on."],
+      ["I used the script before", "Keep it. Its copies stay in the folder TagTrail backup and still count in the 500 MB; new ones go to the folder TagTrail."]],
+    go: ["Open Garage > Files", () => { S.gar = S.gar || {}; S.gar.view = "files"; switchTab("garage"); }]},
+  drivescript: {t: "Drive backup with a script", ic: "cloud", c: "#16a34a", s: "The other way, without a Google key", where: "Once, on a PC, about 5 minutes",
     need: "A PC, signed in to the Google account that should keep the backup. Use a normal Gmail: a university or office account may not allow this.",
     steps: [["Open TagTrail on the PC", atPc],
-      ["Copy the script", "<b>Garage &gt; Files &gt; Connect Google Drive &gt; Copy script</b>. Leave this tab open."],
+      ["Copy the script", "<b>Garage &gt; Files &gt; Connect Google Drive &gt; Use a script &gt; Copy script</b>. Leave this tab open."],
       ["Paste it at Google", 'Open <a href="https://script.google.com/home/projects/create" target="_blank" rel="noopener">script.google.com</a> in a new tab. Click in the code, <b>Ctrl+A</b>, <b>Ctrl+V</b>, then <b>Ctrl+S</b> to save.'],
       ["Deploy", "Top right <b>Deploy &gt; New deployment</b>. Click the gear next to Select type and choose <b>Web app</b>. Execute as: <b>Me</b>. Who has access: <b>Anyone</b>. Click <b>Deploy</b>."],
       ["Allow it", "<b>Authorize access</b>, choose your account. If Google says it has not verified the app: <b>Advanced &gt; Go to ... (unsafe)</b>, then <b>Allow</b>. It is your own script, nobody else's."],
@@ -6669,11 +6686,68 @@ async function viewManual(k){
   box.ondblclick = e => { if (!e.target.closest(".vlink")) setZoom(zoom > 1 ? 1 : 2.2); };
   lay();
 }
-/* Google Drive: the owner's own small script receives the backup, so no password or Drive access is given away */
-async function driveSetup(){
-  const code = await (await fetch("/api/drive/script")).text(), dlg = $("#dlg"), D = S.gar.data.drive;
+/* Google Drive: log in with Google (gdrive.py). The board has no https address, so Google gives a short code to type */
+let drTimer = 0;
+function driveSetup(){
+  const dlg = $("#dlg"), D = S.gar.data.drive;
+  clearTimeout(drTimer);
   dlg.classList.remove("daydlg");
   dlg.innerHTML = `<div class="dlg-h"><h2>Google Drive backup</h2>${howBtn("drive")}<button class="close" id="dr-x" aria-label="Close">&times;</button></div>
+    <div class="dlg-b form" id="dr-body">
+      ${D.login ? `<div class="okline"><div>Logged in with Google${D.account ? `<br><small>${esc(D.account)}</small>` : ""}</div></div>` : ""}
+      <p class="gsmall">Log in and choose the Google account that should keep the backup. TagTrail sees only the files it puts there itself.</p>
+      ${D.client ? "" : `<p class="gsmall">The first time it needs your own free Google key. <b>How to</b> shows where to get it.</p>`}
+      <div id="dr-key" ${D.client ? "hidden" : ""}>
+        <label>Client ID<input id="dr-cid" placeholder="....apps.googleusercontent.com" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+        <label>Client secret<input id="dr-sec" type="password" autocomplete="new-password"></label></div>
+      <div class="row" style="flex-wrap:wrap"><button class="btn primary" id="dr-login">${D.login ? "Log in again" : "Log in with Google"}</button>
+        ${D.client ? `<button class="btn" id="dr-newkey">Other key</button>` : ""}${D.login ? `<button class="btn" id="dr-out">Log out</button>` : ""}</div>
+      <p class="gsmall">The key and the login stay on your board. Show the secret to nobody.</p>
+      <div class="field"><div class="lbl"><b>Without a Google key</b><span>${D.script ? "Connected with a script" + (D.login ? " too. It only clears its own old copies now." : ".") : "A small script in your Google account does the same."}</span></div><button class="btn small" id="dr-script">${D.script ? "Change" : "Use a script"}</button></div></div>`;
+  if (!dlg.open) dlg.showModal();
+  $("#dr-x").onclick = () => dlg.close();
+  $("#dr-script").onclick = driveScript;
+  if ($("#dr-newkey")) $("#dr-newkey").onclick = () => { $("#dr-key").hidden = false; $("#dr-newkey").hidden = true; $("#dr-cid").focus(); };
+  if ($("#dr-out")) $("#dr-out").onclick = async () => {
+    if (!(await ask(`Log out of Google Drive? The copies in Drive stay.${D.script ? " The script takes over again." : " The daily backup to Drive stops."}`))) return;
+    try { await api("/api/drive/login", {method: "DELETE"}); dlg.close(); toast("Logged out. The copies in Drive stay", 7000); gRefresh(); } catch(e) { toast(e.message, 8000); } };
+  $("#dr-login").onclick = async () => {
+    const own = !$("#dr-key").hidden, id = $("#dr-cid").value.trim(), sec = $("#dr-sec").value.trim();
+    if (own && !id) return $("#dr-cid").focus();
+    if (own && !sec) return $("#dr-sec").focus();
+    const b = $("#dr-login"); b.disabled = true;
+    try { driveCode(await api("/api/drive/login", {method: "POST", body: own ? {client_id: id, client_secret: sec} : {}})); }
+    catch(e) { toast(e.message, 9000); b.disabled = false; } };
+}
+/* the code to type at Google; asks the board every few seconds whether it was allowed */
+function driveCode(r){
+  const dlg = $("#dlg"), link = /^https:\/\//.test(r.url || "") ? r.url : "https://www.google.com/device";
+  $("#dr-body").innerHTML = `<ol class="gsteps" style="padding-left:18px;font-size:calc(14px*var(--ts,1));color:var(--ink)">
+      <li>Copy this code.<div class="row" style="margin:8px 0;align-items:center"><b id="dr-code" style="font-size:calc(24px*var(--ts,1));letter-spacing:.04em;user-select:all">${esc(r.user_code)}</b><button class="btn small" id="dr-ccopy">Copy</button></div></li>
+      <li>Open <a href="${esc(link)}" target="_blank" rel="noopener" id="dr-open"><b>${esc(link.replace(/^https:\/\//, ""))}</b></a>, here or on another phone or PC, and type it there.</li>
+      <li>Choose the Google account that should keep the backup and tap <b>Allow</b>.</li>
+      <li>Come back here.</li></ol>
+    <p class="gsmall" id="dr-wait">Waiting for Google...</p>`;
+  $("#dr-ccopy").onclick = async () => toast(await copyText(r.user_code) ? "Copied" : "Hold the code to copy it");
+  const code = $("#dr-code");
+  const look = async () => {
+    if (!code.isConnected || !dlg.open) return;                       // closed, or another page of the dialog
+    let j = {};
+    try { j = await api("/api/drive/login/check", {method: "POST", body: {}}); }
+    catch(e) { if (e.offline) { drTimer = setTimeout(look, 5000); return; }      // the phone was offline for a moment
+      if (code.isConnected) { toast(e.message, 9000); driveSetup(); } return; }
+    if (!code.isConnected) return;
+    if (j.state === "done") { dlg.close(); toast(`Connected${j.account ? ` to ${j.account}` : ""}. Tap Back up now for the first copy`, 8000); return gRefresh(); }
+    if (j.state === "none") return driveSetup();
+    drTimer = setTimeout(look, (j.wait || r.wait || 5) * 1000);
+  };
+  drTimer = setTimeout(look, (r.wait || 5) * 1000);
+}
+/* the other way: the owner's own small script receives the backup, so no Google key is needed */
+async function driveScript(){
+  const code = await (await fetch("/api/drive/script")).text(), dlg = $("#dlg"), D = S.gar.data.drive;
+  dlg.classList.remove("daydlg");
+  dlg.innerHTML = `<div class="dlg-h"><h2>Google Drive backup</h2>${howBtn("drivescript")}<button class="close" id="dr-x" aria-label="Close">&times;</button></div>
     <div class="dlg-b form"><p class="gsmall">Do this once, best on a PC, signed in to the Google account that should keep the backup.</p>
       <ol class="gsteps" style="padding-left:18px;font-size:calc(13px*var(--ts,1));color:var(--ink)">
         <li>Tap <b>Copy script</b>. Then open <a href="https://script.google.com/home/projects/create" target="_blank" rel="noopener">script.google.com</a>, delete what is there, paste, and save.</li>
@@ -7046,7 +7120,7 @@ async function gFiles(G){
   const box = $("#gbody");
   box.innerHTML = `<div class="empty">Loading...</div>`;
   const files = (S.gar.files || (S.gar.files = await api("/api/garage/files"))).filter(f => !f.doc_id);      // a document's files are in Documents
-  const D = G.drive;
+  const D = G.drive, web = D.login || D.script;
   const where = f => f.log_id ? `${gDate(f.log_date)} · ${esc((f.log_cats || "").split(",")[0])}` : "Loose file";
   box.innerHTML = `<div class="rcard"><div class="row" style="justify-content:space-between"><h3 class="gh" style="margin:0">${gi("file")} Files <span class="gsmall">${files.length} · ${(files.reduce((n, f) => n + (f.size || 0), 0) / 1048576).toFixed(1)} MB</span></h3>
       <button class="btn small primary" id="g-up">${gi("upload")} Upload</button></div>
@@ -7056,13 +7130,13 @@ async function gFiles(G){
       <div class="row"><a class="btn small" href="/api/garage/files/${f.id}?download=1">${gi("download")}</a><button class="btn small" data-fren="${f.id}">Rename</button><button class="btn small danger" data-fdel2="${f.id}">${ui("trash")}</button></div></div>`).join("")}</div>`
       : `<div class="empty">No files yet.</div>`}</div>
     <div class="rcard"><div class="row" style="justify-content:space-between"><h3 class="gh" style="margin:0">${gi("cloud")} Google Drive backup</h3>${howBtn("drive")}</div>
-      <p class="gsmall">Every day all locations, the garage, documents and settings are copied to the folder "TagTrail backup" in your Google Drive, so nothing is lost if the board's SD card dies. The last 30 days are kept, in at most 500 MB: when that gets tight, the oldest copies go first. Your papers and past months' locations are never removed.</p>
-      ${D.script || D.remote ? "" : `<p class="gsmall">Not connected yet. Until then the only copies are the last 7 days on the board's own SD card.</p>`}
-      ${D.script || D.remote ? `<div class="okline"><div>${D.at ? `Last copy ${ago(D.at)}${D.mb ? `, ${D.mb} MB` : ""}` : "Connected. No copy yet"}${D.account ? `<br><small>${esc(D.account)}</small>` : ""}${D.script && D.used ? `<br><small>About ${Math.ceil(D.used)} MB of 500 MB used, Drive's trash included</small>` : ""}${D.script && D.days < 30 ? `<br><small>Copies of the last ${D.days} days fit in 500 MB now</small>` : ""}${D.script && D.every > 1 ? `<br><small>A full copy every ${D.every} days, to stay within 500 MB</small>` : ""}</div></div>` : ""}
-      ${D.script && D.full ? `<div class="problem">${esc(D.full)}</div>` : ""}
+      <p class="gsmall">Every day all locations, the garage, documents and settings are copied to the folder "${D.login ? "TagTrail" : "TagTrail backup"}" in your Google Drive, so nothing is lost if the board's SD card dies. The last 30 days are kept, in at most 500 MB: when that gets tight, the oldest copies go first. Your papers and past months' locations are never removed.</p>
+      ${D.login || D.script || D.remote ? "" : `<p class="gsmall">Not connected yet. Until then the only copies are the last 7 days on the board's own SD card.</p>`}
+      ${web || D.remote ? `<div class="okline"><div>${D.at ? `Last copy ${ago(D.at)}${D.mb ? `, ${D.mb} MB` : ""}` : "Connected. No copy yet"}${D.account ? `<br><small>${esc(D.account)}</small>` : ""}${web && D.used ? `<br><small>About ${Math.ceil(D.used)} MB of 500 MB used${D.login ? "" : ", Drive's trash included"}</small>` : ""}${web && D.days < 30 ? `<br><small>Copies of the last ${D.days} days fit in 500 MB now</small>` : ""}${web && D.every > 1 ? `<br><small>A full copy every ${D.every} days, to stay within 500 MB</small>` : ""}</div></div>` : ""}
+      ${web && D.full ? `<div class="problem">${esc(D.full)}</div>` : ""}
       ${D.error ? `<div class="problem">${esc(D.error)}</div>` : ""}
-      <div class="row" style="flex-wrap:wrap;margin-top:8px"><button class="btn small ${D.script ? "" : "primary"}" id="gd-setup">${D.script ? "Change" : "Connect Google Drive"}</button>
-        ${D.script || D.remote ? `<button class="btn small primary" id="g-rnow">Back up now</button>` : ""}</div>
+      <div class="row" style="flex-wrap:wrap;margin-top:8px"><button class="btn small ${web ? "" : "primary"}" id="gd-setup">${web ? "Change" : "Connect Google Drive"}</button>
+        ${web || D.remote ? `<button class="btn small primary" id="g-rnow">Back up now</button>` : ""}</div>
       <div class="field" id="gd-dl" style="margin-top:8px"><div class="lbl"><b>Download a copy</b><span>All history, places and settings in one file, to keep by hand. Pictures and PDFs are not in it.</span></div><a class="btn small" href="/api/backup" download>Download</a></div></div>`;
   $("#g-up").onclick = () => pickFiles({});
   box.querySelectorAll("[data-fdel2]").forEach(b => b.onclick = async () => { if (!(await ask("Delete this file from the board?"))) return;
