@@ -12,7 +12,7 @@ a Google password or any other access to the Drive.
   garage/     the bike log as CSV
   files/      receipts, papers and photos
 
-Never more than 1 GB (LIMIT), with what TagTrail itself put in the Drive's trash: Google counts the trash for
+Never more than 500 MB (LIMIT), with what TagTrail itself put in the Drive's trash: Google counts the trash for
 30 days. TagTrail keeps its own list of what it sent (status gdrive_done, "sent"), so the owner's script needs no
 change. When it gets tight PLANS says what gives way, in this order: the unfinished month's CSV (it is in the
 database anyway), the monthly database copies, the older daily ones, then a full copy every 2, 3 or 7 days.
@@ -35,7 +35,7 @@ import time
 import db
 
 PART = 15 * 2**20            # one upload; Apps Script takes 50 MB of text, and base64 adds a third
-LIMIT = 2**30                # the most the backup may take in the Drive, trash included
+LIMIT = 500 * 2**20             # the most the backup may take in the Drive, trash included
 ROOM = 0.93                  # a plan has to fit in this much of it: databases grow
 TRASH_DAYS = 31              # Google empties the trash after 30 days
 # (a full copy every .. days, kept for .. days, the 1st of the month for .. months, the unfinished month's CSV daily)
@@ -254,7 +254,7 @@ def backup(path, force=False):
         sent += put("database", os.path.basename(path) + ".gz", full, "application/gzip")
         done["last"] = last = today.isoformat()
     elif due:
-        late = "The full copy of today was not sent: the backup's 1 GB in Drive is full. " + (
+        late = "The full copy of today was not sent: the backup's 500 MB in Drive is full. " + (
             f"The one of {last} is still there. " if last else "") + "It goes by itself when older copies have left Drive's trash (30 days)."
     if have.fits(len(log)):
         sent += put("garage", "bike-log.csv", log, "text/csv")
@@ -304,6 +304,6 @@ def backup(path, force=False):
         _call(url, k, "tidy", before=before, monthly=monthly)
         have.tidy(before, monthly)
     remember()
-    full_note = " ".join(x for x in (late, f"The backup's 1 GB in Drive is full. Not sent: {', '.join(left[:5])}"
+    full_note = " ".join(x for x in (late, f"The backup's 500 MB in Drive is full. Not sent: {', '.join(left[:5])}"
                                      f"{f' and {len(left) - 5} more' if len(left) > 5 else ''}. Keep a copy by hand." if left else "") if x)
     return {"ok": True, "account": account, "mb": round(sent / 2**20, 1), "full": full_note, "every": plan[0]}

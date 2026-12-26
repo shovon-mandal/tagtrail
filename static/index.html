@@ -5060,7 +5060,7 @@ function healthChecks(){
   }
   // backups
   if (h.mode !== "demo") {
-    if (h.backup.drive_full) out.push({level:"warn", title:"Google Drive backup", detail: esc(h.backup.drive_full), fix: "Garage, Files: see how much of the 1 GB is used."});
+    if (h.backup.drive_full) out.push({level:"warn", title:"Google Drive backup", detail: esc(h.backup.drive_full), fix: "Garage, Files: see how much of the 500 MB is used."});
     const old = !h.backup.at || now - h.backup.at > 2 * 86400;
     out.push({level: old ? "warn" : "ok", title:"Daily backup",
       detail: h.backup.at ? `Last copy ${ago(h.backup.at)}, ${h.backup.count} kept on the board.` : "No copy yet.",
@@ -7073,8 +7073,8 @@ async function gFiles(G){
       <div class="row"><a class="btn small" href="/api/garage/files/${f.id}?download=1">${gi("download")}</a><button class="btn small" data-fren="${f.id}">Rename</button><button class="btn small danger" data-fdel2="${f.id}">${ui("trash")}</button></div></div>`).join("")}</div>`
       : `<div class="empty">No files yet.</div>`}</div>
     <div class="rcard"><div class="row" style="justify-content:space-between"><h3 class="gh" style="margin:0">${gi("cloud")} Google Drive backup</h3>${howBtn("drive")}</div>
-      <p class="gsmall">Every day all locations, the garage, documents and settings are copied to the folder "TagTrail backup" in your Google Drive, so nothing is lost if the board's SD card dies. It never takes more than 1 GB: when that gets tight, the oldest database copies go first.</p>
-      ${D.script || D.remote ? `<div class="okline"><div>${D.at ? `Last copy ${ago(D.at)}${D.mb ? `, ${D.mb} MB` : ""}` : "Connected. No copy yet"}${D.account ? `<br><small>${esc(D.account)}</small>` : ""}${D.script && D.used ? `<br><small>About ${Math.ceil(D.used)} MB of 1 GB used, Drive's trash included</small>` : ""}${D.script && D.every > 1 ? `<br><small>A full copy every ${D.every} days, to stay within 1 GB</small>` : ""}</div></div>` : ""}
+      <p class="gsmall">Every day all locations, the garage, documents and settings are copied to the folder "TagTrail backup" in your Google Drive, so nothing is lost if the board's SD card dies. It never takes more than 500 MB: when that gets tight, the oldest database copies go first.</p>
+      ${D.script || D.remote ? `<div class="okline"><div>${D.at ? `Last copy ${ago(D.at)}${D.mb ? `, ${D.mb} MB` : ""}` : "Connected. No copy yet"}${D.account ? `<br><small>${esc(D.account)}</small>` : ""}${D.script && D.used ? `<br><small>About ${Math.ceil(D.used)} MB of 500 MB used, Drive's trash included</small>` : ""}${D.script && D.every > 1 ? `<br><small>A full copy every ${D.every} days, to stay within 500 MB</small>` : ""}</div></div>` : ""}
       ${D.script && D.full ? `<div class="problem">${esc(D.full)}</div>` : ""}
       ${D.error ? `<div class="problem">${esc(D.error)}</div>` : ""}
       <div class="row" style="flex-wrap:wrap;margin-top:8px"><button class="btn small ${D.script ? "" : "primary"}" id="gd-setup">${D.script ? "Change" : "Connect Google Drive"}</button>
