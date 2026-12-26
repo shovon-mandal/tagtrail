@@ -355,6 +355,9 @@ def poll(c, tc=None, on_new=None):
     return checked, total_new
 
 
+TAKEN_S = 600         # silent this long after a theft alert = the tracker was probably pulled out
+
+
 def _watch_connection(c, devices, now):
     """Two silent ways to lose a bike, both told once:
     - the tracker drops off the internet for `offline_alert_min` (SIM pulled, tracker smashed
@@ -407,8 +410,12 @@ def _watch_connection(c, devices, now):
             t2 = 0
         moved = int(float(st.get(f"moved_{did}") or 0))
         touched = 0 <= since - moved < 1800
+        # Gone silent soon after a theft alert, engine on or off: that is a tracker being pulled out,
+        # not a road without signal. Told sooner, and always as urgent.
+        taken = c.execute("SELECT 1 FROM alerts WHERE device_id=? AND event IN ('away','parkmove','parkmovelow','watch') "
+                          "AND ts BETWEEN ? AND ? LIMIT 1", (did, since - 3600, since + 60)).fetchone() is not None
         quiet_for = 0 if touched else 2 * t2 + 300 if state.get("source") == "battery" else t2 + 900
-        need = max(limit, quiet_for) if limit > 0 else 0
+        need = 0 if limit <= 0 else min(limit, TAKEN_S) if taken else max(limit, quiet_for)
         if need > 0 and now - since >= need and st.get(f"offline_told_{did}") != "1":
             db.set_status(c, **{f"offline_told_{did}": "1"})
             parked = state.get("acc") is False
@@ -416,9 +423,10 @@ def _watch_connection(c, devices, now):
             flat = parked and not touched and state.get("source") == "battery" and (state.get("volts") or 9) < 3.65
             last = c.execute("SELECT lat, lon FROM points WHERE device_id=? AND lat IS NOT NULL ORDER BY ts DESC LIMIT 1",
                              (did,)).fetchone()
-            events.emit(c, did, None, "offline" if parked and not flat else "offlinelow", now,
+            events.emit(c, did, None, "offline" if taken or (parked and not flat) else "offlinelow", now,
                         f"{row['name']}: tracker offline for {round((now - since) / 60)} min"
-                        + (f" - its own battery was nearly empty ({state['volts']:.2f} V), it charges on the next ride" if flat
+                        + (" right after a theft alert - the tracker may have been pulled out" if taken
+                           else f" - its own battery was nearly empty ({state['volts']:.2f} V), it charges on the next ride" if flat
                            else " right after the bike was touched - check it now" if parked and touched
                            else " while parked - check the bike" if parked else ""),
                         last["lat"] if last else None, last["lon"] if last else None)
@@ -1077,6 +1085,8 @@ def guard_poll(c, tc):
         moving = (now - moved_ts) < move_window or panic
         if moving:
             interval = move_every
+            if d.get("status") == "online":          # touched: is the engine being started? (at most once a minute)
+                _ask_status_now(c, tc, d.get("id"), did)
         elif moved_ts and (now - moved_ts) > settle_after:
             interval = settled                       # still for a long time: back right off
         else:

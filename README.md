@@ -70,6 +70,7 @@ GPS trackers are read through a [Traccar](https://www.traccar.org/) server - the
 
 **When it is stolen**
 - **Theft mode**: one tap - Watch on, the tracker checked fast, a live link to share with family or the police, and every movement / engine / tracker alert sent to the phone for the hours you choose.
+- **Theft protection page** (Me): every layer of the protection and whether it is on right now, with a button to fix what is not. The Android app also asks the board every 15 minutes if it is still at work and warns when it is not, and looks up the phone's place when the engine starts ("Riding without you" with the app closed).
 - **Unusual hour alert**: the engine started between 1 and 5 AM, or at an hour the bike was almost never started in the last 60 days.
 
 **Runs by itself**

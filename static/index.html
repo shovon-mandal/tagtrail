@@ -251,6 +251,7 @@ a.btn{color:var(--ink);text-decoration:none;display:inline-block}
 .checks li{display:grid;grid-template-columns:24px 1fr;gap:3px 10px;padding:12px 0;border-bottom:1px solid var(--line)}
 .checks .ic{width:20px;height:20px;border-radius:50%;margin-top:2px;display:grid;place-items:center;color:#fff;font-size:12px;font-weight:700}
 .checks .ok .ic{background:var(--own)} .checks .warn .ic{background:var(--amber)} .checks .bad .ic{background:var(--signal)}
+.checks .info .ic{background:var(--ink-2)}
 .checks .t{font-weight:600}
 .checks .d{grid-column:2;font-size:13.5px;color:var(--ink-2)}
 .checks .fix{grid-column:2;font-size:13.5px;background:var(--mist);border-radius:var(--r-sm);padding:8px 10px;margin-top:4px}
@@ -1699,6 +1700,7 @@ body.replaying .nowicon.mine{opacity:.35}
   <section class="tabpane page" id="tab-me" role="tabpanel" hidden></section>
   <section class="tabpane page" id="tab-notify" role="tabpanel" hidden></section>
   <section class="tabpane page" id="tab-emergency" role="tabpanel" hidden></section>
+  <section class="tabpane page" id="tab-protect" role="tabpanel" hidden></section>
   <section class="tabpane" id="tab-play" role="tabpanel" hidden></section>
   <section class="tabpane" id="tab-places" role="tabpanel" hidden></section>
   <section class="tabpane" id="tab-alerts" role="tabpanel" hidden></section>
@@ -5311,6 +5313,8 @@ function renderMe(){
       ${gpsDev ? row("me-cmd", "sim", "#475569", "Tracker commands", `${esc(gpsDev.name)} - SMS / internet commands, power mode, server`) : ""}
     </ul></div>
     <div class="megroup"><h4>Alerts & safety</h4><ul>
+      ${gpsDev ? (() => { const n = protection().filter(x => x.level === "bad" || x.level === "warn").length;
+        return row("me-protect", "watch", n ? "#e08a00" : "#16a34a", "Theft protection", n ? `${n} thing${n === 1 ? "" : "s"} to look at` : "Everything that can be on is on"); })() : ""}
       <li><label class="merow"><span class="mi" style="--mc:#e5484d">${ui("bell")}</span><span class="mt"><b>Theft sound</b><span>${theftSound() ? "Only theft alerts make a sound" : "Every alert only vibrates"}</span></span><input type="checkbox" class="tgl" id="me-sound" ${theftSound() ? "checked" : ""}></label></li>
       ${row("me-notify", "watch", "#ea580c", "Notifications", "Choose what reaches your phone")}
       ${row("me-speed", "speed", "#e5484d", "Speeding alert", "When a GPS tracker goes faster", sp ? sp + " km/h" : "Off")}
@@ -5335,6 +5339,7 @@ function renderMe(){
   go("me-cmd", () => openTracker(gpsDev));
   go("me-speed", editSpeedAlert);
   go("me-notify", () => switchTab("notify"));
+  go("me-protect", () => switchTab("protect"));
   $("#me-sound").onchange = async e => { await setTheftSound(e.target.checked); renderMe(); };
   go("me-loc", () => { startMyLocation(); if (!mePoint()) openSettings("Devices"); else toast("Distances are measured from " + (mePoint().src === "gps" ? "this phone's GPS" : "your phone's last Find Hub report")); });
   go("me-alertlist", () => switchTab("alerts"));
@@ -5363,6 +5368,84 @@ function editSpeedAlert(){
 }
 
 /* ======================================================================
+   Theft protection: every layer between the bike and a silent theft, and whether it is on right now.
+   Only what TagTrail can check itself. info = a choice or a limit, not a fault.
+   ====================================================================== */
+function phoneGuard(){
+  try { return window.TagTrailApp?.guardState ? JSON.parse(TagTrailApp.guardState()) : null; } catch(e) { return null; }
+}
+function protection(){
+  const d = S.devices.find(x => x.id === S.selected && isGps(x.id) && !x.archived) || S.devices.find(x => isGps(x.id) && !x.hidden && !x.archived);
+  if (!d) return [];
+  const out = [], add = (level, title, detail, act) => out.push({level, title, detail, act});
+  const h = S.health || {}, gp = h.gps || {}, now = h.now || Date.now() / 1000, st = d.state || {}, P = nPrefs(), g = phoneGuard();
+  const app = !!window.TagTrailApp, parked = st.acc === false;
+  // 1. the chain from the bike to the board
+  if (h.now) {
+    if (now - Math.max(h.collector?.last_run || 0, h.collector?.alive || 0) > 300) add("bad", "Board is watching", "Tracking on the board has stopped.", ["system", "See why"]);
+    else if (!gp.enabled || gp.last_error) add("bad", "Board is watching", gp.enabled ? "Traccar does not answer the board. Nothing can be seen until it does." : "GPS trackers are switched off in Settings.", ["system", "See why"]);
+    else add("ok", "Board is watching", `Asked the tracker's server ${ago(gp.last_run)}.`);
+  } else add("bad", "Board is watching", "Can't reach your board now.");
+  if (d.gps_status === "online") add("ok", "Tracker is connected", `Last heard ${ago(gpsHeard(d))}.`);
+  else add("warn", "Tracker is connected", `Not right now, last heard ${gpsHeard(d) ? ago(gpsHeard(d)) : "never"}. Normal for a while when parked; for hours it means no signal, no data or no power.`);
+  // 2. what the tracker feels while parked
+  if (S.settings.park_move_alert === "off" || S.settings.guard_enabled === "0") add("bad", "Guard while parked", "Switched off in Settings.", ["set:Bike guard", "Open"]);
+  else add("ok", "Guard while parked", "The bike's place is checked while the engine is off, every few seconds once it is touched.");
+  if (st.armed === true) add("ok", "Shock alarm", "Armed. A knock wakes the tracker at once.");
+  else if (parked && st.armed === false) add("warn", "Shock alarm", "Parked but not armed. TagTrail arms it by itself 10 minutes after parking.", ["cmd", "Commands"]);
+  else add("info", "Shock alarm", st.armed === false ? "Arms itself after the key is turned off." : "The tracker has not said yet.");
+  if (parked && st.source === "battery" && st.volts != null) add(st.volts < 3.65 ? "bad" : st.volts < 3.75 ? "warn" : "ok", "Tracker's own battery", `${st.volts.toFixed(2)} V${st.volts < 3.75 ? ". It switches off when empty: ride, or start the engine for a while to charge it." : ", enough."}`);
+  // 3. the alerts, and this phone
+  const need = ["theft", "engine", "away", "alarm", "offline", "system"], off = need.filter(k => !groupOn(P, k === "system" ? "*" : d.id, k));
+  if (h.now && !h.notify) add("bad", "Phone alerts", "Not set up. Alerts only show inside TagTrail.", ["set:Phone alerts", "Set up"]);
+  else if (d.notify === "0") add("bad", "Phone alerts", "Switched off for this bike.", ["notify", "Turn on"]);
+  else if (off.length) add("warn", "Phone alerts", "Off: " + off.map(k => NGROUPS[k][0]).join(", ") + ".", ["notify", "Open"]);
+  else add("ok", "Phone alerts", "All theft alerts are on.");
+  if (!app) add("info", "This phone", "Open this page in the TagTrail app to check the phone itself.");
+  else {
+    const [on, state] = (TagTrailApp.appAlerts?.() || "off|").split("|");
+    if (on !== "on") add("bad", "Alerts in this app", "Off: this phone hears nothing.", ["set:Phone alerts", "Turn on"]);
+    else if (g && g.notifications === false) add("bad", "Alerts in this app", "Android blocks TagTrail's notifications.", ["app", "Allow"]);
+    else if (state !== "Connected") add("warn", "Alerts in this app", `Not fully connected (${esc(state || "starting")}).`);
+    else add("ok", "Alerts in this app", "Connected, also with the app closed.");
+    if (!g) add("info", "Phone settings", "Update the TagTrail app to check these and to get \"Riding without you\" with the app closed.");
+    else {
+      add(g.battery ? "ok" : "warn", "Allowed to run in the background", g.battery ? "Android does not put TagTrail to sleep." : "Android may put TagTrail to sleep, and alerts come late.", g.battery ? null : ["bg", "Allow"]);
+      add(g.always ? "ok" : "warn", "Riding without you", g.always ? "Works with the app closed: when the engine starts, this phone checks if it is with the bike."
+        : "Works only while the app is open. Choose \"Allow all the time\" for location. The phone then looks up its place only when the engine starts, and tells only your board.", g.always ? null : ["loc", "Allow"]);
+      if (!g.watch) add("info", "Board down warning", "Needs the board's internet address. This app uses its home address, so it cannot tell when the board is off.");
+      else if (g.bad) add("bad", "Board down warning", "The last checks got no answer from the board.");
+      else add("ok", "Board down warning", `This phone asks the board every 15 minutes and warns you if it stays silent for half an hour.${g.seen ? ` Last answer ${ago(g.seen)}.` : ""}`);
+    }
+  }
+  // 4. choices
+  const tag = S.settings.backup_tag && S.devices.find(x => x.id === S.settings.backup_tag);
+  add(tag ? "ok" : "info", "Backup tag", tag ? `${esc(tag.name)} shows the bike if the tracker is pulled out.` : "None. A Bluetooth tag hidden on the bike can still be found when the tracker is pulled out.", tag ? null : ["set:Bike guard", "Choose"]);
+  add("info", "Theft sound", theftSound() ? "On: theft alerts make a sound." : "Off, as you chose: theft alerts only vibrate. At night that is easy to miss.", ["me", "Change"]);
+  return out;
+}
+function renderProtect(){
+  const pane = $("#tab-protect"); if (pane.hidden) return;
+  const L = protection(), mark = {ok: "✓", warn: "!", bad: "✕", info: "i"};
+  if (!L.length) { pane.innerHTML = `<div class="empty">Add a GPS tracker first.</div>`; return; }
+  const bad = L.filter(x => x.level === "bad").length, warn = L.filter(x => x.level === "warn").length, level = bad ? "bad" : warn ? "warn" : "ok";
+  pane.innerHTML = `<div class="overall ${level}"><span class="big">${mark[level]}</span><div>${bad ? "The bike is not fully guarded" : warn ? "Guarded, with gaps" : "Everything is on"}<span class="sub">${bad + warn ? `${bad + warn} to look at below` : "Checked just now"}</span></div></div>
+    <ul class="checks">${L.map((x, i) => `<li class="${x.level}"><span class="ic">${mark[x.level]}</span><span class="t">${x.title}</span><span class="d">${x.detail}</span>${x.act ? `<span class="d"><button class="btn small" data-pa="${i}">${x.act[1]}</button></span>` : ""}</li>`).join("")}</ul>
+    <div class="callout" id="pt-limit"><b>What TagTrail cannot do.</b> It tells you, it does not hold the bike. A thief can lift it into a van, pull out the tracker or block its signal. Use a disc lock or chain too, and park where people pass.</div>`;
+  pane.querySelectorAll("[data-pa]").forEach(b => b.onclick = () => {
+    const a = L[+b.dataset.pa].act[0], A = window.TagTrailApp;
+    if (a === "loc") A.allowLocationAlways();
+    else if (a === "bg") A.allowBackground();
+    else if (a === "app") A.openAppSettings();
+    else if (a === "cmd") openTracker(S.devices.find(x => x.id === S.selected && isGps(x.id)) || S.devices.find(x => isGps(x.id)));
+    else if (a.startsWith("set:")) openSettings(a.slice(4));
+    else switchTab(a);
+  });
+}
+/* back from one of Android's own screens */
+window.onPhoneGuard = () => { try { renderProtect(); } catch(e) { console.error(e); } };
+
+/* ======================================================================
    Notifications page. Out of the box only "moved while parked" and "engine on while parked" ring; the rest
    wait in the Alerts tab until switched on here. Presets make it one tap.
    ====================================================================== */
@@ -5371,7 +5454,7 @@ const NGROUPS = {
   // silent and TagTrail problems
   theft:     ["Moved while parked", "The parked bike really moved, or was shaken again and again (also Watch)", "watch", true],
   engine:    ["Engine on while parked", "The key was turned on (ACC wire)", "ring", true],
-  away:      ["Riding without you", "Bike moving while your phone is somewhere else", "watch", true],
+  away:      ["Riding without you", "Bike started or moving while your phone is somewhere else", "watch", true],
   unusual:   ["Ridden at an unusual hour", "Engine started 1-5 AM, or at an hour the bike is never ridden", "moon", true],
   care:      ["Bike care reminders", "Oil change, servicing due, papers expiring (Garage)", "gear", true],
   alarm:     ["Tracker alarms", "Power wire cut, SOS, tracker removed, backup tag found it", "warn", true],
@@ -7149,8 +7232,8 @@ function openSettings(name){
 }
 { const _rs = renderSettings; renderSettings = function(){ const r = _rs.apply(this, arguments); try { foldSettings(); } catch(e) { console.error(e); } return r; }; }
 
-const PAGES = new Set(["devices", "reports", "garage", "docs", "alerts", "me", "places", "settings", "system", "notify", "emergency"]);
-const SUB = {play: ["trail", "Playback"], places: ["me", "Places & geofences"], settings: ["me", "Settings"], system: ["me", "System health"], notify: ["me", "Notifications"], emergency: ["me", "Emergency"]};
+const PAGES = new Set(["devices", "reports", "garage", "docs", "alerts", "me", "places", "settings", "system", "notify", "emergency", "protect"]);
+const SUB = {play: ["trail", "Playback"], places: ["me", "Places & geofences"], settings: ["me", "Settings"], system: ["me", "System health"], notify: ["me", "Notifications"], emergency: ["me", "Emergency"], protect: ["me", "Theft protection"]};
 /* five buttons in the bottom menu; Reports is in Me (Settings > Extra items puts it back), Documents is a button on Monitor and a row in Me */
 function applyNav(){
   const all = S.settings.show_nav_all === "1";
@@ -7190,6 +7273,7 @@ function switchTab(name){
   if (name === "me") renderMe();
   if (name === "notify") renderNotify();
   if (name === "emergency") renderEmergency();
+  if (name === "protect") { renderProtect(); loadHealth().then(renderProtect); }
   if (prev !== name) setTimeout(() => map.invalidateSize(), 60);
 }
 document.querySelectorAll("#appnav button").forEach(b => b.onclick = () => {

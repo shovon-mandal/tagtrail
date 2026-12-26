@@ -4,6 +4,7 @@ Traccar server with a pretend clock, so hours of parking take milliseconds.
 
     python -m unittest discover tests
 """
+import json
 import os
 import sys
 import tempfile
@@ -329,6 +330,118 @@ class AlertCase(BikeCase):
         self.t.alarm("powerCut")
         self.run_for(1200)
         self.assertEqual(self.sent, ["alarm"])
+
+
+class TheftGaps(BikeCase):
+    """What used to pass without a word: a bike started without its owner, a tracker pulled out after a
+    theft alert, and a guard that is blind because Traccar is down."""
+
+    def phone(self, metres, acc=20):
+        with db.session() as c:
+            db.set_status(c, me_loc=json.dumps({"lat": HOME[0] + metres * M, "lon": HOME[1], "ts": int(self.clock[0]), "acc": acc}))
+            events.phone_located(c)
+
+    def start_engine(self):
+        """Key on, and the first fix of the ride."""
+        self.t.acc, self.t.source = True, "bike"
+        self.t.alarm("vibration")
+        self.run_for(60, lambda: self.t.fix(5))
+        self.assertEqual(self.sent, ["ignition"])
+
+    def test_started_while_the_phone_is_far(self):
+        self.start_engine()
+        self.phone(4000)
+        self.assertEqual(self.sent, ["ignition", "away"])
+        d = [0]
+
+        def ride():                               # and it is not told a second time on the road
+            d[0] += 300
+            self.t.fix(d[0], 36)
+            self.phone(-4000)
+        self.run_for(600, ride)
+        self.assertEqual(self.sent, ["ignition", "away"])
+
+    def test_phone_position_before_the_first_fix(self):
+        self.t.asleep = True
+        self.t.acc, self.t.source = True, "bike"
+        self.t.alarm("vibration")
+        self.run_for(60)
+        self.phone(4000)
+        self.assertNotIn("away", self.sent)      # the parked spot is old: no guess from it
+        self.t.fix(5)
+        self.run_for(30)
+        self.assertEqual(self.sent, ["ignition", "away"])
+
+    def test_owner_rides_off(self):
+        self.start_engine()
+        self.phone(10)
+        d = [0]
+
+        def ride():
+            d[0] += 300
+            self.t.fix(d[0], 36)
+            self.phone(d[0] + 150)
+        self.run_for(1200, ride)
+        self.assertEqual(self.sent, ["ignition"])
+
+    def test_rough_or_unlocated_phone_is_no_proof(self):
+        self.start_engine()
+        self.phone(4000, acc=1500)
+        self.assertEqual(self.sent, ["ignition"])
+
+    def test_switched_off(self):
+        with db.session() as c:
+            db.set_settings(c, {"away_alert": "0"})
+        self.start_engine()
+        self.phone(4000)
+        self.assertEqual(self.sent, ["ignition"])
+
+    def test_tracker_pulled_out_after_a_theft_alert(self):
+        self.start_engine()
+        self.phone(4000)
+        self.t.online = False
+        self.run_for(13 * 60)
+        self.assertEqual(self.sent, ["ignition", "away", "offline"])
+
+    def test_no_signal_on_an_own_ride_stays_quiet(self):
+        self.start_engine()
+        self.phone(10)
+        self.t.online = False
+        self.run_for(3600)
+        self.assertEqual(self.sent, ["ignition"])
+
+    def test_traccar_down(self):
+        def rounds(minutes, error):
+            for _ in range(minutes):
+                self.clock[0] += 60
+                with db.session() as c:
+                    features.guard_blind(c, error)
+        rounds(20, "timed out")
+        rounds(5, "")
+        self.assertEqual(self.sent, [])          # a short break is not worth a ring
+        rounds(90, "timed out")
+        self.assertEqual(self.sent, ["system"])
+        rounds(5, "")
+        self.assertEqual(self.sent, ["system", "system"])
+
+    def test_guard_state_for_the_phone(self):
+        with db.session() as c:
+            db.set_status(c, gps_last_run=int(self.clock[0]))
+            self.assertTrue(features.guard_state(c)["ok"])
+            self.clock[0] += 1200
+            self.assertFalse(features.guard_state(c)["ok"])
+
+    def test_the_app_is_asked_only_when_the_engine_starts(self):
+        tags = {}
+
+        def post(req, timeout=0):
+            tags[ev] = dict(req.header_items())["Tags"]
+            return mock.Mock(read=lambda: b"")
+        with mock.patch.object(events.urllib.request, "urlopen", post):
+            for ev in ("ignition", "unusual", "parkmove", "system"):
+                REAL_SEND("http://x/y", "t", "m", ev, silent=True)
+        self.assertEqual({e for e, t in tags.items() if "tt_where" in t}, {"ignition", "unusual"})
+        self.assertTrue(all("tt_vibrate" in t for t in tags.values()))
 
 
 class AppAlertAddresses(unittest.TestCase):

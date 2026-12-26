@@ -78,6 +78,7 @@ public class MainActivity extends Activity {
     private ValueCallback<Uri[]> fileCallback;      // a page's <input type=file> waiting for the picker
 
     private static final int REQ_LOCATION = 11;
+    private static final int REQ_ALWAYS = 12;
     private static final String KEY_DARK = "page_dark";     // "1" / "0": the theme the page last used
 
     // the same colours as the web page (Clean Pro theme)
@@ -640,6 +641,14 @@ public class MainActivity extends Activity {
             geoCallback.invoke(geoOrigin, ok, false);
             geoCallback = null;
         }
+        if (requestCode == REQ_ALWAYS || requestCode == REQ_ALWAYS + 1) {
+            boolean refused = results.length == 0 || results[0] != PackageManager.PERMISSION_GRANTED;
+            if (requestCode == REQ_ALWAYS && Whereabouts.allowed(this)) askLocationAlways();       // the second question
+            else if (refused && !shouldShowRequestPermissionRationale(permissions.length > 0 ? permissions[0] : "")) {
+                showAppSettings();                    // Android does not ask any more: only its own page can change it
+            }
+            if (webView != null) webView.evaluateJavascript("window.onPhoneGuard&&window.onPhoneGuard()", null);
+        }
         if (requestCode == REQ_STORAGE) {
             if (results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) {
                 startDownload();
@@ -767,6 +776,47 @@ public class MainActivity extends Activity {
             }
         }
 
+        /** What this phone allows, for the Theft protection page. */
+        @JavascriptInterface
+        public String guardState() {
+            Context ctx = MainActivity.this;
+            try {
+                android.os.PowerManager pm = (android.os.PowerManager) getSystemService(POWER_SERVICE);
+                android.app.NotificationManager nm = (android.app.NotificationManager) getSystemService(NOTIFICATION_SERVICE);
+                String base = prefs.getString(KEY_URL, "");
+                return new org.json.JSONObject()
+                        .put("notifications", nm == null || nm.areNotificationsEnabled())
+                        .put("battery", pm == null || pm.isIgnoringBatteryOptimizations(getPackageName()))
+                        .put("location", Whereabouts.allowed(ctx))
+                        .put("always", Whereabouts.allowedAlways(ctx))
+                        .put("watch", !Watchdog.homeOnly(base))
+                        .put("seen", prefs.getLong(Watchdog.K_SEEN, 0) / 1000)
+                        .put("bad", prefs.getLong(Watchdog.K_SINCE, 0) / 1000)
+                        .toString();
+            } catch (Exception e) {
+                return "{}";
+            }
+        }
+
+        /** "Allow all the time": Android asks for the normal location permission first, then for this one
+         *  (on Android 11 and newer on its own settings screen). */
+        @JavascriptInterface
+        public void allowLocationAlways() {
+            runOnUiThread(() -> askLocationAlways());
+        }
+
+        /** Android's question to leave TagTrail running in the background. */
+        @JavascriptInterface
+        public void allowBackground() {
+            runOnUiThread(() -> askBatteryExemption());
+        }
+
+        /** Android's page of this app: permissions, notifications, battery. */
+        @JavascriptInterface
+        public void openAppSettings() {
+            runOnUiThread(() -> showAppSettings());
+        }
+
         /** Is the separate ntfy app still on this phone? Then every alert comes twice. */
         @JavascriptInterface
         public boolean ntfyInstalled() {
@@ -798,6 +848,22 @@ public class MainActivity extends Activity {
             String t = sharedText;
             sharedText = "";
             return t;
+        }
+    }
+
+    private void askLocationAlways() {
+        if (!Whereabouts.allowed(this)) {
+            requestPermissions(new String[]{Manifest.permission.ACCESS_FINE_LOCATION,
+                    Manifest.permission.ACCESS_COARSE_LOCATION}, REQ_ALWAYS);
+        } else if (!Whereabouts.allowedAlways(this)) {
+            requestPermissions(new String[]{Manifest.permission.ACCESS_BACKGROUND_LOCATION}, REQ_ALWAYS + 1);
+        }
+    }
+
+    private void showAppSettings() {
+        try {
+            startActivity(new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName())));
+        } catch (Exception ignored) {
         }
     }
 
@@ -848,7 +914,7 @@ public class MainActivity extends Activity {
         if (webView != null) {
             webView.onResume();
             // pick up new locations when the app comes back to the front
-            webView.evaluateJavascript("typeof poll==='function' && poll(false)", null);
+            webView.evaluateJavascript("typeof poll==='function' && poll(false);window.onPhoneGuard&&window.onPhoneGuard()", null);
         }
     }
 
