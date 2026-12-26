@@ -46,8 +46,9 @@ GPS trackers are read through a [Traccar](https://www.traccar.org/) server - the
 - Trail map for a day, 24 h, 3, 7 or 30 days or any range, with **replay** at 1x-16x.
 - **Compass**: always on the phone's map, an arrow points from your phone to the device and turns as you turn, with the distance, its possible error, and how old the device's position is. Tap it to make it bigger, or shrink it to a small dial with the minus; switch it off under More > View. It only uses the phone's compass and GPS and asks nothing of the tracker. The device's own picture sits at the tip of the arrow, and with Live track on a dashed line on the map joins you and it. Close by, where the GPS error is nearly as big as the distance, it says the direction is rough. Without a compass in the phone, north is up.
 - **Tracker online or not**: a chip on the Monitor page says if the GPS tracker is connected to the internet and when it was last heard. Green: on and connected (the GPS itself may be asleep). Amber: not connected between two timed reports, normal while parked. Red: silent for longer than normal - switched off, flat or no network, TagTrail cannot tell which. Tap it for the reason.
+- **Distance along the road** for a GPS tracker: every turn counts, a stretch without GPS is filled in with the length of the road, and the map, a ride, the day, the calendar, Reports and the Garage all show the same number ([how it is measured](#how-far-it-went-measured-along-the-road)).
 - **Insights**: distance per day for 30 days (tap a day to open it), weekly and monthly totals, and where the tag spends its time.
-- **Three ways to draw the path** (map layers button): **Road** shows a possible route along roads between reports, in its own half-transparent colour because it is a prediction. A route is only drawn when it passes strict checks (at most 1.6x the straight distance, both reports close to the road, a speed the tag could really have, reports less than 3 km apart); otherwise that step is shown as "path unknown" (OpenStreetMap routing, cached on the board), **Line** draws straight lines, **Points** draws no lines, only where the tag was with times, and every stop labelled with from - to and how long. During a replay only the travelled part is drawn.
+- **Three ways to draw the path** (map layers button): **Road** shows, for a GPS tracker, the path it recorded, and in another colour the road where it recorded nothing; for a tag, a possible route along roads between reports, in its own half-transparent colour because it is a prediction. A route is only drawn when it passes strict checks (at most 1.6x the straight distance, both reports close to the road, a speed the tag could really have, reports less than 3 km apart); otherwise that step is shown as "path unknown" (OpenStreetMap routing, cached on the board), **Line** draws straight lines, **Points** draws no lines, only where the tag was with times, and every stop labelled with from - to and how long. During a replay only the travelled part is drawn.
 - **Trips** ("Home → KUET, 8.4 km in 38 min"), tap one to see only that trip, and a **heatmap** of where a tag spent the last 30 days.
 - **Timeline** of stops and moves, **daily summary** every morning, and **place suggestions** for spots your tags visit again and again.
 - **Archive** a tag you are not using: it leaves the map, lists and Settings with all its alerts and warnings, and is no longer checked; history is kept and Restore brings everything back.
@@ -148,9 +149,39 @@ The tracker appears next to the tags with a motorbike icon.
 
 **Locate now** asks the tracker where it is (`WHERE#`, over the internet - it never sends
 an SMS by itself) and waits up to two and a half minutes for a fix newer than the tap, then
-flies the map there. If the GPS is asleep (engine off) the answer is its last fix, and the
-card says so. The card always says what the position on screen is: a green
-**GPS fix** with its time, or an amber **Last known spot** when the tracker has no fix.
+flies the map there. If the GPS is asleep (engine off) the answer is the last spot it saw,
+which is where the bike is parked: the map goes there at once and says so. The card always
+says what the position on screen is: a green **GPS fix** with its time, or an amber
+**Last known spot** when the tracker has no fix.
+
+### How closely it follows the bike
+
+- **During a ride** the tracker reports every 10 seconds (its factory setting is 30, about 330 m
+  apart at 40 km/h). TagTrail sets this by itself over the internet and sets it again if the
+  tracker forgets; another pace is one tap in the Tracker panel ("Engine on: report every").
+- New positions are fetched every 10 seconds while it moves, and every 30 seconds otherwise.
+- **Late positions**: without a network the tracker keeps its positions and sends them later.
+  After a silence TagTrail looks for them again, after 2 and 10 minutes, 1 and 6 hours, and puts them
+  in their place on the path. They raise no alerts.
+- **The parking spot**: the last report of a ride comes up to 10 seconds before the engine stops.
+  A moment later TagTrail asks the tracker once where it is, and the exact spot closes the ride.
+- Standing still, the middle of all its fixes there is shown, so the bike does not wander about.
+  Mobile-tower guesses and jumps the bike cannot have made are left out.
+
+### How far it went, measured along the road
+
+1. Only real fixes count. Standing still adds nothing, however much the GPS wobbles.
+2. Every movement counts, from the exact spot where the bike last was. Between two fixes a turn is
+   worked out from the direction and the speed the tracker reports at both ends.
+3. Where two fixes are far apart, or the GPS was silent (still waking up, no signal), the length of the
+   road between them is used, when the bike can really have come that way. The road comes from the free
+   OpenStreetMap router and is asked for once. Such stretches are purple on the map, and the day says how
+   much of the distance they are. **Settings > Stops and path > Measure along roads** switches it off.
+
+Stored days are measured again after an update, as long as their positions are still kept, so older
+kilometres and the calculated odometer can go up a little. `python -m unittest tests.test_track` checks the measuring.
+
+A bike's own speedometer usually counts a few per cent too much, so a small difference is normal.
 
 **Your own command**: the Tracker panel has a box for any command the tracker understands,
 sent over the internet (or by SMS).
@@ -226,17 +257,16 @@ Repeated identical "parked" fixes are not added to the trail - a fix is kept onl
 moved more than ~12 m or ten minutes passed - so a bike parked overnight does not fill the
 history with thousands of identical points.
 
-The tracker's own report interval is separate and set in the Tracker panel ("Engine off:
-report every", presets from 30 s to 15 min or a typed value): that is the tracker waking on
-its own timer, while the guard is TagTrail asking from outside.
+The tracker's own report interval is separate and set in the Tracker panel ("Engine on: report
+every", 5 to 30 s, and "Engine off: report every", 30 s to 15 min or a typed value): that is the
+tracker waking on its own timer, while the guard is TagTrail asking from outside.
 
 ### Engine off: where it stopped, then every few minutes
 
 The moment the engine is switched off you get a notification with where it stopped (a
 named place or the street), and from then on TagTrail asks the tracker for its position
 every 5 minutes (Settings > GPS trackers), over the internet - free, no SMS. **Locate now**
-asks at once. With power saving on, the GPS is asleep and those answers repeat the last fix
-(kept, but never shown as a new location); turn power saving off for a fresh fix each time.
+asks at once. While the GPS is asleep those answers repeat the last spot it saw, the parking spot.
 
 ### Wiring the 12 V wire to the ignition
 
@@ -369,7 +399,10 @@ The APK is built by GitHub Actions (`.github/workflows/android.yml`) and attache
 | `collector.py` | polls Find Hub, decrypts reports, stores new points, checks geofences |
 | `gps.py` | reads wired GPS trackers from a Traccar server into the same tables |
 | `db.py` | SQLite schema and queries |
-| `analysis.py` | distance, stop detection, geofence logic |
+| `track.py` | the path and the distance of a GPS tracker, used by every page |
+| `roads.py` | road lengths for the stretches without GPS, looked up once in the background |
+| `routing.py` | possible routes of a tag along roads (OpenStreetMap) |
+| `analysis.py` | path, distance and stops of a tag, geofence logic |
 | `events.py` | alerts and push notifications (geofence, big move, Watch mode) |
 | `features.py` | adaptive polling, silent-tag alert, daily summary, place suggestions |
 | `server.py` | Flask web server and JSON API |
@@ -383,6 +416,7 @@ The APK is built by GitHub Actions (`.github/workflows/android.yml`) and attache
 - Tags of more than one Google account: **Devices > Google accounts**. Each extra login is one file in `accounts/` (git-ignored, readable by the TagTrail user only) and gets its own collector process.
 - `GoogleFindMyTools/Auth/secrets.json` holds your Google tokens and `tagtrail.db` holds your location history. Both are in `.gitignore`; never publish them.
 - Pairing the tag with a separate Google account is safer.
+- Drawing and measuring along roads asks the public OpenStreetMap router (routing.openstreetmap.de) for the way between two positions. It gets the two spots, never a name or a device. Both can be switched off: path style **Line**, and **Measure along roads** in Settings.
 - This is an unofficial method and may break if Google changes its login flow.
 
 ## Credits
