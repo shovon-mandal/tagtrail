@@ -57,9 +57,9 @@ GPS trackers are read through a [Traccar](https://www.traccar.org/) server - the
 **Look after it (Garage tab)**
 - **Log book** of every cost: fuel, engine oil, servicing (JoyRide card, Hero service centre), parts, mechanic, wash, papers, EMI. Add, edit, delete, search, filter by kind and year.
 - **Import your Google Form / Excel sheet** ("Form Responses 1": Date, Purpose, Cost, Odometer, Note, Uploads, Rate per litre, Next servicing date) in one tap; entries already there are skipped, JoyRide cards from the Summary sheet become papers. Export back to **Excel** (with a Summary sheet) or CSV.
-- **Google Form / Sheet sync** (Garage > Log > Google Sheet): new form answers come in every 10 minutes by their timestamp, nothing twice; an answer changed in the sheet is updated (unless edited in TagTrail). With the small Apps Script (shown in the app) it is two-way: entries made in TagTrail are added to "Form Responses 1" in the same format.
+- **Google Form / Sheet sync** (Garage > Log > Google Sheet): new form answers come in every 10 minutes by their timestamp, nothing twice; an answer changed in the sheet is updated (unless edited in TagTrail). An entry changed or deleted in TagTrail does not come back from the sheet. With the small Apps Script (shown in the app) it is two-way: entries made in TagTrail are added to "Form Responses 1" in the same format.
 - **The spreadsheet's numbers, live**: last and previous fuel, mileage now / full-to-full / average (km per litre), km on the engine oil and how far you usually go, last and next servicing, JoyRide services, cost per km, spend per month and per kind.
-- **GPS odometer**: the last odometer you wrote + the km the GPS tracker drove since.
+- **GPS odometer**: the last odometer you wrote + the km the GPS tracker drove since, counted the way your bike's own meter counts them. TagTrail learns how the meter differs from the real road from the readings you type (two of them at least 100 km apart); refuels in between where the GPS estimate was left are put right by the next reading, and with them the mileage. Garage > Odometer shows what it learnt, and you can set it yourself.
 - **Service reminders** by km and / or days (engine oil, servicing, chain, air filter, spark plug, brake pads, tyres, or your own), with progress bars and a phone reminder once a day.
 - **Documents tab** (bottom bar): tax token, registration, driving licence and any other document you add (type your own kind, e.g. NID or purchase receipt). Attach photos / PDFs, **open with one tap** (pictures in a full-screen viewer, PDFs in the phone's own viewer in the Android app 1.7+) and **download** one file or all. Optional number and expiry date - reminder 30, 7 and 1 days before expiry and on the day.
 - **Files**: receipts, warranty cards and photos of papers kept on the board, attached to an entry or a paper.
@@ -181,7 +181,8 @@ says what the position on screen is: a green **GPS fix** with its time, or an am
 Stored days are measured again after an update, as long as their positions are still kept, so older
 kilometres and the calculated odometer can go up a little. `python -m unittest tests.test_track` checks the measuring.
 
-A bike's own meter can be a few per cent off, so a small difference is normal.
+A bike's own meter counts a few per cent more or less than the road is long, so a small difference is normal; the
+Garage odometer learns it.
 
 **Your own command**: the Tracker panel has a box for any command the tracker understands,
 sent over the internet (or by SMS).

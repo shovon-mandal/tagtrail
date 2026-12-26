@@ -191,7 +191,7 @@ table([["প্রশ্ন", "Question"], ["উত্তর", "Answer"]], [
   [["রাস্তার মোড় ধরা হয়?", "Do the turns count?"], ["হ্যাঁ। চলার সময় প্রায় ১০ সেকেন্ড পরপর location আসে। মাঝে মোড় থাকলে দিক আর গতি দেখে হিসাব হয়।", "Yes. While riding, a location comes about every 10 seconds. A turn in between is worked out from the direction and the speed."]],
   [["পার্ক করা থাকলে km বাড়ে?", "Do the km grow while it is parked?"], ["না। দাঁড়ানো bike-এর location একটু নড়ে, সেটা বাদ যায়।", "No. The location of a parked bike wobbles a little; that is left out."]],
   [["GPS দেরিতে জাগলে বা network না থাকলে?", "The GPS wakes up late, or there is no network?"], ["ওই অংশে রাস্তার দৈর্ঘ্য বসে। Tracker পরে location পাঠালে তখন আসলটা বসে যায়। কতটুকু এভাবে বসানো, দিনের page-এ লেখা থাকে।", "The length of the road is filled in. If the tracker sends the locations later, the real ones take its place. The day's page says how much was filled in."]],
-  [["Bike-এর মিটারের সাথে একটু মেলে না?", "It differs a little from the bike's meter?"], ["মিটার নিজেও কয়েক শতাংশ এদিক-ওদিক হতে পারে। Garage-এর odometer মেলাতে মিটারের সংখ্যা দিন: {@odometer}।", "The meter itself can be a few per cent off. To match the Garage odometer, type the meter's number: {@odometer}."]],
+  [["Bike-এর মিটারের সাথে একটু মেলে না?", "It differs a little from the bike's meter?"], ["মিটার নিজেই আসল রাস্তার চেয়ে কয়েক শতাংশ বেশি বা কম গোনে। মিটারের সংখ্যা লিখলে app পার্থক্যটা শেখে, আর Garage-এর odometer মিটারের সাথে মেলে: {@odometer}। Map আর Reports-এ থাকে আসল রাস্তার km।", "A bike's meter counts a few per cent more or less than the real road. Type its number and the app learns the difference, so the Garage odometer follows the meter: {@odometer}. The map and Reports show the real road."]],
   [["Tag-এর km?", "And the km of a tag?"], ["আন্দাজ মাত্র। Tag মাঝে মাঝে দেখা যায়, তাই সোজা দাগে মাপা হয়।", "Only a rough guess. A tag is seen now and then, so it is measured in straight lines."]]]),
 
 ch("share", ["Share: কাউকে live location দেওয়া", "Share: give someone the live location"], ["যাকে link দেবেন তার app বা password লাগবে না। সে শুধু ওই একটা device দেখবে, আর কিছু না।", "They need no app and no password. They see only that one device and nothing else."]),
@@ -367,7 +367,10 @@ h("odometer", ["Odometer আর tank-এর settings", "Odometer and tank settin
 pic("odometer", "Odometer > edit", [
   ["Meter reading", ["Bike-এর মিটারে এখন যা দেখাচ্ছে।", "What the bike's meter shows now."]],
   ["Date", ["কবে দেখেছেন। সময়টাও নিচে দেওয়া যায়।", "When you read it. The time is below."]],
-  ["Save reading", ["এখান থেকে GPS আবার গোনা শুরু করবে।", "The GPS counts on from here."]]]),
+  ["Save reading", ["এখান থেকে GPS আবার গোনা শুরু করবে।", "The GPS counts on from here."]],
+  ["Set the difference yourself", ["দরকার নেই, app নিজে শেখে। চাইলে মিটার কত % বেশি গোনে লিখুন।", "Not needed: the app learns it. Or type how many % more the meter counts."]]],
+  [["**নিজে শেখে:** মিটার আর আসল রাস্তার পার্থক্য app নিজে বের করে। এর জন্য অন্তত ১০০ km আগে-পরে দুইবার মিটারের সংখ্যা লিখুন, এখানে বা তেল লেখার সময়। যত বার লিখবেন, তত নিখুঁত হবে।", "**It learns:** the app works out by itself how the meter differs from the real road. For that, type the meter's number twice, at least 100 km apart, here or with a refuel. The more often you type it, the closer it gets."],
+   ["মাঝের যেসব তেলের entry-তে GPS-এর আন্দাজ রেখে দিয়েছিলেন, সেগুলোর odometer তখন নিজে ঠিক হয়। তাই mileage-ও ঠিক আসে।", "Refuels in between, where you left the GPS estimate, are then put right by themselves. So the mileage is right too."]]),
 pic("tank", "Tank settings", [
   [["Reserve থেকে full", "Reserve to full"], ["খালি রাখুন, app নিজে শেখে।", "Leave empty: the app learns it."]],
   ["Reserve", ["কত লিটার। এটা km-এ ধরা হয় না।", "Litres. Not counted in the km left."]],
@@ -388,7 +391,7 @@ pic("refuel", "Garage > Refuel now", [
   ["I type the", ["কোনটা নিজে লিখবেন: **Cost** (শুরুতে এটাই থাকে) নাকি **Litres**।", "What you type yourself: **Cost** (set at the start) or **Litres**."]],
   ["Cost", ["কত টাকার তেল নিলেন। **Litres** বাছলে এটা নিজে হিসাব হয়: লিটার × দাম।", "What you paid. If you choose **Litres**, it is calculated: litres × price."]],
   ["Litres", ["টাকা ÷ দাম, নিজে হিসাব হয়। **Litres** বাছলে এখানে নিজে লিখুন।", "Calculated: cost ÷ price. If you choose **Litres**, type it here."]],
-  ["Odometer", ["GPS থেকে আন্দাজ বসানো থাকে। মিটারের সাথে না মিললে মিটারেরটা লিখুন।", "Estimated from the GPS. If the meter differs, type the meter's number."]],
+  ["Odometer", ["GPS থেকে আন্দাজ বসানো থাকে। মিটারের সাথে না মিললে মিটারেরটা লিখুন, app সেখান থেকে শেখে।", "Estimated from the GPS. If the meter differs, type the meter's number: the app learns from it."]],
   [["সাথে সাথে হিসাব", "Instant result"], ["এই তেলে কত km যাবে, আর full হলে mileage কত।", "How far this fuel goes, and the mileage if the tank is full."]],
   ["Full tank", ["শুরু থেকেই চালু থাকে। কানায় কানায় না ভরলে বন্ধ করুন।", "On from the start. Turn it off when it was not filled to the top."]]],
   [["নিচে scroll করে Note আর receipt-এর ছবি দেওয়া যায়, তারপর **Save**।", "Scroll down for a note or a picture of the receipt, then **Save**."]]),
@@ -425,7 +428,8 @@ pic("log", "Garage > Log", [
   [["বছর", "Year"], ["শুধু একটা বছরের খরচ।", "One year's costs."]],
   [["একটা entry", "One entry"], ["চাপলে খোলে। বদলানো বা মোছা যায়।", "Tap to open, change or delete it."]],
   ["Add", ["নতুন খরচ।", "A new cost."]]],
-  [["পুরনো Excel আনতে Overview-এর একদম নিচে **Import**। একই entry দুবার ঢোকে না। **Excel** আর **CSV** দিয়ে নামানোও যায়।", "To bring in an old Excel file, use **Import** at the very bottom of Overview. Nothing is added twice. **Excel** and **CSV** download it."]]),
+  [["পুরনো Excel আনতে Overview-এর একদম নিচে **Import**। একই entry দুবার ঢোকে না। **Excel** আর **CSV** দিয়ে নামানোও যায়।", "To bring in an old Excel file, use **Import** at the very bottom of Overview. Nothing is added twice. **Excel** and **CSV** download it."],
+   ["এখানে কোনো entry বদলালে বা মুছলে sheet-এর পুরনোটা আর ফিরে আসে না।", "An entry you change or delete here does not come back from the sheet."]]),
 h("service", ["Service: reminder আর JoyRide card", "Service: reminders and the JoyRide card"]),
 pic("service", "Garage > Service", [
   [["একটা reminder", "One reminder"], ["কত km বা কত দিন পর, আর কত বাকি। চাপলে বদলানো যায়।", "After how many km or days, and what is left. Tap to change."]],
