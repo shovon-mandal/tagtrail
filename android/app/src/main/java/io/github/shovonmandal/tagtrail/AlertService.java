@@ -63,7 +63,7 @@ public class AlertService extends Service {
     static final String K_CHECKED = "alerts_checked"; // when the board was last asked for that list
     static final String K_STATE = "alerts_state";     // what the Settings page shows
     // Three independent switches (default on). Pop-up = every alert that reaches the phone shows on
-    // top of the screen (heads-up), reports and late ones excepted; Sound and Vibrate are separate, so "pop up but no sound, no vibration"
+    // top of the screen (heads-up), late ones excepted; Sound and Vibrate are separate, so "pop up but no sound, no vibration"
     // is possible. Android fixes a channel's sound/importance at creation, so the chosen
     // combination is baked into the channel id and a change makes fresh channels.
     static final String K_POPUP = "alerts_popup";

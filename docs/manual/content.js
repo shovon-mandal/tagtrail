@@ -583,7 +583,7 @@ h("phonealerts", ["Phone-এ alert চালু করা", "Turning on alerts o
 pic("phonealerts", ["Me > Settings > Phone alerts (Android app-এ)", "Me > Settings > Phone alerts (in the Android app)"], [
   ["Send a test", ["কয়েক সেকেন্ডে phone-এ আসা উচিত।", "Should reach the phone in a few seconds."]],
   ["Alerts in the TagTrail app", ["চালু রাখুন। **Connected** লেখা থাকলে ঠিক।", "Keep it on. **Connected** means it works."]],
-  ["Pop up on screen", ["Phone-এ আসা সব alert পর্দার উপরে ভেসে উঠবে। শুধু daily আর weekly report চুপচাপ আসে।", "Every alert that reaches the phone drops down from the top. Only the daily and weekly reports stay quiet."]],
+  ["Pop up on screen", ["Phone-এ আসা সব alert পর্দার উপরে ভেসে উঠবে।", "Every alert that reaches the phone drops down from the top."]],
   ["Vibration", ["কাঁপবে কিনা।", "Whether it vibrates."]]],
   [["**Alert না এলে:** (1) Android-এর Settings-এ TagTrail-এর **Notifications** চালু আছে কিনা দেখুন। (2) TagTrail-এর **Battery** option **Unrestricted** করুন, নইলে কিছু phone app-টা ঘুম পাড়িয়ে দেয়। (3) **Send a test** আবার চাপুন। **Alert আসে কিন্তু ভেসে ওঠে না:** **Pop up on screen**-এর নিচের **Open** চাপুন, আর phone-এর settings-এ **Banners**, **Floating** বা **Pop on screen** চালু করুন।", "**If no alert comes:** (1) check that TagTrail's **Notifications** are on in Android's Settings. (2) Set TagTrail's **Battery** option to **Unrestricted**, or some phones put the app to sleep. (3) Tap **Send a test** again. **If it comes but does not drop down:** tap **Open** under **Pop up on screen** and switch on **Banners**, **Floating** or **Pop on screen** in the phone's settings."]]),
 
