@@ -76,6 +76,7 @@ table([["আমি চাই...", "I want to..."], ["App-এ কোথায়"
   [["Bike চুরি হলে", "Act when the bike is stolen"], "**Me > Emergency**", "{@stolen}"],
   [["বাসা / office-এ ঢোকা-বের হওয়ার alert", "Get an alert at home or the office"], "**Me > Places & geofences**", "{@places}"],
   [["কত km চালালাম দেখতে", "See how many km I rode"], "**Me > Reports**", "{@reports}"],
+  [["লেখা ছোট বা বড় করতে", "Make the text smaller or bigger"], "**Me > Settings > Appearance**", "{@extra}"],
   [["কোনো setting খুঁজে পেতে", "Find a setting"], "**Me > Search all settings**", "{@search}"],
   [["কিছু কাজ করছে না", "Fix something that does not work"], "**Me > System health**", "{@system}"],
   [["এই বই app-এ খুলতে বা নামাতে", "Open or download this guide in the app"], "**Me > Help and how to**", "{@help}"]]),
@@ -87,8 +88,8 @@ pic("monitor", "Monitor", [
   [["Device-এর নাম", "Device names"], ["যেটায় চাপবেন map আর card সেটার হবে। ডানের গোল টিকে চাপলে একসাথে কয়েকটা দেখা যায়।", "Tap one and the map and card show it. Tap the round ticks to show several together."]],
   ["Compass", ["আপনার phone থেকে bike কোন দিকে আর কত দূরে। চাপলে বড় হয়।", "Which way the bike is from your phone, and how far. Tap to enlarge."]],
   [["Map-এর button", "Map buttons"], ["**Alerts** = কী কী alert আসবে, **Layers** = map-এর ধরন, **Center** = bike-এ যাও, **More** = আরও button।", "**Alerts** = which alerts come, **Layers** = kind of map, **Center** = go to the bike, **More** = more buttons."]],
-  ["Replay bar", ["▶ চাপলে map-এ দেখানো পথটা চলতে শুরু করে।", "▶ plays the path shown on the map."]],
-  [["টানার দাগ", "Drag handle"], ["উপরে টানলে card বড়, নিচে টানলে map বড়।", "Drag up for a bigger card, down for a bigger map."]],
+  ["Playback", ["▶ চাপলে map-এ দেখানো পথটা চলতে শুরু করে। পাশের তীর চাপলে পুরো bar খোলে। {@playback}", "▶ plays the path shown on the map. The arrow beside it opens the whole bar. {@playback}"]],
+  [["টানার দাগ", "Drag handle"], ["উপরে টানলে card বড়, নিচে টানলে map বড়। নিচের menu সবসময় থাকে।", "Drag up for a bigger card, down for a bigger map. The bottom menu always stays."]],
   [["এখনকার অবস্থা", "State now"], ["Parked, Moving, Engine on... আর কতক্ষণ ধরে।", "Parked, Moving, Engine on... and since when."]],
   [["তিনটা সংখ্যা", "Three numbers"], ["আপনার থেকে দূরত্ব, reserve পর্যন্ত কত km, শেষ কখন খবর এসেছে।", "Distance from you, km until reserve, and when it was last heard."]],
   ["Bike papers", ["Tax token, registration, licence এক চাপে।", "Tax token, registration and licence in one tap."]],
@@ -167,7 +168,8 @@ pic("playback", "Monitor > Playback", [
   [["কত সময়ের", "How long"], ["1h থেকে Yesterday। চাপলেই চলতে শুরু করে।", "1h to Yesterday. It starts when you tap."]],
   [["Calendar থেকে বাছুন", "Pick from the calendar"], ["কয়েক দিন একসাথে চালাতে।", "To play several days."]],
   ["Exact date and time", ["নির্দিষ্ট দিন আর ঘড়ির সময় দিয়ে।", "Choose the day and the time."]],
-  ["Skip parking", ["দাঁড়িয়ে থাকার সময় বাদ দিয়ে শুধু চলাটা দেখায়।", "Shows only the riding, not the parked time."]]]),
+  ["Skip parking", ["দাঁড়িয়ে থাকার সময় বাদ দিয়ে শুধু চলাটা দেখায়।", "Shows only the riding, not the parked time."]],
+  [["Bar লুকান", "Hide the bar"], ["এই তীর চাপলে bar ছোট হয়ে যায়, আবার চাপলে খোলে। App খুললে শুরুতে ছোট থাকে।", "This arrow makes the bar small; tap it again to open it. It is small each time the app opens."]]]),
 h("calendar", ["Calendar: দিন ধরে km", "Calendar: km for each day"]),
 pic("calendar", "Monitor > Calendar", [
   [["মাস বদলান", "Change the month"], ["বাঁ দিকের তীর = আগের মাস।", "The left arrow is the month before."]],
@@ -779,7 +781,8 @@ pic("stops", "Settings > Stops and path", [
   ["Road route for", ["Tag-এর সম্ভাব্য পথ আঁকতে কোন গাড়ি। Bike-এ থাকলে **Car / motorbike** দিন।", "The vehicle used to draw the likely path of a tag. For a tag on a bike choose **Car / motorbike**."]]]),
 h("extra", ["Appearance, Extra items আর Advanced", "Appearance, Extra items and Advanced"]),
 pic("appearance", "Settings > Appearance", [
-  ["Theme", "Auto, Light, Dark"]]),
+  ["Theme", "Auto, Light, Dark"],
+  ["Text size", ["পুরো app-এর লেখা: **XS** সবচেয়ে ছোট, **S** ছোট, **Normal** সাধারণ, **L** বড়। শুধু এই phone-এ বদলায়।", "Text in the whole app: **XS** smallest, **S** small, **Normal**, **L** large. Changes this phone only."]]]),
 pic("extra", "Settings > Extra items", [
   [["Reports নিচের menu-তে", "Reports in the bottom menu"], ["চাইলে চালু করুন।", "Turn on if you like."]],
   [["Playback Me-তে", "Playback in Me"], ["চাইলে চালু করুন।", "Turn on if you like."]],
