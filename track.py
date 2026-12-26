@@ -445,7 +445,7 @@ def _gps_window(c, device_id, a, b, first, vmax, road):
             if came:
                 p["ts"] = min(a, p["ts"])               # it stood there all the time before its first report
             out.append(p)
-    k = next((i for i in range(len(out) - 1, -1, -1) if out[i]["ts"] <= a), None)
+    k = next((i for i in range(len(out) - 1, -1, -1) if out[i]["ts"] < a), None)
     if k is not None:                                   # where it was at time a
         out = out[k:]
         out[0].update(ts=a, ts_end=max(a, out[0]["ts_end"]), m=0.0, gap_before=False,

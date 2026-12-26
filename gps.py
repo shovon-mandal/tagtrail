@@ -408,14 +408,18 @@ def _note_silences(c, did, last, new):
     times. Asking only for "newer than the newest" would never see them, and the ride would miss that stretch.
     So every silence on the way is remembered and asked for again a few times (LATE_S)."""
     prev = c.execute("SELECT ts, lat, lon FROM points WHERE device_id=? AND ts=? LIMIT 1", (did, last)).fetchone() if last else None
-    gap, now, found = max(60, 3 * on_seconds(c)), int(time.time()), []
+    gap, now, todo, found = max(30, 3 * on_seconds(c)), int(time.time()), _silences(c, did), False
     for p in new:
         if prev and p["ts"] - prev["ts"] > gap and now - p["ts"] < 86400 and p["lat"] is not None and prev["lat"] is not None \
                 and analysis.haversine(prev["lat"], prev["lon"], p["lat"], p["lon"]) > 60:
-            found.append({"a": max(prev["ts"], p["ts"] - 3 * 3600) + 1, "b": p["ts"] - 1, "n": 0, "seen": now})
+            a, found = max(prev["ts"], p["ts"] - 3 * 3600) + 1, True
+            if todo and not todo[-1]["n"] and 0 <= p["ts"] - todo[-1]["a"] < 1800:      # a ride with many short ones: one question for all
+                todo[-1].update(b=p["ts"] - 1, seen=now)
+            else:
+                todo.append({"a": a, "b": p["ts"] - 1, "n": 0, "seen": now})
         prev = p
     if found:
-        _save_silences(c, did, _silences(c, did) + found)
+        _save_silences(c, did, todo)
 
 
 def _silences(c, did):

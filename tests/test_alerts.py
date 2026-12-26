@@ -31,7 +31,7 @@ class Tracker:
 
     def __init__(self, clock):
         self.clock, self.acc, self.source, self.volts = clock, False, "battery", 4.1
-        self.online, self.answers, self.asleep = True, True, False
+        self.online, self.answers, self.asleep, self.asked = True, True, False, []
         self.lat, self.lon = HOME
         self.heard = clock[0]
         self.positions, self.events_q = [], []
@@ -72,11 +72,14 @@ class Tracker:
         if not (self.online and self.answers):
             return
         text = attrs["data"]
+        self.asked.append(text)
         if text == "STATUS#":
             src = "Charging:12.1V" if self.source == "bike" else f"Only battery:{self.volts:.2f}V"
             out = f"{src};GPRS:Link Up;GPS+BD:OFF;ACC:{'ON' if self.acc else 'OFF'};Defense:ON;PWRMD:2;"
         elif text == "WHERE#":
             out = f"{'Last' if self.asleep else 'Current'} position!Lat:N{self.lat:.6f},Lon:E{self.lon:.6f},Course:0,Speed:0"
+        elif text.startswith("TIMER,"):
+            out = "TIMER_OK"
         else:
             return
         self.replies = getattr(self, "replies", []) + [{"eventTime": self.iso(self.clock[0] + 2), "attributes": {"result": out}}]
