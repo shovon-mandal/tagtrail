@@ -383,8 +383,9 @@ body.panel-off #paneltoggle svg{transform:rotate(180deg)}
 .gpschip.searching{color:var(--amber);background:color-mix(in srgb,var(--amber) 13%,var(--surface))}
 .netchip{display:inline-flex;align-items:center;gap:6px;border:0;border-radius:999px;padding:4px 12px;font-family:inherit;font-size:calc(12.5px*var(--ts,1));font-weight:600;line-height:1.25;text-align:left;color:var(--nc);background:color-mix(in srgb,var(--nc) 13%,var(--surface));--nc:var(--muted)}
 .netchip::before{content:"";width:9px;height:9px;border-radius:50%;background:currentColor;flex:none} .netchip b{font-weight:800}
-.netchip.online{--nc:#2f9e44} .netchip.quiet{--nc:var(--amber)} .netchip.silent{--nc:var(--signal)}
+.netchip.online{--nc:#2f9e44} .netchip.quiet{--nc:var(--ink-2)} .netchip.silent{--nc:var(--signal)}
 .gpschip.off,.gpschip.unknown{color:var(--ink-2);background:var(--mist)} .gpschip.off::before,.gpschip.unknown::before{background:none;border:2px solid currentColor;box-sizing:border-box}
+.stchips{display:flex;flex-wrap:wrap;gap:5px} .stchips .netchip{font-size:calc(12px*var(--ts,1));padding:3px 10px;gap:5px;white-space:nowrap} .stchips .netchip::before{width:7px;height:7px} .stchips .netchip b{font-weight:600}
 button.gpschip{border:0;font-family:inherit;line-height:1.25;cursor:pointer}
 .bikestate{display:inline-flex;align-items:center;gap:7px;font-size:calc(14px*var(--ts,1));font-weight:700;border-radius:999px;padding:4px 13px;line-height:1.2}
 .bikestate b{font-weight:700}
@@ -3300,20 +3301,22 @@ function bikeState(d){
   }
   return { key: "unknown", label: "No report yet", cls: "park", since: null };
 }
-/* Is the tracker connected to the internet right now? What is known: Traccar's own word, checked every
+/* Is the tracker itself on? What is known: Traccar's own word, checked every
    round, and when anything last came from it. Not known: why it is silent (switched off, flat battery or
-   no network), so it never says "off". Parked on its own battery the tracker drops the link between two
+   no network), so it never says just "off". Parked on its own battery the tracker drops the link between two
    timed reports; that is normal and not shown as a fault (same limits as _watch_connection in gps.py). */
 const gpsHeard = d => Math.max(d.last_ts || 0, d.state?.ts || 0, d.security?.last_reply || 0, d.gps_heard || 0);
 function netState(d){
   const now = Date.now() / 1000, heard = gpsHeard(d), t2 = +(d.config || {}).t2 || 0, was = heard ? `heard ${ago(heard)}` : "never heard";
   if (now - (d.net_checked || 0) > 300) return {key: "unknown", label: "Can't check the tracker", sub: was,
     why: "TagTrail's board is not getting an answer from the tracking server, so it can't tell if the tracker is connected."};
-  if (d.gps_status === "online") return {key: "online", label: "Tracker online", sub: was,
+  if (d.gps_status === "online") return {key: "online", label: "Tracker on", sub: was,
     why: "The tracker is on and connected to the internet. The GPS can be asleep at the same time: that only saves battery while parked."};
-  if (heard && now - heard < (d.state?.source === "battery" ? 2 * t2 + 300 : t2 + 900)) return {key: "quiet", label: "Not connected now", sub: was,
+  if (heard && now - heard < (d.state?.source === "battery" ? 2 * t2 + 300 : t2 + 900)) return {key: "quiet", label: "Tracker resting", sub: was,
     why: `The tracker last reported ${ago(heard)}. ${t2 ? `Parked, it reports about every ${span(t2)} and may drop the internet in between, so this is normal.` : "A short break is normal."}`};
-  return {key: "silent", label: "Tracker not connected", sub: was,
+  if (heard && d.state?.source === "battery" && d.state.volts < 3.65) return {key: "silent", label: "Tracker probably off", sub: was,      // same limit as gps.py
+    why: `The tracker last reported ${ago(heard)}, when its own battery was nearly empty (${d.state.volts.toFixed(2)} V). It has probably switched itself off. It charges on the next ride.`};
+  return {key: "silent", label: "Tracker off or no signal", sub: was,
     why: "Nothing has come from the tracker for longer than normal. It may be switched off, out of battery, or have no network. TagTrail can't tell which."};
 }
 /* Is the tracker's GPS on right now? The newest word counts: its STATUS# reply (GPS on, fixed or off) or a real
@@ -3342,7 +3345,7 @@ function gpsChip(d){
 }
 function netChip(d){
   const n = netState(d);
-  return `<button type="button" class="netchip ${n.key}" data-net="${esc(d.id)}"><b>${n.label}</b> ${n.sub}</button>`;
+  return `<button type="button" class="netchip ${n.key}" data-net="${esc(d.id)}"><b>${n.label}${n.key !== "online" && gpsHeard(d) ? ` · ${ago(gpsHeard(d))}` : ""}</b></button>`;
 }
 document.addEventListener("click", e => {
   const b = e.target.closest?.("[data-net]"), d = b && S.devices.find(x => x.id === b.dataset.net);
@@ -3359,11 +3362,9 @@ function bikeStateBadge(d){
   const place = d.last ? (d.last.semantic || placeAt(d.last)) : null, off = s.key === "guard" || s.key === "parked";
   const say = off ? (place ? `Parked at <b>${esc(place)}</b>` : "Parked") : s.key === "running" ? `Riding, <b>${Math.round(d.last?.speed || 0)} km/h</b>`
     : s.key === "idle" ? "Engine is on, standing still" : s.label;
-  const net = netState(d);                         // said only when it matters; always under Details
   return `<span class="glsay ${s.cls}"><i></i><span>${say}</span></span>
     <span class="glsub">${off ? `Engine off${s.since ? ` since ${hm(s.since)}` : ""}${s.key === "guard" ? " · guarded" : ""}` : s.since ? `since ${hm(s.since)}` : ""}</span>
-    ${gpsChip(d)}
-    ${net.key === "silent" || net.key === "unknown" ? netChip(d) : ""}`;
+    <span class="stchips">${gpsChip(d)}${netChip(d)}</span>`;
 }
 
 function renderHero(){
