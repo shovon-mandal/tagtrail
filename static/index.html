@@ -1045,7 +1045,7 @@ body.panel-off nav.tabs.appnav{border-radius:var(--r-lg)}
   .layers-pop{right:66px;top:calc(122px + env(safe-area-inset-top))}
   .followchip{top:calc(122px + env(safe-area-inset-top));left:50%}
   .compass{top:calc(166px + env(safe-area-inset-top));left:10px;transform:none}
-  body.sheet-full .compass,body.replaying .compass{display:none}
+  body.sheet-full .compass,body.replaying .compass,body.popup-on .compass{display:none}
   .replay{bottom:calc(52vh + var(--navh) + 10px)}
   body.sheet-mini .replay{bottom:calc(var(--mini,170px) + var(--navh) + 10px)}
   body.panel-off .replay{bottom:calc(var(--navh) + 12px)}
@@ -1898,9 +1898,10 @@ function syncPathCtl(){
   document.querySelectorAll("#rpath button").forEach(b => b.setAttribute("aria-pressed", b.dataset.rps === S.pathStyle));
   $("#rlong").setAttribute("aria-pressed", !S.hideLong);
 }
+const roadTxt = () => isGps(S.selected) ? "the path the GPS recorded and, in purple, the road where it has no positions" : "the most likely way along roads between reports";
 document.querySelectorAll("#rpath button").forEach(b => b.onclick = () => {
   setPathStyle(b.dataset.rps);
-  toast(b.dataset.rps === "road" ? "Probable path: the most likely way along roads between reports" : "Exact: straight lines between the real reports only", 3500);
+  toast(b.dataset.rps === "road" ? `Probable path: ${roadTxt()}` : "Exact: straight lines between the real reports only", 3500);
 });
 $("#rlong").onclick = () => {
   S.hideLong = !S.hideLong;
@@ -1914,7 +1915,7 @@ $("#rlong").onclick = () => {
 syncPathCtl();
 document.querySelectorAll("#pathseg button").forEach(b => b.onclick = () => {
   setPathStyle(b.dataset.ps);
-  toast({road: "Road: the most likely route along roads between reports.", line: "Line: straight lines between reports.",
+  toast({road: `Road: ${roadTxt()}.`, line: "Line: straight lines between reports.",
          points: "Points: only where it was, with times. No lines."}[b.dataset.ps]);
 });
 /* A GPS tracker's path comes measured from the server (track.py). Each point says how many metres of road it is
@@ -2365,11 +2366,12 @@ function pathTap(e){
           : `Speed <b>${x.v == null ? "-" : Math.round(x.v) + " km/h"}</b><br>`)
     + (x.total ? `Gone <b>${kmTxt(x.dist || 0)}</b> of ${kmTxt(x.total)} by then` : "")
     + (x.top ? `<br>Top speed so far ${Math.round(x.top)} km/h` : "")
+    + (isGps(id) && b.gap_before && !S.raw ? `<br><span class="note">No GPS positions here: ${b.via ? "this is the road" : "a straight line"} between two of them.</span>` : "")
     + `<br><button class="btn small" style="margin-top:6px" onclick="replayFrom(${t})">Replay from here</button>`;
-  // keep it clear of the device chips at the top and of the sheet / replay bar at the bottom
+  // keep it clear of the device chips at the top, the buttons at the side and the sheet / replay bar at the bottom
   const m = mobile();
-  L.popup({offset:[0,-4], autoPanPaddingTopLeft:[16, m ? 200 : 90],
-           autoPanPaddingBottomRight:[16, m ? $("#panel").offsetHeight + 110 : 110]})
+  L.popup({offset:[0,-4], maxWidth: m ? 250 : 300, autoPanPaddingTopLeft:[16, m ? 200 : 90],
+           autoPanPaddingBottomRight:[m ? 66 : 16, m ? $("#panel").offsetHeight + 110 : 110]})
     .setLatLng(e.latlng).setContent(html).openOn(map);
 }
 function replayFrom(t){
@@ -2468,6 +2470,7 @@ function keepInView(pos, now){
   if (!jump) panTill = at + 420;
 }
 map.on("dragstart", () => { followHands = Date.now() + 15000; });
+map.on("popupopen popupclose", e => document.body.classList.toggle("popup-on", e.type === "popupopen"));      // on a phone the compass would cover it
 map.on("dragstart zoomstart", () => { if (playing) handsOff = performance.now() + 5000; });
 $("#play").onclick = () => {
   if (playing) return stopPlay();

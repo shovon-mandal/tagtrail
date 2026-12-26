@@ -181,7 +181,7 @@ says what the position on screen is: a green **GPS fix** with its time, or an am
 Stored days are measured again after an update, as long as their positions are still kept, so older
 kilometres and the calculated odometer can go up a little. `python -m unittest tests.test_track` checks the measuring.
 
-A bike's own speedometer usually counts a few per cent too much, so a small difference is normal.
+A bike's own meter can be a few per cent off, so a small difference is normal.
 
 **Your own command**: the Tracker panel has a box for any command the tracker understands,
 sent over the internet (or by SMS).

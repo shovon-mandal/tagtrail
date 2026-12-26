@@ -37,7 +37,7 @@ flow([
   [["GPS tracker", ["Bike-এ লাগানো, ভেতরে SIM", "On the bike, with a SIM inside"]], ["Traccar server", ["Internet-এ location জমা হয়", "Collects the location on the internet"]], [["আপনার board", "Your board"], ["TagTrail সব save করে", "TagTrail saves everything"]], ["Phone / PC", ["App বা Chrome-এ দেখেন", "You see it in the app or Chrome"]]],
   [["Bluetooth tag", ["চাবি, ব্যাগ বা bike-এ", "On keys, a bag or the bike"]], [["পাশের Android phone", "An Android phone nearby"], ["যেকোনো মানুষের phone", "Anybody's phone"]], ["Google Find Hub", ["Location encrypted থাকে", "Keeps the location encrypted"]], [["আপনার board", "Your board"], ["খুলে map-এ দেখায়", "Opens it and shows it on the map"]]]]),
 table(["", "GPS tracker", "Bluetooth tag"], [
-  [["Location কীভাবে পায়", "How it gets the location"], ["নিজের GPS দিয়ে, ইঞ্জিন চালু থাকলে প্রায় ৩০ সেকেন্ড পরপর", "Its own GPS, about every 30 seconds with the engine on"], ["পাশ দিয়ে কোনো Android phone গেলে", "When an Android phone passes by"]],
+  [["Location কীভাবে পায়", "How it gets the location"], ["নিজের GPS দিয়ে, ইঞ্জিন চালু থাকলে প্রায় ১০ সেকেন্ড পরপর", "Its own GPS, about every 10 seconds with the engine on"], ["পাশ দিয়ে কোনো Android phone গেলে", "When an Android phone passes by"]],
   [["কী লাগে", "What it needs"], ["Bike-এর 12 V আর data-সহ SIM", "The bike's 12 V and a SIM with data"], ["শুধু battery / charge", "Only its battery"]],
   [["কিসের জন্য ভালো", "Good for"], ["Bike এখন কোথায়, চলছে কিনা, চুরি", "Where the bike is now, is it moving, theft"], ["চাবি বা ব্যাগ কোথায়", "Where the keys or bag are"]],
   [["ফাঁকা সময়", "Gaps"], ["ইঞ্জিন বন্ধ থাকলে কম report", "Fewer reports with the engine off"], ["স্বাভাবিক: আশেপাশে phone না থাকলে report আসে না", "Normal: no phone nearby, no report"]]]),
@@ -92,7 +92,7 @@ pic("monitor", "Monitor", [
 h("card", ["Card-এর button গুলো", "The buttons on the card"]),
 p(["দাগটা ধরে card উপরে টানলে বা নিচে scroll করলে সব button দেখা যায়। Tag-এ **Locate now**-এর জায়গায় **Ring** থাকে। আপনার কোনো phone কাছে (Bluetooth range-এ) থাকলে তবেই tag বাজে।", "Drag the card up, or scroll it, to see all buttons. A tag has **Ring** in place of **Locate now**. It rings only when a phone of yours is within Bluetooth range."]),
 pic("card", ["Card পুরো খোলা", "The card fully open"], [
-  ["Locate now", ["Tracker-কে জিজ্ঞেস করে এখন কোথায়। Internet দিয়ে যায়, SMS খরচ নেই। ২-৩ মিনিট লাগতে পারে।", "Asks the tracker where it is now. It goes over the internet, so no SMS cost. Can take 2-3 minutes."]],
+  ["Locate now", ["Tracker-কে জিজ্ঞেস করে এখন কোথায়। Internet দিয়ে যায়, SMS খরচ নেই। পার্ক করা থাকলে পার্কিংয়ের জায়গাটা দেখায়। ২-৩ মিনিট লাগতে পারে।", "Asks the tracker where it is now. It goes over the internet, so no SMS cost. A parked bike answers with its parking spot. Can take 2-3 minutes."]],
   ["Live track", ["Bike চললে map নিজে সাথে সাথে চলে।", "The map follows the bike as it moves."]],
   ["Playback", ["আগের পথ আবার চালিয়ে দেখা।", "Replay an earlier path."]],
   ["Calendar", ["কোন দিন কত km, মাস ধরে।", "Km for each day of the month."]],
@@ -137,13 +137,15 @@ pic("live", "Live track", [
   ["Stop", ["Live track বন্ধ।", "Ends live track."]],
   [["বড় compass", "Large compass"], ["তীর যেদিকে, bike সেদিকে। নিচে দূরত্ব। ± দিয়ে লেখা সংখ্যাটা কতটুকু ভুল হতে পারে।", "The bike is where the arrow points, with the distance below. The ± number is how far off it can be."]],
   ["Following", ["আবার চাপলেও বন্ধ হয়।", "Tapping it again also stops it."]]],
-  [["নীল dash দাগটা আপনাকে আর bike-কে সোজা লাইনে যোগ করে। খুব কাছে গেলে দিকটা আন্দাজ মাত্র, তখন চোখে খুঁজুন।", "The blue dashed line joins you and the bike. Very close by, the direction is only a guess: use your eyes."],
-   ["**North is up** লেখা দেখালে phone-এর compass কাজ করছে না। Phone-টা বাতাসে ৮ আঁকার মতো ঘোরান।", "**North is up** means the phone's compass is not working. Move the phone in a figure of 8."]]),
+  [["Bike চললে নতুন জায়গা আসে প্রায় ১০ সেকেন্ড পরপর।", "While the bike rides, a new position comes about every 10 seconds."],
+   ["নীল dash দাগটা আপনাকে আর bike-কে সোজা লাইনে যোগ করে। খুব কাছে গেলে দিকটা আন্দাজ মাত্র, তখন চোখে খুঁজুন।", "The blue dashed line joins you and the bike. Very close by, the direction is only a guess: use your eyes."],
+   ["**North is up** লেখা দেখালে phone-এর compass কাজ করছে না। Phone-টা বাতাসে ৮ আঁকার মতো ঘোরান।", "**North is up** means the phone's compass is not working. Move the phone in a figure of 8."],
+   ["**Your phone's location is rough** লেখা দেখালে phone সঠিক জায়গা দিচ্ছে না। Phone-এর **Settings > Apps > TagTrail > Permissions > Location**-এ **Use precise location** চালু করুন।", "**Your phone's location is rough** means the phone does not give its exact place. In the phone's **Settings > Apps > TagTrail > Permissions > Location**, turn on **Use precise location**."]]),
 h("layers", ["Map-এর ধরন আর screen সাজানো", "Kind of map, and what is on screen"]),
 pic("layers", ["Layers button", "The Layers button"], [
   ["Map / Satellite / Hybrid / OSM", ["কোন map দেখবেন।", "Which map to show."]],
   ["Theme", ["**Auto** = phone যেমন, **Light** = সাদা, **Dark** = কালো।", "**Auto** = like the phone, **Light** or **Dark**."]],
-  ["Path", ["**Road** = রাস্তা ধরে সম্ভাব্য পথ, **Line** = সোজা দাগ, **Points** = শুধু জায়গা আর সময়।", "**Road** = the likely path along roads, **Line** = straight lines, **Points** = only places and times."]],
+  ["Path", ["**Road** = GPS-এর আসল পথ (tag হলে রাস্তা ধরে সম্ভাব্য পথ), **Line** = সোজা দাগ, **Points** = শুধু জায়গা আর সময়। রঙের মানে: {@km}।", "**Road** = the path the GPS recorded (for a tag, the likely path along roads), **Line** = straight lines, **Points** = only places and times. What the colours mean: {@km}."]],
   ["Every raw report", ["সব report-এর বিন্দু দেখাও, ভুলগুলোসহ।", "Shows every report, wrong ones too."]],
   ["Heatmap", ["৩০ দিনে কোথায় বেশি ছিল।", "Where it was most in 30 days."]]]),
 pic("view", ["More > View", "More > View"], [
@@ -177,6 +179,20 @@ pic("day", ["একটা দিনের পুরো হিসাব", "One wh
   ["Play this day", ["পুরো দিন চালাও।", "Plays the whole day."]],
   [["একটা ride", "One ride"], ["**Map** চাপলে শুধু সেটা দেখায়, ▶ চাপলে চালায়।", "**Map** shows only that ride, ▶ plays it."]]],
   [["নিচে **Engine and power**: চাবি কখন on আর off হয়েছে। **All trackers this day**: GPS আর tag একই দিনে কত km বলছে, এর মধ্যে GPS-টাই সঠিক।", "Below, **Engine and power**: when the key was turned on and off. **All trackers this day**: the km by GPS and by tag; the GPS is the right one."]]),
+h("km", ["km কীভাবে মাপা হয়", "How the km are measured"]),
+p(["GPS tracker-এর km মাপা হয় **রাস্তা ধরে**, সোজা দাগে না। Monitor, Calendar, প্রতিটা ride, Reports আর Garage: সব জায়গায় একই সংখ্যা।", "The km of a GPS tracker are measured **along the road**, not in a straight line. Monitor, Calendar, every ride, Reports and Garage all show the same number."]),
+pic("path", ["Map-এ পথের ওপর চাপলে", "Tap the path on the map"], [
+  [["ওই জায়গার খবর", "What happened there"], ["কখন ছিল, কত গতিতে, আর তখন পর্যন্ত কত km।", "When it was there, how fast, and the km until then."]],
+  ["Replay from here", ["ওখান থেকে চালিয়ে দেখায়।", "Plays the path from that spot."]]],
+  [["**Bike-এর রঙের দাগ** = GPS নিজে যা record করেছে।", "**A line in the bike's colour** = what the GPS recorded itself."],
+   ["**বেগুনি দাগ** = ওখানে GPS-এর কোনো খবর নেই, তাই দুই জায়গার মাঝের রাস্তাটা বসানো হয়েছে।", "**A purple line** = no GPS positions there, so the road between the two places is filled in."],
+   ["**ধূসর ফোঁটা ফোঁটা দাগ** = কোন পথে গেছে জানা যায়নি।", "**A dotted grey line** = which way it went is not known."]]),
+table([["প্রশ্ন", "Question"], ["উত্তর", "Answer"]], [
+  [["রাস্তার মোড় ধরা হয়?", "Do the turns count?"], ["হ্যাঁ। চলার সময় প্রায় ১০ সেকেন্ড পরপর location আসে। মাঝে মোড় থাকলে দিক আর গতি দেখে হিসাব হয়।", "Yes. While riding, a location comes about every 10 seconds. A turn in between is worked out from the direction and the speed."]],
+  [["পার্ক করা থাকলে km বাড়ে?", "Do the km grow while it is parked?"], ["না। দাঁড়ানো bike-এর location একটু নড়ে, সেটা বাদ যায়।", "No. The location of a parked bike wobbles a little; that is left out."]],
+  [["GPS দেরিতে জাগলে বা network না থাকলে?", "The GPS wakes up late, or there is no network?"], ["ওই অংশে রাস্তার দৈর্ঘ্য বসে। Tracker পরে location পাঠালে তখন আসলটা বসে যায়। কতটুকু এভাবে বসানো, দিনের page-এ লেখা থাকে।", "The length of the road is filled in. If the tracker sends the locations later, the real ones take its place. The day's page says how much was filled in."]],
+  [["Bike-এর মিটারের সাথে একটু মেলে না?", "It differs a little from the bike's meter?"], ["মিটার নিজেও কয়েক শতাংশ এদিক-ওদিক হতে পারে। Garage-এর odometer মেলাতে মিটারের সংখ্যা দিন: {@odometer}।", "The meter itself can be a few per cent off. To match the Garage odometer, type the meter's number: {@odometer}."]],
+  [["Tag-এর km?", "And the km of a tag?"], ["আন্দাজ মাত্র। Tag মাঝে মাঝে দেখা যায়, তাই সোজা দাগে মাপা হয়।", "Only a rough guess. A tag is seen now and then, so it is measured in straight lines."]]]),
 
 ch("share", ["Share: কাউকে live location দেওয়া", "Share: give someone the live location"], ["যাকে link দেবেন তার app বা password লাগবে না। সে শুধু ওই একটা device দেখবে, আর কিছু না।", "They need no app and no password. They see only that one device and nothing else."]),
 pic("share", "Monitor > Share", [
@@ -270,6 +286,7 @@ pic("command", "Monitor > Command", [
   ["SIM number", ["Tracker-এর ভেতরের SIM। Save করলে SMS button কাজ করবে।", "The SIM inside the tracker. Save it so the SMS buttons work."]],
   ["Current settings", ["Tracker নিজে শেষবার যা জানিয়েছে। **Sending to** সবুজ মানে TagTrail-এই পাঠাচ্ছে।", "What the tracker last said. A green **Sending to** means it sends to TagTrail."]],
   ["Refresh", ["আবার জিজ্ঞেস করো। কিছু বদলায় না।", "Asks again. Changes nothing."]],
+  ["Engine on: report every", ["চলার সময় কত সেকেন্ড পরপর জানাবে। **10 sec** রাখুন: রাস্তার মোড় ধরা পড়ে আর km ঠিক আসে। Tracker ভুলে গেলে TagTrail নিজে আবার বলে দেয়।", "How often it reports while riding. Keep **10 sec**: it catches the turns of the road and the km come out right. If the tracker forgets, TagTrail tells it again."]],
   ["Engine off: report every", ["ইঞ্জিন বন্ধ থাকলে কত পরপর জানাবে। কম সময় = তাজা খবর, কিন্তু tracker-এর battery বেশি খরচ।", "How often it reports with the engine off. Shorter is fresher but uses more of its battery."]],
   ["Your own command", ["নিজে command লিখে পাঠান।", "Type a command yourself."]],
   ["Paste SMS answer", ["Tracker SMS-এ উত্তর দিলে এখানে paste করুন, app পড়ে নেবে।", "If the tracker answered by SMS, paste it here and the app reads it."]],
@@ -706,7 +723,8 @@ pic("checking", "Settings > Checking and history", [
 pic("stops", "Settings > Stops and path", [
   ["Stop radius", ["এতটুকুর মধ্যে থাকলে একই জায়গা।", "Within this distance it is the same place."]],
   ["Minimum stop", ["কত মিনিট থামলে stop ধরা হবে।", "How many minutes make a stop."]],
-  ["Road route for", ["রাস্তা ধরে পথ আঁকতে কোন গাড়ি। Bike হলে **Car / motorbike** দিন।", "The vehicle used to draw the path along roads. For a bike choose **Car / motorbike**."]]]),
+  ["Measure along roads", ["GPS চুপ থাকলে ওই অংশে রাস্তার দৈর্ঘ্য গোনে। চালু রাখুন। {@km}", "Counts the length of the road where the GPS was silent. Keep it on. {@km}"]],
+  ["Road route for", ["Tag-এর সম্ভাব্য পথ আঁকতে কোন গাড়ি। Bike-এ থাকলে **Car / motorbike** দিন।", "The vehicle used to draw the likely path of a tag. For a tag on a bike choose **Car / motorbike**."]]]),
 h("extra", ["Appearance, Extra items আর Advanced", "Appearance, Extra items and Advanced"]),
 pic("appearance", "Settings > Appearance", [
   ["Theme", "Auto, Light, Dark"]]),
@@ -744,6 +762,8 @@ table([["সমস্যা", "Problem"], ["কেন হয়", "Why"], ["ক�
   [["App খুলছে না", "The app does not open"], ["Board বা বাসার internet বন্ধ", "The board or home internet is off"], ["App-এ আগের data দেখালে সেটা শেষবারের। Board-এর আলো আর router দেখুন। দরকার হলে board-এর power খুলে ১০ সেকেন্ড পর লাগান।", "Old data in the app is from last time. Check the board's light and the router. If needed, unplug the board for 10 seconds."]],
   [["শুধু বাসার বাইরে খুলছে না", "It fails only away from home"], ["App বাসার address-এ চলছে", "The app uses the home address"], ["Settings-এর উপরে **Use TagTrail without VPN** থাকলে সেটা করুন, নইলে board-এ funnel চালান।", "If **Use TagTrail without VPN** is at the top of Settings, tap it; else run the funnel on the board."]],
   [["Bike-এর location পুরনো", "The bike's location is old"], ["ইঞ্জিন বন্ধ, GPS ঘুমাচ্ছে", "Engine off, GPS asleep"], ["স্বাভাবিক। **Locate now** চাপুন।", "Normal. Tap **Locate now**."]],
+  [["km কম বা বেশি লাগছে", "The km look too low or too high"], ["ওই সময় GPS চুপ ছিল, বা মিটার নিজেই একটু এদিক-ওদিক", "The GPS was silent then, or the meter itself is a little off"], ["ওই দিনটা খুলে বেগুনি অংশ দেখুন। {@km}", "Open that day and look at the purple parts. {@km}"]],
+  [["Map-এ You ভুল জায়গায়", "You is in the wrong place on the map"], ["Phone সঠিক location দিচ্ছে না", "The phone does not give its exact location"], ["Phone-এর **Settings > Apps > TagTrail > Permissions > Location**-এ **Use precise location** চালু করুন।", "In the phone's **Settings > Apps > TagTrail > Permissions > Location**, turn on **Use precise location**."]],
   [["Tracker offline", "The tracker is offline"], ["SIM-এ টাকা বা data নেই, power নেই, বা network নেই", "No credit or data, no power, or no network"], ["SIM-এ recharge দেখুন, চাবি on করুন, তারপর **Command** থেকে Status-এর SMS পাঠান।", "Check the SIM's credit, turn the key on, then send the Status SMS from **Command**."]],
   [["Tag-এর location আসে না", "A tag has no location"], ["পাশে কোনো Android phone যায়নি", "No Android phone passed by"], ["স্বাভাবিক। ২ দিনের বেশি হলে tag-এর charge দেখুন।", "Normal. After 2 days, check the tag's battery."]],
   [["সব tag একসাথে বন্ধ", "All tags stopped together"], ["Google login শেষ", "The Google login ended"], ["System health-এ **Google login** লাল হলে PC-তে আবার login করতে হবে।", "If **Google login** is red in System health, log in again on the PC."]],
