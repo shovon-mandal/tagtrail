@@ -79,6 +79,7 @@ public class MainActivity extends Activity {
 
     private static final int REQ_LOCATION = 11;
     private static final int REQ_ALWAYS = 12;
+    private static final int REQ_GOOGLE = 14;        // 13 is REQ_ALWAYS + 1
     private static final String KEY_DARK = "page_dark";     // "1" / "0": the theme the page last used
 
     // the same colours as the web page (Clean Pro theme)
@@ -860,6 +861,23 @@ public class MainActivity extends Activity {
             }
         }
 
+        /** Can this phone keep Google's sign-in apart from TagTrail's own page? (Android 9 and newer) */
+        @JavascriptInterface
+        public boolean canGoogleLogin() {
+            return LoginActivity.possible();
+        }
+
+        /** Devices > Google accounts > Sign in with Google. The page hears back through
+         *  window.onGoogleLogin("ok" | "cancel" | "error: ...", names of the tags). */
+        @JavascriptInterface
+        public void googleLogin(String label) {
+            runOnUiThread(() -> startActivityForResult(new Intent(MainActivity.this, LoginActivity.class)
+                    .putExtra(LoginActivity.X_BASE, prefs.getString(KEY_URL, ""))
+                    .putExtra(LoginActivity.X_AUTH, authHeader())
+                    .putExtra(LoginActivity.X_LABEL, label)
+                    .putExtra(LoginActivity.X_DARK, isDark()), REQ_GOOGLE));
+        }
+
         private void reply(String r) {
             String js = "window.onAppAlerts&&window.onAppAlerts(" + org.json.JSONObject.quote(r) + ")";
             runOnUiThread(() -> { if (webView != null) webView.evaluateJavascript(js, null); });
@@ -922,6 +940,15 @@ public class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == REQ_GOOGLE) {
+            String said = resultCode == RESULT_OK ? "ok" : data == null ? "cancel" : "error: " + data.getStringExtra(LoginActivity.X_ERROR);
+            String tags = data == null ? null : data.getStringExtra(LoginActivity.X_TAGS);
+            if (webView != null) {
+                webView.evaluateJavascript("window.onGoogleLogin&&onGoogleLogin(" + org.json.JSONObject.quote(said) + ","
+                        + org.json.JSONObject.quote(tags == null ? "" : tags) + ")", null);
+            }
+            return;
+        }
         if (requestCode != REQ_FILE || fileCallback == null) return;
         Uri[] picked = null;
         if (resultCode == RESULT_OK && data != null) {

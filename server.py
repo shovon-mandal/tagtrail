@@ -306,6 +306,34 @@ def api_account_add():
         return jsonify({"id": acc, "accounts": accounts.listing(c)})
 
 
+@app.post("/api/accounts/phone")
+@protected
+def api_account_phone():
+    """Sign-in on the phone, first half: {code: Google's one-time code, consent: true} -> {id, email, url}."""
+    import phone_login
+    b = body()
+    if b.get("consent") is not True:
+        return jsonify({"error": "Confirm that it is your account, or that its owner agreed."}), 400
+    try:
+        return jsonify(phone_login.begin(b.get("code")))
+    except ValueError as e:
+        return jsonify({"error": str(e)}), 400
+
+
+@app.post("/api/accounts/phone/<pid>")
+@protected
+def api_account_phone_finish(pid):
+    """Second half: {keys: what Google's screen lock page gave, label}. The account is then added."""
+    import phone_login
+    b = body()
+    with db.session() as c:
+        try:
+            acc, email, tags = phone_login.finish(c, pid, b.get("keys"), b.get("label"))
+        except ValueError as e:
+            return jsonify({"error": str(e)}), 400
+    return jsonify({"id": acc, "email": email, "tags": tags})
+
+
 @app.delete("/api/accounts/<acc>")
 @protected
 def api_account_remove(acc):

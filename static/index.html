@@ -4710,7 +4710,8 @@ function renderSettings(){
 
   <section class="card"><h3>Devices</h3>
     <button class="btn" id="s-devlist" style="width:100%;margin:2px 0 4px">${ui("list")} All devices: status, map, playback</button>
-    <div class="howrow">${howBtn("tag", "Add a tag")}${howBtn("gps", "Add a GPS tracker")}</div>
+    <button class="btn primary" data-addtag style="width:100%;margin:6px 0 0">Add a tag</button>
+    <div class="howrow">${howBtn("tag", "How to pair a tag")}${howBtn("gps", "Add a GPS tracker")}</div>
     <ul class="list">${S.devices.map(d => `<li data-id="${esc(d.id)}"><div class="row">
         <input type="color" value="${d.color}" data-d="color" aria-label="Color" style="width:38px;height:32px;padding:0;border:0;background:none;flex:none">
         <input type="text" value="${esc(d.name)}" data-d="name" aria-label="Tag name">
@@ -5209,7 +5210,8 @@ function renderDevices(){
       </div></li>`;
   }
   h += `</ul><div class="addrow"><button class="btn" id="dv-manage">${t("Manage")}</button><button class="btn" id="dv-accounts">Google accounts</button><button class="btn" id="dv-refresh">Refresh all</button></div>
-    <div class="howrow">${howBtn("tag", "Add a tag")}${howBtn("gps", "Add a GPS tracker")}${howBtn("account", "Another Google account")}</div>
+    <button class="btn primary" data-addtag style="width:100%;margin:6px 0 0">Add a tag</button>
+    <div class="howrow">${howBtn("tag", "How to pair a tag")}${howBtn("gps", "Add a GPS tracker")}${howBtn("account", "Another Google account")}</div>
     ${S.devices.some(d => d.hidden) ? `<p class="note">${S.devices.filter(d => d.hidden).length} hidden device(s) - show them in Settings.</p>` : ""}`;
   pane.innerHTML = h;
   const dq = $("#dq"); if (dq) dq.oninput = () => { S.devQuery = dq.value; const pos = dq.selectionStart; renderDevices(); const n = $("#dq"); n.focus(); n.setSelectionRange(pos, pos); };
@@ -5243,13 +5245,34 @@ function renderDevices(){
 
 /* ======================================================================
    Google accounts: the tags of more than one Google account in one TagTrail.
-   The login itself is made on a PC (login-tool), because Google wants a real Chrome window.
+   The login is made on Google's own page: in the phone app (LoginActivity.java), or on a PC (login-tool).
    ====================================================================== */
+const phoneLogin = () => { try { return !!window.TagTrailApp?.canGoogleLogin?.(); } catch(e) { return false; } };
+document.addEventListener("click", e => { if (e.target.closest("[data-addtag]")) openAddTag(); });
+/* One question first: which Gmail is the tag on? */
+async function openAddTag(){
+  const dlg = $("#dlg"); dlg.classList.remove("daydlg");
+  let list;
+  try { list = await api("/api/accounts"); } catch(e) { toast(e.message); return; }
+  const mails = list.map(a => a.email).filter(Boolean);
+  dlg.innerHTML = `<div class="dlg-h"><h2>Add a tag</h2>${howBtn("tag")}<button class="close" id="at-x" aria-label="Close">&times;</button></div>
+    <div class="dlg-b">
+      <p class="note" style="margin:0 0 12px">First pair the tag in Google's <b>Find Hub</b> app. Which Gmail is it on?</p>
+      <div class="megroup"><ul>
+        <li><button type="button" id="at-same"><span class="mi" style="--mc:#ea580c">${gi("pin")}</span><span class="mt"><b>A Gmail TagTrail already has</b><span>${mails.length ? esc(mails.join(", ")) : "The main account"}</span></span><span class="chev">›</span></button></li>
+        <li><button type="button" id="at-other"><span class="mi" style="--mc:#7c3aed">${gi("share")}</span><span class="mt"><b>Another Gmail</b><span>${phoneLogin() ? "Sign in to it here, once" : "Sign in to it once"}</span></span><span class="chev">›</span></button></li>
+      </ul></div></div>`;
+  $("#at-x").onclick = () => dlg.close();
+  $("#at-same").onclick = () => { dlg.close(); openSettings("Devices"); setTimeout(() => { const b = $("#s-refresh"); if (b) { b.scrollIntoView({block: "center"}); b.click(); } }, 400); };
+  $("#at-other").onclick = openAccounts;
+  if (!dlg.open) dlg.showModal();
+}
 async function openAccounts(){
   const dlg = $("#dlg"); dlg.classList.remove("daydlg");
   let list;
   try { list = await api("/api/accounts"); } catch(e) { toast(e.message); return; }
   let login = null;
+  const phone = phoneLogin();
   const state = a => a.error ? `<b style="color:var(--signal)">${esc(a.error)}</b>` : a.last_run ? `Last check ${ago(a.last_run)}` : "Starting, this takes about a minute";
   const draw = () => {
     dlg.innerHTML = `<div class="dlg-h"><h2>Google accounts</h2>${howBtn("account")}<button class="close" id="ac-x" aria-label="Close">&times;</button></div>
@@ -5259,17 +5282,24 @@ async function openAccounts(){
             ${a.label ? `<br><span class="meta">${esc(a.email)}</span>` : ""}<br><span class="meta">${a.tags.length ? esc(a.tags.join(", ")) : "No tags yet"}</span><br><span class="meta">${state(a)}</span></span>
           ${a.main ? "" : `<button class="btn small danger" data-acdel="${esc(a.id)}">Remove</button>`}</div></li>`).join("")}</ul>
         <h3 style="margin:18px 0 6px">Add account</h3>
-        <p class="note" style="margin:0 0 8px"><b>1.</b> On a PC with Google Chrome, download the login tool, unzip it and open <b>start-login</b>. Sign in with the other account. It makes a login file.</p>
-        <a class="btn small" href="/api/accounts/login-tool" download="tagtrail-login.zip">Download login tool</a>
-        <p class="note" style="margin:12px 0 8px"><b>2.</b> Choose that login file here.</p>
-        <label class="btn small" style="display:inline-block"><span id="ac-fn">Choose login file</span><input type="file" id="ac-file" accept=".json,application/json" style="display:none"></label>
-        <input type="text" id="ac-label" maxlength="40" placeholder="Name for this account (optional)" aria-label="Name for this account" style="width:100%;margin-top:10px;height:42px;border:1px solid var(--line);border-radius:var(--r-sm);padding:0 12px;background:var(--surface)">
+        <input type="text" id="ac-label" maxlength="40" placeholder="Name for this account (optional)" aria-label="Name for this account" style="width:100%;height:42px;border:1px solid var(--line);border-radius:var(--r-sm);padding:0 12px;background:var(--surface)">
         <label class="meta row" style="gap:8px;margin:10px 0;align-items:flex-start"><input type="checkbox" id="ac-ok" style="flex:none;margin-top:2px"> <span>This is my account, or its owner signed in and agrees that I see its tags.</span></label>
-        <button class="btn primary" id="ac-add" disabled>Add account</button>
-        <p class="note">The file opens that whole Google account. It is kept on your board only. Delete it from the PC after adding.</p>
+        ${phone ? `<button class="btn primary" id="ac-google" style="width:100%" disabled>Sign in with Google</button>
+        <p class="note" style="margin:8px 0 12px">Google asks for the account's password, then for the screen lock (PIN or pattern) of that account's phone.</p>`
+        : `<p class="note" style="margin:0 0 12px">${window.TagTrailApp ? "To sign in on this phone, update the app first: <b>Settings &gt; Check for app update</b> (Android 9 or newer)." : "Easier on the phone: open this page in the TagTrail app and tap <b>Sign in with Google</b>."}</p>`}
+        <details id="ac-pc" ${phone ? "" : "open"}><summary style="cursor:pointer;font-weight:600;padding:6px 0">With a login file from a PC</summary>
+          <p class="note" style="margin:6px 0 8px"><b>1.</b> On a PC with Google Chrome, download the login tool, unzip it and open <b>start-login</b>. Sign in with the other account. It makes a login file.</p>
+          <a class="btn small" href="/api/accounts/login-tool" download="tagtrail-login.zip">Download login tool</a>
+          <p class="note" style="margin:12px 0 8px"><b>2.</b> Choose that login file here.</p>
+          <div class="row" style="flex-wrap:wrap;gap:8px"><label class="btn small" style="display:inline-block"><span id="ac-fn">Choose login file</span><input type="file" id="ac-file" accept=".json,application/json" style="display:none"></label>
+          <button class="btn small primary" id="ac-add" disabled>Add account</button></div>
+          <p class="note">Delete the file from the PC after adding.</p>
+        </details>
+        <p class="note">This login opens that whole Google account. It is kept on your board only.</p>
       </div>`;
     $("#ac-x").onclick = () => dlg.close();
-    const ready = () => { $("#ac-add").disabled = !(login && $("#ac-ok").checked); };
+    const ready = () => { const ok = $("#ac-ok").checked; $("#ac-add").disabled = !(login && ok); if (phone) $("#ac-google").disabled = !ok; };
+    if (phone) $("#ac-google").onclick = () => window.TagTrailApp.googleLogin($("#ac-label").value.trim());
     $("#ac-ok").onchange = ready;
     $("#ac-file").onchange = async e => {
       const f = e.target.files[0]; if (!f) return;
@@ -5301,6 +5331,14 @@ async function openAccounts(){
       draw();
       if (list.every(a => a.last_run || a.error)) { S.devices = await api("/api/devices"); renderTags(); renderDevices(); return; }
     }
+  };
+  // the app's sign-in screen has closed
+  window.onGoogleLogin = async (r, tags) => {
+    if (r === "cancel") return;
+    if (r !== "ok") { toast(r.replace(/^error: /, ""), 9000); return; }
+    toast(tags ? `Account added: ${tags}. Places come in a minute or two.` : "Account added. It has no tags yet: pair one in Find Hub.", 8000);
+    try { list = await api("/api/accounts"); } catch(e) { return; }
+    if (dlg.open && $("#ac-x")) { draw(); watch(); }
   };
   draw(); if (!dlg.open) dlg.showModal();
 }
@@ -6498,7 +6536,7 @@ const GUIDES = {
     need: "The tag charged, Bluetooth and Location on, and the phone signed in to the same Google account as your other tags.",
     steps: [["Open Google's Find Hub app", "Not the phone's Bluetooth settings: a tag paired there does not get a location."],
       ["Pair the tag", "Hold the tag next to the phone and press its button until it beeps. Tap <b>Connect</b> on the card that pops up and follow the screen."],
-      ["Choose the account", "If the phone has several Google accounts, pick the one TagTrail already uses. For any other account, use the guide <b>Add another Google account</b>."],
+      ["Choose the account", "If the phone has several Google accounts, pick the one TagTrail already uses. For any other account, use the guide <b>Add tags of another Gmail</b>."],
       ["Check it in Find Hub", "The tag must show a place on the map there. A new tag can take some minutes."],
       ["Find it in TagTrail", "<b>Settings &gt; Devices &gt; Check Google for new tags</b>. It appears in a minute or two."],
       ["Name it", "In the same place give it a name, a colour and an icon. Tap <b>Watch</b> on Monitor when it should be guarded."]],
@@ -6518,19 +6556,17 @@ const GUIDES = {
       ["Test connection finds no tracker", "The IMEI in Traccar is missing or has a wrong digit."],
       ["It is in the list but has no position", "Turn the ignition on under the open sky for 2-3 minutes. These commands are for GT06 trackers such as the EC33; another make has its own commands and port."]],
     go: ["Open Settings > GPS server", () => openSettings("GPS server")]},
-  account: {t: "Add another Google account", ic: "share", c: "#7c3aed", s: "For tags that are on a different Google account", where: "On a PC with Google Chrome, about 10 minutes",
-    need: "A Windows PC with Chrome, the other account's password, and the screen lock (PIN or pattern) of that account's Android phone. The tag must already be paired to that account in Find Hub.",
-    steps: [["Open TagTrail on the PC", atPc],
-      ["Download the login tool", "<b>Settings &gt; Devices &gt; Google accounts &gt; Download login tool</b>. Right-click the zip, <b>Extract All</b>."],
-      ["Start it", "Open the folder and double-click <b>start-login</b>. If Windows warns: <b>More info &gt; Run anyway</b>. If it says Python was not found, install it from python.org, tick <b>Add Python to PATH</b>, and start again. The first start takes a few minutes."],
-      ["Sign-in 1 of 2", "A Chrome window opens. Sign in with the account whose tags you want to add."],
-      ["Sign-in 2 of 2", "Sign in with the <b>same</b> account again. Google then asks for the screen lock of that account's phone: it unlocks the locations."],
-      ["Take the login file", "The folder opens with a file named <b>tagtrail-login-...json</b>."],
-      ["Add it here", "Back in <b>Settings &gt; Devices &gt; Google accounts</b>: <b>Choose login file</b>, type a name (for example Wife's tag), tick the box, <b>Add account</b>. The tags come in a minute or two."],
-      ["Delete the file from the PC", "It opens that whole Google account. Also empty the Recycle Bin. Send it to nobody."]],
-    help: [["The window closes or says the login did not finish", "Close Chrome completely and start start-login again."],
+  account: {t: "Add tags of another Gmail", ic: "share", c: "#7c3aed", s: "For tags that are on a different Google account", where: "In the TagTrail app on the phone, about 3 minutes",
+    need: "The other account's password, and the screen lock (PIN or pattern) of that account's Android phone. The tag must already be paired to that account in Find Hub.",
+    steps: [["Open Add a tag", "<b>Settings &gt; Devices &gt; Add a tag &gt; Another Gmail</b>."],
+      ["Name it and tick the box", "A name is optional, for example Family. Tick only if it is your account, or its owner agrees."],
+      ["Sign in with Google", "Google's own page opens. Sign in with the account whose tags you want to add. The password stays with Google."],
+      ["Give the screen lock", "Google asks for the PIN or pattern of that account's phone: it unlocks the locations. If Google wants you to sign in once more, use the <b>same</b> account."],
+      ["Done", "The names of the tags are shown, and their places come in a minute or two."]],
+    help: [["Google does not let you sign in on the phone", "Use a PC: <b>Settings &gt; Devices &gt; Google accounts &gt; With a login file from a PC</b>. Download the login tool, unzip it, open <b>start-login</b> (Windows may ask: <b>More info &gt; Run anyway</b>) and sign in there twice. Then choose the file it made, tap <b>Add account</b>, and delete the file from the PC."],
+      ["There is no Sign in with Google button", "The app is old: <b>Settings &gt; Check for app update</b>. It needs Android 9 or newer."],
       ["The account is added but has no tags", "The tag is not paired to that account. Look in Find Hub on that phone."],
-      ["Later a red error shows under the account", "Google may have ended the login, for example after a password change. Do these steps again with the same account; it replaces the old login."]],
+      ["Later a red error shows under the account", "Google may have ended the login, for example after a password change. Sign in again with the same account; it replaces the old login."]],
     go: ["Open Google accounts", () => openAccounts()]},
   drive: {t: "Google Drive backup", ic: "cloud", c: "#16a34a", s: "Everything copied to your Drive every day", where: "The key once, on a PC, about 10 minutes. The login on any phone",
     need: "A normal Gmail. It is free: no bank card is needed. If you already have a key for TagTrail, start at step 6.",
@@ -7706,7 +7742,8 @@ function findItems(){
   // popups and other pages
   const garage = (view, then) => async () => { S.gar = S.gar || {}; S.gar.view = view; switchTab("garage"); if (then) { try { await loadGarage(); } catch(e) { return; } setTimeout(then, 60); } };
   const onMap = btn => () => { goMap(); setTimeout(() => { if (!$(btn[1]).classList.contains("on")) $(btn[0]).click(); }, 400); };
-  add({t: "Google accounts", s: "Add or remove the accounts your tags are on", w: "Settings > Devices", k: "gmail login sign in", ic: "share", c: "#7c3aed", go: () => { openDevices("me"); openAccounts(); }});
+  add({t: "Google accounts", s: "Add or remove the accounts your tags are on", w: "Settings > Devices", k: "gmail login sign in another tag", ic: "share", c: "#7c3aed", go: () => { openDevices("me"); openAccounts(); }});
+  add({t: "Add a tag", s: "On a Gmail TagTrail has, or on another one", w: "Settings > Devices", k: "new gmail account find hub pair", ic: "pin", c: "#ea580c", go: () => { openDevices("me"); openAddTag(); }});
   add({t: "All devices", s: "Status, map, playback and commands of each one", w: "Settings > Devices", k: "list tags trackers online offline", ic: "layers", c: "#1d64f2", go: () => openDevices("me")});
   add({t: "Reports", s: "Distance, trips, speed, parking, battery", w: "Bottom menu", k: "km calendar day month csv", ic: "chart", c: "#0891b2", go: () => switchTab("reports")});
   add({t: "Kind of map", s: "Map, Satellite, Hybrid, OSM", w: "Monitor > Layers", k: "map type google street layer theme", ic: "layers", c: "#0891b2", go: onMap(["#layersbtn", "#layerspop"])});
