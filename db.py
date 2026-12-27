@@ -72,6 +72,7 @@ DEFAULT_SETTINGS = {
     "gdrive_client_id": "",       # the owner's own Google client for the Drive login (gdrive.py)
     "gdrive_client_secret": "",   # ... and its secret; never shown on a page
     "gdrive_token": "",           # the Drive login itself; never shown on a page
+    "gdrive_limit_mb": "500",     # the most the backup may take in the Drive (drive.py)
     "gdrive_remote": "",          # rclone remote + folder for the Google Drive backup, e.g. gdrive:TagTrail
     "unusual_from": "1",          # rides starting between these hours count as unusual (theft alert)
     "unusual_to": "5",

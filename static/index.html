@@ -4783,6 +4783,12 @@ function renderSettings(){
       <select data-s="route_profile">${[["bike", "Bicycle"], ["car", "Car / motorbike"], ["foot", "Walking"]].map(([v, l]) => `<option value="${v}" ${(s.route_profile || "bike") === v ? "selected" : ""}>${l}</option>`).join("")}</select></div>
   </section>
 
+  <section class="card"><h3>Google Drive limit</h3>
+    <div class="field"><div class="lbl"><b>Most space in Google Drive</b><span>The backup never takes more. When it is full, the oldest copies go first; your papers and past months' locations stay. The last 30 days are kept at most.</span></div>
+      <select id="s-gdlimit">${[...new Set([200, 500, 1024, 2048, 5120, driveMb()])].sort((a, b) => a - b).map(m => `<option value="${m}" ${m === driveMb() ? "selected" : ""}>${mbWords(m)}</option>`).join("")}</select></div>
+    <div class="field"><div class="lbl"><b>The backup itself</b><span>Last copy, space used, back up now.</span></div><button class="btn small" id="s-gdopen">Open</button></div>
+  </section>
+
   <section class="card"><h3>Advanced</h3>
     <div class="field wide"><div class="lbl"><b>Notification URL</b><span>Set by itself. Change it only for a webhook of your own.</span></div><input type="url" data-s="notify_url" value="${esc(s.notify_url)}" placeholder="https://ntfy.sh/..."></div>
     <div class="field wide"><div class="lbl"><b>Password hint</b><span>Anyone can see it on the login page. Never the password itself.</span></div><input type="text" data-s="password_hint" value="${esc(s.password_hint || "")}" placeholder="for example Q9" autocomplete="off"></div>
@@ -4808,6 +4814,12 @@ function renderSettings(){
     if (k === "notify_url" || k === "notify_backup") window.TagTrailApp?.refreshAppAlerts?.();
     if (k === "guard_enabled") renderSettings();   // show or hide the guard sub-settings
   });
+  $("#s-gdopen").onclick = () => { S.gar = S.gar || {}; S.gar.view = "files"; switchTab("garage"); };
+  $("#s-gdlimit").onchange = async e => {
+    const was = driveMb(), mb = +e.target.value;
+    if (mb < was && !(await ask(`Lower the limit to ${mbWords(mb)}? Copies that do not fit are removed from Google Drive, the oldest first.`, "Lower"))) { e.target.value = was; return; }
+    try { S.settings = await api("/api/settings", {method: "POST", body: {gdrive_limit_mb: String(mb)}}); toast(`Saved. The next backup keeps to ${mbWords(mb)}`, 5000); }
+    catch(err) { e.target.value = was; toast(err.message, 5000); } };
   const gpsRes = $("#s-gps-res");
   const gpsTest = $("#s-gps-test");
   if (gpsTest) gpsTest.onclick = async () => {
@@ -5054,7 +5066,7 @@ function healthChecks(){
     const B = h.backup, old = !B.drive_at || now - B.drive_at > 2 * 86400;
     if (B.drive) out.push({level: old || B.drive_error || B.drive_full ? "warn" : "ok", title:"Google Drive backup",
       detail: (B.drive_at ? `Last copy ${ago(B.drive_at)}.` : "No copy yet.") + (B.drive_error ? ` ${esc(B.drive_error)}` : "") + (B.drive_full ? ` ${esc(B.drive_full)}` : ""),
-      fix: old || B.drive_error ? "Garage, Files: press Back up now and see what it says." : B.drive_full ? "Garage, Files: see how much of the 500 MB is used." : null});
+      fix: old || B.drive_error ? "Garage, Files: press Back up now and see what it says." : B.drive_full ? "Settings, Google Drive limit: choose more space." : null});
     else out.push({level:"warn", title:"Google Drive backup", detail:"Not connected. If the board's SD card dies, everything is lost.", fix:"Garage, Files: Connect Google Drive."});
   }
   // storage
@@ -6583,7 +6595,7 @@ const GUIDES = {
       ["\"Google has ended the login\"", "Log in again with Change. If it happens every week, do step 4."],
       ["Publish app cannot be tapped", "Under <b>Branding</b> Google may first want a home page and a privacy page of yours, with their domain. Save those, then publish."],
       ["Google says the app is not verified", "It is your own. Tap <b>Advanced</b> and go on."],
-      ["I used the script before", "Keep it. Its copies stay in the folder TagTrail backup and still count in the 500 MB; new ones go to the folder TagTrail."]],
+      ["I used the script before", "Keep it. Its copies stay in the folder TagTrail backup and still count in the limit; new ones go to the folder TagTrail."]],
     go: ["Open Garage > Files", () => { S.gar = S.gar || {}; S.gar.view = "files"; switchTab("garage"); }]},
   drivescript: {t: "Drive backup with a script", ic: "cloud", c: "#16a34a", s: "The other way, without a Google key", where: "Once, on a PC, about 5 minutes",
     need: "A PC, signed in to the Google account that should keep the backup. Use a normal Gmail: a university or office account may not allow this.",
@@ -7159,6 +7171,7 @@ function openDoc(d, kind, preset){
 }
 
 /* ---------- files + Drive backup ---------- */
+const driveMb = () => +(S.settings?.gdrive_limit_mb) || 500, mbWords = m => m >= 1024 && m % 1024 === 0 ? `${m / 1024} GB` : `${m} MB`;
 async function gFiles(G){
   const box = $("#gbody");
   box.innerHTML = `<div class="empty">Loading...</div>`;
@@ -7173,13 +7186,13 @@ async function gFiles(G){
       <div class="row"><a class="btn small" href="/api/garage/files/${f.id}?download=1">${gi("download")}</a><button class="btn small" data-fren="${f.id}">Rename</button><button class="btn small danger" data-fdel2="${f.id}">${ui("trash")}</button></div></div>`).join("")}</div>`
       : `<div class="empty">No files yet.</div>`}</div>
     <div class="rcard"><div class="row" style="justify-content:space-between"><h3 class="gh" style="margin:0">${gi("cloud")} Google Drive backup</h3>${howBtn("drive")}</div>
-      <p class="gsmall">Every day all locations, the garage, documents and settings are copied to the folder "${D.login ? "TagTrail" : "TagTrail backup"}" in your Google Drive, so nothing is lost if the board's SD card dies. The last 30 days are kept, in at most 500 MB: when that gets tight, the oldest copies go first. Your papers and past months' locations are never removed.</p>
+      <p class="gsmall">Every day all locations, the garage, documents and settings are copied to the folder "${D.login ? "TagTrail" : "TagTrail backup"}" in your Google Drive, so nothing is lost if the board's SD card dies. The last 30 days are kept, in at most ${mbWords(driveMb())}: when that gets tight, the oldest copies go first. Your papers and past months' locations are never removed.</p>
       ${D.login || D.script || D.remote ? "" : `<p class="gsmall">Not connected yet. Until then the only copies are the last 7 days on the board's own SD card.</p>`}
-      ${web || D.remote ? `<div class="okline"><div>${D.at ? `Last copy ${ago(D.at)}${D.mb ? `, ${D.mb} MB` : ""}` : "Connected. No copy yet"}${D.account ? `<br><small>${esc(D.account)}</small>` : ""}${web && D.used ? `<br><small>About ${Math.ceil(D.used)} MB of 500 MB used${D.login ? "" : ", Drive's trash included"}</small>` : ""}${web && D.days < 30 ? `<br><small>Copies of the last ${D.days} days fit in 500 MB now</small>` : ""}${web && D.every > 1 ? `<br><small>A full copy every ${D.every} days, to stay within 500 MB</small>` : ""}</div></div>` : ""}
+      ${web || D.remote ? `<div class="okline"><div>${D.at ? `Last copy ${ago(D.at)}${D.mb ? `, ${D.mb} MB` : ""}` : "Connected. No copy yet"}${D.account ? `<br><small>${esc(D.account)}</small>` : ""}${web && D.used ? `<br><small>About ${Math.ceil(D.used)} MB of ${mbWords(driveMb())} used${D.login ? "" : ", Drive's trash included"}</small>` : ""}${web && D.days < 30 ? `<br><small>Copies of the last ${D.days} days fit in ${mbWords(driveMb())} now</small>` : ""}${web && D.every > 1 ? `<br><small>A full copy every ${D.every} days, to stay within ${mbWords(driveMb())}</small>` : ""}</div></div>` : ""}
       ${web && D.full ? `<div class="problem">${esc(D.full)}</div>` : ""}
       ${D.error ? `<div class="problem">${esc(D.error)}</div>` : ""}
       <div class="row" style="flex-wrap:wrap;margin-top:8px"><button class="btn small ${web ? "" : "primary"}" id="gd-setup">${web ? "Change" : "Connect Google Drive"}</button>
-        ${web || D.remote ? `<button class="btn small primary" id="g-rnow">Back up now</button>` : ""}</div>
+        ${web || D.remote ? `<button class="btn small primary" id="g-rnow">Back up now</button>` : ""}${web ? `<button class="btn small" id="gd-limit">Limit</button>` : ""}</div>
       <div class="field" id="gd-dl" style="margin-top:8px"><div class="lbl"><b>Download a copy</b><span>All history, places and settings in one file, to keep by hand. Pictures and PDFs are not in it.</span></div><a class="btn small" href="/api/backup" download>Download</a></div></div>`;
   $("#g-up").onclick = () => pickFiles({});
   box.querySelectorAll("[data-fdel2]").forEach(b => b.onclick = async () => { if (!(await ask("Delete this file from the board?"))) return;
@@ -7187,6 +7200,7 @@ async function gFiles(G){
   box.querySelectorAll("[data-fren]").forEach(b => b.onclick = async () => { const f = files.find(x => x.id === +b.dataset.fren);
     const n = await askText("File name", f.name); if (!n || n === f.name) return; S.gar.files = await api(`/api/garage/files/${f.id}`, {method: "PATCH", body: {name: n}}); gFiles(G); });
   $("#gd-setup").onclick = driveSetup;
+  if ($("#gd-limit")) $("#gd-limit").onclick = () => openSettings("Google Drive limit");
   if ($("#g-rnow")) $("#g-rnow").onclick = async () => { const b = $("#g-rnow"); b.disabled = true; b.textContent = "Copying...";
     try { await api("/api/garage/drive", {method: "POST"}); let r;
       do { await new Promise(x => setTimeout(x, 3000)); r = await api("/api/garage/drive"); } while (r.busy);
@@ -7629,6 +7643,8 @@ const SETROWS = {   // in this order: [icon, colour, what is inside, more words 
     "summary morning email"],
   "Extra items": ["layers", "#0891b2", "Show again what was hidden",
     "hidden show menu"],
+  "Google Drive limit": ["share", "#16a34a", "How much space the backup may take",
+    "backup size storage space mb gb maximum full copy"],
   "GPS server": ["sim", "#16a34a", "Traccar login, port, maker's platform",
     "traccar trackerking proxy email password login"],
   "Checking and history": ["route", "#0891b2", "How often to check, how long to keep, clock",
