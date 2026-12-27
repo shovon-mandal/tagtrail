@@ -272,6 +272,55 @@ class Login(test_drive.Drive):
         self.assertIn("files/1-card.jpg", self.google.paths())
         self.assertTrue(all(i.get("id") for i in self.ledger()["sent"]))
 
+    def from_script(self):
+        with db.session() as c:
+            db.set_settings(c, {"gdrive_script": test_drive.URL, "gdrive_token": ""})
+        self.run_it()
+        self.login()
+        self.run_it()
+        self.assertNotIn("files/1-card.jpg", self.google.paths())
+
+    def script_part(self):
+        with db.session() as c:
+            return drive.old_folder(c)
+
+    def test_start_fresh_makes_the_scripts_folder_unneeded(self):
+        self.from_script()
+        months = {n for n in self.store if re.match(r"location/.*\.csv", n) and n[18:25] < f"{datetime.date.today():%Y-%m}"}
+        self.assertEqual(self.script_part()["months"], [])
+        with db.session() as c:
+            db.set_settings(c, {"retention_days": "69"})           # the oldest month is no longer whole on the board
+        self.assertEqual(len(self.script_part()["months"]), 1)
+        store = dict(self.store)
+        with db.session() as c:
+            self.assertTrue(garage.drive_backup(c, self.path, force=True, fresh=True)["ok"])
+        self.assertEqual({n for n in store if not n.startswith("database/")} - set(self.store), set())     # nothing of the owner's is deleted
+        p = self.google.paths()
+        self.assertIn("files/1-card.jpg", p)
+        self.assertTrue(months)
+        self.assertLessEqual(months, set(p))
+        self.assertIsNone(self.script_part())
+        self.assertEqual(sum(i["b"] for i in self.ledger()["sent"]), self.google.size())
+        n = len(p)
+        self.run_it()
+        self.assertEqual(len(self.google.paths()), n)              # and only once
+
+    def test_all_deleted_in_drive_everything_goes_again_by_itself(self):
+        self.from_script()
+        for gone in ("trash", "for good"):
+            self.store.clear()
+            for i, f in list(self.google.files.items()):
+                if gone == "trash":
+                    f["trashed"] = True
+                else:
+                    del self.google.files[i]
+            self.assertTrue(self.run_it()["ok"])
+            p = self.google.paths()
+            self.assertEqual(p["files/1-card.jpg"], b"card picture")
+            self.assertTrue(any(n.startswith("database/") for n in p))
+            self.assertGreaterEqual(sum(n.startswith("location/") for n in p), 2)
+            self.assertIsNone(self.script_part())
+
     def test_logged_out_the_script_takes_over(self):
         self.run_it()
         with db.session() as c:
@@ -338,6 +387,15 @@ class Pages(Login):
         for junk in ("", "abc", "5", "-1", "99999999"):
             self.assertEqual(drive.limit({"gdrive_limit_mb": junk}), 500 * 2**20)
         self.assertEqual([drive.words(n * 2**20) for n in (200, 500, 1024, 5120)], ["200 MB", "500 MB", "1 GB", "5 GB"])
+
+    def test_start_fresh_from_the_page(self):
+        self.from_script()
+        self.assertTrue(self.ask("get", "/api/garage")[1]["drive"]["old"])
+        with mock.patch("features.daily_backup", lambda c, force=False: self.path), \
+                mock.patch.object(server.threading, "Thread", lambda target, daemon: mock.Mock(start=target)):
+            self.ask("post", "/api/garage/drive", {"fresh": True})
+        self.assertIn("files/1-card.jpg", self.google.paths())
+        self.assertIsNone(self.ask("get", "/api/garage")[1]["drive"]["old"])
 
     def test_wrong_keys_and_a_refusal_are_explained(self):
         for body, word in (({"client_id": "abc", "client_secret": "x"}, "apps.googleusercontent.com"),

@@ -22,6 +22,8 @@ any more is not sent, and the page says so.
 
 From the script to the login, in the same Drive: what the script sent stays where it is, still counts, and is not
 sent again; its old database copies still go when they are too old. In another Drive everything is sent again.
+"Start fresh" (backup(fresh=True)) sends what only the script's folder has into the login's folder and stops counting
+the script's folder, so that the owner can delete it: the login cannot see that folder, or that it is gone.
 
 Not copied: the Google logins of the tags (secrets.json, accounts/). Make those again on a PC if needed.
 """
@@ -224,9 +226,35 @@ def location_csv(c, month):
     return out.getvalue()
 
 
-def backup(path, force=False):
+def old_folder(c):
+    """With the login: what the script's folder still holds, by TagTrail's own list. {"mb", "months"} or None.
+    "months": their locations are no longer whole on the board ("Keep history" is over), so only that folder has them."""
+    import gdrive
+    s = db.get_settings(c)
+    if not gdrive.ready(s):
+        return None
+    items = [i for i in json.loads(db.get_status(c).get("gdrive_done") or "{}").get("sent") or [] if not i.get("id") and not i.get("x")]
+    if not items:
+        return None
+    keep = db.setting_float(c, "retention_days")
+    edge = (datetime.date.today() - datetime.timedelta(days=keep)).strftime("%Y-%m") if keep > 0 else ""
+    months = sorted({m[1] for i in items if (m := re.match(r"location/location-(\d{4}-\d{2})\.csv", i["n"])) and m[1] <= edge})
+    return {"mb": round(sum(i["b"] for i in items) / 2**20, 1), "months": months}
+
+
+def forget_script(done):
+    """Only what the login itself sent stays on the list, so the rest goes again."""
+    done["sent"] = [i for i in done.get("sent") or [] if i.get("id")]
+    have = {i["n"] for i in done["sent"]}
+    done["files"] = [n for n in done.get("files", []) if any(h.startswith(f"files/{n}-") for h in have)]
+    done["months"] = [m for m in done.get("months", []) if f"location/location-{m}.csv" in have]
+    if not any(h.startswith("database/") for h in have):
+        done["last"] = None
+
+
+def backup(path, force=False, fresh=False):
     """Send everything that is new and fits. `path`: today's copy of the database. `force`: the owner asked, so
-    the full copy goes even if the plan has it on another day. Opens its own short sessions, so the database is
+    the full copy goes even if the plan has it on another day. `fresh`: do without the script's folder. Opens its own short sessions, so the database is
     never held while a slow upload runs."""
     import garage
     import gdrive
@@ -245,6 +273,8 @@ def backup(path, force=False):
     with open(path, "rb") as f:
         full = gzip.compress(f.read(), 6)
     day_one = datetime.date.fromtimestamp(first) if first else today
+    if fresh and me:
+        forget_script(done)
     known, account = done.get("sent"), who.get("account", "")
     if done.get("url") and "login" in (url, done["url"]) and done.get("account") == account and known is not None:
         done["url"] = url                           # script <-> login in the same Drive: what is there stays there
@@ -255,7 +285,11 @@ def backup(path, force=False):
             known = guess_sent(len(full), day_one, today) if done.get("url") else []
         done = {"url": url, "months": [], "files": [], "last": done.get("last") if known else None}
     if me:                                          # what is really there now, also after the owner tidied up by hand
-        done["root"] = me.open(done.get("root") or "")
+        root = done.get("root") or ""
+        done["root"] = me.open(root)
+        if root and done["root"] != root:           # the owner deleted TagTrail's folder: a new start, all of it again
+            forget_script(done)
+            known = done["sent"]
         there = me.files()
         gone = {i["n"] for i in known or [] if i.get("id")} - {i["n"] for i in there}
         known = [i for i in known or [] if not i.get("id")] + there
