@@ -463,7 +463,7 @@ table([["Drive-এর folder", "Folder in Drive"], ["ভেতরে কী", "W
   ["TagTrail / **location**", ["মাস ধরে সব location, Excel-এ খোলে।", "All locations by month, opens in Excel."]],
   ["TagTrail / **garage**", ["সব খরচের তালিকা, Excel-এ খোলে।", "The list of costs, opens in Excel."]],
   ["TagTrail / **files**", ["আপলোড করা ছবি আর PDF।", "The pictures and PDFs you added."]]]),
-note(["**Drive-এ ৫০০ MB-র বেশি জায়গা নেয় না**। জায়গা কমে এলে সবচেয়ে পুরনো database copy আগে মোছে, তাই ৩০ দিনের কম থাকতে পারে। তাতেও না ধরলে পুরো copy ২, ৩ বা ৭ দিন পরপর যায়। সবচেয়ে নতুন পুরো copy, শেষ হওয়া মাসের location আর আপনার ছবি-PDF কখনো মোছে না। কিছু না ধরলে **Garage > Files**-এ লাল লেখায় জানায়।", "**It never takes more than 500 MB of your Drive**. When that gets tight, the oldest database copies go first, so there may be fewer than 30 days. If that is not enough, a full copy is sent every 2, 3 or 7 days. The newest full copy, the locations of finished months and your pictures and PDFs are never deleted. If something does not fit, **Garage > Files** says so in red."]),
+note(["**Drive-এ ৫০০ MB-র বেশি জায়গা নেয় না**, চাইলে বদলাতে পারেন {@drivelimit}। জায়গা কমে এলে সবচেয়ে পুরনো database copy আগে মোছে, তাই ৩০ দিনের কম থাকতে পারে। তাতেও না ধরলে পুরো copy ২, ৩ বা ৭ দিন পরপর যায়। সবচেয়ে নতুন পুরো copy, শেষ হওয়া মাসের location আর আপনার ছবি-PDF কখনো মোছে না। কিছু না ধরলে **Garage > Files**-এ লাল লেখায় জানায়।", "**It never takes more than 500 MB of your Drive**; you can change that {@drivelimit}. When that gets tight, the oldest database copies go first, so there may be fewer than 30 days. If that is not enough, a full copy is sent every 2, 3 or 7 days. The newest full copy, the locations of finished months and your pictures and PDFs are never deleted. If something does not fit, **Garage > Files** says so in red."]),
 pic("files", "Garage > Files", [
   ["Upload", ["Receipt, warranty card, bike-এর ছবি।", "Receipts, warranty cards, bike pictures."]],
   ["How to", ["Drive setup-এর নিয়ম, app-এর ভেতরে।", "How to set up Drive, inside the app."]],
@@ -504,7 +504,7 @@ table([["কী দেখাচ্ছে", "What it says"], ["কী করব�
   ["Google did not run the script", ["**Who has access** ঠিক নেই। Script-এ **Deploy > Manage deployments**, pencil চেপে **Anyone** দিন, Version-এ **New version**, Deploy।", "**Who has access** is wrong. In the script: **Deploy > Manage deployments**, the pencil, **Anyone**, Version: **New version**, Deploy."]],
   ["wrong key", ["TagTrail থেকে script আবার copy করে পুরনোটার উপর paste, save, তারপর **New version** দিয়ে Deploy।", "Copy the script from TagTrail again, paste it over the old one, save, and Deploy a **New version**."]],
   ["The address should look like...", ["ভুল link। `https://script.google.com/macros/s/` দিয়ে শুরু আর `/exec` দিয়ে শেষ হবে।", "Wrong link. It starts with `https://script.google.com/macros/s/` and ends in `/exec`."]],
-  [["500 MB in Drive is full", "500 MB in Drive is full"], ["যা যায়নি তার নাম লেখা থাকে। Copy হলে পরে নিজে যায় (script দিয়ে হলে পুরনো copy Trash থেকে ৩০ দিনে মুছলে)। ছবি বা PDF হলে নিজের হাতে রাখুন {@pcbackup}।", "It names what was not sent. A full copy goes later by itself (with the script: when old copies leave the trash after 30 days). Keep pictures or PDFs by hand {@pcbackup}."]]]),
+  [["500 MB in Drive is full", "500 MB in Drive is full"], ["যা যায়নি তার নাম লেখা থাকে। Copy হলে পরে নিজে যায় (script দিয়ে হলে পুরনো copy Trash থেকে ৩০ দিনে মুছলে)। অথবা limit বাড়ান {@drivelimit}। ছবি বা PDF হলে নিজের হাতে রাখুন {@pcbackup}।", "It names what was not sent. A full copy goes later by itself (with the script: when old copies leave the trash after 30 days). Or choose more space {@drivelimit}. Keep pictures or PDFs by hand {@pcbackup}."]]]),
 h("drivescript", ["অন্য উপায়: script দিয়ে, Google key ছাড়া", "The other way: a script, without a Google key"]),
 p(["PC-তে করলে সহজ, আর যে Gmail-এ backup চান Chrome-এ সেটায় login থাকুন। University বা office account-এ অনেক সময় **Anyone** option বন্ধ থাকে।", "Easiest on a PC, with Chrome signed in to the Gmail that should keep the backup. University and office accounts often block the **Anyone** option."]),
 pic("drivescript", ["Connect Google Drive > Use a script", "Connect Google Drive > Use a script"], [
@@ -525,13 +525,20 @@ steps([
   [["Web app URL copy করুন", "Copy the Web app URL"], ["শেষে `/exec` থাকবে। Browser-এর উপরের address না।", "It ends in `/exec`. Not the address at the top of the browser."]],
   [["TagTrail-এ paste করে Connect", "Paste it in TagTrail and Connect"], ["ছবির 2 আর 3।", "Numbers 2 and 3 on the picture."]],
   ["Back up now", ["প্রথমবার কয়েক মিনিট লাগতে পারে। তারপর Google Drive-এ **TagTrail backup** folder দেখুন।", "The first time can take a few minutes. Then look for the folder **TagTrail backup** in Google Drive."]]], 6),
+h("drivelimit", ["Drive-এ কত জায়গা নেবে তা বদলানো", "Change how much space it may take in Drive"]),
+pic("drivelimit", "Me > Settings > Google Drive limit", [
+  ["Most space in Google Drive", ["২০০ MB থেকে ৫ GB। শুরুতে ৫০০ MB থাকে। বাছলেই save হয়, পরের backup থেকে চলে।", "From 200 MB to 5 GB; 500 MB to begin with. It is saved at once and used from the next backup."]],
+  ["Open", ["Backup-এর page খোলে।", "Opens the backup page."]]],
+  [["**কমালে** যে copy আঁটে না সেগুলো Drive থেকে মুছে যায়, সবচেয়ে পুরনোটা আগে, তাই app আগে জিজ্ঞেস করে। সবচেয়ে নতুন copy, কাগজ আর আগের মাসের location থাকে।", "**If you lower it**, copies that do not fit are removed from Drive, the oldest first, so the app asks before it does. The newest copy, your papers and past months' locations stay."],
+   ["**বাড়ালেও** ৩০ দিনের বেশি পুরনো copy রাখে না।", "**If you raise it**, copies older than 30 days still go."]]),
 h("pcbackup", ["নিজের হাতে backup: নামানো আর Drive-এ রাখা", "A backup by hand: download it and keep it in Drive"]),
 p(["নিজের আলাদা একটা copy রাখতে চাইলে এভাবে। উপরের setup লাগে না। Phone থেকেও হয়, PC-তে সহজ। মাসে একবার করলেই যথেষ্ট।", "For a separate copy of your own. It does not need the setup above. The phone works too; a PC is easier. Once a month is enough."]),
 pic("backup", ["Garage > Files, Drive connect করার পর", "Garage > Files, once Drive is connected"], [
   ["Last copy", ["Drive-এ শেষ copy কবে গেছে, কোন Gmail-এ, কত জায়গা লেগেছে।", "When the last copy went to Drive, to which Gmail, and the space used."]],
   ["Back up now", ["এখনই Drive-এ একটা copy পাঠায়।", "Sends a copy to Drive right now."]],
   ["Download a copy", ["এই মুহূর্তের সব data এক file-এ। হাতে backup নিতে এটাই চাপুন।", "All data as it is right now, in one file. This is the one for a backup by hand."]],
-  ["Change", ["অন্য Drive-এ বদলাতে বা বন্ধ করতে।", "To use another Drive or disconnect."]]]),
+  ["Change", ["অন্য Drive-এ বদলাতে বা বন্ধ করতে।", "To use another Drive or disconnect."]],
+  ["Limit", ["Drive-এ কত জায়গা নেবে {@drivelimit}।", "How much space it may take {@drivelimit}."]]]),
 steps([
   [["Data নামান", "Download the data"], ["**Garage > Files**, তারপর **Download a copy**-এর পাশে **Download**। File-এর নাম হবে `tagtrail-backup-20260115-2130.db`-এর মতো, থাকবে Downloads folder-এ।", "**Garage > Files**, then **Download** beside **Download a copy**. The file is named like `tagtrail-backup-20260115-2130.db` and lands in Downloads."]],
   [["ছবি আর PDF নামান", "Download the pictures and PDFs"], ["ওগুলো ওই file-এ থাকে না। কাগজ: **Monitor > Bike papers**, প্রতিটায় **Download**। Receipt আর ছবি: **Garage > Files**, প্রতিটার নিচে download চিহ্ন।", "They are not in that file. Papers: **Monitor > Bike papers**, **Download** on each. Receipts and pictures: **Garage > Files**, the download sign under each."]],
@@ -847,7 +854,8 @@ pic("settings", "Me > Settings", [
   ["Bike guard", ["পার্ক করা bike-এর পাহারা।", "Guards the parked bike."]],
   ["Night guard", ["রাতে নিজে Watch।", "Watch by itself at night."]],
   ["Extra items", ["লুকানো জিনিস ফেরত আনা।", "Bring hidden items back."]],
-  ["GPS server", ["Traccar login।", "Traccar login."]]],
+  ["GPS server", ["Traccar login।", "Traccar login."]],
+  ["Google Drive limit", ["Backup Drive-এ কত জায়গা নেবে।", "How much space the backup may take."]]],
   [["Settings বদলালে নিজে save হয়, আলাদা Save নেই।", "Changes save by themselves. There is no Save button."]]),
 h("bikeguard", "Bike guard"),
 pic("bikeguard", "Settings > Bike guard", [

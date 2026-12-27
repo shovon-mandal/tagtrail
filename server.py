@@ -649,6 +649,8 @@ def api_settings_save():
         db.set_settings(c, values)
         if any(k.startswith(("stop_", "path_", "road_")) and str(v) != old.get(k) for k, v in values.items()):
             track.forget_all(c)                             # distances are computed with these
+        if "gdrive_limit_mb" in values and str(values["gdrive_limit_mb"]) != old.get("gdrive_limit_mb"):
+            db.set_status(c, gdrive_date="", gdrive_try=0)  # the next round (about a minute) already keeps to it
         return jsonify(_safe_settings(db.get_settings(c)))
 
 

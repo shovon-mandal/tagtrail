@@ -13,7 +13,7 @@ a Google password or any other access to the Drive.
   garage/     the bike log as CSV
   files/      receipts, papers and photos
 
-Never more than 500 MB (LIMIT), with what TagTrail itself put in the Drive's trash: Google counts the trash for
+Never more than the owner's limit (Settings > Google Drive limit, 500 MB unless changed), with what TagTrail itself put in the Drive's trash: Google counts the trash for
 30 days. TagTrail keeps its own list of what it sent (status gdrive_done, "sent"), so the owner's script needs no
 change. When it gets tight PLANS says what gives way, in this order: the unfinished month's CSV (it is in the
 database anyway), the oldest database copies, then a full copy every 2, 3 or 7 days.
@@ -39,12 +39,27 @@ import time
 import db
 
 PART = 15 * 2**20            # one upload; Apps Script takes 50 MB of text, and base64 adds a third
-LIMIT = 500 * 2**20             # the most the backup may take in the Drive, trash included
+LIMIT_MB = 500               # the most the backup may take in the Drive, trash included, until the owner chooses another
 ROOM = 0.93                  # a plan has to fit in this much of it: databases grow
 TRASH_DAYS = 31              # Google empties the trash after 30 days
 # (a full copy every .. days, kept for .. days, the unfinished month's CSV daily)
 PLANS = [(1, 30, True), (1, 30, False), (1, 25, False), (1, 20, False), (1, 15, False), (1, 10, False),
          (1, 7, False), (1, 3, False), (2, 4, False), (3, 6, False), (7, 14, False)]
+
+
+def limit(settings):
+    """The owner's limit in bytes. Anything that is not a sensible number counts as the usual one."""
+    try:
+        mb = int(settings.get("gdrive_limit_mb") or LIMIT_MB)
+    except ValueError:
+        mb = LIMIT_MB
+    return (mb if 100 <= mb <= 100_000 else LIMIT_MB) * 2**20
+
+
+def words(size):
+    """500 MB, 1 GB"""
+    mb = size // 2**20
+    return f"{mb // 1024} GB" if mb >= 1024 and mb % 1024 == 0 else f"{mb} MB"
 
 
 def key(c):
@@ -131,8 +146,8 @@ class Sent:
     "id": only for a file sent with the Google login}. The script's files and the login's are in two folders,
     neither can touch the other's, and both count."""
 
-    def __init__(self, items, today):
-        self.day = today.toordinal()
+    def __init__(self, items, today, most):
+        self.day, self.most = today.toordinal(), most
         self.items = [i for i in items if not i.get("x") or self.day - i["x"] < TRASH_DAYS]
 
     def used(self):
@@ -142,7 +157,7 @@ class Sent:
         return [i for i in self.items if not i.get("x") and i["n"].startswith(folder + "/")]
 
     def fits(self, size):
-        return self.used() + size <= LIMIT              # the old copy stays until the new one is safe, so the new one is all extra
+        return self.used() + size <= self.most              # the old copy stays until the new one is safe, so the new one is all extra
 
     def add(self, name, size):
         """A file sent through the script, which puts the one it replaces in the trash."""
@@ -190,8 +205,8 @@ def needs(plan, full, month, fixed, trash=TRASH_DAYS):
     return fixed + full * copies + month * (1 if not daily_csv else 20 if trash else 2)
 
 
-def choose(full, month, fixed, trash=TRASH_DAYS):
-    return next((p for p in PLANS if needs(p, full, month, fixed, trash) <= LIMIT * ROOM), PLANS[-1])
+def choose(full, month, fixed, most, trash=TRASH_DAYS):
+    return next((p for p in PLANS if needs(p, full, month, fixed, trash) <= most * ROOM), PLANS[-1])
 
 
 def location_csv(c, month):
@@ -254,7 +269,8 @@ def backup(path, force=False):
         known += [{"n": f"files/{f['id']}-{f['name']}", "b": os.path.getsize(paths[f["id"]])}
                   for f in files if f["id"] in done["files"] and os.path.isfile(paths[f["id"]])]
     done["account"] = account
-    have = Sent(known, today)
+    most = limit(s)
+    have = Sent(known, today, most)
 
     def remember():
         done["sent"] = have.items
@@ -271,6 +287,8 @@ def backup(path, force=False):
         """With the login the oldest copies make room at once, never the newest."""
         if me:
             old = have.copies(login=True)[:-1]
+            if have.used() - sum(i["b"] for i in old) + size > most:
+                return False                        # not even without them: then they stay
             while old and not have.fits(size):
                 drop([old.pop(0)])
         return have.fits(size)
@@ -296,14 +314,14 @@ def backup(path, force=False):
     sent, late, left = 0, "", []
     fixed = sum(i["b"] for i in have.live("location") + have.live("files")) + len(log) * (trash + 1)
     month = max([i["b"] for i in have.live("location")] or [0])
-    plan = choose(len(full), month, fixed, trash)
+    plan = choose(len(full), month, fixed, most, trash)
     last = done.get("last")
     due = force or not last or (today - datetime.date.fromisoformat(last)).days >= plan[0]
     if due and fits(len(full)):
         sent += put("database", os.path.basename(path) + ".gz", full, "application/gzip")
         done["last"] = last = today.isoformat()
     elif due:
-        late = "The full copy of today was not sent: the backup's 500 MB in Drive is full. " + (
+        late = f"The full copy of today was not sent: the backup's {words(most)} in Drive is full. " + (
             f"The one of {last} is still there. " if last else "") + ("" if me else "It goes by itself when older copies have left Drive's trash (30 days).")
     if fits(len(log)):
         sent += put("garage", "bike-log.csv", log, "text/csv")
@@ -312,7 +330,7 @@ def backup(path, force=False):
 
     def room(size):
         """Things that stay for good may not take the place of the full copies."""
-        return needs(PLANS[-1], len(full), month, fixed + size, trash) <= LIMIT and fits(size)
+        return needs(PLANS[-1], len(full), month, fixed + size, trash) <= most and fits(size)
 
     for f in files:                                 # the owner's papers before the readable extras
         p = paths[f["id"]]
@@ -359,7 +377,8 @@ def backup(path, force=False):
             except (ValueError, OSError):           # with the login the script is only needed for its own old copies
                 if not me:
                     raise
+    fits(0)                                         # the owner may have chosen a smaller limit since the last time
     remember()
-    full_note = " ".join(x for x in (late, f"The backup's 500 MB in Drive is full. Not sent: {', '.join(left[:5])}"
+    full_note = " ".join(x for x in (late, f"The backup's {words(most)} in Drive is full. Not sent: {', '.join(left[:5])}"
                                      f"{f' and {len(left) - 5} more' if len(left) > 5 else ''}. Keep a copy by hand." if left else "") if x)
     return {"ok": True, "account": account, "mb": round(sent / 2**20, 1), "full": full_note, "every": plan[0], "days": plan[1]}

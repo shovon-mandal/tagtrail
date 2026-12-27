@@ -152,7 +152,7 @@ class Login(test_drive.Drive):
             def today(cls):
                 return cls(test.day.year, test.day.month, test.day.day)
         results = []
-        with mock.patch.object(drive, "LIMIT", limit), mock.patch.object(drive.datetime, "date", Day), \
+        with mock.patch.object(drive, "limit", limit if callable(limit) else lambda s: limit), mock.patch.object(drive.datetime, "date", Day), \
                 mock.patch.object(drive.gzip, "compress", lambda data, level: b"z" * (size(self.at) if callable(size) else size)):
             for self.at in range(days):
                 self.day = start + datetime.timedelta(days=self.at)
@@ -165,8 +165,9 @@ class Login(test_drive.Drive):
                 results.append(drive.backup(path))
                 os.remove(path)
                 used = self.google.size() + sum(map(len, self.store.values())) + sum(len(x) for _, x in self.trash)
-                self.assertLessEqual(used, limit, f"day {self.at}")
-                self.assertAlmostEqual(sum(i["b"] for i in self.ledger()["sent"]), used, delta=limit * .02)      # counted once
+                most = limit({}) if callable(limit) else limit
+                self.assertLessEqual(used, most, f"day {self.at}")
+                self.assertAlmostEqual(sum(i["b"] for i in self.ledger()["sent"]), used, delta=most * .02)      # counted once
         return results
 
     # ---- the backup
@@ -224,6 +225,20 @@ class Login(test_drive.Drive):
         r = self.days(45, lambda n: 15_000 if n < 40 else 200_000, 1_000_000)
         self.assertEqual({x["full"] for x in r}, {""})
         self.assertGreaterEqual(self.copies()[-1], (self.day - datetime.timedelta(days=1)).isoformat())
+
+    def test_a_smaller_limit_removes_the_oldest(self):
+        def most(s):
+            return 1_000_000 if self.at < 40 else 300_000
+        r = self.days(41, 10_000, most)
+        self.assertLess(len(self.copies()), 30)
+        self.assertEqual(self.copies()[-1], self.day.isoformat())
+        self.assertIn("files/1-card.jpg", self.google.paths())
+        self.assertEqual({x["full"] for x in r}, {""})
+
+    def test_copies_stay_when_removing_them_would_not_help(self):
+        r = self.days(19, lambda n: 10_000 if n < 11 else 2_000_000, 1_000_000)
+        self.assertIn("full copy of today was not sent", r[-1]["full"])
+        self.assertGreaterEqual(len(self.copies()), 5)
 
     # ---- from the script to the login
     def switch(self, n):
@@ -311,6 +326,18 @@ class Pages(Login):
         self.assertEqual((d["login"], d["client"]), (False, True))
         self.google.dead = False
         self.assertEqual(self.ask("post", "/api/drive/login", {})[0], 200)      # the saved key again
+
+    def test_the_limit_is_a_setting(self):
+        with db.session() as c:
+            self.assertEqual(drive.limit(db.get_settings(c)), 500 * 2**20)
+            db.set_status(c, gdrive_date="2026-12-26", gdrive_try=5)
+        self.assertEqual(self.ask("post", "/api/settings", {"gdrive_limit_mb": "2048"})[1]["gdrive_limit_mb"], "2048")
+        with db.session() as c:
+            self.assertEqual(drive.limit(db.get_settings(c)), 2048 * 2**20)
+            self.assertEqual(db.get_status(c)["gdrive_date"], "")          # used at the next round, not tomorrow
+        for junk in ("", "abc", "5", "-1", "99999999"):
+            self.assertEqual(drive.limit({"gdrive_limit_mb": junk}), 500 * 2**20)
+        self.assertEqual([drive.words(n * 2**20) for n in (200, 500, 1024, 5120)], ["200 MB", "500 MB", "1 GB", "5 GB"])
 
     def test_wrong_keys_and_a_refusal_are_explained(self):
         for body, word in (({"client_id": "abc", "client_secret": "x"}, "apps.googleusercontent.com"),

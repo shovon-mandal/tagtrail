@@ -123,7 +123,7 @@ class Drive(unittest.TestCase):
             def today(cls):
                 return cls(test.day.year, test.day.month, test.day.day)
         most, results = 0, []
-        with mock.patch.object(drive, "LIMIT", limit), mock.patch.object(drive.datetime, "date", Day), \
+        with mock.patch.object(drive, "limit", limit if callable(limit) else lambda s: limit), mock.patch.object(drive.datetime, "date", Day), \
                 mock.patch.object(drive.gzip, "compress", lambda data, level: b"z" * size):
             for n in range(days):
                 self.day = start + datetime.timedelta(days=n)
