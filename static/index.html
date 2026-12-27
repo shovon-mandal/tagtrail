@@ -444,7 +444,7 @@ input.tgl:checked{background:var(--river)} input.tgl:checked::after{left:21px}
 /* ---------- glance, emergency, offline ---------- */
 body:not(.navall) .appnav .navx,.appnav [data-tab="docs"]{display:none!important}
 body:not(.navall) nav.tabs.appnav button span{font-size:calc(11.5px*var(--ts,1))}
-#panel[data-sub="reports"] #tab-reports .pghead h2,#panel[data-sub="docs"] #tab-docs .pghead h2{display:none}
+#panel[data-sub="devices"] #tab-devices .pghead,#panel[data-sub="docs"] #tab-docs .pghead h2{display:none}
 .glsay{display:flex;align-items:center;gap:7px;font-size:calc(15px*var(--ts,1));font-weight:600;color:var(--ink);line-height:1.3} .glsay i{flex:none;width:9px;height:9px;border-radius:50%;background:var(--park)}
 .glsay.run i{background:var(--ok)} .glsay.guard i{background:var(--river)} .glsay.alert{color:var(--signal)} .glsay.alert i{background:var(--signal)}
 .glsub{display:block;font-size:calc(13px*var(--ts,1));color:var(--ink-2);margin:0 0 3px 16px} .glsub:empty{display:none}
@@ -520,7 +520,7 @@ body.is-off #topbar,body.is-off #mapfab,body.is-off #compass{margin-top:var(--of
 .gentry .gd{display:flex;flex-direction:column;align-items:center;font-size:max(9px,calc(10.5px*var(--ts,1)));color:var(--ink-2);line-height:1.15} .gentry .gd b{font-size:calc(18px*var(--ts,1));color:var(--ink);font-family:var(--display)}
 .gentry .gm{min-width:0} .gentry .gm small{display:block;font-size:calc(12px*var(--ts,1));color:var(--ink-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .gentry .gc{font-weight:700;font-size:calc(14px*var(--ts,1));white-space:nowrap;display:flex;align-items:center;gap:4px;font-variant-numeric:tabular-nums} .gentry .gc i svg{width:14px;height:14px;color:var(--ink-2)}
-.gfab{position:sticky;bottom:12px;margin:10px 0 0 auto;display:flex;align-items:center;gap:6px;border:0;background:var(--river);color:#fff;border-radius:99px;padding:11px 18px;font:600 14px/1 inherit;box-shadow:0 6px 18px color-mix(in srgb,var(--river) 40%,transparent);z-index:5}
+.gfab[hidden]{display:none} .gfab{position:sticky;bottom:12px;margin:10px 0 0 auto;display:flex;align-items:center;gap:6px;border:0;background:var(--river);color:#fff;border-radius:99px;padding:11px 18px;font:600 14px/1 inherit;box-shadow:0 6px 18px color-mix(in srgb,var(--river) 40%,transparent);z-index:5}
 .gform textarea,.gform select{border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:var(--r-sm);padding:7px 10px;font:inherit;font-weight:400}
 .g2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px} .g2>label{min-width:0}
 .gform{overflow-x:hidden} .gform input:not([type=checkbox]):not([type=file]),.gform select,.gform textarea{width:100%;min-width:0;box-sizing:border-box}
@@ -958,6 +958,11 @@ body.panel-off nav.tabs.appnav{border-radius:var(--r-lg)}
 .rcustom.on{display:flex}
 .rcustom input{flex:1;min-width:0;border:1px solid var(--line);background:var(--surface);border-radius:10px;padding:7px 8px}
 .rperiod{font-size:calc(12.5px*var(--ts,1));color:var(--ink-2);margin:2px 0 10px}
+.kpigrid.few .kpi:nth-child(n+5){display:none} .kpigrid:not(.few)>.kpi:last-child:nth-child(odd){grid-column:1/-1}
+#rtop .more{display:block;width:100%;border:0;background:none;color:var(--river);font:inherit;font-weight:600;font-size:calc(13.5px*var(--ts,1));padding:6px 0 10px;margin:-6px 0 6px;cursor:pointer}
+#tab-reports .pghead span{margin-left:auto} #tab-reports .pghead .btn{margin-left:10px;align-self:center;color:var(--river)}
+#panel[data-sub="devices"] #tab-devices .fchips{margin-top:12px} #tab-me .emrow{margin:0 0 14px}
+#s-devlist{display:flex;align-items:center;justify-content:center;gap:8px} #s-devlist svg{width:18px;height:18px;flex:none}
 .kpigrid{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-bottom:12px}
 .kpi{border-radius:14px;padding:11px 12px;background:var(--surface);border:1px solid var(--line);position:relative;overflow:hidden}
 .kpi::after{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:var(--kc,var(--river))}
@@ -996,15 +1001,15 @@ body.panel-off nav.tabs.appnav{border-radius:var(--r-lg)}
 .rexport .btn{flex:1;text-align:center}
 
 /* ---------- Me page ---------- */
-.mecard{display:flex;gap:14px;align-items:center;border-radius:18px;padding:16px;margin:16px 0 14px;color:#fff;
+.mecard{display:flex;gap:14px;align-items:center;border-radius:16px;padding:10px 12px;margin:12px 0 8px;color:#fff;
   background:linear-gradient(135deg,var(--river),color-mix(in srgb,var(--river) 55%,#0b1f4d))}
-.mecard .logo{width:54px;height:54px;border-radius:16px;background:rgba(255,255,255,.18);display:grid;place-items:center;flex:none}
-.mecard .logo svg{width:32px;height:32px}
-.mecard h2{margin:0;font-family:var(--display);font-size:calc(21px*var(--ts,1))}
+.mecard .logo{width:38px;height:38px;border-radius:12px;background:rgba(255,255,255,.18);display:grid;place-items:center;flex:none}
+.mecard .logo svg{width:23px;height:23px}
+.mecard h2{margin:0;font-family:var(--display);font-size:calc(17px*var(--ts,1))}
 .mecard p{margin:2px 0 0;font-size:calc(13px*var(--ts,1));opacity:.9}
-.mestats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:0 0 14px}
-.mestats div{border:1px solid var(--line);border-radius:14px;padding:9px 10px;text-align:center;background:var(--surface)}
-.mestats b{display:block;font-family:var(--display);font-size:calc(20px*var(--ts,1))}
+.mestats{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin:0 0 14px}
+.mestats button{font:inherit;color:inherit;cursor:pointer;border:1px solid var(--line);border-radius:14px;padding:9px 10px;text-align:center;background:var(--surface)}
+.mestats i{font-style:normal;color:var(--ink-2);font-size:.75em} .mestats b{display:block;font-family:var(--display);font-size:calc(20px*var(--ts,1))}
 .mestats span{font-size:calc(11.5px*var(--ts,1));color:var(--ink-2)}
 .megroup{margin:0 0 14px}
 .megroup h4{margin:0 0 6px 4px;font-size:calc(12px*var(--ts,1));letter-spacing:.06em;text-transform:uppercase;color:var(--ink-2)}
@@ -1735,8 +1740,8 @@ body.replaying .nowicon.mine{opacity:.35}
 </aside>
 <nav class="tabs appnav" id="appnav" role="tablist">
   <button role="tab" data-tab="trail" aria-selected="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg><span>Monitor</span></button>
-  <button role="tab" data-tab="devices" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="6" rx="2"/><rect x="3" y="14" width="18" height="6" rx="2"/><path d="M7 7h.01M7 17h.01"/></svg><span>Devices</span></button>
-  <button role="tab" data-tab="reports" class="navx" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span>Reports</span></button>
+  <button role="tab" data-tab="reports" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span>Reports</span></button>
+  <button role="tab" data-tab="devices" class="navx" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="6" rx="2"/><rect x="3" y="14" width="18" height="6" rx="2"/><path d="M7 7h.01M7 17h.01"/></svg><span>Devices</span></button>
   <button role="tab" data-tab="garage" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.4-.6-.6-2.4z"/></svg><span>Garage</span></button>
   <button role="tab" data-tab="docs" class="navx" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/></svg><span>Documents</span></button>
   <button role="tab" data-tab="alerts" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 21h4"/></svg><span>Alerts</span><span class="badge" id="badge" hidden>0</span></button>
@@ -4038,7 +4043,7 @@ function renderTrail(){
   if ((S.view || "timeline") !== "insights") html += `<div class="stats">
     <div><b>${km(sm.distance_m)}</b>${t("moved")}</div>
     <div><b>${sm.stops}</b>${t("stops")}</div>
-    <div><b>${sm.geo_points}</b>${t("reports")}</div></div>${filledNote(sm.filled_m)}`;
+    <div><b>${sm.geo_points}</b>${t("positions")}</div></div>${filledNote(sm.filled_m)}`;
   const canPlay = tr && trackPts(tr).length >= 2;
   if (dev?.n_points) html += canPlay
     ? `<button class="btn primary playrange" id="playrange">${playSvg()} Play back this range on the map</button>`
@@ -4052,7 +4057,7 @@ function renderTrail(){
   const view = S.view || "timeline";
   if (dev?.n_points) html += `<div class="seg" role="group">
       <button data-view="timeline" aria-pressed="${view === "timeline"}">Timeline</button>
-      <button data-view="reports" aria-pressed="${view === "reports"}">Reports (${tr.points.length})</button>
+      <button data-view="reports" aria-pressed="${view === "reports"}">Positions (${tr.points.length})</button>
       <button data-view="trips" aria-pressed="${view === "trips"}">Trips</button>
       <button data-view="insights" aria-pressed="${view === "insights"}">Insights</button></div>`;
   if (view === "insights" && dev?.n_points) html += `<div id="insights"><div class="empty">Loading…</div></div>`;
@@ -4630,10 +4635,11 @@ function renderSettings(){
 
   <section class="card"><h3>Extra items</h3>
     <p class="note" style="margin:0 0 10px">Hidden because another screen already shows the same. Nothing is deleted; switch on what you want back.</p>
-    ${[["nav_all", "Reports in the bottom menu", "Otherwise it is in Me."],
+    ${[["nav_all", "Devices in the bottom menu", "Otherwise it is in Settings."],
        ["me_links", "Playback in Me", "Also on Monitor and the Devices page."],
        ["me_alerts", "Alert history in Me", "The same as the Alerts tab."],
        ["last_fuel", "Last fuel box in Garage", "The Fuel card shows it."],
+       ["garage_more", "Mileage box and round Add button in Garage", "The Fuel card and the buttons under it do the same."],
        ["fleet_chart", "Round chart on Devices", "The filter buttons show the same numbers."]].map(([k, l, d]) =>
       `<label class="field"><div class="lbl"><b>${l}</b><span>${d}</span></div><input type="checkbox" class="tgl" data-s="show_${k}" ${extraOn(k) ? "checked" : ""}></label>`).join("")}
   </section>
@@ -4703,6 +4709,7 @@ function renderSettings(){
   </section>
 
   <section class="card"><h3>Devices</h3>
+    <button class="btn" id="s-devlist" style="width:100%;margin:2px 0 4px">${ui("list")} All devices: status, map, playback</button>
     <div class="howrow">${howBtn("tag", "Add a tag")}${howBtn("gps", "Add a GPS tracker")}</div>
     <ul class="list">${S.devices.map(d => `<li data-id="${esc(d.id)}"><div class="row">
         <input type="color" value="${d.color}" data-d="color" aria-label="Color" style="width:38px;height:32px;padding:0;border:0;background:none;flex:none">
@@ -4711,7 +4718,7 @@ function renderSettings(){
         </div>
         <div class="iconpick" style="--c:${d.color}">${Object.keys(ICONS).map(k => `<button data-icon="${k}" aria-pressed="${(d.icon || "dot") === k}" title="${ICONS[k][0]}" aria-label="${ICONS[k][0]}">${iconSvg(k) || '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="5" fill="currentColor"/></svg>'}</button>`).join("")}</div>
         <label class="meta row" style="gap:6px;margin-top:8px"><input type="radio" name="myphone" data-myphone="${esc(d.id)}" ${s.my_phone === d.id ? "checked" : ""}> This is my phone (distances are measured from it)</label>
-        <div class="row" style="justify-content:space-between;margin-top:6px"><span class="meta">${d.n_points} reports saved${d.last_error ? ` · <b style="color:var(--signal)" title="${esc(d.last_error)}">error</b>` : ""}</span><span class="row" style="gap:6px"><button class="btn small" data-archive="${esc(d.id)}">Archive</button><button class="btn small danger" data-remove="${esc(d.id)}">Remove</button></span></div></li>`).join("") || `<li class="empty">No tags yet.</li>`}</ul>
+        <div class="row" style="justify-content:space-between;margin-top:6px"><span class="meta">${d.n_points} positions saved${d.last_error ? ` · <b style="color:var(--signal)" title="${esc(d.last_error)}">error</b>` : ""}</span><span class="row" style="gap:6px"><button class="btn small" data-archive="${esc(d.id)}">Archive</button><button class="btn small danger" data-remove="${esc(d.id)}">Remove</button></span></div></li>`).join("") || `<li class="empty">No tags yet.</li>`}</ul>
     <p class="note" style="margin:6px 0 0"><b>Hide</b> only takes a tag off the map and tag list; it is still tracked and still sends alerts. <b>Archive</b> hides a tag you are not using, with its alerts, and stops checking it; its history is kept and you can bring it back. <b>Remove</b> also deletes its history.</p>
     <div class="row" style="margin:10px 0 12px;flex-wrap:wrap"><button class="btn small" id="s-refresh">Check Google for new tags</button><button class="btn small" id="s-accounts">Google accounts</button><span class="note" id="s-refreshres"></span></div>
     <div id="s-removed"></div>
@@ -5167,7 +5174,7 @@ function renderDevices(){
   const count = k => k === "all" ? all.length : all.filter(d => st[d.id].key === k).length;
   let h = `<div class="pghead"><h2>Devices</h2><span>${all.length} device${all.length === 1 ? "" : "s"}</span></div>${extraOn("fleet_chart") ? fleetDonut(all, st) : ""}
     ${all.length > 3 ? `<input class="dsearch" id="dq" placeholder="Search devices" value="${esc(S.devQuery || "")}">` : ""}
-    <div class="fchips" role="group" aria-label="Filter">${F.map(([k, l, c]) => `<button data-f="${k}" aria-pressed="${S.devFilter === k}" style="--sc:${c}">${k === "all" ? "" : '<span class="dotc"></span>'}${l} <b>${count(k)}</b></button>`).join("")}</div>
+    <div class="fchips" role="group" aria-label="Filter">${F.filter(([k]) => k === "all" || k === S.devFilter || count(k)).map(([k, l, c]) => `<button data-f="${k}" aria-pressed="${S.devFilter === k}" style="--sc:${c}">${k === "all" ? "" : '<span class="dotc"></span>'}${l} <b>${count(k)}</b></button>`).join("")}</div>
     <ul class="devlist">`;
   if (!list.length) h += `<li class="empty" style="border:0;box-shadow:none;background:none">${all.length ? "No device in this group." : "No devices yet. Add a tag or a GPS tracker in Settings."}</li>`;
   for (const d of list) {
@@ -5185,7 +5192,7 @@ function renderDevices(){
         x.total_km != null ? `${Math.round(x.total_km)} km total` : null,
         d.watch_on ? "Watch on" : null,
       ].filter(Boolean)
-      : [p ? SRC_SHORT[srcOf(p)] : null, d.watch_on ? "Watch on" : null, `${d.n_points} reports`].filter(Boolean);
+      : [p ? SRC_SHORT[srcOf(p)] : null, d.watch_on ? "Watch on" : null, `${d.n_points} positions`].filter(Boolean);
     h += `<li class="${d.id === S.selected ? "sel" : ""}" data-id="${esc(d.id)}">
       <div class="top" data-open="${esc(d.id)}">${avatar(d)}
         <div class="who"><div class="nm"><span>${esc(d.name)}</span><span class="kindchip ${gps ? "gps" : "tag"}" style="--c:${d.color}">${gps ? "GPS" : "TAG"}</span></div>
@@ -5201,7 +5208,7 @@ function renderDevices(){
         ${gps ? `<button data-act="cmd" data-id="${esc(d.id)}">${ui("sim")}Command</button>` : `<button data-act="share" data-id="${esc(d.id)}">${ui("share")}Share</button>`}
       </div></li>`;
   }
-  h += `</ul><div class="addrow"><button class="btn" id="dv-manage">${t("Add / manage devices")}</button><button class="btn" id="dv-accounts">Google accounts</button><button class="btn" id="dv-refresh">Refresh all</button></div>
+  h += `</ul><div class="addrow"><button class="btn" id="dv-manage">${t("Manage")}</button><button class="btn" id="dv-accounts">Google accounts</button><button class="btn" id="dv-refresh">Refresh all</button></div>
     <div class="howrow">${howBtn("tag", "Add a tag")}${howBtn("gps", "Add a GPS tracker")}${howBtn("account", "Another Google account")}</div>
     ${S.devices.some(d => d.hidden) ? `<p class="note">${S.devices.filter(d => d.hidden).length} hidden device(s) - show them in Settings.</p>` : ""}`;
   pane.innerHTML = h;
@@ -5320,14 +5327,16 @@ async function renderReports(){
   if (!S.rep.dev) { pane.innerHTML = `<div class="pghead"><h2>Reports</h2></div><div class="empty">No devices yet.</div>`; return; }
   const [from, to] = repRange();
   const R = [["today", "Today"], ["yest", "Yesterday"], ["7", "7 days"], ["30", "30 days"], ["custom", "Custom"]];
-  pane.innerHTML = `<div class="pghead"><h2>Reports</h2><span>${shortDate(from)}${from !== to ? " - " + shortDate(to) : ""}</span></div>
+  pane.innerHTML = `<div class="pghead"><h2>Reports</h2><span>${shortDate(from)}${from !== to ? " - " + shortDate(to) : ""}</span><button class="btn small" id="rep-devs">Devices ›</button></div>
     ${devs.length > 1 ? `<div class="rdev">${devs.map(d => `<button data-rd="${esc(d.id)}" aria-pressed="${d.id === S.rep.dev}">${avatar(d)}${esc(d.name)}</button>`).join("")}</div>` : ""}
-    <details class="rcard calcard daydlg" id="rep-calbox" ${S.rep.calOpen === false ? "" : "open"}><summary><span class="gh" style="margin:0">${ui("cal")} Calendar</span><small>km per day · tap a day · select days to play</small></summary>
-      <div id="rep-cal"><div class="empty">Loading...</div></div></details>
     <div class="rrange">${R.map(([k, l]) => `<button data-rr="${k}" aria-pressed="${S.rep.range === k}">${l}</button>`).join("")}</div>
     <div class="rcustom ${S.rep.range === "custom" ? "on" : ""}"><input type="date" id="rf" value="${from}" max="${isoDay(Date.now()/1000)}"> to <input type="date" id="rt" value="${to}" max="${isoDay(Date.now()/1000)}"><button class="btn small primary" id="rgo">Show</button></div>
-    <div id="rbody"><div class="empty">Loading report...</div></div>`;
+    <div id="rtop"><div class="empty">Loading report...</div></div>
+    <details class="rcard calcard daydlg" id="rep-calbox" ${S.rep.calOpen === false ? "" : "open"}><summary><span class="gh" style="margin:0">${ui("cal")} Calendar</span><small>km per day · tap a day · select days to play</small></summary>
+      <div id="rep-cal"><div class="empty">Loading...</div></div></details>
+    <div id="rbody"></div>`;
   pane.querySelectorAll("[data-rd]").forEach(b => b.onclick = () => { S.rep.dev = b.dataset.rd; renderReports(); });
+  $("#rep-devs").onclick = () => openDevices("reports");
   { const box = $("#rep-calbox"), dev = S.devices.find(x => x.id === S.rep.dev);
     box.ontoggle = () => { S.rep.calOpen = box.open; };
     if (dev) mountCalendar($("#rep-cal"), dev, S.rep.calMonth || null); }
@@ -5336,7 +5345,7 @@ async function renderReports(){
   const q = `device=${encodeURIComponent(S.rep.dev)}&from=${from}&to=${to}${S.rep.limit ? "&limit=" + S.rep.limit : ""}`;
   let r;
   try { r = await api(`/api/report?${q}`); }
-  catch(e) { $("#rbody").innerHTML = `<div class="problem">${esc(e.message)}</div>`; return; }
+  catch(e) { $("#rtop").innerHTML = `<div class="problem">${esc(e.message)}</div>`; return; }
   if ($("#panel").dataset.tab !== "reports" || S.rep.dev !== r.device) return;
   S.rep.q = q;
   drawReport(r, q);
@@ -5348,18 +5357,19 @@ function drawReport(r, q){
     "Top speed": "speed", "Riding score": "star", "Overspeed": "warn", "Parking": "parking", "Bike battery": "batt"};
   const kpi = (label, val, sub, color, day) => `<div class="kpi${day ? ` gtap" data-kmday="${day}` : ""}" style="--kc:${color}"><small><span class="ki" style="color:${color}">${gi(KIC[label] || "chart")}</span>${label}${day ? " <em>edit</em>" : ""}</small><b>${val}</b>${sub ? `<span>${sub}</span>` : ""}</div>`;
   const multi = r.days.length > 1, typed = r.days.filter(x => x.gps_km != null);       // days whose km were set by hand
-  let h = `<div class="kpigrid">
+  const top = `<div class="kpigrid ${gps && !S.rep.more ? "few" : ""}">
     ${kpi("Distance", `${T.km}<i>km</i>`, multi ? `${T.active_days} active day${T.active_days === 1 ? "" : "s"} · avg ${T.active_days ? (T.km / T.active_days).toFixed(1) : 0} km${typed.length ? ` · ${typed.length} set by you` : ""}`
       : typed.length ? `set by you, GPS ${typed[0].gps_km} km` : "", "#1d64f2", gps && !multi && r.days[0].date)}
     ${gps ? kpi("Trips", T.rides, "engine on → off", "#7c3aed") : kpi("Stops", T.stops, "places it stayed", "#7c3aed")}
     ${gps ? T.engine_known === false ? kpi("Riding time", mins(T.engine_min), "from leaving to arriving", "#16a34a") : kpi("Engine time", mins(T.engine_min), "ignition (ACC) on", "#16a34a") : kpi("Parked", mins(T.parked_min), "time at stops", "#16a34a")}
-    ${gps ? kpi("Moving time", mins(T.moving_min), "speed above 3 km/h", "#0891b2") : kpi("Days seen", T.active_days, "with movement", "#0891b2")}
     ${gps ? kpi("Top speed", T.max_speed != null ? `${Math.round(T.max_speed)}<i>km/h</i>` : "-", T.avg_speed != null ? `average ${Math.round(T.avg_speed)} km/h moving` : "", "#ea580c") : ""}
+    ${gps ? kpi("Moving time", mins(T.moving_min), "speed above 3 km/h", "#0891b2") : kpi("Days seen", T.active_days, "with movement", "#0891b2")}
     ${gps ? kpi("Riding score", T.score != null ? `${T.score}<i>/100</i>` : "-", T.score != null ? `${T.brakes} hard brakes · ${T.accels} fast starts` : "needs reports every ~10 s", T.score == null ? "#8a97ab" : T.score >= 80 ? "#16a34a" : T.score >= 60 ? "#e08a00" : "#e5484d") : ""}
     ${gps ? kpi("Overspeed", T.overspeed, `above ${Math.round(r.limit)} km/h`, T.overspeed ? "#e5484d" : "#8a97ab") : ""}
     ${gps ? kpi("Parking", T.stops, `${Math.round(T.parked_min / 60)} h parked`, "#2f6fde") : ""}
     ${gps ? kpi("Bike battery", T.volts_min != null ? `${T.volts_min.toFixed(1)}<i>-</i>${T.volts_max.toFixed(1)}<i>V</i>` : "-", "lowest - highest", "#e08a00") : ""}
-  </div>`;
+  </div>${gps ? `<button class="more" id="rmoren">${S.rep.more ? "Fewer numbers" : "More numbers: moving time, score, battery..."}</button>` : ""}`;
+  let h = "";
   if (multi) h += `<div class="rcard"><h3><span class="hic">${gi("route")}Distance per day</span> <small>${T.km} km</small></h3>${barChart(r.days)}</div>`;
   if (gps && r.series.some(p => p.speed != null)) h += `<div class="rcard"><h3><span class="hic">${gi("speed")}Speed</span> <small>top ${T.max_speed != null ? Math.round(T.max_speed) : "-"} km/h</small></h3>${lineChart(r.series, "speed", {color: "#1d64f2", limit: r.limit, unit: "km/h", min: 0, fill: true, multi})}
     <div class="rlegend"><span><i style="--lc:#1d64f2"></i>Speed (fastest in each slot)</span><span><i style="--lc:var(--signal)"></i>Limit ${Math.round(r.limit)} km/h</span></div></div>`;
@@ -5412,13 +5422,14 @@ function drawReport(r, q){
   }
   h += `<div class="rexport"><a class="btn" href="/api/report?${q}&format=csv" download>${t("Download CSV")}</a>
     <a class="btn" href="/api/export?device=${encodeURIComponent(r.device)}&from=${Math.round(new Date(r.from + "T00:00").getTime() / 1000)}&to=${Math.round(new Date(r.to + "T00:00").getTime() / 1000) + 86400}&format=gpx" download>GPX track</a></div>`;
-  box.innerHTML = h;
+  $("#rtop").innerHTML = top; box.innerHTML = h;
 
+  const mn = $("#rmoren"); if (mn) mn.onclick = () => { S.rep.more = !S.rep.more; mn.previousElementSibling.classList.toggle("few", !S.rep.more); mn.textContent = S.rep.more ? "Fewer numbers" : "More numbers: moving time, score, battery..."; };
   box.querySelectorAll("[data-showmore]").forEach(b => b.onclick = () => { $("#" + b.dataset.showmore).querySelectorAll("[data-more]").forEach(li => li.hidden = false); b.remove(); });
   box.querySelectorAll("[data-trip]").forEach(b => b.onclick = () => { const [a, z] = b.dataset.trip.split(","); playRange(r.device, +a - 60, z ? +z + 60 : Date.now() / 1000); });
   box.querySelectorAll("[data-daytrip]").forEach(b => b.onclick = e => { e.stopPropagation(); const a = +b.dataset.daytrip; playRange(r.device, a, Math.min(a + 86400, Date.now() / 1000)); });
   box.querySelectorAll("[data-dayrow]").forEach(li => li.onclick = () => openDay?.(d, li.dataset.dayrow));
-  box.querySelectorAll("[data-kmday]").forEach(b => b.onclick = e => { e.stopPropagation(); editKm(d, b.dataset.kmday); });
+  $("#tab-reports").querySelectorAll("#rtop [data-kmday], #rbody [data-kmday]").forEach(b => b.onclick = e => { e.stopPropagation(); editKm(d, b.dataset.kmday); });
   box.querySelectorAll("[data-pin]").forEach(b => b.onclick = () => { const [la, lo] = b.dataset.pin.split(",").map(Number); showOnMap(la, lo, b.dataset.lbl); });
   const lim = $("#rlim"); if (lim) lim.onchange = () => { S.rep.limit = Math.max(10, +lim.value || 60); renderReports(); };
   const sa = $("#rsetalert"); if (sa) sa.onclick = async e => { e.preventDefault(); await saveSettings({speed_alert_kmh: String(Math.round(r.limit))}); toast(`You will get an alert above ${Math.round(r.limit)} km/h`); renderReports(); };
@@ -5518,16 +5529,16 @@ function renderMe(){
   pane.innerHTML = `
     <div class="mecard"><div class="logo"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M5 25 C11 25 9 9 17 9 S23 21 27 7" fill="none" stroke="#fff" stroke-width="3.5" stroke-linecap="round" stroke-dasharray="1 5.5"/><circle cx="27" cy="7" r="4" fill="#ffb4b4"/><circle cx="5" cy="25" r="3" fill="#fff"/></svg></div>
       <div><h2>TagTrail</h2><p>Your own tracking server${S.version?.commit ? ` · version ${esc(S.version.commit)}` : ""}</p></div></div>
-    <div class="mestats"><div><b>${devs.length}</b><span>devices</span></div><div><b>${online}</b><span>online</span></div><div><b>${S.unseen || 0}</b><span>new alerts</span></div></div>
-    ${gpsDev ? `<button class="emrow" id="me-emerg"><span class="mi">${ui("warn")}</span><span class="mt"><b>Emergency</b><span>Bike stolen or missing? Everything you need in one place</span></span><span class="chev">›</span></button>` : ""}
-    <div class="megroup"><h4>Records</h4><ul>
-      ${document.body.classList.contains("navall") ? "" : row("me-reports", "chart", "#0891b2", "Reports", "Distance, trips, speed, parking, battery")}
-      ${row("me-docs", "list", "#16a34a", "Documents", "Tax token, registration, licence, JoyRide cards")}
-    </ul></div>
-    <div class="megroup"><h4>Tracking</h4><ul>
+    <div class="mestats"><button id="me-devs"><b>${online}<i>/${devs.length}</i></b><span>devices online ›</span></button><button id="me-new"><b>${S.unseen || 0}</b><span>new alerts ›</span></button></div>
+    ${gpsDev ? `<button class="emrow" id="me-emerg"><span class="mi">${ui("warn")}</span><span class="mt"><b>Emergency</b><span>Bike stolen or missing? Tap here</span></span><span class="chev">›</span></button>` : ""}
+    <div class="megroup"><h4>Bike & tracking</h4><ul>
+      ${row("me-docs", "list", "#16a34a", "Documents", "Tax token, licence, JoyRide cards")}
       ${row("me-places", "fence", "#1d64f2", "Places & geofences", `${S.places.length} place${S.places.length === 1 ? "" : "s"}${alertsOn ? `, ${alertsOn} with enter / exit alert` : ""}`)}
       ${extraOn("me_links") ? row("me-play", "play", "#7c3aed", "Playback", "Replay any trip or time on the map") : ""}
-      ${gpsDev ? row("me-cmd", "sim", "#475569", "Tracker commands", `${esc(gpsDev.name)} - SMS / internet commands, power mode, server`) : ""}
+      ${gpsDev ? row("me-cmd", "sim", "#475569", "Tracker commands", "Power mode, report time, SMS, server") : ""}
+      ${row("me-loc", "near", "#1d64f2", "Distance from me", (() => { const me = mePoint();
+        return me ? (me.src === "gps" ? `This phone's GPS (±${Math.round(me.acc || 0)} m)` : `From your phone's last Find Hub report, ${ago(me.ts)}`)
+                  : `Off${S.meErr ? " - location not allowed here" : ""}. Allow location, or mark your phone in Settings`; })(), mePoint() ? "On" : "Set up")}
     </ul></div>
     <div class="megroup"><h4>Alerts & safety</h4><ul>
       ${gpsDev ? (() => { const n = protection().filter(x => x.level === "bad" || x.level === "warn").length;
@@ -5537,20 +5548,16 @@ function renderMe(){
       ${row("me-speed", "speed", "#e5484d", "Speeding alert", "When a GPS tracker goes faster", sp ? sp + " km/h" : "Off")}
       ${extraOn("me_alerts") ? row("me-alertlist", "warn", "#e08a00", "Alert history", `${S.alerts.length} alerts kept`) : ""}
     </ul></div>
-    <div class="megroup"><h4>My location</h4><ul>
-      ${row("me-loc", "near", "#1d64f2", "Distance from me", (() => { const me = mePoint();
-        return me ? (me.src === "gps" ? `This phone's GPS (±${Math.round(me.acc || 0)} m) - every device shows how far it is` : `From your phone's last Find Hub report, ${ago(me.ts)}`)
-                  : `Off${S.meErr ? " - location not allowed here" : ""}. Allow location, or mark your phone in Settings`; })(), mePoint() ? "On" : "Set up")}
-    </ul></div>
     <div class="megroup"><h4>System</h4><ul>
-      ${row("me-help", "info", "#1d64f2", "Help and how to", "New tag, GPS tracker, Google account, Drive, manual")}
+      ${row("me-help", "info", "#1d64f2", "Help and how to", "Step by step, and the user guide")}
       ${row("me-system", "pulse", bad ? "#e5484d" : "#16a34a", "System health", lvl ? (lvl === "ok" ? "Everything is working" : "Something needs a look") : "Board, trackers, storage")}
-      ${row("me-settings", "gear", "#475569", "Settings", "Alerts, devices, GPS server, theme")}
+      ${row("me-settings", "gear", "#475569", "Settings", "Devices, alerts, GPS server, theme")}
     </ul></div>`;
   const go = (id, fn) => { const el = $("#" + id); if (el) el.onclick = fn; };
   go("me-places", () => switchTab("places"));
   go("me-play", () => switchTab("play"));
-  go("me-reports", () => switchTab("reports"));
+  go("me-devs", () => openDevices("me"));
+  go("me-new", () => switchTab("alerts"));
   go("me-docs", () => switchTab("docs"));
   go("me-emerg", () => switchTab("emergency"));
   go("me-cmd", () => openTracker(gpsDev));
@@ -6206,7 +6213,7 @@ async function renderGarage(force){
     <div class="seg gseg">${V.map(([k, l]) => `<button data-gv="${k}" aria-pressed="${S.gar.view === k}">${l}${k === "service" && dueN ? ` <i class="gdot">${dueN}</i>` : ""}</button>`).join("")}</div>
     ${dueCard(G)}
     <div id="gbody"></div>
-    <button class="gfab" id="g-add" aria-label="Add an entry">${gi("plus")}<span>Add</span></button>`;
+    <button class="gfab" id="g-add" ${S.gar.view === "overview" && !extraOn("garage_more") ? "hidden" : ""} aria-label="Add an entry">${gi("plus")}<span>Add</span></button>`;
   pane.querySelectorAll("[data-gv]").forEach(b => b.onclick = () => garView(b.dataset.gv));
   pane.querySelectorAll("[data-gduei]").forEach(b => b.onclick = () => { const [t, id] = b.dataset.gduei.split(":");
     if (t === "service") openRule(G.rules.find(r => r.id === +id));
@@ -6332,7 +6339,7 @@ function gOverview(G){
       <button class="btn" data-qadd="Servicing">${gi("wrench")} Service</button><button class="btn" data-qadd="">${gi("plus")} Other</button></div>
     <div class="kpigrid">
       <div class="kpi gtap" data-kact="odo"><small><span class="ki">${gi("gauge")}</span>Odometer <em>edit</em></small><b>${kmf(sm.odo.now)}</b><span class="gk">${sm.odo.logged ? `${kmf(sm.odo.logged)} on ${gDate(sm.odo.logged_date)}${sm.odo.has_gps ? ` + ${sm.odo.add_km} km GPS` : ""}` : "write it with your next entry"}</span></div>
-      <div class="kpi"><small><span class="ki">${gi("fuel")}</span>Mileage</small><b>${F.mileage_now ?? "-"}<i> km/L</i></b><span class="gk">${F.range?.method === "full" ? "last full tank<br>" : ""}average so far ${F.mileage_avg ?? "-"} km/L</span></div>
+      ${!extraOn("garage_more") ? "" : `<div class="kpi"><small><span class="ki">${gi("fuel")}</span>Mileage</small><b>${F.mileage_now ?? "-"}<i> km/L</i></b><span class="gk">${F.range?.method === "full" ? "last full tank<br>" : ""}average so far ${F.mileage_avg ?? "-"} km/L</span></div>`}
       ${!extraOn("last_fuel") ? "" : `<div class="kpi gtap" data-kact="Fuel"><small><span class="ki">${gi("fuel")}</span>Last fuel <em>+ add</em></small><b>${last ? gDate(last.date) : "-"}</b><span class="gk">${last ? `${tk(last.cost)}${last.litres ? ` · ${last.litres} L` : ""}${F.km_since_fill != null ? ` · ${kmf(F.km_since_fill)} since` : ""}` : ""}</span></div>`}
       <div class="kpi gtap" data-kact="Engine Oil"><small><span class="ki">${gi("oil")}</span>Engine oil <em>+ add</em></small><b>${oil.km_since != null ? kmf(oil.km_since) : "-"}<i> on it</i></b>
         ${oilPct != null ? `<div class="gbar"><i style="width:${oilPct}%;background:${oilPct >= 100 ? "var(--signal)" : oilPct >= 85 ? "#e08a00" : "var(--river)"}"></i></div>` : ""}
@@ -6514,12 +6521,12 @@ const GUIDES = {
   account: {t: "Add another Google account", ic: "share", c: "#7c3aed", s: "For tags that are on a different Google account", where: "On a PC with Google Chrome, about 10 minutes",
     need: "A Windows PC with Chrome, the other account's password, and the screen lock (PIN or pattern) of that account's Android phone. The tag must already be paired to that account in Find Hub.",
     steps: [["Open TagTrail on the PC", atPc],
-      ["Download the login tool", "<b>Devices &gt; Google accounts &gt; Download login tool</b>. Right-click the zip, <b>Extract All</b>."],
+      ["Download the login tool", "<b>Settings &gt; Devices &gt; Google accounts &gt; Download login tool</b>. Right-click the zip, <b>Extract All</b>."],
       ["Start it", "Open the folder and double-click <b>start-login</b>. If Windows warns: <b>More info &gt; Run anyway</b>. If it says Python was not found, install it from python.org, tick <b>Add Python to PATH</b>, and start again. The first start takes a few minutes."],
       ["Sign-in 1 of 2", "A Chrome window opens. Sign in with the account whose tags you want to add."],
       ["Sign-in 2 of 2", "Sign in with the <b>same</b> account again. Google then asks for the screen lock of that account's phone: it unlocks the locations."],
       ["Take the login file", "The folder opens with a file named <b>tagtrail-login-...json</b>."],
-      ["Add it here", "Back in <b>Devices &gt; Google accounts</b>: <b>Choose login file</b>, type a name (for example Wife's tag), tick the box, <b>Add account</b>. The tags come in a minute or two."],
+      ["Add it here", "Back in <b>Settings &gt; Devices &gt; Google accounts</b>: <b>Choose login file</b>, type a name (for example Wife's tag), tick the box, <b>Add account</b>. The tags come in a minute or two."],
       ["Delete the file from the PC", "It opens that whole Google account. Also empty the Recycle Bin. Send it to nobody."]],
     help: [["The window closes or says the login did not finish", "Close Chrome completely and start start-login again."],
       ["The account is added but has no tags", "The tag is not paired to that account. Look in Find Hub on that phone."],
@@ -7568,6 +7575,8 @@ setReplayBar(false);
 /* Settings: every section is one row (icon, name, what is inside) that opens on a tap, and a search
    box that shows only the matching settings */
 const SETROWS = {   // in this order: [icon, colour, what is inside, more words the search finds it by]
+  "Devices": ["pin", "#1d64f2", "See them all, add, name, icon, archive",
+    "list status offline online rename name icon colour color hide remove delete restore add tag tracker this is my phone"],
   "Appearance": ["house", "#7c3aed", "Light or dark, text size",
     "font letter big small xs normal large theme dark mode night black white colour color"],
   "Phone alerts": ["bell", "#ea580c", "Alerts on this phone, test, backup",
@@ -7582,8 +7591,6 @@ const SETROWS = {   // in this order: [icon, colour, what is inside, more words 
     "silent mute sleep do not disturb"],
   "Daily and weekly report": ["cal", "#0891b2", "Yesterday and last week, on your phone",
     "summary morning email"],
-  "Devices": ["pin", "#1d64f2", "Names, colours, icons, archive, your phone",
-    "rename name icon colour color hide remove delete restore add tag tracker this is my phone"],
   "Extra items": ["layers", "#0891b2", "Show again what was hidden",
     "hidden show menu"],
   "GPS server": ["sim", "#16a34a", "Traccar login, port, maker's platform",
@@ -7609,7 +7616,7 @@ function foldSettings(){
     head.innerHTML = `<span class="mi" style="--mc:${color}">${ui(icon)}</span><span class="mt"><b>${esc(c.dataset.name)}</b><span>${sub}</span></span><i>›</i>`;
     c.querySelector("h3").remove(); body.append(...c.childNodes); c.append(head, body);
     head.onclick = () => { Nav.leave(); S.setOpen = c.classList.contains("open") ? "" : c.dataset.name; show(); Nav.arrive(); };
-    const group = {"Appearance": "Everyday", "GPS server": "Advanced"}[c.dataset.name];
+    const group = {"Devices": "Everyday", "GPS server": "Advanced"}[c.dataset.name];
     if (group) { const g = document.createElement("h4"); g.className = "setgroup"; g.textContent = group; spot.append(g); }
     spot.append(c);
     if (c.dataset.name === "Devices") { const ar = $("#s-archived"); if (ar) spot.append(ar); }
@@ -7640,6 +7647,7 @@ function foldSettings(){
   $("#set-q").oninput = e => { S.setQ = e.target.value; show(); };
   show();
 }
+document.addEventListener("click", e => { if (e.target.closest("#s-devlist")) openDevices("settings"); });
 function openSettings(name){
   S.setQ = ""; S.setOpen = name; switchTab("settings");
   const c = [...document.querySelectorAll(".setlist section")].find(x => x.dataset.name === name);
@@ -7698,7 +7706,9 @@ function findItems(){
   // popups and other pages
   const garage = (view, then) => async () => { S.gar = S.gar || {}; S.gar.view = view; switchTab("garage"); if (then) { try { await loadGarage(); } catch(e) { return; } setTimeout(then, 60); } };
   const onMap = btn => () => { goMap(); setTimeout(() => { if (!$(btn[1]).classList.contains("on")) $(btn[0]).click(); }, 400); };
-  add({t: "Google accounts", s: "Add or remove the accounts your tags are on", w: "Devices", k: "gmail login sign in", ic: "share", c: "#7c3aed", go: () => { switchTab("devices"); openAccounts(); }});
+  add({t: "Google accounts", s: "Add or remove the accounts your tags are on", w: "Settings > Devices", k: "gmail login sign in", ic: "share", c: "#7c3aed", go: () => { openDevices("me"); openAccounts(); }});
+  add({t: "All devices", s: "Status, map, playback and commands of each one", w: "Settings > Devices", k: "list tags trackers online offline", ic: "layers", c: "#1d64f2", go: () => openDevices("me")});
+  add({t: "Reports", s: "Distance, trips, speed, parking, battery", w: "Bottom menu", k: "km calendar day month csv", ic: "chart", c: "#0891b2", go: () => switchTab("reports")});
   add({t: "Kind of map", s: "Map, Satellite, Hybrid, OSM", w: "Monitor > Layers", k: "map type google street layer theme", ic: "layers", c: "#0891b2", go: onMap(["#layersbtn", "#layerspop"])});
   add({t: "Path style and heatmap", s: "Road, Line or Points, every raw report", w: "Monitor > Layers", k: "trail route draw", ic: "route", c: "#0891b2", go: onMap(["#layersbtn", "#layerspop"])});
   add({t: "Show or hide parts of the screen", s: HIDE_KEYS.map(k => k[1]).join(", "), w: "Monitor > More > View", k: "clean full map", ic: "layers", c: "#0891b2", go: onMap(["#viewbtn", "#viewpop"])});
@@ -7741,13 +7751,16 @@ function findOnMe(pane){
 
 const PAGES = new Set(["devices", "reports", "garage", "docs", "alerts", "me", "places", "settings", "system", "notify", "emergency", "protect"]);
 const SUB = {play: ["trail", "Playback"], places: ["me", "Places & geofences"], settings: ["me", "Settings"], system: ["me", "System health"], notify: ["me", "Notifications"], emergency: ["me", "Emergency"], protect: ["me", "Theft protection"]};
-/* five buttons in the bottom menu; Reports is in Me (Settings > Extra items puts it back), Documents is a button on Monitor and a row in Me */
+/* five buttons in the bottom menu; Devices is in Settings (Settings > Extra items puts it back in the menu), Documents is a button on Monitor and a row in Me */
 function applyNav(){
   const all = S.settings.show_nav_all === "1";
   document.body.classList.toggle("navall", all);
   SUB.docs = ["trail", "Documents"];      // opened from Monitor
-  if (all) delete SUB.reports; else SUB.reports = ["me", "Reports"];
+  if (all) delete SUB.devices; else SUB.devices = SUB.devices || ["settings", "Devices"];
 }
+/* the device list is a page behind Settings, Me and Reports: its back button returns to where it was opened */
+function openDevices(from){ if (SUB.devices) SUB.devices[0] = from; switchTab("devices"); }
+const SUB_UP = {trail: "Monitor", me: "Me", settings: "Settings", reports: "Reports"};
 const BACK_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m15 5-7 7 7 7"/></svg>';
 function switchTab(name){
   Nav.leave();
@@ -7755,14 +7768,14 @@ function switchTab(name){
   if (prev === "alerts" && name !== "alerts") { S.freshAlerts = new Set(); renderAlerts(); }
   if (name === "docs" && prev !== "docs" && S.docs) S.docs.view = "papers";
   P.dataset.tab = name;
-  const navTab = SUB[name] ? SUB[name][0] : name;
+  let navTab = name; while (SUB[navTab]) navTab = SUB[navTab][0];
   document.querySelectorAll("#appnav button").forEach(b => b.setAttribute("aria-selected", b.dataset.tab === navTab));
   document.querySelectorAll(".tabpane").forEach(p => p.hidden = p.id !== "tab-" + name);
   if (prev !== name) { const pane = $("#tab-" + name); if (pane) { pane.classList.remove("enter", "enter-sub"); void pane.offsetWidth; pane.classList.add(SUB[name] ? "enter-sub" : "enter"); }
     if (SUB[name]) { const sh = $("#subhead"); sh.classList.remove("enter-sub"); void sh.offsetWidth; sh.classList.add("enter-sub"); } }
   if (SUB[name]) {
     P.dataset.sub = name;
-    $("#subhead").innerHTML = `<button id="subback">${BACK_ICON}${SUB[name][0] === "trail" ? "Monitor" : "Me"}</button><h2>${SUB[name][1]}</h2>`;
+    $("#subhead").innerHTML = `<button id="subback">${BACK_ICON}${SUB_UP[SUB[name][0]]}</button><h2>${SUB[name][1]}</h2>`;
     $("#subback").onclick = () => { Nav.up(); switchTab(SUB[name][0]); if (SUB[name][0] === "trail") { Nav.home(); openSheetOnMobile(); } };
   } else { delete P.dataset.sub; $("#subhead").innerHTML = ""; }
   document.body.classList.toggle("page-mode", PAGES.has(name)); syncCompass();
@@ -8054,7 +8067,7 @@ $("#gltiles").onclick = e => {
 
 /* ---------- no connection: open with what was known last ---------- */
 const SNAP_KEEP = ["default_device", "my_phone", "guard_enabled", "clock_12h", "show_address", "dash_tiles", "other_trails", "red_on_ignition", "public_url",
-  "bike_facts", "show_nav_all", "show_me_links", "show_me_alerts", "show_last_fuel", "show_fleet_chart", "silent_hours", "theft_mode"];
+  "bike_facts", "show_nav_all", "show_me_links", "show_me_alerts", "show_last_fuel", "show_garage_more", "show_fleet_chart", "silent_hours", "theft_mode"];
 function saveSnapshot(){
   if (S.offline || !S.devices.length) return;
   const settings = Object.fromEntries(SNAP_KEEP.filter(k => k in S.settings).map(k => [k, S.settings[k]]));

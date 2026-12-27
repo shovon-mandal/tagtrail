@@ -95,10 +95,11 @@ DEFAULT_SETTINGS = {
     "reserve_l": "2.2",            # what the reserve holds; never counted in the km left
     "meter_pct": "",             # the bike's meter counts so many % more than the road; empty = learnt from the readings
     "bike_facts": "{}",          # JSON {reg, chassis, engine, model, owner, phone}: Emergency page, wins over the papers
-    "show_nav_all": "0",         # 1 = Reports and Documents in the bottom menu too
+    "show_nav_all": "0",         # 1 = Devices in the bottom menu too
     "show_me_links": "0",        # double entries hidden to keep the screens short; Settings > Extra items shows them again
     "show_me_alerts": "0",
     "show_last_fuel": "0",
+    "show_garage_more": "0",
     "show_fleet_chart": "0",
     "show_address": "1",
     "auto_power_mode": "0",       # 1 = re-send the chosen power saving mode by itself when the tracker drops it
