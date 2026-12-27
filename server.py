@@ -1382,7 +1382,7 @@ def _gerr(e, code=400):
 @protected
 def api_garage():
     """Everything the Garage page shows first: summary, what is due, rules, papers, files."""
-    import garage
+    import drive, garage
     with db.session() as c:
         st = db.get_status(c)
         return jsonify({"summary": garage.summary(c), "rules": garage.list_rules(c), "docs": garage.list_docs(c),
@@ -1390,7 +1390,7 @@ def api_garage():
                         "sheet": {"url": db.get_settings(c).get("gsheet_url", ""), "script": db.get_settings(c).get("gsheet_script", ""),
                                   "at": int(st.get("gsheet_at") or 0), "error": st.get("gsheet_error", ""),
                                   "last": json.loads(st.get("gsheet_last") or "{}")},
-                        "drive": {"remote": db.get_settings(c).get("gdrive_remote", ""), "script": db.get_settings(c).get("gdrive_script", ""),
+                        "drive": {"old": drive.old_folder(c), "remote": db.get_settings(c).get("gdrive_remote", ""), "script": db.get_settings(c).get("gdrive_script", ""),
                                   "login": bool(db.get_settings(c).get("gdrive_token")), "client": bool(db.get_settings(c).get("gdrive_client_id")),
                                   "account": st.get("gdrive_account", ""), "mb": st.get("gdrive_mb", ""), "at": int(st.get("gdrive_at") or 0),
                                   "error": st.get("gdrive_error", ""), "full": st.get("gdrive_full", ""),
@@ -1776,8 +1776,9 @@ def api_drive_logout():
 @app.post("/api/garage/drive")
 @protected
 def api_garage_drive():
-    """Back up everything to Google Drive now."""
+    """Back up everything to Google Drive now. {"fresh": true}: without counting on the script's old folder (drive.py)."""
     import garage, features
+    fresh = bool(body().get("fresh"))
     with db.session() as c:
         db.set_status(c, gdrive_busy=int(time.time()), gdrive_error="")
 
@@ -1786,7 +1787,7 @@ def api_garage_drive():
             with db.session() as c:
                 path = features.daily_backup(c, force=True)
                 c.commit()
-                r = garage.drive_backup(c, path, force=True)
+                r = garage.drive_backup(c, path, force=True, fresh=fresh)
                 if not r.get("ok"):
                     db.set_status(c, gdrive_error=str(r.get("error") or r.get("why") or "failed")[:300])
         except Exception as e:
