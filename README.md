@@ -424,7 +424,7 @@ The APK is built by GitHub Actions (`.github/workflows/android.yml`) and attache
 ## Privacy and responsible use
 
 - Only track your own belongings. Tracking another person without consent is illegal in most countries.
-- Tags of more than one Google account: **Me > Settings > Devices > Google accounts**. Each extra login is one file in `accounts/` (git-ignored, readable by the TagTrail user only) and gets its own collector process.
+- Tags of more than one Google account: **Me > Settings > Devices > Add a tag > Another Gmail**, by signing in on Google's page in the phone app (Android 9+, `phone_login.py`) or with the login tool on a PC. Each extra login is one file in `accounts/` (git-ignored, readable by the TagTrail user only) and gets its own collector process.
 - `GoogleFindMyTools/Auth/secrets.json` holds your Google tokens and `tagtrail.db` holds your location history. Both are in `.gitignore`; never publish them.
 - Pairing the tag with a separate Google account is safer.
 - Drawing and measuring along roads asks the public OpenStreetMap router (routing.openstreetmap.de) for the way between two positions. It gets the two spots, never a name or a device. Both can be switched off: path style **Line**, and **Measure along roads** in Settings.

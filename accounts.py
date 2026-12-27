@@ -2,9 +2,9 @@
 TagTrail - extra Google accounts.
 
 The first (main) account lives where it always did: GoogleFindMyTools/Auth/secrets.json.
-Every extra account is one login file, accounts/<id>.json, made on a PC with the login tool
-(login-tool/, downloaded from the Devices page) and added in the app. The account's owner signs
-in on that PC; TagTrail never sees a Google password.
+Every extra account is one login file, accounts/<id>.json. It is made by signing in on Google's page
+in the phone app (phone_login.py), or on a PC with the login tool (login-tool/, downloaded from the
+Google accounts page). The account's owner signs in there; TagTrail keeps no Google password.
 
 GoogleFindMyTools can hold one login per process, so each extra account gets its own small
 collector process (collector.py --account <id>). The main collector starts, restarts and stops

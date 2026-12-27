@@ -60,6 +60,15 @@
             </intent-filter>
         </activity>
 
+        <!-- Google's own sign-in page, to add the tags of another account. In a process of its own, so that
+             its cookies stay apart from TagTrail's and are gone afterwards -->
+        <activity
+            android:name=".LoginActivity"
+            android:exported="false"
+            android:process=":login"
+            android:configChanges="orientation|screenSize|screenLayout|keyboard|keyboardHidden|uiMode"
+            android:windowSoftInputMode="adjustResize" />
+
         <service
             android:name=".AlertService"
             android:exported="false"
