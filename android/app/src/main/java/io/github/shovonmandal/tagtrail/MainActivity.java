@@ -247,6 +247,12 @@ public class MainActivity extends Activity {
         v.setSystemUiVisibility(dark ? v.getSystemUiVisibility() & ~light : v.getSystemUiVisibility() | light);
     }
 
+    private void setFullScreen(boolean on) {
+        int hide = View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY;
+        View v = getWindow().getDecorView();
+        v.setSystemUiVisibility(on ? v.getSystemUiVisibility() | hide : v.getSystemUiVisibility() & ~hide);
+    }
+
     private LinearLayout column(int side, int top) {
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
@@ -473,6 +479,7 @@ public class MainActivity extends Activity {
         stopRetry();
         fromCache = false;
         setBars(isDark());
+        setFullScreen(false);
         webView = new WebView(this);
         webView.setBackgroundColor(isDark() ? PAGE_DARK : Color.WHITE);     // no white flash in the dark theme
         WebSettings s = webView.getSettings();
@@ -707,6 +714,12 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void openFile(String url, String name, String mime) {
             new Thread(() -> openDocument(url, name, mime)).start();
+        }
+
+        /** A document in full screen: the phone's own bars go too. They show for a moment with a swipe from the edge. */
+        @JavascriptInterface
+        public void fullScreen(boolean on) {
+            runOnUiThread(() -> setFullScreen(on));
         }
 
         /** "on" / "off" and what the listener is doing, for the Settings page. */

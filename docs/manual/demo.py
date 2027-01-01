@@ -96,7 +96,7 @@ def bike(c):
         day = today - datetime.timedelta(days=back)
         at = lambda h: datetime.datetime.combine(day, datetime.time()).timestamp() + h * 3600 + R.randint(-600, 600)
         plan = []
-        if day.weekday() != 4:                                  # Friday is the day off
+        if day.weekday() != 4 or day == today:             # Friday is the day off
             plan = [("home-office", at(8.7), False), ("home-office", at(16.6), True)]
             if day.weekday() in (0, 2):
                 plan = [("home-office", at(8.7), False), ("office-kuet", at(13), False), ("home-kuet", at(16.8), True)]
