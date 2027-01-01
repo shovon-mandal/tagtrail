@@ -16,10 +16,10 @@ import csv
 import datetime
 import io
 import json
+import math
 import os
 import re
 import shutil
-import statistics
 import subprocess
 import sys
 import time
@@ -672,7 +672,7 @@ def keep_day_km(c, d):
         km = gps if not own else own[0] if own[1] >= z else old["km"]      # (typed that same day: with what it rode later)
         v = track.VERSION if old["v"] == track.VERSION or not gps else -track.VERSION
     else:
-        j = track.journey(c, dev, a, z - 1)
+        j = track.journey(c, dev, a, z - 1, road=True)
         km, gps, v = j["m"] / 1000, j["gps_m"] / 1000, track.VERSION
     c.execute("INSERT OR REPLACE INTO garage_km(day, km, v, gps) VALUES (?,?,?,?)",
               (d.isoformat(), round(km, 3), v, round(gps, 3) if own else None))
@@ -716,7 +716,7 @@ def _km_since(c, dev, at):
     today, at_day, now = _today(), datetime.date.fromtimestamp(at), int(time.time()) + 60
 
     def rode(a, b):
-        j = track.journey(c, dev, a, b)
+        j = track.journey(c, dev, a, b, road=True)
         return (j["m"] - j["own_m"]) / 1000, j["own_m"] / 1000
     if at_day >= today:
         return rode(at, now)
@@ -766,12 +766,15 @@ def odometer(c):
 
 
 # ---------------------------------------------------------------- the bike's own meter against the GPS
-# The GPS measures the road. A bike's meter counts a few per cent more (or less), and the odometer here has to say
-# what that meter says. So the difference is learnt from the readings the owner types. Only the estimated odometer
-# uses it; the km on the map, of a day and in Reports are the road's (or typed by the owner for that day).
+# The GPS measures the road. A bike's meter counts a few per cent more (or less), and that meter is what the owner
+# looks at. So the difference is learnt from the readings they type. The odometer here always uses it, and so do the
+# km on every screen unless Settings > "Km like the bike's meter" is off. What is stored is what the GPS measured.
 READ = "COALESCE(meter, src <> 'app' OR cats = 'Odometer')"      # read off the meter (an answer of the form always is)
-SPAN_KM = 100          # two readings closer together say too little: a meter shows whole km
-SPANS = 8              # so many of the newest stretches between readings count, so a new tyre is noticed
+READ_KM, FORM_KM = .4, 2.5      # how far off a reading may be: typed in the Odometer window, or with a refuel (often some km later)
+GPS_KM, GPS_PART = .3, .01      # ... and the km of the GPS between two of them
+USUAL = .05                     # nothing is known yet: most meters are not farther off than this
+LOW, HIGH = .93, 1.1            # and none is farther off than this
+LAST_KM = 1500                  # older readings count no more, so a new tyre is noticed
 
 
 def _gps_count(c, dev, x=None):
@@ -795,7 +798,7 @@ def _gps_count(c, dev, x=None):
         total, bad, prev = total + km, days[d][3], d
 
     def until(d, at):
-        j = track.journey(c, dev, track.midnight(d), at)
+        j = track.journey(c, dev, track.midnight(d), at, road=True)
         return ((j["m"] - j["own_m"]) * x + j["own_m"] if x else j["gps_m"]) / 1000
 
     def count(e, timed=False, keep=True):
@@ -818,16 +821,45 @@ def _gps_count(c, dev, x=None):
     return count
 
 
+_learnt = {}                    # {database: (what the ratio was learnt from, meter_ratio())}
+
+
+def _learnt_from(c):
+    """Changes when anything does that the ratio is learnt from."""
+    one = lambda q, *a: tuple(c.execute(q, a).fetchone())
+    log = one("SELECT MAX(at), COUNT(*), TOTAL(id), TOTAL(odo), TOTAL(odo * (id % 1009)), TOTAL(at), TOTAL(COALESCE(meter, 2) + 4 * (cats = 'Odometer') + "
+              "8 * (src = 'app')) FROM garage_log WHERE odo > 0 AND at IS NOT NULL")
+    today = (log[0] or 0) >= track.midnight(_today())               # read today: the ride of today counts, too
+    return (_today(), db.get_settings(c).get("meter_pct"), log, one("SELECT COUNT(*), TOTAL(km), TOTAL(v), TOTAL(gps) FROM garage_km"),
+            one("SELECT COUNT(*), TOTAL(km), TOTAL(at) FROM own_km"), gps_device(c),
+            one("SELECT (SELECT MAX(id) FROM points), (SELECT MAX(rowid) FROM road_steps)") if today else None)
+
+
 def meter_ratio(c):
     """How many km the bike's meter counts for one km of road: {"x": 1.02, "pct": 2.0, "km": learnt over so many GPS km,
-    "own": typed by the owner, "last": _last_check()}. 1 until it is known."""
+    "own": typed by the owner, "last": _last_check()}. 1 until something is known. Every screen asks for it, so it is
+    kept in memory."""
+    kept = _learnt.get(db.DB_PATH)
+    if not kept or kept[0] != _learnt_from(c):
+        out = _learn(c)
+        kept = _learnt[db.DB_PATH] = (_learnt_from(c), out)
+    return dict(kept[1])
+
+
+def like_meter(c, s=None):
+    """What one km measured by the GPS counts on the screens: like on the bike's meter, or 1 for the real road (Settings)."""
+    s = db.get_settings(c) if s is None else s
+    return meter_ratio(c)["x"] if s.get("km_like_meter", "1") == "1" else 1.0
+
+
+def _learn(c):
     own = _num(db.get_settings(c).get("meter_pct"))
     out, dev = {"x": 1.0, "pct": 0.0, "km": 0, "own": own is not None, "last": None}, gps_device(c)
     if own is not None:
         own = max(-15.0, min(15.0, own))
         out.update(x=1 + own / 100, pct=round(own, 1))
-    rows = c.execute(f"SELECT id, odo, at, day_part FROM garage_log WHERE odo > 0 AND at IS NOT NULL AND {READ} "
-                     "ORDER BY at DESC, id DESC LIMIT 60").fetchall()[::-1]
+    rows = c.execute(f"SELECT id, odo, at, day_part, CASE cats WHEN 'Odometer' THEN {READ_KM} ELSE {FORM_KM} END AS err FROM garage_log "
+                     f"WHERE odo > 0 AND at IS NOT NULL AND {READ} ORDER BY at DESC, id DESC LIMIT 60").fetchall()[::-1]
     if not dev or len(rows) < 2:
         return out
     count = _gps_count(c, dev)
@@ -836,40 +868,44 @@ def meter_ratio(c):
     out["last"] = _last_check(reads)
     if own is not None:
         return out
-    spans, a, p = [], None, None                                        # a: where this stretch began, p: the reading before
+    runs, last = [], None                                               # readings with neither a ride missing nor a mistake between them
     for r, b in reads:
-        z = (r["odo"], b[0], b[1], r["at"])
-        if a:
-            meter, gps = z[0] - a[0], z[1] - a[1]
-            by_hand = any(p[3] - 86400 < d <= z[3] for d in typed)      # the owner says that the GPS was wrong there
-            if b[2] != a[2] or meter < 0 or by_hand or _missed(z[0] - p[0], z[1] - p[1]):
-                a = None                                                # it cannot tell: begin again from this reading
-            elif gps >= SPAN_KM:                                        # (shorter says too little: on to the next reading)
-                if .93 <= meter / gps <= 1.1:                           # else a typing mistake
-                    spans.append((meter, gps))
-                a = None
-        p = z
-        a = a or z
-    spans = spans[-SPANS:]
-    mid = statistics.median(m / g for m, g in spans) if spans else 1
-    spans = [(m, g) for m, g in spans if abs(m / g - mid) <= .05]
-    if not spans:
+        if last:
+            (r1, b1), err = last, 2 * math.hypot(last[0]["err"], r["err"])
+            meter, gps = r["odo"] - r1["odo"], b[0] - b1[0]
+            by_hand = any(r1["at"] - 86400 < d <= r["at"] for d in typed)       # the owner says that the GPS was wrong there
+        if not last or b[2] != b1[1] or by_hand or not LOW * gps - err <= meter <= HIGH * gps + err:
+            runs.append([])
+        if reads[-1][1][0] - b[0] <= LAST_KM:
+            runs[-1].append((r["odo"], b[0], r["err"]))
+        last = r, b
+    # Any two readings of a run say something, and more so the farther apart they are. The one in the middle of all that
+    # counts: a reading that was typed late, or wrong, then changes little. And as long as they say little, so does it.
+    pairs, known = [], 0.0
+    for run in runs:
+        sure = [0.0]
+        for i, (odo, km, err) in enumerate(run):
+            for odo2, km2, err2 in run[i + 1:]:
+                gps = km2 - km
+                if gps >= 1:
+                    sure.append(gps ** 2 / (err ** 2 + err2 ** 2 + GPS_KM ** 2 + (GPS_PART * gps) ** 2))
+                    pairs.append(((odo2 - odo) / gps, sure[-1]))
+        known += max(sure)
+    if not pairs:
         return out
-    # Together, not one by one: a reading typed 5 km late makes one stretch too long and the next as much too short.
-    # What remains is an error of some km at both ends: over 150 km it weighs as much as knowing nothing.
-    gps = sum(g for _, g in spans)
-    x = 1 + (sum(m for m, _ in spans) / gps - 1) * gps ** 2 / (gps ** 2 + 150 ** 2)
-    return {**out, "x": round(x, 4), "pct": round((x - 1) * 100, 1), "km": round(gps)}
-
-
-def _missed(meter, gps):
-    """No meter counts that much more than the road: the tracker did not see all of this way (no network, no power),
-    or the reading is a typing mistake."""
-    return meter > 1.1 * gps + 4
+    x, half = 1.0, sum(w for _, w in pairs) / 2
+    for x, w in sorted(pairs):
+        half -= w
+        if half <= 0:
+            break
+    x = 1 + (max(LOW, min(HIGH, x)) - 1) * known / (known + USUAL ** -2)
+    return {**out, "x": round(x, 4), "pct": round((x - 1) * 100, 1), "km": round(sum(run[-1][1] - run[0][1] for run in runs if run))}
 
 
 def _last_check(reads):
-    """The two newest readings: what the meter counted between them and what the GPS measured, for the owner to compare."""
+    """The two newest readings: what the meter counted between them and what the GPS measured, for the owner to compare.
+    `missed`: no meter counts that much more than the road, so the tracker did not see all of this way (no network, no
+    power), or one of the readings is a mistake."""
     if len(reads) < 2:
         return None
     (r1, b1), (r2, b2) = reads[-2:]
@@ -877,7 +913,7 @@ def _last_check(reads):
     if meter <= 0 or b2[2] != b1[1]:
         return None
     return {"id": r2["id"], "from": r1["at"], "to": r2["at"], "meter": round(meter), "gps": round(gps, 1),
-            "missed": _missed(meter, gps)}
+            "missed": meter > HIGH * gps + 2 * math.hypot(r1["err"], r2["err"])}
 
 
 def day_by_meter(c, d):

@@ -23,6 +23,7 @@ from flask import Flask, Response, jsonify, request, send_from_directory
 
 import analysis
 import db
+import livestate
 import track
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -407,27 +408,24 @@ def api_devices_refresh():
 
 
 # ---------------------------------------------------------------- track
-PATH_KEYS = ("ts", "ts_end", "left", "speed", "course", "accuracy", "gap_before")
+PATH_KEYS = ("ts", "ts_end", "left", "speed", "course", "accuracy", "gap_before", "by", "seen", "own_report")
 
 
 def build_track(c, device_id, since, until):
-    import gps
     import roads
     s = db.get_settings(c)
     radius = float(request.args.get("radius", s["stop_radius_m"]))
     minutes = float(request.args.get("min", s["stop_min_minutes"]))
     j = track.journey(c, device_id, since, until, s, radius, minutes)
-    places, path = db.list_places(c), j["path"]
+    places = db.list_places(c)
     for st in j["stops"]:
         st["place"] = analysis.label_place(st["lat"], st["lon"], places)
-    if gps.is_gps(device_id):       # hundreds of points a day: only what `points` does not say already
-        path = [{**{k: p[k] for k in PATH_KEYS if p.get(k) is not None}, "lat": round(p["lat"], 6), "lon": round(p["lon"], 6),
-                 "m": round(p["m"], 1), **({"via": json.loads(p["via"])} if p["via"] else {})} for p in path]
-        roads.want(c, device_id, j["missing"])
-    else:                           # a tag's distance is made of straight lines between its reports
-        path = [{k: v for k, v in p.items() if k not in ("m", "left")} for p in path]
+    # hundreds of points a day: only what `points` does not say already
+    path = [{**{k: p[k] for k in PATH_KEYS if p.get(k) is not None}, "lat": round(p["lat"], 6), "lon": round(p["lon"], 6),
+             "m": round(p["m"], 1), **({"via": json.loads(p["via"])} if p["via"] else {})} for p in j["path"]]
+    roads.want(c, device_id, j["missing"])
     summary = analysis.summarize(j["points"], j["stops"])
-    summary.update(distance_m=round(j["m"]), filled_m=round(j["filled_m"]))
+    summary.update(distance_m=round(j["m"]), filled_m=round(j["filled_m"]), with_m=round(j["with_m"]), missing=len(j["missing"]))
     return {"device": device_id, "from": since, "to": until, "points": j["points"], "clean": path, "stops": j["stops"],
             "summary": summary, "params": {"radius_m": radius, "min_minutes": minutes}}
 
@@ -444,23 +442,24 @@ def api_track():
 @app.get("/api/route")
 @protected
 def api_route():
-    """The path of one device along roads, step by step with times: a tag's possible route, or what a
-    GPS tracker recorded (with the road between two fixes that are far apart)."""
+    """The track of one device with its path along roads, step by step with times (`legs`). For a tag the roads that
+    are not known yet are asked for first, which may take some seconds."""
     import gps
-    import routing
+    import roads
     device_id = request.args.get("device", "")
     since, until = time_window()
+    if not gps.is_gps(device_id):
+        try:
+            roads.fill(device_id, since, until)
+        except Exception as e:                          # no internet, or the road service is busy: later (roads.py)
+            print(f"[route] {e}")
     with db.session() as c:
-        path = build_track(c, device_id, since, until)["clean"]
-        st = db.get_settings(c)
-        profile, vmax = st.get("route_profile", "bike"), float(st.get("path_max_speed_kmh") or 120)
-    if gps.is_gps(device_id):
-        legs = [{"a": a.get("left", a["ts_end"]), "b": b["ts"], "routed": not b["gap_before"] or bool(b.get("via")), "gap": b["gap_before"] and not b.get("via"),
-                 "coords": [[a["lat"], a["lon"]], *b.get("via", []), [b["lat"], b["lon"]]]} for a, b in zip(path, path[1:])]
-        return jsonify({"legs": legs, "profile": "gps", "errors": 0, "routed": sum(l["routed"] for l in legs), "total": len(legs)})
-    with db.session() as c:          # separate session: routing may take a few seconds
-        # it is only seen now and then: guess across longer steps too; ?strict=1 to turn off
-        return jsonify(routing.road_route(c, path, profile, vmax, request.args.get("strict") != "1"))
+        out = build_track(c, device_id, since, until)
+    path = out["clean"]
+    out["legs"] = [{"a": a.get("left", a["ts_end"]), "b": b["ts"], "routed": bool(b.get("via")) or not b["gap_before"] and b.get("by") != "line",
+                    "gap": b["gap_before"] and not b.get("via"), "coords": [[a["lat"], a["lon"]], *b.get("via", []), [b["lat"], b["lon"]]]}
+                   for a, b in zip(path, path[1:])]
+    return jsonify(out)
 
 
 @app.get("/api/points")          # kept for the old UI / scripts
@@ -675,9 +674,12 @@ def api_settings_save():
                 values.pop(k)
         old = db.get_settings(c)
         db.set_settings(c, values)
-        if any(k.startswith(("stop_", "path_", "road_")) and str(v) != old.get(k) for k, v in values.items()):
-            track.forget_all(c)                             # distances are computed with these
-        if "gdrive_limit_mb" in values and str(values["gdrive_limit_mb"]) != old.get("gdrive_limit_mb"):
+        changed = [k for k, v in values.items() if str(v) != old.get(k)]
+        if any(k.startswith(("stop_", "path_", "road_")) for k in changed):
+            track.forget_all(c)                             # distances are computed with these ...
+        elif "backup_tag" in changed or "route_profile" in changed:
+            track.forget_all(c, tags_only=True)             # ... and those of the tags with these
+        if "gdrive_limit_mb" in changed:
             db.set_status(c, gdrive_date="", gdrive_try=0)  # the next round (about a minute) already keeps to it
         return jsonify(_safe_settings(db.get_settings(c)))
 
@@ -924,7 +926,8 @@ def api_status():
         unseen = c.execute("SELECT COUNT(*) FROM alerts WHERE seen=0 AND device_id NOT IN (SELECT id FROM devices WHERE archived=1)").fetchone()[0]
         newest = c.execute("SELECT MAX(received_at) FROM points").fetchone()[0]
         last_alert = c.execute("SELECT MAX(id) FROM alerts").fetchone()[0]
-    return jsonify({"server_time": int(time.time()), "collector": st,
+        state = livestate.signature(c)
+    return jsonify({"server_time": int(time.time()), "collector": st, "state": state,
                     "unseen_alerts": unseen, "last_alert": last_alert, "newest_received": newest})
 
 
@@ -1045,7 +1048,7 @@ def api_report():
         return jsonify(r)
     buf = io.StringIO()
     w = csv.writer(buf)
-    seen = lambda d: [d.get("gps_km", d.get("km"))] if r["gps"] else []        # what the GPS measured, also where km were typed
+    seen = lambda d: [d.get("road_km", d.get("gps_km", d.get("km")))] if r["gps"] else []   # km of road, as the GPS measured them
     w.writerow(["date", "km", "rides", "engine_min", "moving_min", "parked_min", "stops",
                 "max_speed_kmh", "avg_speed_kmh", f"overspeed_over_{int(r['limit'])}", "volts_min", "volts_max"]
                + ["gps_km"] * r["gps"])

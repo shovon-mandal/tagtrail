@@ -50,7 +50,7 @@ DEFAULT_SETTINGS = {
     "quiet_start": "23",
     "quiet_end": "7",
     "route_profile": "bike",      # road route on the map: bike, car or foot
-    "road_measure": "1",          # GPS trackers: 1 = where two fixes are far apart, count the length of the road between them
+    "road_measure": "1",          # 1 = where two fixes are far apart, and for a tag, count the length of the road between them
     "password_hint": "",          # shown on the login page after Cancel (keep it cryptic)
     "public_url": "",             # address people outside can open (Tailscale Funnel), used for share links
     "traccar_enabled": "0",       # GPS trackers: 1 = also collect from a Traccar server
@@ -95,6 +95,7 @@ DEFAULT_SETTINGS = {
     "fuel_kmpl": "",             # km/L typed by the owner; empty = worked out from the refuels
     "reserve_l": "2.2",            # what the reserve holds; never counted in the km left
     "meter_pct": "",             # the bike's meter counts so many % more than the road; empty = learnt from the readings
+    "km_like_meter": "1",        # 1 = the km on every screen count like the bike's meter, 0 = the length of the road
     "bike_facts": "{}",          # JSON {reg, chassis, engine, model, owner, phone}: Emergency page, wins over the papers
     "show_nav_all": "0",         # 1 = Devices in the bottom menu too
     "show_me_links": "0",        # double entries hidden to keep the screens short; Settings > Extra items shows them again
@@ -182,13 +183,9 @@ CREATE TABLE IF NOT EXISTS shares (
     created_at  INTEGER NOT NULL,
     expires_at  INTEGER NOT NULL
 );
-CREATE TABLE IF NOT EXISTS route_cache (
-    key         TEXT PRIMARY KEY,           -- profile + both end points of one path step
-    coords      TEXT NOT NULL,              -- JSON [[lat, lon], ...] along roads (or the straight line)
-    created_at  INTEGER NOT NULL
-);
+DROP TABLE IF EXISTS route_cache;           -- (what road_steps does now)
 CREATE TABLE IF NOT EXISTS road_steps (
-    key         TEXT PRIMARY KEY,           -- both ends of one step of a GPS path (roads.py)
+    key         TEXT PRIMARY KEY,           -- both ends of one step of a path (roads.py)
     metres      REAL,                       -- length of the road between them, NULL = no road found
     coords      TEXT NOT NULL DEFAULT '',   -- JSON [[lat, lon], ...] of that road
     created_at  INTEGER NOT NULL
@@ -441,7 +438,8 @@ def list_devices(c):
         FROM devices d WHERE d.removed=0 AND d.archived=0
         ORDER BY (d.source='gps') DESC, d.created_at          -- live trackers first, then the tags
     """).fetchall()
-    out, st = [], get_status(c)
+    import livestate
+    out, st, settings = [], get_status(c), get_settings(c)
     try:                                         # when Traccar last told us who is connected
         net_checked = int(float(st.get("conn_checked") or 0))
     except ValueError:
@@ -474,6 +472,7 @@ def list_devices(c):
             d["security"] = _security(c, r["id"])
             d["net_checked"] = net_checked
             d["where"] = json.loads(st.get(f"where_{r['id']}") or "null")     # its last answer to WHERE# (gps._where_point)
+        d["now"] = livestate.now(c, d, st, settings)       # what every label on every page says (livestate.py)
         out.append(d)
     return out
 
@@ -496,8 +495,8 @@ def _security(c, device_id):
                         "AND (extra IS NULL OR extra NOT LIKE '%\"valid\":false%') ORDER BY ts DESC LIMIT 1",
                         (device_id,)).fetchone()
         if fix:
-            import analysis
-            out["away_m"] = round(analysis.haversine(spot["lat"], spot["lon"], fix["lat"], fix["lon"]))
+            import analysis                             # a far fix that the guard has already judged to be a stray counts as here
+            out["away_m"] = round(analysis.haversine(spot["lat"], spot["lon"], fix["lat"], fix["lon"])) if fix["ts"] > (spot.get("ts") or 0) else 0
     for k, key in (("moved_ts", "moved_"), ("guard_ask_ts", "guard_ask_")):
         try:
             v = int(float(st.get(key + device_id) or 0))
@@ -642,8 +641,16 @@ def insert_points(c, device_id, points):
              p.get("speed"), p.get("course"), extra))
         if cur.rowcount:
             new.append(p)
+    import gps
+    import tagpath
     import track
-    late = [int(p["ts"]) for p in new if p["ts"] < track.midnight(datetime.date.today())]
+    today = track.midnight(datetime.date.today())
+    late = [int(p["ts"]) for p in new if p["ts"] < today]
+    seen = [p["ts"] for p in new if p.get("lat") is not None and not gps.is_gps(device_id)]
+    if seen:                                     # only now is it known what the tag did since it was seen before
+        last = c.execute("SELECT MIN(ts) FROM (SELECT ts FROM points WHERE device_id=? AND lat IS NOT NULL AND ts<? "
+                         "ORDER BY ts DESC LIMIT ?)", (device_id, seen[0], tagpath.TAIL)).fetchone()[0]
+        late += range(last or today, min(today, int(seen[0])), 86400)
     if late:                                     # an earlier day got new reports: measure it again
         track.forget(c, device_id, late)
     return new

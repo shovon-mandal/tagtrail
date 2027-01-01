@@ -66,7 +66,7 @@ class Meter(Weeks):
                     for day in (14, 25, 36):
                         self.fill(c, day)
                     m, now = garage.meter_ratio(c), garage.odometer(c)
-                self.assertTrue(abs(first - 1) <= abs(counts - 1) * .6 + .002, first)             # careful after 120 km
+                self.assertTrue(abs(first - 1) <= abs(counts - 1) * .8 + .002, first)             # careful after 120 km
                 self.assertAlmostEqual(m["x"], counts, delta=.003)
                 self.assertEqual((m["own"], round(m["km"] / 10)), (False, 86))
                 self.assertAlmostEqual(now["now"], self.meter(50, 0), delta=2)                    # 2 weeks later

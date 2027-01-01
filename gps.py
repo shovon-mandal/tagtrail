@@ -369,7 +369,7 @@ def poll(c, tc=None, on_new=None):
             events.settle_holds(c, did, row["name"])
     _watch_connection(c, devices, now)
     # each by itself, so a failed STATUS# round never stops the parked guard
-    for job in (ask_status, guard_poll, _ask_parking_spot, _keep_interval, _late_positions, _whole_days):
+    for job in (ask_status, guard_poll, _ask_parking_spot, _ask_in_doubt, _keep_interval, _late_positions, _whole_days):
         c.commit()
         try:
             job(c, tc, devices)
@@ -784,6 +784,40 @@ def _ask_status_now(c, tc, traccar_id, did, force=False):
         return False
 
 
+def _ask_in_doubt(c, tc, devices):
+    """The reports of a ride have stopped, or a parked bike moves: the last word on the engine may be wrong now, so
+    ask at once and not at the next ten-minute round. At most once a minute, and six times for one doubt."""
+    import livestate
+    for d in devices:
+        did = PREFIX + str(d.get("uniqueId") or "")
+        n = livestate.look(c, did).get(did) if d.get("status") == "online" else None
+        if not n or not n["ask"]:
+            continue
+        key, about = f"doubt_{did}", [n["key"], n["said"], n["seen"] if n["key"] != "checking" else None]
+        try:
+            asked = json.loads(db.get_status(c).get(key) or "{}")
+        except ValueError:
+            asked = {}
+        times = asked.get("n", 0) if asked.get("about") == about else 0
+        if times < 6 and _ask_status_now(c, tc, d.get("id"), did):
+            db.set_status(c, **{key: json.dumps({"about": about, "n": times + 1})})
+
+
+def waiting(c, seconds=20):
+    """Has a tracker been asked for its status just now, without an answer yet? It takes a few seconds to come, and
+    the collector then looks again soon, not after a whole round."""
+    st, now = db.get_status(c), time.time()
+    for r in c.execute("SELECT id, state FROM devices WHERE source='gps' AND removed=0 AND archived=0").fetchall():
+        asked = _num(st.get(f"status_ask_{r['id']}"), 0)
+        try:
+            said = json.loads(r["state"] or "{}").get("ts") or 0
+        except ValueError:
+            said = 0
+        if 0 <= now - asked < seconds and said < asked:
+            return True
+    return False
+
+
 def _iso_ts(raw):
     if not raw:
         return None
@@ -1135,6 +1169,10 @@ def save_status(c, device_id, ts, text, tc=None, traccar_id=None):
             st["acc_since"] = prev["acc_since"]
         else:
             st["acc_since"] = int(ts)
+    # and since when every answer says that the GPS is on, or asleep: on for long with the key off, it never sleeps (livestate.py)
+    if st.get("gps"):
+        same = prev and prev.get("gps") and (prev["gps"] == "off") == (st["gps"] == "off")
+        st["gps_since"] = (prev.get("gps_since") or prev["ts"]) if same else int(ts)
     c.execute("UPDATE devices SET state=? WHERE id=?", (json.dumps(st, separators=(",", ":")), device_id))
     # With power saving on, the GPS sleeps while the engine is off and wakes when the tracker
     # feels movement. Asleep -> awake with the key still off: let the guard ask WHERE# at its
@@ -1311,13 +1349,14 @@ def guard_poll(c, tc, devices):
             st = json.loads(row["state"]) if row and row["state"] else {}
         except (ValueError, TypeError):
             st = {}
-        ign = c.execute("SELECT extra FROM points WHERE device_id=? AND extra LIKE '%ignition%' "
-                        "ORDER BY ts DESC LIMIT 1", (did,)).fetchone()
-        try:
-            pos_ign = json.loads(ign["extra"]).get("ignition") if ign else None
-        except (ValueError, TypeError):
-            pos_ign = None
-        engine_on = st.get("acc") if st.get("acc") is not None else pos_ign
+        engine_on = st.get("acc")
+        if engine_on is None:                        # it never answered STATUS#: some trackers say it with a position
+            ign = c.execute("SELECT extra FROM points WHERE device_id=? AND extra LIKE '%ignition%' "
+                            "ORDER BY ts DESC LIMIT 1", (did,)).fetchone()
+            try:
+                engine_on = json.loads(ign["extra"]).get("ignition") if ign else None
+            except (ValueError, TypeError):
+                pass
         if engine_on is True:                        # riding: the next stop is a new parked spot
             db.set_status(c, **{f"park_spot_{did}": ""})
         if engine_on is not False:                   # running (reports on its own) or unknown

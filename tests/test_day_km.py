@@ -40,8 +40,8 @@ class DayKm(Weeks):
     def ask(self, day):
         return self.app.get("/api/day/km", query_string={"device": BIKE, "date": self.iso(day)}).get_json()
 
-    def screens(self, day):
-        """The km of this day on every screen, one number if they agree."""
+    def screens(self, day, like=1.0):
+        """The km of this day on every screen, one number if they agree. `like`: what one km of road counts there."""
         get = lambda path, **q: self.app.get(path, query_string={"device": BIKE, **q}).get_json()
         iso, a, z = self.iso(day), self.when(day, 0), self.when(day + 1, 0)
         with db.session() as c:
@@ -53,7 +53,7 @@ class DayKm(Weeks):
         found = [report["days"][0]["km"], report["totals"]["km"], get("/api/day", date=iso)["km"], get("/api/day/all", date=iso)["devices"][0]["km"],
                  next(d["km"] for d in get("/api/calendar", month=iso[:7])["days"] if d["date"] == iso),
                  get("/api/track", **{"from": a, "to": z - 1})["summary"]["distance_m"] / 1000, float(csv[1].split(",")[1]),
-                 0 if "not seen" in text else float(text.split(": ")[1].split(" km")[0]), self.ask(day)["km"]] + ([row["km"]] if row else [])
+                 0 if "not seen" in text else float(text.split(": ")[1].split(" km")[0]), self.ask(day)["km"]] + ([row["km"] * like] if row else [])
         return found[0] if max(found) - min(found) < .06 else found
 
     def odo(self):
@@ -80,6 +80,63 @@ class DayKm(Weeks):
         self.assertEqual(self.screens(4), 0)
         self.assertFalse(self.set(4, None)["typed"])
         self.assertEqual(self.app.get("/api/report", query_string={"device": BIKE, "from": self.iso(2), "to": self.iso(6)}).get_json(), before)
+
+    def test_every_page_counts_like_the_meter(self):
+        """The bike's meter counts 5 % more than the road. The owner reads it every evening, and after some days every page
+        says what that meter says. What is stored is the road, so the odometer does not count the 5 % twice."""
+        with db.session() as c:
+            self.weeks(c, 8, counts=1.05)
+            db.upsert_device(c, "tag1", "Tag")
+            db.insert_points(c, "tag1", [{"ts": self.when(d, h), "lat": p["lat"], "lon": p["lon"], "accuracy": 40.0, "own_report": 0}
+                                         for d in range(8) for h in (8, 12, 20) for p in [db.points_around(c, BIKE, self.when(d, h), -1) or db.points_around(c, BIKE, self.when(d, h), 1)] for p in p])
+            db.set_settings(c, {"backup_tag": "tag1"})
+        self.assertAlmostEqual(self.screens(4), KM, delta=.1)                       # nothing is known yet
+        off = []
+        with db.session() as c:
+            for day in range(6):
+                self.fill(c, day, 20, cats=["Odometer"], cost=0)
+                off.append(abs(garage.meter_ratio(c)["x"] - 1.05))
+        self.assertLess(off[2], .02)                                                # after two days ...
+        self.assertLess(off[5], .008)                                               # ... and after five
+        x = 1.05 - off[5]
+        for day in (2, 4, 7):
+            self.assertAlmostEqual(self.screens(day, x), KM * 1.05, delta=.3)
+        with db.session() as c:
+            self.assertAlmostEqual(features.day_item(c, "tag1", self.first + datetime.timedelta(days=4))["km"], KM * 1.05, delta=.3)     # it rode along
+            over = {d["id"]: d["km"] for d in features.day_overview(c, self.iso(4))["devices"]}
+            self.assertAlmostEqual(over["tag1"], over[BIKE], delta=.02)
+            self.assertAlmostEqual(garage.odometer(c)["now"], self.meter(8, 0), delta=1)
+        day = self.app.get("/api/report", query_string={"device": BIKE, "from": self.iso(4), "to": self.iso(4)}).get_json()
+        self.assertAlmostEqual(sum(r["km"] for r in day["days"][0]["rides"]), day["days"][0]["km"], delta=.03)
+        self.assertAlmostEqual(day["days"][0]["road_km"], KM, delta=.1)
+        self.assertAlmostEqual(day["like_meter"], 100 * (x - 1), delta=.06)
+        ask = self.ask(4)
+        self.assertEqual((ask["km"], ask["road_km"], ask["pct"]), (day["days"][0]["km"], day["days"][0]["road_km"], day["like_meter"]))
+        # km typed by the owner are the meter's already, and the tag that rode along has them, too
+        self.set(4, 40)
+        self.assertEqual(self.screens(4, 1), 40)
+        with db.session() as c:
+            self.assertAlmostEqual(features.day_item(c, "tag1", self.first + datetime.timedelta(days=4))["km"], 40, delta=.1)
+            self.assertAlmostEqual(features.day_overview(c, self.iso(4))["devices"][1]["km"], 40, delta=.1)
+        self.set(4, None)
+        self.assertAlmostEqual(self.screens(4, x), KM * 1.05, delta=.3)
+        # the length of the road instead
+        self.app.post("/api/settings", json={"km_like_meter": "0"})
+        self.assertAlmostEqual(self.screens(4), KM, delta=.1)
+        with db.session() as c:
+            self.assertAlmostEqual(garage.odometer(c)["now"], self.meter(8, 0), delta=1)
+
+    def test_another_bikes_tracker_has_another_meter(self):
+        with db.session() as c:
+            self.weeks(c, 3)
+            db.upsert_device(c, "gps:2", "Other bike", source="gps")
+            c.execute("UPDATE devices SET created_at=created_at+60 WHERE id='gps:2'")
+            db.insert_points(c, "gps:2", ride([(EAST, 12000)], every=20, kmh=45, start=self.when(1, 9)))
+            db.set_settings(c, {"meter_pct": "5"})
+            day = self.first + datetime.timedelta(days=1)
+            self.assertAlmostEqual(features.day_item(c, "gps:2", day)["km"], 12, delta=.1)
+            self.assertAlmostEqual(track.journey(c, "gps:2", self.when(1, 0), self.when(2, 0) - 1)["m"], 12000, delta=100)
+            self.assertAlmostEqual(features.day_item(c, BIKE, day)["km"], 1.05 * KM, delta=.1)
 
     def test_what_is_refused(self):
         with db.session() as c:
