@@ -122,7 +122,8 @@ DEFAULT_SETTINGS = {
     "status_poll_minutes": "10",  # ask connected trackers for STATUS# (voltage, power mode) this often; 0 = never
     "clock_12h": "1",             # show times as 9:05 PM instead of 21:05          # look up the street address of the current position (OpenStreetMap)
     "other_trails": "0",          # 1 = also draw the trails of the devices you are not looking at
-    "backup_tag": "",             # a Bluetooth tag hidden on the same bike: the fallback when the GPS goes quiet
+    "backup_tag": "",             # a Bluetooth tag hidden on the same bike: it tells the way while the GPS tracker is silent
+    "backup_tags": "",            # which one it was since when (track.mate_chosen), written by the server
 }
 
 SCHEMA = """
@@ -206,6 +207,7 @@ CREATE TABLE IF NOT EXISTS own_km (
     day         TEXT NOT NULL,
     km          REAL NOT NULL,
     at          INTEGER NOT NULL,           -- when: what it rides later that same day is added
+    auto        INTEGER NOT NULL DEFAULT 0, -- 1: by the bike's meter (garage.match_meter), -1: no, what was measured
     PRIMARY KEY (device_id, day)
 );
 CREATE TABLE IF NOT EXISTS day_cache (      -- the numbers of finished days (features.day_item), dropped by track.forget
@@ -307,6 +309,8 @@ def init():
         if not c.execute("SELECT 1 FROM settings WHERE key='tank_auto_v1'").fetchone():
             c.execute("UPDATE settings SET value='' WHERE key='tank_l' AND value='13.8'")
             c.execute("INSERT INTO settings(key, value) VALUES ('tank_auto_v1', '1')")
+        if "auto" not in [r[1] for r in c.execute("PRAGMA table_info(own_km)")]:
+            c.execute("ALTER TABLE own_km ADD COLUMN auto INTEGER NOT NULL DEFAULT 0")
         cols = [r[1] for r in c.execute("PRAGMA table_info(devices)")]
         if "removed" not in cols:
             c.execute("ALTER TABLE devices ADD COLUMN removed INTEGER NOT NULL DEFAULT 0")
@@ -641,16 +645,20 @@ def insert_points(c, device_id, points):
              p.get("speed"), p.get("course"), extra))
         if cur.rowcount:
             new.append(p)
+    import garage
     import gps
     import tagpath
     import track
     today = track.midnight(datetime.date.today())
     late = [int(p["ts"]) for p in new if p["ts"] < today]
-    seen = [p["ts"] for p in new if p.get("lat") is not None and not gps.is_gps(device_id)]
-    if seen:                                     # only now is it known what the tag did since it was seen before
-        last = c.execute("SELECT MIN(ts) FROM (SELECT ts FROM points WHERE device_id=? AND lat IS NOT NULL AND ts<? "
-                         "ORDER BY ts DESC LIMIT ?)", (device_id, seen[0], tagpath.TAIL)).fetchone()[0]
-        late += range(last or today, min(today, int(seen[0])), 86400)
+    seen = next((int(p["ts"]) for p in new if p.get("lat") is not None), None)
+    tracker = gps.is_gps(device_id)
+    if seen and (not tracker or device_id == garage.gps_device(c) and get_settings(c).get("backup_tag")):
+        last = [r["ts"] for r in c.execute("SELECT ts FROM points WHERE device_id=? AND lat IS NOT NULL AND ts<? ORDER BY ts DESC LIMIT ?",
+                                           (device_id, seen, tagpath.TAIL))][::-1]
+        # only now is it known what a tag did since it was seen before, and the bike while its tracker was silent
+        since = next((a for a, b in zip(last, last[1:] + [seen]) if not tracker or b - a > track.QUIET_S), today)
+        late += range(since, min(today, seen), 86400)
     if late:                                     # an earlier day got new reports: measure it again
         track.forget(c, device_id, late)
     return new

@@ -20,6 +20,7 @@ also carry
   seen    the time of the report that belongs here, None where nobody saw it
 """
 import bisect
+import datetime
 import json
 import math
 import time
@@ -43,6 +44,9 @@ BEFORE_S, AFTER_S = 300, 120    # a phone's own position may be some minutes old
 RODE_M = 150            # the tracker went this far between two reports beside it: the tag came along
 FAR_N, FAR_S = 3, 600   # the backup tag was off the bike when it was seen elsewhere so often, over so long
 KEEP_S = 86400          # the backup tag was not seen since: it counts as on the bike for so long
+DAY_H, SEES_S = 18, 5400        # the hours in which a bike is ridden; where a tag is seen it was for so long before and after
+TOLD_PART, UNSEEN_KM, BLIND_KM = .1, 3, 25      # a day told by the tag is off by this part, and by the short trips nobody
+                        # saw; so much may it have ridden on a day on which nobody saw the tag either
 ALWAYS, ALWAYS_N, ALWAYS_M = .85, 8, 500    # of so many reports so large a part is beside the tracker, at places so far
                         # apart: this tag is on the bike, too, though nobody said so in Settings
 
@@ -311,13 +315,40 @@ def _signs(c, bike, t0, t1):
     return sorted(out, key=lambda x: x[0])
 
 
+_usual = {}             # {(database, tracker, its newest day): _usual_silence()}
+
+
+def _usual_silence(c, bike, newest, days=14):
+    """How long this tracker says nothing while the bike stands, on two of three of its last days or more. Some are heard all
+    the time, others not before the next ride. (A whole day of it is not counted: then it was off, or the bike not used.)"""
+    import gps
+    spots, longest = [(r["ts"], r) for r in c.execute("SELECT ts, lat, lon FROM points WHERE device_id=? AND ts>? AND lat IS NOT NULL", (bike, newest - days * 86400))], {}
+    spots += [(r["ts"], None) for r in c.execute("SELECT ts FROM tracker_replies WHERE device_id=? AND ts>?", (bike, newest - days * 86400))]
+    spots.sort(key=lambda x: x[0])
+    last, here, moved = None, None, False
+    for ts, p in spots:
+        moved = bool(p and here and track.dist(p, here) > MATE_M)
+        here, day = p or here, ts // 86400
+        longest[day] = max(longest.get(day, 0), 0 if moved or last is None or ts - last > 72000 else ts - last)
+        last = ts
+    times = sorted(longest.values())
+    return times[len(times) // 3] if len(times) >= 3 else 0
+
+
 def _longest(c, bike):
     """Silent for longer than this, a parked tracker is not asleep any more: it is off, or has no network."""
+    import db
+    newest = max((r[0] or 0 for t in ("points", "tracker_replies") for r in c.execute(f"SELECT MAX(ts) FROM {t} WHERE device_id=?", (bike,))))
+    key = (db.DB_PATH, bike, newest // 86400)
+    if key not in _usual:
+        if len(_usual) > 8:
+            _usual.clear()
+        _usual[key] = _usual_silence(c, bike, newest)
     try:
         t2 = int(json.loads(c.execute("SELECT config FROM devices WHERE id=?", (bike,)).fetchone()["config"] or "{}").get("t2") or 0)
     except (ValueError, TypeError, AttributeError):
         t2 = 0
-    return max(track.QUIET_S, 2 * t2 + 300)
+    return max(track.QUIET_S, 2 * t2 + 300, 1.5 * _usual[key])
 
 
 def _silent(ts, t0, t1, rode, signs, longest):
@@ -416,6 +447,45 @@ def fill(c, bike, tag, path, a, b, road):
     return out
 
 
+def silences(c, bike, a, b):
+    """When nothing was heard of the bike's tracker between a and b, for so long that it can have gone anywhere:
+    [(from, until), ...]. The same rule as _silent(), for every sign of life at once."""
+    import gps
+    one = lambda q, t: [r["ts"] for table in ("points", "tracker_replies") for r in c.execute(q.format(table), (bike, t))]
+    lo = max(one("SELECT ts FROM {} WHERE device_id=? AND ts<=? ORDER BY ts DESC LIMIT 1", a), default=a)
+    hi = min(one("SELECT ts FROM {} WHERE device_id=? AND ts>=? ORDER BY ts LIMIT 1", b), default=b)
+    signs = [(r["ts"], {"lat": r["lat"], "lon": r["lon"]} if r["lat"] is not None else None,
+              (r["speed"] or 0) >= track.MOVE_KMH or bool(json.loads(r["extra"] or "{}").get("ignition")))
+             for r in c.execute("SELECT ts, lat, lon, speed, extra FROM points WHERE device_id=? AND ts BETWEEN ? AND ?", (bike, lo, hi))]
+    signs += [(r["ts"], None, bool((gps.parse_status(r["text"]) or {}).get("acc")))
+              for r in c.execute("SELECT ts, text FROM tracker_replies WHERE device_id=? AND ts BETWEEN ? AND ?", (bike, lo, hi))]
+    signs.sort(key=lambda x: x[0])
+    then, out, longest = None, [], _longest(c, bike)
+    for (t1, spot, _), (t0, before, rode) in zip(([(hi, None, False)] + signs[::-1]), signs[::-1]):      # from the last to the first
+        then = spot or then                         # where it was heard next, and where before this
+        here = before or next((x for t, x, _ in reversed(signs) if x and t < t0), None)
+        if t1 - t0 > (track.RIDE_GAP_S if rode or then and here and track.dist(then, here) >= STRAY_M else longest):
+            out.insert(0, (max(t0, a), min(t1, b)))
+    return [(x, y) for x, y in out if y > x]
+
+
+def unsure(c, bike, tag, path, a, b):
+    """How much of the bike's path on this day, or from a to b of it, is an estimate because its tracker was silent: (km, hours
+    of silence between 6 AM and midnight, km that it may be off by). `tag`: the backup tag of that day, or None."""
+    dark = silences(c, bike, a, min(b, int(time.time())))
+    if not dark:
+        return 0.0, 0.0, 0.0
+    day, woke = datetime.date.fromtimestamp(a), lambda x, y: max(0, y - max(x, track.midnight(day) + 6 * 3600)) / 3600
+    km = sum(p["m"] for q, p in zip(path, path[1:]) if p.get("by") or p["gap_before"] and any(x < p["ts"] and q["ts_end"] < y for x, y in dark)) / 1000
+    hours = blind = 0.0
+    for x, y in dark:
+        seen = [r["ts"] for r in c.execute("SELECT ts FROM points WHERE device_id=? AND ts BETWEEN ? AND ? AND lat IS NOT NULL ORDER BY ts",
+                                           (tag, x - SEES_S, y + SEES_S))]
+        hours += woke(x, y)
+        blind += sum(woke(max(x, p + SEES_S), min(y, q - SEES_S)) for p, q in zip([x - SEES_S] + seen, seen + [y + SEES_S]) if q - p > 2 * SEES_S)
+    return km, hours, math.sqrt((TOLD_PART * km) ** 2 + (UNSEEN_KM * hours / DAY_H) ** 2 + (BLIND_KM * blind / DAY_H) ** 2)
+
+
 def _told_by_it(c, bike, seen, ride, a, b, now):
     """The same seen from the tag: where its reports told the bike's way (`ride`, of this day), it was on the bike."""
     times, longest = [q["ts"] for q in ride], None
@@ -445,7 +515,7 @@ def day_path(c, tag, a, b, s, ridden, road):
     seen = reports(db.points_around(c, tag, a, -LEAD) + db.get_points(c, tag, a, b - 1) + after, vmax, most)
     bike, now, along = garage.gps_device(c), int(time.time()), []
     if seen and bike:
-        mate, today = s.get("backup_tag") == tag, [p["ts"] for p in seen if a <= p["ts"] < b]
+        mate, today = track.mates(s)(datetime.date.fromtimestamp(a)) == tag, [p["ts"] for p in seen if a <= p["ts"] < b]
         fixes = _fixes(c, bike, today[0] - BEFORE_S, today[-1] + AFTER_S) if today else []
         for p in seen:
             _beside(p, fixes if a <= p["ts"] < b else _fixes(c, bike, p["ts"] - BEFORE_S, p["ts"] + AFTER_S), mate)

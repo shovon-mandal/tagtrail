@@ -108,9 +108,16 @@ def build_summary(c, day_start, day_end):
             time_at[name] = time_at.get(name, 0) + st["minutes"]
         top = sorted(time_at.items(), key=lambda kv: -kv[1])[:3]
         where = "; ".join(f"{n} {_fmt_dur(m)}" for n, m in top)
-        lines.append(f"{d['name']}: {km:.1f} km, {len(stops)} stop{'s' if len(stops) != 1 else ''}"
+        lines.append(f"{d['name']}: {km:.1f} km{_told(j['gps_m'] / 1000, j['tag_m'] / 1000)}, {len(stops)} stop{'s' if len(stops) != 1 else ''}"
                      + (f". {where}" if where else ""))
     return "\n".join(lines) or "No tags."
+
+
+def _told(km, tag_km):
+    """How much of these km is an estimate from the backup tag, in words for a message."""
+    if tag_km < .1:
+        return ""
+    return " (estimated from the backup tag)" if tag_km > .95 * km else f" ({tag_km:.1f} km of it estimated from the backup tag)"
 
 
 def daily_summary(c, force=False):
@@ -155,7 +162,8 @@ def build_weekly(c, end_day=None):
             top = max([x["max_speed"] for x in sums if x.get("max_speed")] or [0])
             busiest = max(sums, key=lambda x: x["km"])
             engine = "engine" if any(x.get("engine_known") for x in sums) else "riding"
-            line = (f"{d['name']}: {km:.1f} km, {rides} ride{'s' if rides != 1 else ''}, {engine} {_fmt_dur(eng)}"
+            told = _told(sum(x.get("gps_km", x["km"]) for x in sums), sum(x["tag_km"] for x in sums))
+            line = (f"{d['name']}: {km:.1f} km{told}, {rides} ride{'s' if rides != 1 else ''}, {engine} {_fmt_dur(eng)}"
                     + (f", top {top:.0f} km/h" if top else "")
                     + (f". Most: {datetime.date.fromisoformat(busiest['date']).strftime('%a')} {busiest['km']:.1f} km" if busiest["km"] else ""))
             st = d.get("state") or {}
@@ -358,7 +366,8 @@ def _last_turned(c, device_id, n, on, off):
 def _rides(c, device_id, j, a, b, places):
     """The rides of one day [a, b): ([{on, off (None = still riding), minutes, km, from, to}], seconds the
     engine ran, whether the tracker says so). A tracker that does not send the engine state with its
-    positions gets its rides from the movement; the seconds are then the time on the road."""
+    positions gets its rides from the movement; the seconds are then the time on the road. Where the tracker was
+    silent the rides are those that the backup tag tells of: "tag_km" is that part of their km."""
     pts, path, now = j["points"], j["path"], int(time.time())
     before = _reading(c, device_id, "ignition", a - 2 * 86400, a)      # a ride may have started before midnight
     known = before is not None or any("ignition" in (p.get("extra") or {}) for p in pts)
@@ -373,6 +382,10 @@ def _rides(c, device_id, j, a, b, places):
                 on_since = None
         if on_since is not None:                    # still running at the end of the day (or now)
             rides.append({"on": on_since, "off": None})
+        for r in track.rides(path):                 # while it was silent it did not say so
+            if r["tag_m"] and not any(x["on"] < r["off"] and r["on"] < (x["off"] or now) for x in rides):
+                rides.append({"on": r["on"], "off": r["off"], "told": True})
+        rides.sort(key=lambda r: r["on"])
     else:
         rides = [{"on": r["on"], "off": r["off"]} for r in track.rides(path)]
         if rides and now < b and now - rides[-1]["off"] < track.RIDE_GAP_S:
@@ -386,9 +399,12 @@ def _rides(c, device_id, j, a, b, places):
     for r, nxt in zip(rides, rides[1:] + [{"on": b}]):
         end = r["off"] or min(b, now)
         last = min(end + 120, nxt["on"] - 1)        # the spot it came to rest at is often reported just after
-        seconds += max(0, end - r["on"])
+        seconds += 0 if r.pop("told", None) else max(0, end - r["on"])
         r["minutes"] = round(max(0, end - r["on"]) / 60)
         r["km"] = round(track.metres(path, r["on"] - 1, last) / 1000, 2)
+        told = track.metres([p for p in path if p.get("by")], r["on"] - 1, last)
+        if told:
+            r["tag_km"] = round(told / 1000, 2)
         on_way = [p for p in path if p["ts"] <= last]
         if on_way:
             r["from"] = spot(next((p for p in reversed(on_way) if p["ts"] <= r["on"]), on_way[0]))
@@ -414,6 +430,8 @@ def day_summary(c, device_id, day=None, brief=False, road=False):
            "gps": gps.is_gps(device_id)}
     if j["own"]:                                    # km typed by the owner: what the GPS measured is shown next to it
         out["gps_km"] = round(j["gps_m"] / 1000, 2)
+    if j["by_meter"]:                               # no: put right by the bike's meter
+        out["by_meter"] = True
     if road:
         out["fixed_km"] = round(j["fixed_m"] / 1000, 2)
     if not out["gps"]:
@@ -421,7 +439,8 @@ def day_summary(c, device_id, day=None, brief=False, road=False):
         return out
 
     rides, engine_s, known = _rides(c, device_id, j, a, b, db.list_places(c))
-    out.update(engine_minutes=round(engine_s / 60), engine_known=known, rides=rides, filled_km=round(j["filled_m"] / 1000, 2))
+    out.update(engine_minutes=round(engine_s / 60), engine_known=known, rides=rides, filled_km=round(j["filled_m"] / 1000, 2),
+               tag_km=round(j["tag_m"] / 1000, 2))
     if brief:
         return out
 
@@ -494,7 +513,7 @@ def day_item(c, device_id, d, x=None):
         n = day_summary(c, device_id, iso, brief=True, road=True)
         item = {"v": track.VERSION, "date": iso, "km": n["km"], "reports": n["reports"], "engine_minutes": n.get("engine_minutes"),
                 "engine_known": n.get("engine_known"), "rides": len(n.get("rides") or []), "first": n["first"], "last": n["last"], "at": n["at"],
-                **{k: n[k] for k in ("gps_km", "fixed_km", "with_km") if k in n}}
+                **{k: n[k] for k in ("gps_km", "by_meter", "fixed_km", "with_km", "tag_km") if n.get(k) is not None}}
         if d < today:
             c.execute("INSERT OR REPLACE INTO day_cache(device_id, day, data) VALUES (?,?,?)", (device_id, iso, json.dumps(item)))
     return _shown(item, _like_meter(c, device_id) if x is None else x, device_id)
@@ -516,11 +535,11 @@ def _shown(item, x, device_id):
 
 def day_km(c, device_id, d):
     """The km of one day for the dialog that corrects them: as they count, what the GPS measured, how much of that has
-    no positions, and what the bike's meter counted when it was read that day."""
+    no positions or comes from the backup tag, and what the bike's meter counted when it was read that day."""
     import garage
     x = _like_meter(c, device_id)
     n = day_item(c, device_id, d, x) if track.pruned(c, d) else _shown(day_summary(c, device_id, d.isoformat(), brief=True, road=True), x, device_id)
-    return {"km": n["km"], "gps_km": n.get("gps_km", n["km"]), "typed": "gps_km" in n, "filled_km": n.get("filled_km") or 0,
+    return {"km": n["km"], "gps_km": n.get("gps_km", n["km"]), "typed": "gps_km" in n, "by_meter": n.get("by_meter", False), "filled_km": n.get("filled_km") or 0, "tag_km": n.get("tag_km") or 0,
             "road_km": n.get("road_km"), "pct": round((x - 1) * 100, 1),
             "meter": garage.day_by_meter(c, d) if device_id == garage.gps_device(c) else None}
 
@@ -587,7 +606,8 @@ def day_overview(c, day=None):
         j = track.journey(c, d["id"], a, b - 1, s)
         rows.append({"id": d["id"], "name": d["name"], "color": d["color"], "icon": d.get("icon"),
                      "source": "gps" if gps.is_gps(d["id"]) else "tag",
-                     "km": round(j["m"] / 1000, 2), "with_km": round(j["with_m"] / 1000, 2), "reports": len(analysis.geo_points(j["points"]))})
+                     "km": round(j["m"] / 1000, 2), "with_km": round(j["with_m"] / 1000, 2), "tag_km": round(j["tag_m"] / 1000, 2),
+                     "reports": len(analysis.geo_points(j["points"]))})
     return {"date": iso, "devices": rows}
 
 
@@ -813,8 +833,12 @@ def _report_day(c, device_id, a, b, s, places, limit, is_gps):
            "first": geo[0]["ts"] if geo else None, "last": geo[-1]["ts"] if geo else None, "limit": limit}
     if j["own"]:
         out["gps_km"] = round(j["gps_m"] / 1000, 2)
+    if j["by_meter"]:
+        out["by_meter"] = True
     out["fixed_km"] = round(j["fixed_m"] / 1000, 2)
-    if not geo:
+    if j["tag_m"]:
+        out["tag_km"] = round(j["tag_m"] / 1000, 2)
+    elif not geo:
         return out
     out["parked_min"] = sum(st["minutes"] for st in stops)
     out["parks"] = [{"start": st["start"], "end": st["end"], "minutes": st["minutes"],
@@ -930,6 +954,7 @@ def report(c, device_id, start=None, end=None, limit=None):
     eng = tot("engine_min")
     totals = {
         "km": round(sum(tot("km")), 1),
+        "tag_km": round(sum(tot("tag_km")), 1),
         "active_days": sum(1 for x in days if (x.get("km") or 0) > 0.2),
         "moving_min": sum(tot("moving_min")),
         "engine_min": sum(eng) if eng else None,

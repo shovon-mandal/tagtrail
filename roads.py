@@ -148,12 +148,14 @@ def want(c, device_id, missing):
 def _next(c, st, asking):
     """(device, day, newest fix) to look at now: today when new fixes came in, then the day somebody waits
     for, then the newest older day that is not finished. None when all is done."""
+    import garage
     today, one = datetime.date.today(), datetime.timedelta(days=1)
     devs = [r["id"] for r in c.execute("SELECT id FROM devices WHERE removed=0 AND archived=0 ORDER BY source='gps' DESC, created_at")]
     done = {(r["device_id"], r["day"]) for r in c.execute("SELECT device_id, day FROM road_days")}
+    bike, tag = garage.gps_device(c), db.get_settings(c).get("backup_tag")      # (that tag tells the bike's way, too)
     for did in devs if asking else []:
-        newest = c.execute("SELECT MAX(ts) FROM points WHERE device_id=? AND ts>=? AND ts<?",
-                           (did, track.midnight(today), int(time.time()) - SETTLE_S)).fetchone()[0]
+        newest = c.execute("SELECT MAX(ts) FROM points WHERE device_id IN (?, ?) AND ts>=? AND ts<?",
+                           (did, tag if did == bike else None, track.midnight(today), int(time.time()) - SETTLE_S)).fetchone()[0]
         if newest and str(newest) != st.get(f"roads_at_{did}"):
             return did, today, newest
     iso, _, did = (st.get("roads_want") or "").partition(" ")
@@ -235,6 +237,7 @@ def work():
             features.day_item(c, did, day)
             if did == garage.gps_device(c):
                 garage.keep_day_km(c, day)
+                garage.match_meter(c)
                 garage.put_right_day(c, day)
     return 20 if todo else 5
 
