@@ -332,6 +332,8 @@ p(["**যা লাগবে:** ওই account-এর password, আর ওই ac
 warn(["শুধু নিজের account, বা যার account সে নিজে sign in করে রাজি হলে তবেই করবেন। কাউকে না জানিয়ে তার tag দেখা ঠিক না, বেআইনিও হতে পারে।", "Only for your own account, or one whose owner signs in and agrees. Watching someone's tag without telling them is wrong and may be illegal."]),
 pic("accounts", "Me > Settings > Devices > Google accounts", [
   [["এখনকার account", "Account in use"], ["MAIN = প্রথম account। নিচে তার tag আর শেষ কবে দেখা হয়েছে।", "MAIN is the first account. Its tags and last check are below."]],
+  ["Change", ["মূল account বদলে অন্য Gmail বসায়: {@accswap}।", "Puts another Gmail in place of the main one: {@accswap}."]],
+  ["Make main", ["এই account-কে মূল account করে। আগেরটাও থাকে।", "Makes this one the main account. The other one stays too."]],
   ["Remove", ["Account বাদ। Tag-গুলো archive-এ যায়, history থাকে।", "Removes the account. Its tags go to the archive with their history."]],
   ["Name", ["যেমন: Family। না দিলেও চলে।", "For example Family. Optional."]],
   [["টিক দিন", "Tick the box"], ["এটা আমার account, বা মালিক রাজি আছেন।", "It is my account, or its owner agrees."]],
@@ -341,11 +343,18 @@ pic("accounts", "Me > Settings > Devices > Google accounts", [
 h("accsteps", ["ধাপে ধাপে, phone-এ", "Step by step, on the phone"]),
 steps([
   ["Settings > Devices > Add a tag > Another Gmail", ["উপরের ছবির page খুলবে।", "Opens the page in the picture above."]],
-  [["নাম লিখুন, টিক দিন", "Type a name, tick the box"], ["ছবির 3 আর 4 নম্বর।", "Numbers 3 and 4 on the picture."]],
+  [["নাম লিখুন, টিক দিন", "Type a name, tick the box"], ["ছবির 5 আর 6 নম্বর।", "Numbers 5 and 6 on the picture."]],
   ["Sign in with Google", ["যে account-এর tag চান সেটা দিয়ে login। Password যায় শুধু Google-এর page-এ, TagTrail সেটা রাখে না।", "Sign in with the account whose tags you want. The password goes to Google's page only; TagTrail does not keep it."]],
   [["Phone-এর screen lock দিন", "Give the phone's screen lock"], ["Google ওই account-এর phone-এর PIN বা pattern চাইবে। এটা না দিলে location পড়া যাবে না। Google আবার sign in করতে বললে **একই** account দিন।", "Google asks for the PIN or pattern of that account's phone. Without it the locations cannot be read. If Google wants you to sign in again, use the **same** account."]],
   [["শেষ", "Done"], ["Tag-এর নাম দেখাবে। ১-২ মিনিটে location চলে আসবে।", "It shows the names of the tags. Their places come in 1-2 minutes."]]]),
 p(["এই login দিয়ে পুরো Google account খোলা যায়। তাই এটা শুধু আপনার board-এ থাকে, phone-এ বা backup-এ না।", "This login opens the whole Google account. It is kept on your board only, not on the phone and not in backups."]),
+h("accswap", ["মূল Gmail বদলানো", "Change the main Gmail"]),
+p(["ট্যাগগুলো এখন অন্য Gmail-এ থাকলে, বা আগের Gmail আর ব্যবহার না করলে।", "When your tags are on another Gmail now, or you no longer use the old one."]),
+steps([
+  ["Settings > Devices > Google accounts > Change", ["**MAIN** লেখা account-এর পাশের বাটন।", "The button next to the account marked **MAIN**."]],
+  [["টিক দিয়ে নতুন Gmail-এ sign in", "Tick the box and sign in to the new Gmail"], ["Phone-এ **Sign in with Google**, অথবা PC-র login file দিয়ে **Change account**।", "**Sign in with Google** on the phone, or **Change account** with a login file from a PC."]],
+  [["১-২ মিনিট অপেক্ষা", "Wait 1-2 minutes"], ["আগে নতুন login পরীক্ষা হয়। কাজ না করলে মূল account আগেরটাই থাকে। কাজ করলে আগের Gmail-এর login মুছে যায় আর তার tag history-সহ archive-এ যায়। Bike-এর GPS-এর কিছু বদলায় না।", "The new login is tried first. If it does not work, the main account stays as it was. If it works, the old Gmail's login is deleted and its tags go to the archive with their history. Nothing changes for the bike's GPS."]]]),
+p(["দুটো Gmail-ই রাখতে চাইলে **Change** না চেপে অন্যটার পাশে **Make main** চাপুন।", "To keep both, do not use **Change**: tap **Make main** next to the other one."]),
 h("accpc", ["Phone-এ না হলে: PC দিয়ে", "If the phone does not work: with a PC"]),
 p(["Google কখনো phone app-এর ভেতরে sign in আটকে দিতে পারে। তখন Windows PC আর Google Chrome দিয়ে করুন, ১০ মিনিটের মতো।", "Google may refuse the sign-in inside a phone app. Then use a Windows PC with Google Chrome, about 10 minutes."]),
 steps([
