@@ -633,7 +633,19 @@ steps([
   [["Type বাছুন", "Choose the Type"], ["Tax token, Registration, Driving licence, বা **Other** দিয়ে নিজের নাম।", "Tax token, Registration, Driving licence, or **Other** with your own name."]],
   [["Expires-এ মেয়াদ দিন", "Fill in Expires"], ["**+1 year** চাপলে নিজে বসে। এটা না দিলে reminder আসবে না।", "**+1 year** fills it in. Without it there is no reminder."]],
   [["ছবি বা PDF দিন, তারপর Save", "Add a photo or PDF, then Save"], ["দুই পাশের ছবি দিন।", "Add both sides."]]]),
-note(["**পুলিশকে দেখাতে:** Bike papers খুলে ছবিতে চাপুন, পুরো screen-এ খুলবে। আগে একবার খুলে দেখে নিন ছবি পরিষ্কার কিনা। Phone-এ internet না থাকলে ছবি নাও খুলতে পারে, তাই জরুরিগুলো phone-এ **Download** করে রাখুন।", "**To show the police:** open Bike papers and tap the picture; it fills the screen. Check once beforehand that it is clear. Without internet it may not open, so **Download** the important ones to the phone."]),
+note(["**পুলিশকে দেখাতে:** Bike papers খুলে ছবিতে চাপুন, তারপর আরেকবার চাপলে পুরো screen-এ আসবে {@viewdoc}। আগে একবার খুলে দেখে নিন ছবি পরিষ্কার কিনা। Phone-এ internet না থাকলে ছবি নাও খুলতে পারে, তাই জরুরিগুলো phone-এ **Download** করে রাখুন।", "**To show the police:** open Bike papers and tap the picture, then tap once more for full screen {@viewdoc}. Check once beforehand that it is clear. Without internet it may not open, so **Download** the important ones to the phone."]),
+
+h("viewdoc", ["কাগজ বড় করে দেখা: zoom আর full screen", "See a paper bigger: zoom and full screen"]),
+pic("viewdoc", ["একটা কাগজ খোলার পর", "A paper, opened"], [
+  [["কাগজটা", "The paper"], ["**দুই আঙুলে** টানলে বড় হয়, এক আঙুলে সরান। **দুইবার** চাপলেও বড় হয়, আবার দুইবার চাপলে আগের মতো। **একবার** চাপলে full screen।", "Spread **two fingers** to zoom, move it with one. **Two taps** zoom too, two more go back. **One tap** opens full screen."]],
+  ["Full screen", ["এই button-ও full screen করে। আবার চাপলে আগের মতো।", "This button opens full screen too. Once more goes back."]],
+  ["− +", ["Button দিয়ে ছোট-বড়।", "Smaller and bigger by button."]],
+  ["Download", ["Phone-এ রেখে দিন।", "Keep it on the phone."]],
+  [["বন্ধ", "Close"], ["আগের page-এ ফেরত।", "Back to the page before."]]],
+  [["**Back** চাপলে full screen থেকে বের হয়ে কাগজটা আগের মাপে আসে, আবার চাপলে আগের page।", "**Back** leaves full screen and the paper is its normal size again; Back once more returns to the page before."],
+   ["**View all**-এ সব কাগজ একটার নিচে একটা। Scroll করলে পরেরটা আসে, full screen-এও।", "**View all** has every paper one below the other. Scroll for the next one, in full screen too."],
+   ["এক কাগজে কয়েকটা ছবি থাকলে আঙুল টেনে পরেরটায় যান।", "If a paper has several pictures, swipe to the next."],
+   ["JoyRide card, **Garage > Files**-এর receipt আর এই বই app-এর ভেতরেও একইভাবে চলে।", "JoyRide cards, receipts in **Garage > Files** and this guide inside the app work the same way."]]),
 
 h("joyride", "JoyRide cards"),
 pic("joycards", "Monitor > Bike papers > JoyRide cards", [

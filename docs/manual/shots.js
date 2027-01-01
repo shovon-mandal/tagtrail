@@ -17,6 +17,11 @@ const dev = n => `#tab-devices .devlist>li:nth-child(1) ${n}`;
 const secs = n => `.setlist section[data-name="${n}"]`;
 const row = (root, text) => `text:${root}|${text}`;          // the smallest `root` element that holds this text
 
+// a made-up card, drawn here: the sample database has no files
+const sampleCard = `img => { const c = document.createElement("canvas"), x = c.getContext("2d"); c.width = 1000; c.height = 640;
+  x.fillStyle = "#e8f0ea"; x.fillRect(0, 0, 1000, 640); x.fillStyle = "#1f6f50"; x.fillRect(0, 0, 1000, 120); x.fillStyle = "#fff"; x.font = "700 52px sans-serif"; x.fillText("SAMPLE LICENCE", 40, 80);
+  x.fillStyle = "#c3cfc8"; x.fillRect(50, 170, 240, 300); x.fillStyle = "#22302a"; x.font = "36px sans-serif"; ["Name: Sample Rider", "No: DL-SAMPLE-0001", "Class: Motorcycle", "Valid till: 31 Dec 2030"].forEach((t, i) => x.fillText(t, 340, 215 + i * 75)); img.src = c.toDataURL("image/png"); }`;
+
 const KPI = "#tab-reports .kpi,#tab-reports .rkpi,#tab-reports div";
 
 // id: {h: screen height, go: what to run, then: a second step, box: {number: selector or [selectors]}}
@@ -27,7 +32,7 @@ const SHOTS = {
   layers: {h: 844, go: `${tab("trail")}; sheet("mini"); document.querySelector("#layersbtn").click()`, box: {1: "#basemaps", 2: "#themeseg", 3: "#pathseg", 4: "#pathmode", 5: "#heatbtn"}, after: `document.querySelector("#layerspop").classList.remove("on","open")`},
   view: {h: 844, go: `${tab("trail")}; sheet("mini"); document.querySelector("#viewbtn").click()`, box: {1: "#viewpop li:nth-child(2)", 2: "#v-hideall", 3: "#v-showall"}, after: `document.querySelector("#viewpop").classList.remove("on")`},
   playback: {h: 1400, go: `${tab("play")}; sheet("half"); setReplayBar(true); document.querySelector("#rmore").click()`, box: {1: "#play", 2: "#scrub", 3: "#speed", 4: ["#rskip", "#rpath", "#rlong"], 5: row("#tab-play div", "1h"), 6: "#pb-cal", 7: row("#tab-play summary", "Exact date"), 8: row("#tab-play label", "Skip parking"), 9: "#rhide"}, after: `document.querySelector("#rmore").click(); setReplayBar(false)`},
-  calendar: {h: 800, go: `${tab("trail")}; openCalendar(${bike})`, box: {1: "#dlg .calnav", 2: "[data-cpick]", 3: "#dlg .cd[data-date]:nth-of-type(20)"}},
+  calendar: {h: 800, go: `${tab("trail")}; openCalendar(${bike})`, box: {1: "#dlg .calnav", 2: "[data-cpick]", 3: "#dlg .cd[data-date]:nth-of-type(20),#dlg .cd.now"}},
   share: {h: 700, go: `${tab("trail")}; openShare(${bike})`, box: {1: "#dlg .choices", 2: "[data-make]"}},
   shared: {h: 760, keep: 1, go: `document.querySelector("[data-make]").click()`, box: {1: "#dlg [data-copy]", 2: "#dlg [data-pause]", 3: "#dlg [data-stop]"}},
   devices: {h: 1130, go: tab("devices"), box: {1: "#tab-devices .fchips", 2: dev(".top"), 3: dev("[data-act=map]"), 4: dev("[data-act=play]"), 5: dev("[data-act=report]"), 6: dev("[data-act=cmd]"), 7: "#dv-manage", 8: "#dv-accounts", 9: "#dv-refresh", 10: "#tab-devices .howrow", 11: "#tab-devices [data-addtag]"}},
@@ -49,6 +54,7 @@ const SHOTS = {
   backup: {h: 720, go: gar("files"), then: `Object.assign(S.gar.data.drive, {login: true, client: true, at: Date.now() / 1000 - 28800, account: "you@gmail.com"}); gFiles(S.gar.data); setTimeout(() => document.querySelector("#gd-dl").closest(".rcard").scrollIntoView(), 200)`, box: {1: "#tab-garage .okline", 2: "#g-rnow", 3: "#gd-dl .btn", 4: "#gd-setup", 5: "#gd-limit"}},
   drivelimit: {h: 560, go: set("Google Drive limit"), top: secs("Google Drive limit"), box: {1: "#s-gdlimit", 2: "#s-gdopen"}},
   documents: {h: 900, go: tab("docs"), box: {1: "#tab-docs [data-dv]*", 2: "#tab-docs [data-dq='']", 3: "#d-pdf", 4: "#tab-docs .dcard [data-dupd]", 5: "#tab-docs .dedit"}},
+  viewdoc: {h: 760, go: `${tab("docs")}; { const f = {id: 0, name: "licence.jpg"}; viewImages([f], f, {title: "Driving licence"}); }; (${sampleCard})(document.querySelector("#viewer img"))`, box: {1: "#viewer .vpage", 2: "#v-fs", 3: ["#v-zo", "#v-zi"], 4: "#v-dl", 5: "#v-x"}},
   joycards: {h: 620, go: joy, box: {1: "#tab-docs [data-dv=joyride]", 2: "#jc-new", 3: "text:#dlist .mt span|done on it", 4: "#dlist [data-dupd]", 5: "#dlist .dedit"}},
   alerts: {h: 760, go: `${tab("alerts")}; S.alertOpen = S.alerts.find(a => a.event === "watch").id; renderAlerts()`, box: {1: ".akinds", 2: "#tab-alerts [data-map]", 3: "#tab-alerts [data-pin]", 4: "#tab-alerts [data-mutekind]", 5: "#tab-alerts [data-del]", 6: row("#tab-alerts li span,#tab-alerts li small", "Sent to phone")}},
   notify: {h: 2040, go: `${tab("notify")}; document.querySelectorAll("#tab-notify details").forEach(d => d.open = false)`, box: {1: "text:#tab-notify li,#tab-notify label|Theft sound", 2: "#tab-notify [data-preset]*", 3: "[data-master]", 4: "[data-g=theft]", 5: "#tab-notify details summary", 6: ["[data-dev='*'][data-g=system]", "[data-dev='*'][data-g=sysinfo]"], 7: "#nt-more", 8: "#nt-test"}},
