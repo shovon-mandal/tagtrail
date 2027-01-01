@@ -535,7 +535,7 @@ def gps_round():
             features.guard_blind(c, "")
             if new:
                 print(f"[gps] {checked} tracker(s), {new} new position(s)")
-            if events.holding(c):       # a possible theft waits for the tracker's answer: look again at once
+            if events.holding(c) or gps.waiting(c):     # a possible theft, or a label in doubt, waits for the tracker's answer
                 wait = min(wait, 5.0)
         except gps.TraccarError as e:
             db.set_status(c, gps_last_run=int(time.time()), gps_last_error=str(e))

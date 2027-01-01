@@ -374,7 +374,7 @@ body.panel-off #paneltoggle svg{transform:rotate(180deg)}
 /* the bike's state as a small word on the device chip */
 .chipstate{display:inline-flex;align-items:center;gap:4px;font-weight:700}
 .chipstate::before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor}
-.chipstate.run{color:#2f9e44} .chipstate.guard{color:#0c7fb8} .chipstate.park{color:var(--muted)} .chipstate.alert{color:var(--signal)}
+.chipstate.run{color:#2f9e44} .chipstate.guard{color:#0c7fb8} .chipstate.park,.chipstate.lost{color:var(--muted)} .chipstate.warn{color:var(--amber)} .chipstate.alert{color:var(--signal)}
 /* the bike's current state, big and clear, right under its name */
 #bikestate{margin:5px 0 2px;display:flex;flex-wrap:wrap;align-items:center;gap:7px}
 .gpschip{display:inline-flex;align-items:center;gap:5px;font-size:calc(12px*var(--ts,1));font-weight:600;border-radius:999px;padding:3px 10px}
@@ -383,7 +383,7 @@ body.panel-off #paneltoggle svg{transform:rotate(180deg)}
 .gpschip.searching{color:var(--amber);background:color-mix(in srgb,var(--amber) 13%,var(--surface))}
 .netchip{display:inline-flex;align-items:center;gap:6px;border:0;border-radius:999px;padding:4px 12px;font-family:inherit;font-size:calc(12.5px*var(--ts,1));font-weight:600;line-height:1.25;text-align:left;color:var(--nc);background:color-mix(in srgb,var(--nc) 13%,var(--surface));--nc:var(--muted)}
 .netchip::before{content:"";width:9px;height:9px;border-radius:50%;background:currentColor;flex:none} .netchip b{font-weight:800}
-.netchip.online{--nc:#2f9e44} .netchip.quiet{--nc:var(--ink-2)} .netchip.silent{--nc:var(--signal)}
+.netchip.online{--nc:#2f9e44} .netchip.quiet{--nc:var(--ink-2)} .netchip.gap{--nc:var(--amber)} .netchip.silent,.netchip.flat{--nc:var(--signal)}
 .gpschip.off,.gpschip.unknown{color:var(--ink-2);background:var(--mist)} .gpschip.off::before,.gpschip.unknown::before{background:none;border:2px solid currentColor;box-sizing:border-box}
 .stchips{display:flex;flex-wrap:wrap;gap:5px} .stchips .netchip{font-size:calc(12px*var(--ts,1));padding:3px 10px;gap:5px;white-space:nowrap} .stchips .netchip::before{width:7px;height:7px} .stchips .netchip b{font-weight:600}
 button.gpschip{border:0;font-family:inherit;line-height:1.25;cursor:pointer}
@@ -446,7 +446,7 @@ body:not(.navall) .appnav .navx,.appnav [data-tab="docs"]{display:none!important
 body:not(.navall) nav.tabs.appnav button span{font-size:calc(11.5px*var(--ts,1))}
 #panel[data-sub="devices"] #tab-devices .pghead,#panel[data-sub="docs"] #tab-docs .pghead h2{display:none}
 .glsay{display:flex;align-items:center;gap:7px;font-size:calc(15px*var(--ts,1));font-weight:600;color:var(--ink);line-height:1.3} .glsay i{flex:none;width:9px;height:9px;border-radius:50%;background:var(--park)}
-.glsay.run i{background:var(--ok)} .glsay.guard i{background:var(--river)} .glsay.alert{color:var(--signal)} .glsay.alert i{background:var(--signal)}
+.glsay.run i{background:var(--ok)} .glsay.guard i{background:var(--river)} .glsay.alert{color:var(--signal)} .glsay.alert i{background:var(--signal)} .glsay.warn i{background:var(--amber)} .glsay.lost i{background:none;border:2px solid var(--muted);box-sizing:border-box}
 .glsub{display:block;font-size:calc(13px*var(--ts,1));color:var(--ink-2);margin:0 0 3px 16px} .glsub:empty{display:none}
 .gltiles{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:8px 16px 10px}
 #hero #bikestate:has(.glsay){display:flex;flex-direction:column;align-items:flex-start;gap:2px} .gltiles[hidden]{display:none}
@@ -1936,7 +1936,7 @@ function syncPathCtl(){
   document.querySelectorAll("#rpath button").forEach(b => b.setAttribute("aria-pressed", b.dataset.rps === S.pathStyle));
   $("#rlong").setAttribute("aria-pressed", !S.hideLong);
 }
-const roadTxt = () => isGps(S.selected) ? "the path the GPS recorded and, in purple, the road where it has no positions" : "the most likely way along roads between reports";
+const roadTxt = () => isGps(S.selected) ? "the path the GPS recorded and, in purple, the road where it has no positions" : "the GPS tracker's path where the tag rode with it and, in purple, the most likely way along roads elsewhere";
 document.querySelectorAll("#rpath button").forEach(b => b.onclick = () => {
   setPathStyle(b.dataset.rps);
   toast(b.dataset.rps === "road" ? `Probable path: ${roadTxt()}` : "Exact: straight lines between the real reports only", 3500);
@@ -1956,22 +1956,23 @@ document.querySelectorAll("#pathseg button").forEach(b => b.onclick = () => {
   toast({road: `Road: ${roadTxt()}.`, line: "Line: straight lines between reports.",
          points: "Points: only where it was, with times. No lines."}[b.dataset.ps]);
 });
-/* A GPS tracker's path comes measured from the server (track.py). Each point says how many metres of road it is
-   from the point before (m), when the bike went on from it (left) and, where two fixes are far apart, the line of
-   the road between them (via). A tag has none of these: straight steps between its reports. */
+/* The path comes measured from the server (track.py). Each point says how many metres of road it is from the point
+   before (m), when the bike went on from it (left) and, where two fixes are far apart, the line of the road between
+   them (via). A tag's (tagpath.py) also say how that step was measured (by: gps = it rode with the tracker, road,
+   line = no road known) and which of its reports belongs there (seen). */
 const leftAt = p => p.left ?? p.ts, stepM = (a, b) => b.m ?? hav(a, b);
 const sumM = pts => pts.reduce((d, p, i) => i ? d + stepM(pts[i-1], p) : 0, 0);
-/* the path from time a to z; a GPS tracker's begins with the spot where it stood at a */
+/* the path from time a to z, beginning with the spot where it stood at a */
 function cut(pts, a, z){
   const out = pts.filter(p => p.ts >= a && p.ts <= z), i = pts.findLastIndex(p => p.ts < a);
   return i >= 0 && pts[i].m != null ? [pts[i], ...out] : out;
 }
-/* its steps as lines, like the legs of a tag's possible route */
+/* its steps as lines. filled: no GPS recorded it, gap: and the road is not known either */
 const LEGS = new WeakMap();
-function legsOf(id, tr){
-  if (!isGps(id)) return S.routes[routeKey(id, tr)];
+function legsOf(tr){
   const P = tr.clean || [];
-  if (!LEGS.has(tr)) LEGS.set(tr, {legs: P.slice(1).map((b, i) => ({a: leftAt(P[i]), b: b.ts, m: b.m, gap: b.gap_before && !b.via, filled: b.gap_before,
+  if (!LEGS.has(tr)) LEGS.set(tr, {legs: P.slice(1).map((b, i) => ({a: leftAt(P[i]), b: b.ts, m: b.m,
+    filled: b.by ? b.by !== "gps" : b.gap_before, gap: b.by ? b.by === "line" && b.m >= 100 : b.gap_before && !b.via,
     coords: [[P[i].lat, P[i].lon], ...(b.via || []), [b.lat, b.lon]]}))});
   return LEGS.get(tr);
 }
@@ -1982,21 +1983,22 @@ function dress(id, tr){
   for (const p of tr.clean || []) p.extra = at.get(p.ts) || {valid: true};
   return tr;
 }
-const routeKey = (id, tr) => `${id}|${tr.from}|${tr.to}|${(tr.clean || []).length}|${tr.clean?.at(-1)?.ts || 0}`;
-async function fetchRoute(id){
-  const tr = S.tracks[id]; if (!tr || isGps(id)) return null;
-  const k = routeKey(id, tr);
-  if (S.routes[k]) return S.routes[k];
-  if (S.routes[k] === undefined) {
-    S.routes[k] = null;                                     // in progress
-    note("Finding the route along roads…");
-    try { S.routes[k] = await api(`/api/route?device=${encodeURIComponent(id)}&from=${tr.from}&to=${tr.to}`); }
-    catch(e) { S.routes[k] = {legs: [], errors: 1, routed: 0, total: 0}; }
-    const r = S.routes[k];
-    note(r.total && !r.routed && r.errors ? "Road route service not reachable right now." : "", 5000);
-    if (S.tracks[id] && routeKey(id, S.tracks[id]) === k && !playing) drawTrails();
-  }
-  return S.routes[k];
+/* A tag: roads between its reports that are not known yet are looked up while somebody looks at them (the server does
+   the others by itself), once for the same path. */
+async function fetchRoads(id){
+  const tr = S.tracks[id];
+  if (!tr?.summary?.missing || isGps(id) || S.multi) return;
+  const k = `${id}|${tr.from}|${tr.to}|${tr.clean.length}|${tr.clean.at(-1)?.ts || 0}`;
+  if (S.routes[k]) return;
+  S.routes[k] = true;
+  note("Finding the route along roads…");
+  try {
+    const r = await api(`/api/route?device=${encodeURIComponent(id)}&from=${tr.from}&to=${tr.to}`);
+    note(r.summary.missing ? "Not all roads are known yet. The rest follows by itself." : "", 5000);
+    if (S.tracks[id] !== tr || playing) return;
+    S.tracks[id] = r; S.dayCache = {};
+    drawTrails(); if (id === S.selected) renderTrail();
+  } catch(e) { note("The roads cannot be looked up right now.", 5000); }
 }
 let noteTimer = null;
 function note(text, ms = 0){
@@ -2043,8 +2045,9 @@ function drawTrail(id, main){
   const t0 = pts[0].ts, t1 = pts[pts.length-1].ts, span = Math.max(1, t1 - t0);
   // how to draw: road route (selected tag only), straight lines, or only points
   const style = S.raw ? "line" : S.pathStyle;
-  const gps = isGps(id) && !S.raw, route = style === "road" ? legsOf(id, tr) : null;
-  if (style === "road" && !route) fetchRoute(id);
+  const gps = isGps(id) && !S.raw, tag = !isGps(id) && !S.raw, route = style === "road" ? legsOf(tr) : null;
+  const dots = tag ? pts.filter(p => p.seen) : pts;            // a tag: only where somebody's phone saw it
+  if (tag) fetchRoads(id);
   const seg = (coords, b, gap, routed) => {
     const age = (b - t0) / span;
     L.polyline(coords, {color, weight: gap ? 2 : (main ? 4 : 3),
@@ -2066,51 +2069,43 @@ function drawTrail(id, main){
   if (main) {
     const lg = $("#legendmap"), row = (k, txt) => `<div><i class="${k}"></i>${txt}</div>`;
     lg.classList.toggle("on", style === "road"); lg.style.setProperty("--c", color);
-    lg.innerHTML = !gps ? row("seen", "Seen here") + row("pred", "Possible route (predicted)") + row("unk", "Path unknown")
-      : row("rec", "Recorded by the GPS") + (route?.legs.some(l => l.filled && !l.gap) ? row("pred", "No GPS here: along the road") : "")
-        + (route?.legs.some(l => l.gap) ? row("unk", "No GPS here: way not known") : "");
+    const some = is => route?.legs.some(is), rode = some(l => !l.filled), road = some(l => l.filled && !l.gap), gap = some(l => l.gap);
+    lg.innerHTML = tag ? row("seen", "Seen here") + (rode ? row("rec", "Rode with the GPS tracker") : "")
+        + (road ? row("pred", "Possible route (predicted)") : "") + (gap ? row("unk", "Path unknown") : "")
+      : row("rec", "Recorded by the GPS") + (road ? row("pred", "No GPS here: along the road") : "") + (gap ? row("unk", "No GPS here: way not known") : "");
   }
   if (!main && style === "points") return;
-  if (gps && route) {
+  const seenAt = p => { const r = tr.points.find(q => q.ts === p.seen) || p; return `<b>Seen here ${hm(r.ts)}</b>, ${dayname(r.ts)}<br>` + reportPopup(r); };
+  if (route) {
     for (const l of route.legs) if (l.filled) l.gap ? unknown(l.coords) : possible(l.coords);
-    lines(route.legs.map(l => ({coords: l.coords, b: l.b, skip: l.filled})));       // on top: what it recorded itself
-    let since = Infinity;                            // a dot to tap about every 150 m
-    for (const p of main ? pts : []) {
-      if ((since += p.m || 0) < 150) continue;
+    lines(route.legs.map(l => ({coords: l.coords, b: l.b, skip: l.filled})));       // on top: what the GPS recorded
+    let since = Infinity;                            // a dot to tap about every 150 m; a tag: where it was seen
+    for (const p of tag ? dots : main ? pts : []) {
+      if (tag ? !main && dots.length > 200 : (since += p.m || 0) < 150) continue;
       since = 0;
-      L.circleMarker([p.lat, p.lon], {radius: 4, color: "#fff", weight: 1.5, fillColor: color, fillOpacity: 1}).bindPopup(() => reportPopup(p)).addTo(pathLayer);
-    }
-  } else if (style === "road" && route && route.legs.length) {
-    // Only a route that passed every check is drawn as a road: in its own colour, half transparent,
-    // because it is a prediction. Steps without a trusted route say "path unknown" (thin dotted line).
-    for (const l of route.legs) {
-      if (l.gap) { if (!S.hideLong) seg(l.coords, l.b, true); continue; }
-      if (l.routed) possible(l.coords); else unknown(l.coords);
-    }
-    for (const p of pts) {                           // where it was really seen
-      if (!main && pts.length > 200) break;
       L.circleMarker([p.lat, p.lon], {radius: main ? 4 : 3, color: "#fff", weight: 1.5, fillColor: color, fillOpacity: 1})
-        .bindPopup(`<b>Seen here ${hm(p.ts)}</b>, ${dayname(p.ts)}<br>` + reportPopup(p)).addTo(pathLayer);
+        .bindPopup(() => tag ? seenAt(p) : reportPopup(p)).addTo(pathLayer);
     }
   } else if (!main && !S.visible.has(id) && S.settings.other_trails !== "1") {
     // Another device on the map (the backup tag, say) only shows where it is now. A tag is seen
     // only when a phone passes it, so its trail is long straight lines across the city that
     // say nothing about the route and bury the selected device's real path.
-  } else if (style === "line" || style === "road") {
+  } else if (style === "line") {
     // path with fade: older segments are lighter. long gaps are dashed (no reports in between)
-    const list = pts.slice(1).map((b, i) => { const a = pts[i];
-      return {coords: [[a.lat, a.lon], [b.lat, b.lon]], b: b.ts, gap: S.raw ? b.ts - a.ts > 2*3600 : b.gap_before,
-              long: S.hideLong && hav(a, b) > LONG_M, routed: style === "road" ? null : undefined}; });
+    const long = (+S.settings.path_gap_minutes || 30) * 60;
+    const list = dots.slice(1).map((b, i) => { const a = dots[i];
+      return {coords: [[a.lat, a.lon], [b.lat, b.lon]], b: b.ts, gap: S.raw ? b.ts - a.ts > 2*3600 : tag ? b.ts - (a.ts_end ?? a.ts) > long : b.gap_before,
+              long: S.hideLong && hav(a, b) > LONG_M}; });
     lines(list.map(x => ({...x, skip: x.gap || x.long})));
     if (!S.hideLong) for (const x of list) if (x.gap) seg(x.coords, x.b, true);
   } else if (style === "points" && main) {
     // no lines: a dot for every place it was seen, with the time; stops get a label with from - to
     const inStop = p => tr.stops.some(st => p.ts >= st.start && p.ts <= st.end);
-    const moving = pts.filter(p => !inStop(p));
+    const moving = dots.filter(p => !inStop(p));
     moving.forEach((p, i) => {
       const age = (p.ts - t0) / span;
       const m = L.circleMarker([p.lat, p.lon], {radius: 5, color: "#fff", weight: 1.5, fillColor: color, fillOpacity: .35 + .65 * age})
-        .bindPopup(`<b>${hm(p.ts)}</b>, ${dayname(p.ts)}<br>` + reportPopup(p)).addTo(pathLayer);
+        .bindPopup(tag ? seenAt(p) : `<b>${hm(p.ts)}</b>, ${dayname(p.ts)}<br>` + reportPopup(p)).addTo(pathLayer);
       if (moving.length <= 40) m.bindTooltip(hm(p.ts), {permanent: true, direction: "right", offset: [6, 0], className: "timelabel"});
     });
   }
@@ -2148,18 +2143,20 @@ function drawTrail(id, main){
         {permanent: true, direction: "right", offset: [14, 0], className: "stoplabel"});
     });
   }
-  // where it is now: for a GPS tracker the spot the server works out (parked, the middle of its fixes there)
-  const end = pts[pts.length-1], e = S.devices.find(x => x.id === id)?.estimate;
-  const last = gps && tr.points.findLast(p => p.lat != null && p.extra?.valid !== false) || end;
-  nowMarker(id, main, gps && e && e.ts >= end.ts && e.ts <= tr.to ? {...last, lat: e.lat, lon: e.lon} : {...last, lat: end.lat, lon: end.lon});
+  // where it is now: for a GPS tracker the spot the server works out (parked, the middle of its fixes there), for a
+  // tag where it was seen last, on its path unless that report lies elsewhere
+  const dv = S.devices.find(x => x.id === id), e = dv?.estimate;
+  const last = tr.points.findLast(p => p.lat != null && p.extra?.valid !== false) || (tag && dv?.last?.lat != null ? dv.last : pts.at(-1));
+  const there = tag && pts.findLast(p => p.ts <= last.ts), end = !tag ? pts.at(-1) : there && hav(there, last) <= 2 * (last.accuracy || 50) + 150 ? there : last;
+  nowMarker(id, main, {...last, ...(gps && e && e.ts >= end.ts && e.ts <= tr.to ? {lat: e.lat, lon: e.lon} : {lat: end.lat, lon: end.lon})});
 }
 /* where a device is now: the motorbike picture or its icon, with GPS / TAG under it */
 function nowMarker(id, main, last){
   const color = devColor(id);
   const ic = devIcon(id);
   const kind = isGps(id) ? "GPS" : "TAG";
-  const hdg = last.course != null && (last.speed || 0) > 3 ? '<span class="hdg"></span>' : "";
   const dvs = S.devices.find(x => x.id === id), stc = dvs ? devStatus(dvs) : null;
+  const hdg = last.course != null && (last.speed || 0) > 3 && (!dvs || nowOf(dvs).moving) ? '<span class="hdg"></span>' : "";
   const now = L.marker([last.lat,last.lon], {icon: L.divIcon({className:"", html:`<div class="nowicon${markerCls(ic)}${main ? " mine" : ""} st-${stc?.key || "none"}" style="--c:${color};--sc:${stc?.c || color}">${hdg}${markerArt(ic)}<span class="kind ${kind.toLowerCase()}">${kind}</span></div>`, iconSize: markerSize(ic, [34,34], [18,18])}), zIndexOffset: main ? 950 : 900})
     .bindPopup(`<b>${esc(devName(id))}</b><br>` + reportPopup(last))
     .addTo(trailLayer);
@@ -2182,7 +2179,7 @@ function reportPopup(p){
 }
 function fitAll(){
   const ll = [];
-  for (const id of S.visible) ((isGps(id) && S.tracks[id]?.clean) || S.tracks[id]?.points || []).forEach(p => p.lat != null && ll.push([p.lat,p.lon]));
+  for (const id of S.visible) (S.tracks[id]?.clean || []).forEach(p => ll.push([p.lat, p.lon]));
   if (!ll.length) return;
   const m = mobile(), bottom = m ? $("#panel").offsetHeight + 80 : 90;   // keep the trail clear of the sheet / replay bar
   map.fitBounds(L.latLngBounds(ll), {maxZoom: 16, paddingTopLeft: [m ? 30 : 450, m ? 130 : 90], paddingBottomRight: [30, bottom]});
@@ -2242,7 +2239,7 @@ function devAt(id, t){
   const a = pts[i-1], b = pts[i], go = leftAt(a), f = b.ts <= go ? 1 : Math.min(1, Math.max(0, (t - go) / (b.ts - go)));
   let pos = [a.lat + (b.lat - a.lat) * f, a.lon + (b.lon - a.lon) * f];
   let done = pts.slice(0, i).map(p => [p.lat, p.lon]).concat([pos]);
-  let route = !S.raw && S.pathStyle !== "line" ? legsOf(id, tr) : null, dir = null;
+  let route = !S.raw && S.pathStyle !== "line" ? legsOf(tr) : null, dir = null;
   if (route && S.clip) {                                     // worked out once per clip, not for every picture
     if (route.of !== S.clip) { route.of = S.clip; route.part = {...route, legs: route.legs.filter(l => l.b > S.clip.a && l.a < S.clip.z)}; }
     route = route.part;
@@ -2404,7 +2401,9 @@ function pathTap(e){
           : `Speed <b>${x.v == null ? "-" : Math.round(x.v) + " km/h"}</b><br>`)
     + (x.total ? `Gone <b>${kmTxt(x.dist || 0)}</b> of ${kmTxt(x.total)} by then` : "")
     + (x.top ? `<br>Top speed so far ${Math.round(x.top)} km/h` : "")
-    + (isGps(id) && b.gap_before && !S.raw ? `<br><span class="note">No GPS positions here: ${b.via ? "this is the road" : "a straight line"} between two of them.</span>` : "")
+    + (S.raw ? "" : isGps(id) ? (b.gap_before ? `<br><span class="note">No GPS positions here: ${b.via ? "this is the road" : "a straight line"} between two of them.</span>` : "")
+      : b.by === "gps" ? `<br><span class="note">It rode with the GPS tracker here.</span>`
+      : `<br><span class="note">Nobody saw it here: ${b.by === "road" ? "this is the road" : "a straight line"} between two places it was seen at.</span>`)
     + `<br><button class="btn small" style="margin-top:6px" onclick="replayFrom(${t})">Replay from here</button>`;
   // keep it clear of the device chips at the top, the buttons at the side and the sheet / replay bar at the bottom
   const m = mobile();
@@ -2512,7 +2511,6 @@ map.on("popupopen popupclose", e => document.body.classList.toggle("popup-on", e
 map.on("dragstart zoomstart", () => { if (playing) handsOff = performance.now() + 5000; });
 $("#play").onclick = () => {
   if (playing) return stopPlay();
-  if (!S.raw && S.pathStyle !== "line" && S.selected) replayIds().forEach(id => fetchRoute(id));      // the road route joins in when it is there
   const s = $("#scrub"); if (+s.value >= 1000) s.value = 0;
   setPlayIcon(true); document.body.classList.add("replaying");
   if (mobile() && !document.body.classList.contains("page-mode")) sheet("peek");       // the whole screen for the ride
@@ -2811,7 +2809,7 @@ async function locateNow(d){
       S.devices = await api("/api/devices");
       const dv = S.devices.find(x => x.id === d.id), p = dv?.last;
       if (p && p.lat != null && p.ts >= r.sent_at - 5 && p.extra?.valid !== false) fix = p;
-      else if (dv?.where && !dv.where.live && dv.where.ts >= r.sent_at - 5 && dv.state?.acc !== true) parked = dv.estimate || dv.where;
+      else if (dv?.where && !dv.where.live && dv.where.ts >= r.sent_at - 5 && nowOf(dv).engine !== true) parked = dv.estimate || dv.where;
     } catch(e) { /* keep trying */ }
   }
   if (r.woke) api(`/api/devices/${encodeURIComponent(d.id)}/locate/done`, {method:"POST"}).catch(() => {});
@@ -2823,7 +2821,7 @@ async function locateNow(d){
     map.flyTo([parked.lat, parked.lon], Math.max(map.getZoom(), 17), {duration: .8});
     done("The tracker just answered: the bike is parked here. Its GPS sleeps while the engine is off, so this is the last spot it saw. If the bike is moved, the GPS wakes up and the map follows.", 9000);
   } else {
-    done(S.devices.find(x => x.id === d.id)?.state?.gps === "off"
+    done(nowOf(S.devices.find(x => x.id === d.id) || d).gps?.key === "off"
       ? "The tracker answered, but its GPS is asleep (engine off), so it only knows its last fix. The map shows that, marked as the last known spot."
       : "No fresh GPS fix within 2.5 minutes. Under a roof or between buildings the GPS cannot see the sky; the map shows the last real fix.", 10000);
   }
@@ -2924,7 +2922,7 @@ async function openTracker(d){
     const groups = [...new Set(cmds.map(x => x.group))];
     /* "Send" tries the internet first (instant, free, works without a SIM number) and falls
        back to SMS; "SMS" always uses SMS, for when the data link itself is the problem. */
-    const online = d.gps_status === "online";
+    const online = netState(S.devices.find(x => x.id === d.id) || d).key === "online";
     const btn = x => {
       const href = phone ? `sms:${encodeURIComponent(phone)}?body=${encodeURIComponent(x.text)}` : null;
       return `<li><div class="row" style="gap:8px;align-items:flex-start">
@@ -3139,31 +3137,36 @@ function gsmBars(d){
   if (sig) return /strong|excellent|good/.test(sig) ? 4 : /normal|medium|fair/.test(sig) ? 3 : /weak|low|poor/.test(sig) ? 1 : 2;
   return null;
 }
+/* two different batteries: the bike's (12 V), and the small one in the tracker that takes over when the bike gives no power */
+const bikeVolts = d => { const x = d.last?.extra || {}, st = d.state || {}; return st.source === "battery" ? null : +(x.power ?? st.volts) || null; };
+const cellPct = d => { const st = d.state || {}, b = d.last?.extra?.battery;
+  return st.source === "battery" && st.volts != null ? Math.max(0, Math.min(100, Math.round((st.volts - 3.5) / .7 * 100))) : b != null ? Math.round(b) : null; };
 const BARS = n => `<span class="bars">${[1, 2, 3, 4].map(k => `<i class="${n != null && k <= n ? "on" : ""}" style="height:${k * 25}%"></i>`).join("")}</span>`;
 function renderStatusStrip(){
   const box = $("#statusstrip"), d = S.devices.find(x => x.id === S.selected);
   renderAddrLine(d);
   if (!d || !isGps(d.id)) { box.innerHTML = ""; return; }
-  const p = d.last || {}, x = p.extra || {}, st = d.state || {}, b = bikeState(d);
-  const fresh = p.ts && Date.now() / 1000 - p.ts < 600;
-  const v = fresh && p.speed != null ? Math.round(p.speed) : 0;
-  const acc = x.ignition ?? st.acc;
-  const volts = x.power ?? st.volts, vc = volts == null ? "var(--off)" : volts < 11.8 ? "var(--signal)" : volts < 12.2 ? "var(--amber)" : "var(--ok)";
-  const g = gpsState(d), gl = {on: "Locked", searching: "Searching", off: "Asleep", unknown: "-"}[g.key], sats = g.key === "on" ? g.sats : null;   // the same word as the chip under the name
-  const bars = gsmBars(d), lim = speedLimit();
-  const guard = b.key === "guard" ? ["Armed", "var(--park)"] : b.cls === "alert" ? ["ALARM", "var(--signal)"] : d.watch_on ? ["Watching", "var(--signal)"] : b.cls === "run" ? ["Riding", "var(--ok)"] : ["Off", "var(--off)"];
+  const x = d.last?.extra || {}, st = d.state || {}, b = bikeState(d);
+  const v = b.speed != null ? Math.round(b.speed) : b.key === "parked" || b.key === "idle" ? 0 : null;
+  const g = gpsState(d), gl = {on: "Locked", searching: "Searching", off: "Asleep"}[g.key] || "-", sats = g.key === "on" ? g.sats : null;   // the same word as the chip under the name
+  const bars = b.mute ? null : gsmBars(d), lim = speedLimit();
+  const eng = b.mute || b.asking ? null : b.engine, was = b.engine === true ? "was on" : b.engine === false ? "was off" : "";
+  const guard = b.cls === "alert" ? ["ALARM", "var(--signal)"] : d.watch_on ? ["Watching", "var(--signal)"] : b.guard ? ["On", "var(--park)"]
+    : S.settings.guard_enabled === "0" ? ["Off", "var(--off)"] : b.mute ? ["-", "var(--off)"] : ["Paused", "var(--ink-2)"];
+  const volt = bikeVolts(d), cell = cellPct(d), then = c => b.mute ? "var(--ink-2)" : c;       // the last reading, not the one of now
   const T = (icon, label, val, sub, color, extra = "") => `<div class="st-tile ${extra}" style="--tc:${color}"><span class="st-ic">${icon}</span><b>${val}</b><small>${label}${sub ? ` · ${sub}` : ""}</small></div>`;
   const theft = b.cls === "alert";
   if (theft) guard.splice(0, 2, "THEFT?", "var(--signal)");
   box.classList.toggle("theft", theft);
-  box.innerHTML = (theft ? `<div class="theftbar">${ui("warn")}<div><b>Possible theft</b><span>${b.key === "away" ? "The bike is riding but your phone is somewhere else." : "The bike moved while it was guarded."} Check it now.</span></div>
+  box.innerHTML = (theft ? `<div class="theftbar">${ui("warn")}<div><b>Possible theft</b><span>${b.key === "away" ? "The bike is riding but your phone is somewhere else." : "The bike moved while it was parked."} Check it now.</span></div>
       <button id="tb-locate">Locate</button><button id="tb-panic">Panic</button></div>` : "") +
-    T(ui("speed"), "Speed", `${v}<i>km/h</i>`, v > lim ? "over limit" : fresh ? "now" : "parked", v > lim ? "var(--signal)" : v > 2 ? "var(--ok)" : "var(--ink-2)") +
-    T(ui("ring"), "Engine", acc === true ? "ON" : acc === false ? "OFF" : "-", "ACC", acc === true ? "var(--ok)" : "var(--ink-2)") +
-    T(ui("watch"), "Guard", guard[0], "", guard[1]) +
+    T(ui("speed"), "Speed", v == null ? "-" : `${v}<i>km/h</i>`, v == null ? "" : v > lim ? "over limit" : b.key === "parked" ? "parked" : "now", v > lim ? "var(--signal)" : v > 2 ? "var(--ok)" : "var(--ink-2)") +
+    T(ui("ring"), "Engine", eng === true ? "ON" : eng === false ? "OFF" : "?", eng != null ? "" : b.mute ? was : "asking", eng === true ? "var(--ok)" : "var(--ink-2)") +
+    T(ui("watch"), "Guard", guard[0], guard[0] !== "Paused" ? "" : b.key === "idle" ? "engine on" : b.key === "riding" ? "riding" : "", guard[1]) +
     T(ui("sat"), "GPS", sats != null ? `${sats}<i>sats</i>` : gl, sats != null ? gl : "", gl === "Locked" ? "var(--ok)" : gl === "Searching" ? "var(--amber)" : "var(--off)") +
     T(BARS(bars), "GSM signal", bars == null ? "-" : ["None", "Weak", "Fair", "Good", "Strong"][bars], "", bars == null ? "var(--off)" : bars >= 3 ? "var(--ok)" : bars >= 2 ? "var(--amber)" : "var(--signal)", "gsm") +
-    T(ui("batt"), "Battery", volts != null ? `${Number(volts).toFixed(1)}<i>V</i>` : "-", x.battery != null ? `${Math.round(x.battery)}%` : "", vc);
+    (volt == null && cell != null ? T(ui("batt"), "Tracker battery", `${cell}<i>%</i>`, "", then(cell < 20 ? "var(--signal)" : cell < 45 ? "var(--amber)" : "var(--ok)"))
+      : T(ui("batt"), x.battery != null ? "Battery" : "Bike battery", volt != null ? `${volt.toFixed(1)}<i>V</i>` : "-", x.battery != null ? `${Math.round(x.battery)}%` : "", volt == null ? "var(--off)" : then(volt < 11.8 ? "var(--signal)" : volt < 12.2 ? "var(--amber)" : "var(--ok)")));
   if (theft) { $("#tb-locate").onclick = () => locateNow(d); $("#tb-panic").onclick = () => panic(d); }
 }
 /* the street address under the name, for every device */
@@ -3273,78 +3276,63 @@ function renderFacts(){
   box.innerHTML = cells.map(([v, k]) => `<div title="${esc(k)}"><b>${v}</b>${k}</div>`).join("")
 ;
 }
-/* ---------- what the bike is doing right now ----------
-   One clear state for the top of the card and the device chip:
-     Running          engine on and moving
-     Engine on        engine on, standing still
-     Moving - parked! engine off but it just moved (a knock, or the position shifted)
-     Guarding         engine off, the parked guard is watching
-     Parked           engine off, guard off
-   "since" is the last engine on/off time (from the day summary when it is loaded). */
-function bikeState(d){
-  const st = d.state || {}, last = d.last || {}, x = last.extra || {};
-  const day = (S.dayCache?.[d.id]?.data?.now) || {};
-  const acc = (st.ts || 0) >= (last.ts || 0) ? st.acc ?? x.ignition ?? day.ignition : x.ignition ?? st.acc ?? day.ignition;   // the newer word
-  const speed = last.speed;
-  const fixAge = last.ts ? Date.now() / 1000 - last.ts : Infinity;
-  // moving while parked: a fresh fix with speed, or a moved-while-parked alert in the last 3 min
-  const recentMove = (S.alerts || []).some(a => a.device_id === d.id && /^(parkmove|parkmovelow)$/.test(a.event) && Date.now() / 1000 - a.ts < 180);
-  const away = (S.alerts || []).find(a => a.device_id === d.id && a.event === "away" && Date.now() / 1000 - a.ts < 600);
-  if (away && speed > 2 && fixAge < 600) return { key: "away", label: "Riding without you!", cls: "alert", since: away.ts };
-  // the engine on/off time: from today's summary, or the STATUS# ACC-change time the
-  // tracker's own reply gives (this device sends ignition only in STATUS#, not with a fix)
-  const since = acc === true ? (day.last_on || st.acc_since) : (day.last_off || st.acc_since);
-  if (acc === true) {
-    return speed > 2
-      ? { key: "running", label: "Running", cls: "run", since }
-      : { key: "idle", label: "Engine on", cls: "run", since };
-  }
-  if (acc === false) {
-    if (recentMove || (fixAge < 180 && speed >= 6 && last.ts > (st.acc_since || 0)))      // under 6 km/h is GPS jitter, before the key went off it is the ride
-      return { key: "move", label: "Moving while parked!", cls: "alert", since: null };
-    if (S.settings.guard_enabled !== "0")
-      return { key: "guard", label: "Guarding", cls: "guard", since };
-    return { key: "parked", label: "Parked", cls: "park", since };
-  }
-  return { key: "unknown", label: "No report yet", cls: "park", since: null };
+/* ---------- what a device is doing right now ----------
+   Decided on the board, once, for every label on every page and for the widget (livestate.py has the rules): the
+   newest word of the tracker counts, and only for as long as it can still be true. These functions only find the
+   words. A page that could not ask the board for three minutes does not know either, and says so. */
+function nowOf(d){
+  const n = d.now || {key: "none"};
+  if (n.key === "none" || !isGps(d.id) || Date.now() / 1000 - n.at < 180) return n;
+  return {...n, key: "lost", was: n.was || (n.engine === false ? "parked" : n.moving ? "riding" : n.engine ? "on" : "parked"), stale: true,
+    speed: null, live: false, moving: false, guard: false, net: {...n.net, key: "unknown"}, gps: {key: "unknown"}};
 }
-/* Is the tracker itself on? What is known: Traccar's own word, checked every
-   round, and when anything last came from it. Not known: why it is silent (switched off, flat battery or
-   no network), so it never says just "off". Parked on its own battery the tracker drops the link between two
-   timed reports; that is normal and not shown as a fault (same limits as _watch_connection in gps.py). */
+/* the bike: {key, label (short), say and sub (the two lines under its name), cls, and the facts of nowOf}
+   mute: nothing is known about now, only what was last; asking: the tracker is being asked about its engine */
+function bikeState(d){
+  const n = nowOf(d), now = Date.now() / 1000, p = d.last, place = p ? p.semantic || placeAt(p) : null, at = place ? ` at <b>${esc(place)}</b>` : "";
+  const on = n.since ? `engine on since ${hmOr(n.since)}` : "", v = n.speed != null ? `, <b>${Math.round(n.speed)} km/h</b>` : "";
+  const dark = n.net?.key === "unknown" ? "TagTrail can't check right now" : `Nothing heard since ${hmOr(n.heard)}`;
+  const fresh = n.moving || now - (n.moved_at || 0) < 180;
+  const X = {
+    riding:   ["Riding", "run", `Riding${v}`, on],
+    idle:     ["Engine on", "run", n.live ? "Engine is on, standing still" : "Engine is on", on],
+    checking: ["Moving", "warn", "Moving, checking the engine", "Asking the tracker if the engine is on"],
+    stopped:  [n.net?.key === "online" ? "Stopped" : "No signal", "warn", n.was === "riding" ? `Last seen riding, ${ago(n.seen)}` : `Stopped${at}, ${ago(n.seen)}`,
+               n.net?.key === "online" ? "Asking the tracker if the engine is off" : "No signal from the tracker right now"],
+    parked:   ["Parked", n.guard ? "guard" : "park", `Parked${at}`,
+               [n.engine === false ? `Engine off${n.since ? ` since ${hmOr(n.since)}` : ""}` : "", n.guard ? "guarded" : "", n.moved_at ? `moved at ${hmOr(n.moved_at)}` : ""].filter(Boolean).join(" · ")],
+    moved:    [fresh ? "Moving while parked!" : "Moved while parked!", "alert", "", n.moved_at ? `at ${hmOr(n.moved_at)}, engine ${n.engine === false ? "off" : "not known"}` : ""],
+    away:     ["Riding without you!", "alert", `Riding without you${v}!`, on],
+    lost:     [n.net?.key === "unknown" ? "Can't check now" : "No signal", "lost",
+               n.was === "riding" ? "Last seen riding" : n.was === "on" ? "Last seen with the engine on" : `Last seen parked${at}`, dark],
+    none:     ["No report yet", "park", "", ""],
+  }[n.key] || ["No report yet", "park", "", ""];
+  const mute = n.key === "lost" || n.key === "none" || n.key === "stopped" && n.net?.key !== "online";
+  return {...n, label: X[0], cls: X[1], say: X[2] || X[0], sub: X[3], mute, asking: !mute && (n.key === "stopped" || n.key === "checking")};
+}
+/* Is the tracker itself on? Why it is silent (switched off, flat battery or no network) nobody can tell, so it never
+   says just "off". Parked on its own battery it drops the link between two timed reports; that is normal. */
 const gpsHeard = d => Math.max(d.last_ts || 0, d.state?.ts || 0, d.security?.last_reply || 0, d.gps_heard || 0);
 function netState(d){
-  const now = Date.now() / 1000, heard = gpsHeard(d), t2 = +(d.config || {}).t2 || 0, was = heard ? `heard ${ago(heard)}` : "never heard";
-  if (now - (d.net_checked || 0) > 300) return {key: "unknown", label: "Can't check the tracker", sub: was,
-    why: "TagTrail's board is not getting an answer from the tracking server, so it can't tell if the tracker is connected."};
-  if (d.gps_status === "online") return {key: "online", label: "Tracker on", sub: was,
-    why: "The tracker is on and connected to the internet. The GPS can be asleep at the same time: that only saves battery while parked."};
-  if (heard && now - heard < (d.state?.source === "battery" ? 2 * t2 + 300 : t2 + 900)) return {key: "quiet", label: "Tracker resting", sub: was,
-    why: `The tracker last reported ${ago(heard)}. ${t2 ? `Parked, it reports about every ${span(t2)} and may drop the internet in between, so this is normal.` : "A short break is normal."}`};
-  if (heard && d.state?.source === "battery" && d.state.volts < 3.65) return {key: "silent", label: "Tracker probably off", sub: was,      // same limit as gps.py
-    why: `The tracker last reported ${ago(heard)}, when its own battery was nearly empty (${d.state.volts.toFixed(2)} V). It has probably switched itself off. It charges on the next ride.`};
-  return {key: "silent", label: "Tracker off or no signal", sub: was,
-    why: "Nothing has come from the tracker for longer than normal. It may be switched off, out of battery, or have no network. TagTrail can't tell which."};
+  const n = nowOf(d), heard = gpsHeard(d), sub = heard ? `heard ${ago(heard)}` : "never heard", t2 = n.net?.t2;
+  const [label, why] = {
+    online: ["Tracker on", "The tracker is on and connected to the internet. The GPS can be asleep at the same time: that only saves battery while parked."],
+    quiet:  ["Tracker resting", `The tracker last reported ${ago(heard)}. ${t2 ? `Parked, it reports about every ${span(t2)} and may drop the internet in between, so this is normal.` : "A short break is normal."}`],
+    gap:    ["No signal now", `The tracker last reported ${ago(heard)}, on the way. It has probably no network where it is now. It keeps its positions and sends them later.`],
+    flat:   ["Tracker probably off", `The tracker last reported ${ago(heard)}, when its own battery was nearly empty (${(d.state?.volts || 0).toFixed(2)} V). It has probably switched itself off. It charges on the next ride.`],
+    silent: ["Tracker off or no signal", "Nothing has come from the tracker for longer than normal. It may be switched off, out of battery, or have no network. TagTrail can't tell which."],
+  }[n.net?.key] || ["Can't check the tracker", n.stale ? "This page can't reach your board, so it only shows what was known last." : "TagTrail's board is not getting an answer from the tracking server, so it can't tell if the tracker is connected."];
+  return {key: n.net?.key || "unknown", label, sub, why};
 }
-/* Is the tracker's GPS on right now? The newest word counts: its STATUS# reply (GPS on, fixed or off) or a real
-   fix after that. Asleep, some trackers repeat their last spot as if it were new, so after "off" only a moving
-   one counts. "On" is believed for a while only; "off" until something newer comes or the tracker goes silent. */
+/* Is the tracker's GPS on right now? */
 function gpsState(d){
-  const now = Date.now() / 1000, p = d.last || {}, x = p.extra || {}, st = d.state || {}, net = netState(d).key;
-  const poll = (+S.settings.status_poll_minutes || 10) * 60;
-  const fix = p.lat != null && x.valid !== false && x.src !== "where" && p.ts > (st.gps ? st.ts || 0 : 0)
-    && now - p.ts < Math.max(300, 3 * onSec()) && (st.gps !== "off" || p.speed > 2);
-  const told = now - (st.ts || 0) < 2 * Math.max(poll, st.source === "battery" ? 1800 : 0) + 300;
-  const sats = fix ? x.sat : st.sats, was = ago(fix ? p.ts : st.ts || p.ts || now);
-  if (net !== "silent" && net !== "unknown") {
-    if (fix || st.gps === "fixed" && told) return {key: "on", label: "GPS on", sub: sats != null ? `${sats} satellites` : "", sats,
-      why: `The tracker's GPS is on and knows where it is (${was}).`};
-    if (st.gps === "on" && told) return {key: "searching", label: "GPS on", sub: "searching",
-      why: `The tracker's GPS is on but has not found its satellites yet (${was}). Under a roof this can take long.`};
-    if (st.gps === "off") return {key: "off", label: "GPS off", sub: "asleep",
-      why: `The tracker said its GPS is off (${was}). It sleeps while the engine is off to save battery, and wakes when the bike moves.`};
-  }
-  return {key: "unknown", label: "GPS not known", sub: "", why: "The tracker has not said lately if its GPS is on or off."};
+  const g = nowOf(d).gps || {key: "unknown"}, was = g.ts ? ` (${ago(g.ts)})` : "";
+  const [label, sub, why] = {
+    on:        ["GPS on", g.sats != null ? `${g.sats} satellites` : "", `The tracker's GPS is on and knows where it is${was}.`],
+    searching: ["GPS on", "searching", `The tracker's GPS is on but has not found its satellites yet${was}. Under a roof this can take long.`],
+    off:       ["GPS off", "asleep", `The tracker said its GPS is off${was}. It sleeps while the engine is off to save battery, and wakes when the bike moves.`],
+  }[g.key] || ["GPS not known", "", "The tracker has not said lately if its GPS is on or off."];
+  return {...g, label, sub, why};
 }
 function gpsChip(d){
   const g = gpsState(d);
@@ -3352,7 +3340,7 @@ function gpsChip(d){
 }
 function netChip(d){
   const n = netState(d);
-  return `<button type="button" class="netchip ${n.key}" data-net="${esc(d.id)}"><b>${n.label}${n.key !== "online" && gpsHeard(d) ? ` · ${ago(gpsHeard(d))}` : ""}</b></button>`;
+  return `<button type="button" class="netchip ${n.key}" data-net="${esc(d.id)}"><b>${n.label}${n.key !== "online" && n.key !== "unknown" && gpsHeard(d) ? ` · ${ago(gpsHeard(d))}` : ""}</b></button>`;
 }
 document.addEventListener("click", e => {
   const b = e.target.closest?.("[data-net]"), d = b && S.devices.find(x => x.id === b.dataset.net);
@@ -3360,10 +3348,10 @@ document.addEventListener("click", e => {
   const g = e.target.closest?.("[data-gpsst]"), k = g && S.devices.find(x => x.id === g.dataset.gpsst);
   if (k) toast(gpsState(k).why, 9000);
 });
-setInterval(() => document.querySelectorAll("[data-gpsst]").forEach(b => {
-  const d = S.devices.find(x => x.id === b.dataset.gpsst); if (d) b.outerHTML = gpsChip(d); }), 15000);
-setInterval(() => document.querySelectorAll("[data-net]").forEach(b => {        // "heard 5 min ago" keeps counting
-  const d = S.devices.find(x => x.id === b.dataset.net); if (d) b.outerHTML = netChip(d); }), 15000);
+setInterval(() => {                                    // "2 min ago" keeps counting, and what is too old to be true goes
+  const d = S.devices.find(x => x.id === S.selected), box = $("#bikestate"); if (!d || !isGps(d.id) || !box) return;
+  box.innerHTML = bikeStateBadge(d); renderStatusStrip();
+}, 15000);
 /* Watch: what it saw, and when. It keeps the first move until it is set again, so a ride of the owner's own would
    look like an alarm for good. Red while the thing is away from the watched spot and nothing says it is all right;
    calm when it is back there, stands at a saved place, or is right where this phone is. */
@@ -3375,7 +3363,7 @@ function watchState(d){
   const p = bestPoint(d), m = p && d.watch_lat != null ? hav(p, {lat: d.watch_lat, lon: d.watch_lon}) : null;
   const b = isGps(d.id) ? bikeState(d) : {}, me = distFromMe(d), place = placeAt(p);
   const back = m != null && m <= (d.watch_radius || 150), near = me?.near && me.src === "gps";
-  const alarm = !!theftState() || b.cls === "alert" || !(back || near || place && b.key !== "running");
+  const alarm = !!theftState() || b.cls === "alert" || !(back || near || place && b.key !== "riding");
   const now = back ? "back there now" : place ? `now at ${place}` : near ? "now with you" : m != null ? `now ${km(m)} away` : "";
   return {alarm, moved: true, at, now, text: `Watch: left its spot${at ? ` at ${hmOr(at)}` : ""}${now ? `, ${now}` : ""}`};
 }
@@ -3394,11 +3382,8 @@ document.addEventListener("click", e => {
 });
 function bikeStateBadge(d){
   const s = bikeState(d);
-  const place = d.last ? (d.last.semantic || placeAt(d.last)) : null, off = s.key === "guard" || s.key === "parked";
-  const say = off ? (place ? `Parked at <b>${esc(place)}</b>` : "Parked") : s.key === "running" ? `Riding, <b>${Math.round(d.last?.speed || 0)} km/h</b>`
-    : s.key === "idle" ? "Engine is on, standing still" : s.label;
-  return `<span class="glsay ${s.cls}"><i></i><span>${say}</span></span>
-    <span class="glsub">${off ? `Engine off${s.since ? ` since ${hm(s.since)}` : ""}${s.key === "guard" ? " · guarded" : ""}` : s.since ? `since ${hm(s.since)}` : ""}</span>
+  return `<span class="glsay ${s.cls}"><i></i><span>${s.say}</span></span>
+    <span class="glsub">${s.sub}</span>
     <span class="stchips">${gpsChip(d)}${netChip(d)}</span>`;
 }
 
@@ -3444,7 +3429,11 @@ async function loadToday(d){
   const box = $("#today");
   if (!box || S.selected !== d.id) return;
   const bs = $("#bikestate"); if (bs) bs.innerHTML = bikeStateBadge(d);   // now that "since" times are loaded
-  const t = S.dayCache[d.id].data, n = t.now || {};
+  const L = isGps(d.id) ? bikeState(d) : {}, t = {...S.dayCache[d.id].data}, n = {...t.now};     // the numbers of the day are up to a minute old, the state is not
+  if (t.gps) {
+    t.state = d.state || t.state;
+    Object.assign(n, {speed: L.speed ?? (L.key === "parked" || L.key === "idle" ? 0 : null), ts: d.last?.ts || n.ts, lat: d.last?.lat ?? n.lat, lon: d.last?.lon ?? n.lon});
+  }
   const cells = t.gps ? dashKeys().map(k => DASH[k] && DASH[k][1](t, n, d)).filter(Boolean) : [
     [`${(t.km || 0).toFixed(1)} km`, "Today"],
     [String(t.stops || 0), "Stops"],
@@ -3452,33 +3441,27 @@ async function loadToday(d){
     [t.last ? hm(t.last) : "-", "Last seen"],
   ];
   const b = t.backup;
-  /* Two plain questions first: is the bike on, and is the device on - and since when.
-     "Device on" means it is still reporting; a tracker that lost power or signal goes quiet,
-     so "off since" is its last report. */
+  /* Plain questions first: is the bike on, where does the tracker get its power, and is the tracker on */
   let rows = "";
   if (t.gps) {
-    const bikeOn = n.ignition === true;
-    const stt0 = t.state || d.state || {};
-    let bikeSince = bikeOn ? n.last_on : n.last_off;
-    // the engine change was seen in a STATUS# reply, after the last position that said otherwise
-    if (stt0.acc != null && !!stt0.acc === bikeOn && (!bikeSince || (bikeOn ? n.last_off : n.last_on) > bikeSince)) bikeSince = stt0.ts;
-    const age = d.last_ts ? Date.now()/1000 - d.last_ts : Infinity;
-    const net = netState(d);
-    const stt = t.state || d.state || {};
+    const stt = t.state || {}, net = netState(d);
+    const on = L.mute || L.asking ? null : L.engine;
+    const word = L.asking ? "asking the tracker now" : L.mute ? (L.engine == null ? "not known" : `was ${L.engine ? "on" : "off"} when last heard`)
+      : on == null ? "this tracker does not say" : L.since ? `${on ? "since" : "off since"} ${hmOr(L.since)} (${ago(L.since)})` : "";
     rows = `<div class="onoff">
-      <div><span class="lamp ${bikeOn ? "on" : ""}"></span><b>Bike ${bikeOn ? "ON" : n.ignition === false ? "OFF" : "?"}</b>
-        <span>${bikeSince ? `${bikeOn ? "since" : "off since"} ${hmOr(bikeSince)} (${ago(bikeSince)})` : "no change recorded yet"}</span></div>
+      <div><span class="lamp ${on ? "on" : ""}"></span><b>Bike ${on ? "ON" : on === false ? "OFF" : "?"}</b>
+        <span>${word}</span></div>
       ${(() => {
-        const keyWired = S.settings.red_on_ignition === "1";
+        const keyOff = L.key_wired && L.engine === false;
         if (!stt.source) return `<div><span class="lamp"></span><b>Power ?</b><span>not reported yet <button class="btn small" id="today-status" style="margin-left:6px">Check</button></span></div>`;
         const own = stt.source === "battery";
-        const pctCell = own && stt.volts != null ? Math.max(0, Math.min(100, Math.round((stt.volts - 3.5) / 0.7 * 100))) : null;
-        return `<div><span class="lamp ${own ? (keyWired && stt.acc === false ? "" : "bad") : "on"}"></span><b>${own ? "Own battery" : "Bike power"}</b>
-          <span>${own ? `${pctCell != null ? pctCell + "% (" + stt.volts.toFixed(2) + " V)" : ""}${keyWired && stt.acc === false ? " - normal with the key off" : ""}`
+        const pctCell = own ? cellPct(d) : null;
+        return `<div><span class="lamp ${own ? (keyOff ? "" : "bad") : "on"}"></span><b>${own ? "Own battery" : "Bike power"}</b>
+          <span>${own ? `${pctCell != null && stt.volts != null ? pctCell + "% (" + stt.volts.toFixed(2) + " V)" : ""}${keyOff ? " - normal with the key off" : ""}`
                       : `${stt.volts != null ? stt.volts.toFixed(1) + " V" : ""}`} &middot; checked ${hm(stt.ts)}
             <button class="btn small" id="today-status" style="margin-left:4px">Check</button></span></div>`;
       })()}
-      <div><span class="lamp ${{online: "on", silent: "bad"}[net.key] || ""}"></span><b>${net.label}</b><span>${net.sub}</span></div>
+      <div><span class="lamp ${{online: "on", silent: "bad", flat: "bad"}[net.key] || ""}"></span><b>${net.label}</b><span>${net.sub}</span></div>
     </div>`;
   }
   box.hidden = false;
@@ -3516,7 +3499,7 @@ const DASH = {
   avg_speed:   ["Average speed",    t => [t.avg_speed != null ? `${Math.round(t.avg_speed)} km/h` : "-", "Avg moving"]],
   rides:       ["Rides today",      t => [String((t.rides || []).length), (t.rides || []).length === 1 ? "Ride" : "Rides"]],
   speed:       ["Speed now",        (t, n) => [n.speed != null ? `${Math.round(n.speed)} km/h` : "-", "Speed now"]],
-  bike_volts:  ["Bike battery (V)", (t, n) => { if (t.state?.source === "battery") return ["-", "Bike battery (key off)"]; const v = t.state?.volts ?? n.power; return [v != null ? `${Number(v).toFixed(1)} V` : "-", "Bike battery", v == null ? "" : v < 11.8 ? "bad" : v < 12.2 ? "warn" : "ok"]; }],
+  bike_volts:  ["Bike battery (V)", (t, n) => { if (t.state?.source === "battery") return ["-", "Bike battery (no power)"]; const v = t.state?.volts ?? n.power; return [v != null ? `${Number(v).toFixed(1)} V` : "-", "Bike battery", v == null ? "" : v < 11.8 ? "bad" : v < 12.2 ? "warn" : "ok"]; }],
   device_batt: ["Tracker's own battery", (t, n) => {
     // positions from this tracker carry no battery level; the STATUS# own-cell voltage does
     let b = n.battery;
@@ -3527,7 +3510,7 @@ const DASH = {
   signal:      ["Mobile signal",    (t, n) => { const w = t.state?.signal;
     if (n.rssi == null && w) return [w[0].toUpperCase() + w.slice(1), "Signal", w === "strong" ? "ok" : w === "weak" ? "bad" : "warn"];
     return [n.rssi != null ? `${n.rssi}/5` : "-", "Signal", n.rssi == null ? "" : n.rssi <= 1 ? "bad" : n.rssi <= 2 ? "warn" : "ok"]; }],
-  power_mode:  ["GPS state", t => { const g = t.state?.gps; return [g == null ? "-" : g === "fixed" ? "Fixed" : g === "on" ? "Searching" : "Asleep", "GPS", g === "fixed" ? "ok" : g == null ? "" : "warn"]; }],
+  power_mode:  ["GPS state", (t, n, d) => { const g = gpsState(d).key; return [{on: "Fixed", searching: "Searching", off: "Asleep"}[g] || "-", "GPS", {on: "ok", searching: "warn"}[g] || ""]; }],
   sats:        ["GPS satellites",   (t, n) => [n.sat != null ? String(n.sat) : "-", "Satellites", n.sat == null ? "" : n.sat < 4 ? "bad" : n.sat < 7 ? "warn" : "ok"]],
   odometer:    ["Odometer",         (t, n) => [n.odometer != null ? `${Math.round(n.odometer)} km` : "-", "Odometer"]],
   volts_range: ["Battery low / high today", t => [t.volts_min != null ? `${t.volts_min.toFixed(1)}-${t.volts_max.toFixed(1)}` : "-", "Volts today"]],
@@ -3576,7 +3559,7 @@ async function trackForDays(id, days){
     const last = out.clean.at(-1), first = (p.clean || [])[0];
     if (last && first && hav(last, first) > 60) first.gap_before = true;       // days in between that were not picked
     out.points.push(...(p.points || [])); out.clean.push(...(p.clean || [])); out.stops.push(...(p.stops || []));
-    for (const k of ["distance_m", "filled_m", "stops", "geo_points"]) out.summary[k] = (out.summary[k] || 0) + (p.summary?.[k] || 0);
+    for (const k of ["distance_m", "filled_m", "with_m", "stops", "geo_points"]) out.summary[k] = (out.summary[k] || 0) + (p.summary?.[k] || 0);
   }
   out.from = Math.min(...parts.map(p => p.from || Infinity)); out.to = Math.max(...parts.map(p => p.to || 0));
   return out;
@@ -3741,8 +3724,10 @@ async function openDay(d, date, back){          // back: where the phone's Back 
         ${t.gps_km != null ? `<p class="note" style="margin:0 0 8px">You set the km of this day. The GPS measured ${t.gps_km} km, and the rides below are what it saw.</p>` : ""}
         ${t.gps ? filledNote((t.filled_km || 0) * 1000) : ""}
         ${t.gps ? `<h3>Now</h3>
-          <div class="ev"><span class="dot" style="background:${n.ignition ? "#2f9e44" : "var(--line)"}"></span><span>Engine <b>${n.ignition === true ? "on" : n.ignition === false ? "off" : "unknown"}</b> &middot; last on ${hmOr(n.last_on)}, last off ${hmOr(n.last_off)}</span></div>
-          ${t.state ? `<div class="ev"><span class="dot" style="background:${t.state.source === "battery" ? "var(--signal)" : "#2f9e44"}"></span><span>Power <b>${t.state.source === "battery" ? "from its own battery" : "from the bike"}</b>${t.state.volts != null ? ` &middot; ${t.state.volts.toFixed(1)} V` : ""} &middot; GPS <b>${t.state.gps === "fixed" ? "fixed" : t.state.gps === "on" ? "searching" : "asleep"}</b> &middot; checked ${hm(t.state.ts)}</span></div>` : ""}` : ""}
+          ${(() => { const b = bikeState(S.devices.find(x => x.id === d.id) || d), g = gpsState(d), st = d.state || t.state;
+            return `<div class="ev"><span class="dot" style="background:${b.cls === "alert" ? "var(--signal)" : b.cls === "run" ? "#2f9e44" : "var(--line)"}"></span><span><b>${b.say}</b>${b.sub ? ` &middot; ${b.sub}` : ""}</span></div>
+          <div class="ev"><span class="dot" style="background:var(--line)"></span><span>Engine last on ${hmOr(n.last_on)}, last off ${hmOr(n.last_off)}</span></div>
+          ${st?.source ? `<div class="ev"><span class="dot" style="background:${st.source === "battery" ? (b.key_wired && b.engine === false ? "var(--line)" : "var(--signal)") : "#2f9e44"}"></span><span>${b.mute ? "When last heard: p" : "P"}ower <b>${st.source === "battery" ? "from its own battery" : "from the bike"}</b>${st.volts != null ? ` &middot; ${st.volts.toFixed(1)} V` : ""} &middot; <b>${g.label}${g.key === "off" || g.key === "searching" ? `, ${g.sub}` : ""}</b> &middot; checked ${hmOr(st.ts)}</span></div>` : ""}`; })()}` : ""}
 
         ${t.gps && (t.rides || []).length ? `<h3>Rides</h3>${t.rides.map((r, i) => `<div class="ev ride">
             <div style="flex:1;min-width:0"><b>${hm(r.on)} &rarr; ${r.off ? hm(r.off) : "now"}</b> &middot; ${durMin(r.minutes)} &middot; <b>${(r.km || 0).toFixed(1)} km</b>
@@ -3757,7 +3742,7 @@ async function openDay(d, date, back){          // back: where the phone's Back 
             <span style="width:34%;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(x.name)}${x.id === S.settings.backup_tag ? " <small>(backup)</small>" : ""}</span>
             <span style="flex:1"><div class="bar" style="width:${(x.km / max * 100).toFixed(1)}%"></div></span>
             <b style="width:62px;text-align:right">${x.km.toFixed(1)} km</b></div>`).join("")}
-        <p class="note" style="margin:10px 0 0">The GPS tracker measures every turn. A tag is only seen when a phone passes it, so its distance is straight lines between sightings: lower when it misses parts of the trip, higher when a finder phone's position is off. Trust the GPS figure.</p>
+        <p class="note" style="margin:10px 0 0">The GPS tracker measures every turn. A tag that rides with it gets the same km. Away from it, the road between the places where a phone saw the tag counts: a detour that nobody saw is missing.</p>
       </div>`;
     dlg.querySelector("[data-x]").onclick = () => dlg.close();
     dlg.querySelectorAll("[data-day]").forEach(btn => btn.onclick = () => draw(btn.dataset.day));
@@ -3792,11 +3777,13 @@ async function editKm(d, iso){
   try { x = await api(`/api/day/km?device=${encodeURIComponent(d.id)}&date=${iso}`); } catch(e) { toast(e.message, 5000); return false; }
   const today = iso === isoDay(Date.now() / 1000), day = new Date(iso + "T12:00").toLocaleDateString("en-GB", {weekday: "long", day: "numeric", month: "long"});
   const read = r => `${Math.round(r.odo).toLocaleString("en-IN")} at ${isoDay(r.at) === iso ? "" : weekDate(r.at) + ", "}${hm(r.at)}`;
+  const gpsNote = [x.pct && x.road_km ? `${x.road_km} km of road, and ${Math.abs(x.pct)}% ${x.pct < 0 ? "less" : "more"} on your bike's meter` : "",
+    x.filled_km >= .1 ? `${x.filled_km} km of it has no positions and is filled in along the road` : ""].filter(Boolean).join(". ");
   const from = (who, km, by, note, use) => `<div class="frow"><span><b>${km} km ${by}</b>${note ? `<small>${note}</small>` : ""}</span>${use ? `<button type="button" class="btn small" data-use="${km}" aria-label="Use the km of the ${who}">Use</button>` : ""}</div>`;
   const v = await new Promise(resolve => {
     const box = $("#ask");
     box.innerHTML = `<form class="dlg-b" style="padding-top:18px"><h2 style="font-family:var(--display);font-size:calc(20px*var(--ts,1));margin:0 0 8px">Km of ${today ? "today" : day}</h2>
-      <div class="kmsrc">${from("GPS", x.gps_km, "by the GPS", x.filled_km >= .1 ? `${x.filled_km} km of it has no positions and is filled in along the road` : "", x.typed || x.meter)}
+      <div class="kmsrc">${from("GPS", x.gps_km, "by the GPS", gpsNote, x.typed || x.meter)}
         ${x.meter ? from("meter", x.meter.km, "by your bike's meter", `${read(x.meter.from)}, ${read(x.meter.to)}`, true) : ""}</div>
       <label style="display:block;font-weight:600">Km ridden<input data-in type="number" inputmode="decimal" step="any" min="0" max="2000" required value="${x.km}" style="width:100%;height:44px;margin-top:4px;border:1px solid var(--line);border-radius:var(--r-sm);padding:0 12px;background:var(--surface);color:var(--ink);font:inherit"></label>
       <p class="note" style="margin:8px 0 0">Every page and the odometer use the number you save.${today ? " What the bike rides after that is added to it." : ""}</p>
@@ -3823,63 +3810,53 @@ async function editKm(d, iso){
    Connected?  Engine?  Bike battery?  Power to the tracker?  Plus the power-saving switch,
    because whether the GPS sleeps when parked decides what you will see after a theft. */
 function gpsStatus(d){
-  const p = d.last || {}, x = p.extra || {}, st = d.state || null, net = netState(d);
-  // Voltage and power source come from the tracker's STATUS# reply (it does not send them with
-  // positions). A position-packet voltage is used only when a tracker happens to send one.
-  const v = st?.volts ?? (typeof x.power === "number" ? x.power : null);
-  const vCls = v == null ? "off" : v < 11.8 ? "bad" : v < 12.2 ? "warn" : "ok";
-  const src = st?.source || (typeof x.power === "number" ? (x.power > 9 ? "bike" : "battery") : null);
-  const ign = x.ignition ?? (S.dayCache?.[d.id]?.data?.now?.ignition) ?? st?.acc;
+  const x = d.last?.extra || {}, st = d.state || null, net = netState(d), b = bikeState(d);
+  const v = bikeVolts(d), vCls = v == null ? "off" : v < 11.8 ? "bad" : v < 12.2 ? "warn" : "ok";
+  const src = st?.source || (typeof x.power === "number" ? (x.power > 9 ? "bike" : "battery") : null), cell = src === "battery" && st?.volts != null ? ` ${cellPct(d)}% (${st.volts.toFixed(2)} V)` : "";
   const chips = [
-    `<span class="${{online: "ok", silent: "bad"}[net.key] || "off"}">${net.label}</span>`,
-    ign === true ? `<span class="ok">Engine on</span>` : ign === false ? `<span class="off">Engine off</span>` : "",
-    v != null && st?.source !== "battery" ? `<span class="${vCls}" title="Bike battery${st?.ts ? ", measured " + hm(st.ts) : ""}">${Number(v).toFixed(1)} V</span>` : "",
-    src ? (() => {
-      const keyOff = S.settings.red_on_ignition === "1" && ign === false;
-      const cell = src === "battery" && st?.volts != null ? ` ${Math.max(0, Math.min(100, Math.round((st.volts - 3.5) / 0.7 * 100)))}% (${st.volts.toFixed(2)} V)` : "";
-      return `<span class="${src === "bike" ? "ok" : keyOff ? "warn" : "bad"}" title="Where the tracker gets its power">${src === "bike" ? "Powered by bike battery" : `On its own battery${cell}`}</span>`;
-    })() : "",
-    p.speed > 2 ? `<span class="warn">${Math.round(p.speed)} km/h</span>` : "",
+    `<span class="${{online: "ok", silent: "bad", flat: "bad", gap: "warn"}[net.key] || "off"}">${net.label}</span>`,
+    b.mute ? "" : b.asking ? `<span class="warn">Engine: checking</span>` : b.engine === true ? `<span class="ok">Engine on</span>` : b.engine === false ? `<span class="off">Engine off</span>` : "",
+    v != null ? `<span class="${vCls}" title="Bike battery${st?.ts ? ", measured " + hm(st.ts) : ""}">${v.toFixed(1)} V</span>` : "",
+    src ? `<span class="${src === "bike" ? "ok" : b.key_wired && b.engine === false ? "off" : "bad"}" title="Where the tracker gets its power">${src === "bike" ? "Powered by bike battery" : `On its own battery${cell}`}</span>` : "",
+    b.moving ? `<span class="warn">${Math.round(b.speed)} km/h</span>` : "",
     x.blocked === true ? `<span class="bad">Engine cut</span>` : "",
-    st?.armed === true ? `<span class="ok" title="Shock alarm armed (Defense:ON)">Alarm armed</span>`
-      : st?.armed === false && ign === false ? `<span class="warn" title="Defense:OFF - a knock will not raise an alarm">Alarm not armed</span>` : "",
+    b.mute ? "" : st?.armed === true ? `<span class="ok" title="Shock alarm armed (Defense:ON)">Alarm armed</span>`
+      : st?.armed === false && b.engine === false ? `<span class="warn" title="Defense:OFF - a knock will not raise an alarm">Alarm not armed</span>` : "",
   ].filter(Boolean).join("");
-  /* The GPS as the tracker itself last reported it (STATUS#). On this tracker no command was
-     found that keeps the GPS on with the engine off (PWRMD,0# / PWRMD,1# change nothing; the
-     PWRMD value turned out to follow where the power comes from), so the card shows what the
-     GPS is doing rather than offering a switch that does nothing. */
-  const g = st?.gps;
-  const gpsLine = !st ? "Not reported yet." :
-    g === "fixed" ? `<b style="color:#2f9e44">GPS on, fixed</b>${st.sats ? ` (${st.sats} satellites)` : ""} &middot; checked ${hm(st.ts)}` :
-    g === "on" ? `<b>GPS on, searching</b> &middot; checked ${hm(st.ts)}` :
-    `<b style="color:var(--amber)">GPS asleep</b>${st.acc === false ? " while the engine is off" : ""} &middot; checked ${hm(st.ts)}. A position asked for now is the last fix.`;
+  /* On this tracker no command was found that keeps the GPS on with the engine off (PWRMD,0# / PWRMD,1# change
+     nothing; the PWRMD value turned out to follow where the power comes from), so the card shows what the GPS is
+     doing rather than offering a switch that does nothing. */
+  const g = gpsState(d), when = g.ts ? ` &middot; checked ${hmOr(g.ts)}` : "";
+  const gpsLine = {on: `<b style="color:#2f9e44">GPS on, fixed</b>${g.sats ? ` (${g.sats} satellites)` : ""}${when}`, searching: `<b>GPS on, searching</b>${when}`,
+    off: `<b style="color:var(--amber)">GPS asleep</b>${b.engine === false ? " while the engine is off" : ""}${when}. A position asked for now is the last fix.`}[g.key] || "Not known right now.";
   return `<div class="gstat">${chips}</div>
     <div class="pwrtoggle" style="--c:${d.color}"><div class="t"><b>GPS</b>${gpsLine}</div></div>${securityPanel(d)}`;
 }
 /* ---------- anti-theft at a glance (bike card) ---------- */
 function securityPanel(d){
-  const st = d.state || {}, sec = d.security || {}, s = S.settings || {};
+  const st = d.state || {}, sec = d.security || {}, s = S.settings || {}, b = bikeState(d);
   const now = Date.now() / 1000;
   const dur = sec => sec < 3600 ? `${Math.max(1, Math.round(sec / 60))} min` : sec < 86400 ? `${Math.floor(sec / 3600)} h ${Math.round(sec % 3600 / 60)} min` : `${Math.floor(sec / 86400)} d ${Math.floor(sec % 86400 / 3600)} h`;
-  const parked = st.acc === false;
+  const parked = b.engine === false, last = b.mute ? ' <span class="mut">when last heard</span>' : "";
   const lim = +(s.guard_move_m || 40);
   const rows = [];
   // 1. shock alarm
-  rows.push(["Shock alarm", st.armed === true ? `<b class="ok">Armed</b>` : st.armed === false ? `<b class="${parked ? "bad" : "mut"}">Not armed</b>${parked ? (s.auto_arm !== "0" ? " - TagTrail arms it after 10 min still" : " - send DEFENSE,1#") : " (arms itself after the key is off)"}` : "unknown"]);
-  // 2. parked where, how long, how far now
-  if (parked && st.acc_since) {
+  rows.push(["Shock alarm", st.armed === true ? `<b class="${b.mute ? "mut" : "ok"}">Armed</b>${last}` : st.armed === false ? `<b class="${parked && !b.mute ? "bad" : "mut"}">Not armed</b>${b.mute ? last : parked ? (s.auto_arm !== "0" ? " - TagTrail arms it after 10 min still" : " - send DEFENSE,1#") : " (arms itself after the key is off)"}` : "unknown"]);
+  // 2. parked how long, moved, how far now
+  if (parked && b.since) {
     const away = sec.away_m;
-    rows.push(["Parked", `${dur(now - st.acc_since)}${away != null ? ` &middot; <b class="${away > lim ? "bad" : "ok"}">${away > lim ? `${away} m from the parked spot` : "still at the parked spot"}</b>` : ""}`]);
-  } else if (st.acc === true) rows.push(["Engine", `<b class="ok">On</b>${st.acc_since ? ` for ${dur(now - st.acc_since)}` : ""}`]);
+    rows.push(["Parked", b.mute ? `since ${hmOr(b.since)}${last}` : `${dur(now - b.since)}${b.moved_at ? ` &middot; <b class="bad">moved at ${hmOr(b.moved_at)}</b>`
+      : away != null ? ` &middot; <b class="${away > lim ? "bad" : "ok"}">${away > lim ? `${away} m from the parked spot` : "still at the parked spot"}</b>` : ""}`]);
+  } else if (b.engine === true) rows.push(["Engine", b.mute ? `on${last}` : b.asking ? "asking the tracker" : `<b class="ok">On</b>${b.since ? ` for ${dur(now - b.since)}` : ""}`]);
   // 3. theft signals
   const ls = sec.last_signal;
   rows.push(["Theft signals", `${sec.signals_24h ? `<b class="${sec.signals_24h ? "bad" : ""}">${sec.signals_24h} in 24 h</b>` : "none in 24 h"}${ls ? ` &middot; last: ${esc((AL[ls.event] || ["", "alert"])[1])}, ${ago(ls.ts)}` : ""}`]);
   // 4. guard
   const fast = sec.moved_ts && now - sec.moved_ts < (+(s.guard_move_window_min || 3) * 60);
-  rows.push(["Parked guard", s.guard_enabled === "0" ? "off (alerts still work)" : !parked ? "waiting for the key to go off" :
+  rows.push(["Parked guard", s.guard_enabled === "0" ? "off (alerts still work)" : b.mute ? '<b class="bad">can\'t see the bike now</b>' : !parked ? "waiting for the key to go off" :
     fast ? `<b class="bad">checking every ${s.guard_move_sec || 15} s (movement)</b>` : `checking every ${s.guard_base_min || 60} min${sec.guard_ask_ts ? `, last ${ago(sec.guard_ask_ts)}` : ""}`]);
   // 5. link and power
-  const contact = Math.max(d.last_ts || 0, sec.last_reply || 0, st.ts || 0);
+  const contact = gpsHeard(d);
   rows.push(["Last contact", `${contact ? ago(contact) : "never"}${st.signal ? ` &middot; signal ${esc(st.signal)}` : ""}${st.data ? ` &middot; data ${esc(st.data)}` : ""}`]);
   if (st.source === "battery" && st.volts != null) {
     const pct = Math.max(0, Math.min(100, Math.round((st.volts - 3.5) / 0.7 * 100)));
@@ -3889,7 +3866,7 @@ function securityPanel(d){
       : ` &middot; <b class="${eta.hours < 6 ? "bad" : eta.hours < 24 ? "warnc" : "ok"}">about ${eta.hours < 1 ? "under 1 h" : eta.hours < 48 ? Math.round(eta.hours) + " h" : Math.round(eta.hours / 24) + " days"} left</b> <span class="mut">(rough, -${(eta.rate_v_h * 1000).toFixed(0)} mV/h)</span>`;
     rows.push(["Tracker battery", `<b class="${pct < 20 ? "bad" : pct < 45 ? "warnc" : "ok"}">${pct}%</b> (${st.volts.toFixed(2)} V, own cell)${etaTxt}`]);
   } else if (st.source === "bike" && st.volts != null) rows.push(["Bike battery", `${st.volts.toFixed(1)} V &middot; tracker on bike power`]);
-  if (s.auto_saver !== "0" && st.source === "battery" && parked) {
+  if (s.auto_saver !== "0" && st.source === "battery" && parked && !b.mute) {
     const lv = {full:["report every 15 min, GPS 3 min after a knock","ok"], saving:["report every 30 min, GPS 2 min after a knock","warnc"], low:["report every 30 min, GPS 1 min after a knock","bad"]}[sec.saver];
     rows.push(["Battery saver", lv ? `<b class="${lv[1]}">${sec.saver}</b> &middot; ${lv[0]} <span class="mut">(shock alarm always on)</span>` : `<span class="mut">sets itself at the next status check</span>`]);
   }
@@ -4021,6 +3998,9 @@ $("#capply").onclick = () => {
 
 /* how much of a distance was ridden while the tracker gave no position */
 const filledNote = m => m >= 100 ? `<p class="note" style="margin:0 0 8px">${km(Math.round(m / 10) * 10)} of it has no GPS positions (the GPS was still waking up, or there was no signal). It is filled in ${S.settings.road_measure !== "0" ? "along the road" : "from the distance and the speed"}.</p>` : "";
+/* ... and how the distance of a tag was measured */
+const tagNote = sm => !sm.distance_m ? "" : `<p class="note" style="margin:0 0 8px">${sm.with_m >= sm.distance_m - 100 ? "Measured by the GPS tracker it rode with."
+  : (sm.with_m >= 100 ? `${km(sm.with_m)} of it is measured by the GPS tracker it rode with. The rest` : "It") + " is the road between the places where phones saw it: a detour that nobody saw is missing."}</p>`;
 /* ---------- trail tab ---------- */
 function renderTrail(){
   const pane = $("#tab-trail");
@@ -4043,7 +4023,7 @@ function renderTrail(){
   if ((S.view || "timeline") !== "insights") html += `<div class="stats">
     <div><b>${km(sm.distance_m)}</b>${t("moved")}</div>
     <div><b>${sm.stops}</b>${t("stops")}</div>
-    <div><b>${sm.geo_points}</b>${t("positions")}</div></div>${filledNote(sm.filled_m)}`;
+    <div><b>${sm.geo_points}</b>${t("positions")}</div></div>${isGps(S.selected) ? filledNote(sm.filled_m) : tagNote(sm)}`;
   const canPlay = tr && trackPts(tr).length >= 2;
   if (dev?.n_points) html += canPlay
     ? `<button class="btn primary playrange" id="playrange">${playSvg()} Play back this range on the map</button>`
@@ -4125,7 +4105,7 @@ async function loadInsights(dev, color){
     <div class="stats"><div><b>${st.week_km} km</b>last 7 days</div><div><b>${st.total_km} km</b>30 days</div><div><b>${st.avg_km} km</b>per active day</div></div>
     <h3 class="ih">Distance per day</h3>
     <svg class="chart" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Distance per day, last 30 days">${bars}</svg>
-    <p class="note" style="margin:4px 0 14px">Tap a bar to open that day. ${st.active_days} of 30 days had reports${st.best ? `; longest day ${dayname(st.best.day)} with ${st.best.km.toFixed(1)} km` : ""}. ${isGps(dev.id) ? "Distance is measured along the road, turn by turn." : "Distance is a lower bound: tags report only when a phone passes by."}</p>
+    <p class="note" style="margin:4px 0 14px">Tap a bar to open that day. ${st.active_days} of 30 days had reports${st.best ? `; longest day ${dayname(st.best.day)} with ${st.best.km.toFixed(1)} km` : ""}. ${isGps(dev.id) ? "Distance is measured along the road, turn by turn." : "Where it rode with the GPS tracker its distance is the tracker's, elsewhere the road between the places it was seen at."}</p>
     ${st.places.length ? `<h3 class="ih">Where it spends time</h3><ul class="places-bar">${st.places.map(p => `<li><span>${esc(p.name)}</span><span class="meta">${dur(p.minutes)}</span><i style="width:${(p.minutes / maxMin * 100).toFixed(0)}%;background:${color}"></i></li>`).join("")}</ul>` : ""}`;
   box.querySelectorAll(".bar").forEach(g => {
     const go = () => { S.view = "timeline"; showDay(+g.dataset.day + 43200); };
@@ -4776,10 +4756,11 @@ function renderSettings(){
     ${num("stop_min_minutes", "Minimum stop", "Shorter stays count as passing by.", "min", 'min="1" max="600"')}
     ${num("path_max_speed_kmh", "Max speed", "Faster jumps are treated as wrong reports.", "km/h", 'min="10" max="500"')}
     ${num("path_max_accuracy_m", "Max report error", "Less accurate reports are left out of the path.", "m", 'min="20" max="5000"')}
-    ${num("path_gap_minutes", "Break the line after", "No straight line across a longer gap.", "min", 'min="5" max="1440"')}
+    ${num("path_gap_minutes", "Break the line after", "On the map, no straight line across a longer gap.", "min", 'min="5" max="1440"')}
     <label class="field"><div class="lbl"><b>Trails of the other devices</b><span>Also draw the paths of the devices you are not looking at.</span></div><input type="checkbox" class="tgl" data-s="other_trails" ${s.other_trails === "1" ? "checked" : ""}></label>
-    <label class="field"><div class="lbl"><b>Measure along roads</b><span>GPS trackers: where two positions are far apart or the GPS was silent, count the length of the road between them (from OpenStreetMap).</span></div><input type="checkbox" class="tgl" data-s="road_measure" ${s.road_measure !== "0" ? "checked" : ""}></label>
-    <div class="field"><div class="lbl"><b>Road route for</b><span>Which roads the possible route of a tag may follow.</span></div>
+    <label class="field"><div class="lbl"><b>Km like the bike's meter</b><span>A bike's meter counts a few per cent more (or less) than the road is long. TagTrail learns how much from the readings you type in Garage &gt; Odometer, and every page counts like that meter. Off: the length of the road.</span></div><input type="checkbox" class="tgl" data-s="km_like_meter" ${s.km_like_meter !== "0" ? "checked" : ""}></label>
+    <label class="field"><div class="lbl"><b>Measure along roads</b><span>Where two GPS positions are far apart, and between the places a tag was seen at, count the length of the road (from OpenStreetMap).</span></div><input type="checkbox" class="tgl" data-s="road_measure" ${s.road_measure !== "0" ? "checked" : ""}></label>
+    <div class="field"><div class="lbl"><b>Road route for</b><span>The roads a tag takes when it is not on the bike.</span></div>
       <select data-s="route_profile">${[["bike", "Bicycle"], ["car", "Car / motorbike"], ["foot", "Walking"]].map(([v, l]) => `<option value="${v}" ${(s.route_profile || "bike") === v ? "selected" : ""}>${l}</option>`).join("")}</select></div>
   </section>
 
@@ -4806,7 +4787,7 @@ function renderSettings(){
     catch(e) { return toast(e.message, 5000); }
     if (k === "maps_api_key") setBase(S.base);
     if (k === "backup_tag" || /^(stop_|path_|road_)/.test(k)) S.dayCache = {};
-    if (/^(stop_|path_|route_|road_)/.test(k)) { S.routes = {}; loadTracks(false); }
+    if (/^(backup_tag|km_like_meter|(stop|path|route|road)_.*)$/.test(k)) { S.routes = {}; S.dayCache = {}; loadTracks(false); }
     if (k === "other_trails") drawTrails();
     if (k === "show_nav_all") applyNav();
     if (k === "clock_12h") { renderHero(); renderTags(); }
@@ -5034,20 +5015,25 @@ function healthChecks(){
     else out.push({level:"ok", title:"GPS trackers", detail:`${gp.devices} tracker(s) from ${esc(gp.url)}, last fetched ${ago(gp.last_run)}.`});
   }
   // tags
+  const live = id => (S.devices || []).find(d => d.id === id);
   for (const g of h.tags) {
     const title = (isGps(g.id) ? "GPS tracker: {0}" : "Tag: {0}").replace("{0}", esc(g.name));
     if (g.last_error) out.push({level:"bad", title, detail:t("Error: {0}", esc(g.last_error)), fix:t("Press \"Restart tracking\". If the error stays, log in again on the PC and copy the new secrets.json to the board."), restart: c.can_restart});
     else if (!g.n_points && isGps(g.id)) out.push({level:"warn", title, detail:`No position yet. Traccar was last asked ${ago(g.last_check)}.`, fix:"The tracker has not reported to Traccar yet. Check that it has power and a SIM with data, and that its server is set to yours (SMS: <code>STATUS#</code>)."});
     else if (!g.n_points) out.push({level:"warn", title, detail:t("No location yet. Google was last asked {0}.", ago(g.last_check)) + " " + lastAnswer(g), fix:t("Normal if the tag is somewhere with no Android phones around. If it is with you, check that Bluetooth and Find Hub are on in your phone.")});
     else if (g.last_result === "noanswer") out.push({level:"bad", title, detail:t("No location for {0}.", span(now - g.last_ts)) + " " + lastAnswer(g) + ".", fix:t("Google's answers are not reaching TagTrail. Press \"Restart tracking\". TagTrail also restarts by itself when this happens to every tag."), restart: c.can_restart});
-    else if (isGps(g.id) && now - g.last_ts > 3600) out.push({level:"warn", title, detail:`No position for ${span(now - g.last_ts)}.`, fix:"A parked tracker reports rarely, so a few hours is normal. Longer than that usually means no mobile data, no power, or the ignition wire is off. Check with SMS: <code>STATUS#</code>."});
+    else if (isGps(g.id) && live(g.id)) {
+      const n = netState(live(g.id)), b = bikeState(live(g.id)), dead = b.key === "lost";
+      out.push({level: dead ? "warn" : "ok", title, detail:`${n.label}, ${n.sub}. Last position ${ago(g.last_ts)}, ${g.n_points} saved.${!dead && now - g.last_ts > 3600 ? " Parked, its GPS sleeps, so it sends no new ones." : ""}`,
+        fix: dead ? (n.key === "unknown" ? "See \"GPS trackers\" above." : "It may be switched off, out of battery or without a network. A parked bike in a basement is silent too. If this lasts, check with SMS: <code>STATUS#</code>.") : null});
+    }
     else if (now - g.last_ts > 2 * 86400) out.push({level:"warn", title, detail:t("No location for {0}.", span(now - g.last_ts)) + (g.last_result ? " " + lastAnswer(g) + "." : ""), fix:t("Normal if the tag is somewhere with no Android phones around. If it is with you, check that Bluetooth and Find Hub are on in your phone.") + " Not using this tag any more? Archive it in Settings, Tags."});
     else if (isGps(g.id)) out.push({level:"ok", title, detail:`Last position ${ago(g.last_ts)}, ${g.n_points} saved.`});
     else out.push({level:"ok", title, detail:t("Last location {0}, {1} reports saved.", ago(g.last_ts), g.n_points) + " " + lastAnswer(g)});
   }
   // anti-theft: a parked tracker whose shock alarm is not armed cannot tell a knock
-  for (const d of (S.devices || []).filter(d => isGps(d.id) && d.state)) {
-    if (d.state.acc === false && d.state.armed === false)
+  for (const d of (S.devices || []).filter(d => isGps(d.id) && d.state && nowOf(d).key !== "lost")) {
+    if (nowOf(d).engine === false && d.state.armed === false)
       out.push({level:"warn", title:`Anti-theft: ${esc(d.name)}`, detail:"Parked, but the tracker's shock alarm is off. A knock or a push will not raise an alarm right away.",
         fix:"Monitor, Command, Anti-theft: turn the shock alarm on." + tech("Commands: <code>DEFENSE,1#</code> and <code>SENALM,ON,0#</code>. STATUS# should then say Defense:ON.")});
     else if (d.state.armed === true)
@@ -5142,25 +5128,19 @@ $("#locate").onclick = () => {
    Devices page: every device with its state, filter chips and quick buttons
    ====================================================================== */
 function devStatus(d){
-  const now = Date.now() / 1000;
+  const n = nowOf(d);
   if (isGps(d.id)) {
-    const heard = gpsHeard(d);
     const b = bikeState(d);
-    if (b.cls === "alert") return {key: "alarm", label: "Moving while parked", c: "var(--signal)"};
-    if (!heard) return {key: "offline", label: "No data yet", c: "var(--off)"};
-    if (d.gps_status === "offline" && now - heard > 1800) return {key: "offline", label: "Offline", c: "var(--off)"};
-    if (b.key === "running") return {key: "moving", label: "Moving", c: "var(--ok)"};
-    if (b.key === "idle") return {key: "moving", label: "Engine on", c: "var(--ok)"};
-    return {key: "parked", label: b.key === "guard" ? "Parked · guarded" : "Parked", c: "var(--park)"};
+    if (b.cls === "alert") return {key: "alarm", label: b.label.replace("!", ""), c: "var(--signal)"};
+    if (b.key === "none") return {key: "offline", label: "No data yet", c: "var(--off)"};
+    if (b.mute) return {key: "offline", label: b.label, c: "var(--off)"};
+    if (b.key === "parked" || b.key === "stopped") return {key: "parked", label: b.guard ? "Parked · guarded" : b.label, c: "var(--park)"};
+    return {key: "moving", label: b.label, c: b.key === "checking" ? "var(--amber)" : "var(--ok)"};
   }
   if (watchState(d)?.moved && watchState(d).alarm) return {key: "alarm", label: "Left the watched spot", c: "var(--signal)"};
   if (d.last_error) return {key: "offline", label: "Tag problem", c: "var(--off)"};
-  const silent = (+S.settings.silent_hours || 12) * 3600;
-  if (!d.last_ts) return {key: "offline", label: "No report yet", c: "var(--off)"};
-  if (now - d.last_ts > silent) return {key: "offline", label: "Not seen lately", c: "var(--off)"};
-  const pts = (S.tracks[d.id]?.points || []).filter(p => p.lat != null && now - p.ts < 1800);
-  if (pts.length >= 2 && hav(pts[0], pts[pts.length - 1]) > 150) return {key: "moving", label: "On the move", c: "var(--ok)"};
-  return {key: "parked", label: "Still", c: "var(--park)"};
+  return {none: {key: "offline", label: "No report yet", c: "var(--off)"}, old: {key: "offline", label: "Not seen lately", c: "var(--off)"},
+    moving: {key: "moving", label: "On the move", c: "var(--ok)"}, still: {key: "parked", label: "Still", c: "var(--park)"}}[n.key] || {key: "parked", label: "Last seen", c: "var(--park)"};
 }
 const PIN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>';
 /* the whole fleet at a glance: a ring split by status, with the counts */
@@ -5191,16 +5171,17 @@ function renderDevices(){
     <ul class="devlist">`;
   if (!list.length) h += `<li class="empty" style="border:0;box-shadow:none;background:none">${all.length ? "No device in this group." : "No devices yet. Add a tag or a GPS tracker in Settings."}</li>`;
   for (const d of list) {
-    const s = st[d.id], p = d.last, gps = isGps(d.id), x = p?.extra || {};
+    const s = st[d.id], p = d.last, gps = isGps(d.id), x = p?.extra || {}, b = gps ? bikeState(d) : {}, g = gps ? gpsState(d) : {};
     const heard = gps ? gpsHeard(d) : d.last_ts;
     const place = p ? (p.semantic || placeAt(p)) : null;
     const kpi = gps
-      ? `<b>${p?.speed != null ? Math.round(p.speed) : "-"}</b>km/h${x.power != null ? `<span>${Number(x.power).toFixed(1)} V</span>` : ""}`
+      ? `<b>${b.speed != null ? Math.round(b.speed) : b.key === "parked" || b.key === "idle" ? 0 : "-"}</b>km/h${x.power != null ? `<span>${Number(x.power).toFixed(1)} V</span>` : ""}`
       : (estFor(d.id) ? `<b>${accTxt(estFor(d.id).radius).replace("±", "")}</b>accuracy` : "");
     const chips = gps ? [
-        x.ignition === true || d.state?.acc === true ? "Engine on" : x.ignition === false || d.state?.acc === false ? "Engine off" : null,
-        d.state?.gps ? `GPS ${d.state.gps === "fixed" ? "locked" : d.state.gps === "on" ? "searching" : "asleep"}` : null,
-        x.sat != null ? `${x.sat} satellites` : null,
+        b.mute ? null : b.asking ? "Engine: checking" : b.engine === true ? "Engine on" : b.engine === false ? "Engine off" : null,
+        netState(d).label,
+        g.key === "unknown" ? null : `GPS ${{on: "locked", searching: "searching", off: "asleep"}[g.key]}`,
+        g.key === "on" && g.sats != null ? `${g.sats} satellites` : null,
         x.battery != null ? `Backup ${Math.round(x.battery)}%` : null,
         x.total_km != null ? `${Math.round(x.total_km)} km total` : null,
         d.watch_on ? "Watch on" : null,
@@ -5418,7 +5399,7 @@ function drawReport(r, q){
     ${gps ? kpi("Overspeed", T.overspeed, `above ${Math.round(r.limit)} km/h`, T.overspeed ? "#e5484d" : "#8a97ab") : ""}
     ${gps ? kpi("Parking", T.stops, `${Math.round(T.parked_min / 60)} h parked`, "#2f6fde") : ""}
     ${gps ? kpi("Bike battery", T.volts_min != null ? `${T.volts_min.toFixed(1)}<i>-</i>${T.volts_max.toFixed(1)}<i>V</i>` : "-", "lowest - highest", "#e08a00") : ""}
-  </div>${gps ? `<button class="more" id="rmoren">${S.rep.more ? "Fewer numbers" : "More numbers: moving time, score, battery..."}</button>` : ""}`;
+  </div>${gps ? `<button class="more" id="rmoren">${S.rep.more ? "Fewer numbers" : "More numbers: moving time, score, battery..."}</button>` : ""}${r.like_meter && gps ? `<p class="note" id="rlike" style="margin:6px 2px 12px">Km like your bike's meter: ${Math.abs(r.like_meter)}% ${r.like_meter < 0 ? "less" : "more"} than the road.</p>` : ""}`;
   let h = "";
   if (multi) h += `<div class="rcard"><h3><span class="hic">${gi("route")}Distance per day</span> <small>${T.km} km</small></h3>${barChart(r.days)}</div>`;
   if (gps && r.series.some(p => p.speed != null)) h += `<div class="rcard"><h3><span class="hic">${gi("speed")}Speed</span> <small>top ${T.max_speed != null ? Math.round(T.max_speed) : "-"} km/h</small></h3>${lineChart(r.series, "speed", {color: "#1d64f2", limit: r.limit, unit: "km/h", min: 0, fill: true, multi})}
@@ -5654,20 +5635,23 @@ function protection(){
   if (!d) return [];
   const out = [], add = (level, title, detail, act) => out.push({level, title, detail, act});
   const h = S.health || {}, gp = h.gps || {}, now = h.now || Date.now() / 1000, st = d.state || {}, P = nPrefs(), g = phoneGuard();
-  const app = !!window.TagTrailApp, parked = st.acc === false;
+  const app = !!window.TagTrailApp, b = bikeState(d), net = netState(d), parked = b.engine === false;
   // 1. the chain from the bike to the board
   if (h.now) {
     if (now - Math.max(h.collector?.last_run || 0, h.collector?.alive || 0) > 300) add("bad", "Board is watching", "Tracking on the board has stopped.", ["system", "See why"]);
     else if (!gp.enabled || gp.last_error) add("bad", "Board is watching", gp.enabled ? "Traccar does not answer the board. Nothing can be seen until it does." : "GPS trackers are switched off in Settings.", ["system", "See why"]);
     else add("ok", "Board is watching", `Asked the tracker's server ${ago(gp.last_run)}.`);
   } else add("bad", "Board is watching", "Can't reach your board now.");
-  if (d.gps_status === "online") add("ok", "Tracker is connected", `Last heard ${ago(gpsHeard(d))}.`);
-  else add("warn", "Tracker is connected", `Not right now, last heard ${gpsHeard(d) ? ago(gpsHeard(d)) : "never"}. Normal for a while when parked; for hours it means no signal, no data or no power.`);
+  if (net.key === "online") add("ok", "Tracker is connected", `Last heard ${ago(gpsHeard(d))}.`);
+  else if (net.key === "quiet") add("ok", "Tracker is connected", `Resting: it last reported ${ago(gpsHeard(d))}. Parked, it drops the internet between two reports.`);
+  else add(net.key === "silent" || net.key === "flat" ? "bad" : "warn", "Tracker is connected", `${net.label}, ${net.sub}. ${net.why}`);
   // 2. what the tracker feels while parked
   if (S.settings.park_move_alert === "off" || S.settings.guard_enabled === "0") add("bad", "Guard while parked", "Switched off in Settings.", ["set:Bike guard", "Open"]);
+  else if (b.key === "lost") add("bad", "Guard while parked", "It can't see the bike while the tracker is silent.");
   else add("ok", "Guard while parked", "The bike's place is checked while the engine is off, every few seconds once it is touched.");
   const said = st.ts ? ` The tracker said so ${ago(st.ts)}.` : "", still = now - (st.acc_since || now), auto = S.settings.auto_arm !== "0";
-  if (st.armed === true) add("ok", "Shock alarm", "Armed. A knock wakes the tracker at once." + said);
+  if (b.mute) add("info", "Shock alarm", `Not known now.${st.armed != null ? ` It was ${st.armed ? "armed" : "not armed"} when the tracker was last heard.` : ""}`);
+  else if (st.armed === true) add("ok", "Shock alarm", "Armed. A knock wakes the tracker at once." + said);
   else if (parked && st.armed === false && auto && still < 900) add("info", "Shock alarm", "Just parked. It arms itself in a few minutes; TagTrail checks, and arms it if it did not." + said);
   else if (parked && st.armed === false) add("warn", "Shock alarm", `Parked but not armed.${auto ? " TagTrail keeps trying in the first hour." : ""}${said} Still like this later? Press Commands and send both under Anti-theft: Arm 1 min after key off, and Shock alarm on.`, ["cmd", "Commands"]);
   else add("info", "Shock alarm", st.armed === false ? "Arms itself after the key is turned off." : "The tracker has not said yet.");
@@ -6972,26 +6956,32 @@ function openOdo(){
         <div><small>+ GPS since then</small><b>${o.has_gps ? o.add_km + " km" : "no GPS"}</b><span>${!o.has_gps ? "" : (M.pct ? `${o.gps_km} km of road ${M.pct < 0 ? "-" : "+"} ${Math.abs(M.pct)}%` : "added automatically") + (o.own_km ? `, ${o.own_km} km set by you` : "")}</span></div>
         <div><small>= Now</small><b>${kmf(o.now)}</b><span>estimate</span></div></div>
       <p class="gsmall" style="margin:0">The newest reading in your log (a fill, an oil change or a meter reading) is the start; the GPS tracker adds every km after that moment. If the meter shows something else, type it here - the count starts again from it.</p>
-      ${o.has_gps ? `<p class="gsmall" style="margin:0">${M.own ? (M.pct ? `You set that your bike's meter counts <b>${more}</b> than the real road.` : "You set that your bike's meter counts the same as the real road.")
-        : !M.km ? "A bike's own meter counts a little more or less than the real road. TagTrail learns how much from the readings you type, here or with a refuel: it needs two that are at least 100 km apart."
-        : `${M.pct ? `Your bike's meter counts <b>${more}</b> than the real road` : "Your bike's meter counts the same as the real road"}, learnt from your readings over ${kmf(M.km)}.`} The km on the map and in Reports are always the real road.</p>` : ""}
-      ${M.last ? `<p class="gsmall" id="go-check" style="margin:0">Last check, ${when(M.last.from)} to ${when(M.last.to)}: the meter counted <b>${M.last.meter} km</b>, the GPS <b>${M.last.gps} km</b>.${
-        M.last.missed ? " Either the tracker did not see all of that way, or one of the two readings is not right. Nothing is learnt from it. The km of a day can be put right in Reports: Distance, edit." : ""}</p>` : ""}
       <div class="g2"><label>Meter reading (km)<input type="number" id="go-odo" inputmode="numeric" min="0" value="${o.now ?? ""}"></label>
         <label>Date<input type="date" id="go-date" value="${todayIso()}" max="${todayIso()}"></label></div>
       <label>Time <span>when you read it - the GPS counts from here</span><input type="time" id="go-time" value="${new Date().toTimeString().slice(0, 5)}"></label>
       <label>Note <span>optional</span><input id="go-note" placeholder="checked at the pump"></label>
       <div class="row"><button class="btn primary" id="go-save">Save reading</button></div>
-      ${o.has_gps ? `<details class="tech"><summary>Set the difference yourself</summary>
+      ${o.has_gps ? `<h3 style="margin:8px 0 0">Your bike's meter and the GPS</h3>
+        <p class="gsmall" style="margin:0">${M.own ? (M.pct ? `You set that your bike's meter counts <b>${more}</b> than the real road.` : "You set that your bike's meter counts the same as the real road.")
+          : !M.km ? "A bike's own meter counts a little more or less than the real road. TagTrail learns how much from the readings you type, here or with a refuel: two are enough to begin with, and every one after them makes it surer."
+          : `${M.pct ? `Your bike's meter counts <b>${more}</b> than the real road` : "Your bike's meter counts the same as the real road"}, learnt from your readings over ${kmf(M.km)}.`}</p>
+        ${M.last ? `<p class="gsmall" id="go-check" style="margin:0">Last check, ${when(M.last.from)} to ${when(M.last.to)}: the meter counted <b>${M.last.meter} km</b>, the GPS <b>${M.last.gps} km</b>.${
+          M.last.missed ? " Either the tracker did not see all of that way, or one of the two readings is not right. Nothing is learnt from it. The km of a day can be put right in Reports: Distance, edit." : ""}</p>` : ""}
+        <div class="field" style="padding:4px 0"><div class="lbl"><b>All km like my bike's meter</b><span>Every page counts like that meter. Off: the length of the road.</span></div><input type="checkbox" class="tgl" id="go-like" aria-label="All km like my bike's meter" ${S.settings.km_like_meter !== "0" ? "checked" : ""}></div>
+        <details class="tech"><summary>Set the difference yourself</summary>
         <label style="margin-top:8px">My meter counts more than the road by (%) <span>leave empty: learnt from your readings. If it counts less, put a minus in front</span>
           <span class="godo"><input type="number" id="go-pct" step="0.1" min="-15" max="15" value="${esc(S.settings.meter_pct || "")}" placeholder="automatic${M.own ? "" : `, now ${M.pct}`}"><button type="button" class="btn small" id="go-pctsave">Save</button></span></label></details>` : ""}</div>`;
   if (!dlg.open) dlg.showModal();
   $("#go-x").onclick = () => dlg.close();
   $("#go-odo").select();
+  if ($("#go-like")) $("#go-like").onchange = async e => {
+    try { S.settings = await api("/api/settings", {method: "POST", body: {km_like_meter: e.target.checked ? "1" : "0"}}); S.dayCache = {}; loadTracks(false);
+      toast(e.target.checked ? "All km count like your bike's meter" : "All km are the length of the road"); } catch(err) { e.target.checked = !e.target.checked; toast(err.message); }
+  };
   if ($("#go-pctsave")) $("#go-pctsave").onclick = async () => {
     const v = $("#go-pct").value.trim();
     if (v && Math.abs(+v) > 15) { toast("Type a number from -15 to 15"); return; }
-    try { S.settings = await api("/api/settings", {method: "POST", body: {meter_pct: v}}); dlg.close(); toast(v ? "Saved" : "TagTrail learns it from your readings"); gRefresh(); } catch(e) { toast(e.message); }
+    try { S.settings = await api("/api/settings", {method: "POST", body: {meter_pct: v}}); S.dayCache = {}; loadTracks(false); dlg.close(); toast(v ? "Saved" : "TagTrail learns it from your readings"); gRefresh(); } catch(e) { toast(e.message); }
   };
   $("#go-save").onclick = async () => {
     const v = +$("#go-odo").value;
@@ -6999,7 +6989,7 @@ function openOdo(){
     if (o.logged && v < o.logged - 5 && !(await ask(`${kmf(v)} is less than the last reading (${kmf(o.logged)}). Save it anyway as a correction?`, "Save", false))) return;
     const at = Math.floor(new Date(`${$("#go-date").value}T${$("#go-time").value || "12:00"}`).getTime() / 1000);
     try { const r = await api("/api/garage/log", {method: "POST", body: {date: $("#go-date").value, at, cats: ["Odometer"], odo: v, meter: true, note: $("#go-note").value.trim() || "Meter reading"}});
-      dlg.close(); toast(`Odometer set to ${kmf(v)}${putRight(r)}`, r.check ? 7000 : undefined); gRefresh(); } catch(e) { toast(e.message); }
+      S.dayCache = {}; loadTracks(false); dlg.close(); toast(`Odometer set to ${kmf(v)}${putRight(r)}`, r.check ? 7000 : undefined); gRefresh(); } catch(e) { toast(e.message); }
   };
 }
 function fileTile(f){
@@ -8090,8 +8080,10 @@ async function poll(first){
     S.devices = await api("/api/devices"); renderTags(); await loadTracks(false);
     followNow(false);
     refreshPage();
+  } else if (!first && st.state !== S.stateSign) {        // no new place, but the engine, the GPS or the connection changed, or too long silent
+    S.devices = await api("/api/devices"); S.dayCache = {}; renderTags(); refreshPage();
   }
-  S.newest = st.newest_received;
+  S.newest = st.newest_received; S.stateSign = st.state;
   // last_alert also moves for a muted alert: it is listed, but not counted or announced
   const newAlert = !first && st.last_alert !== S.lastAlert;
   S.lastAlert = st.last_alert;
@@ -8116,7 +8108,7 @@ function refreshPage(){
 
 /* ---------- refresh ring: shows the REAL time left until the next check ---------- */
 const REFRESH_MS = 10000, RIDING_MS = 5000, HIDDEN_MS = 60000;           // out of sight: once a minute is enough
-const riding = () => S.devices.some(d => S.visible.has(d.id) && isGps(d.id) && d.last?.speed >= 3 && Date.now() / 1000 - d.last.ts < 120);
+const riding = () => S.devices.some(d => S.visible.has(d.id) && isGps(d.id) && ["riding", "idle", "checking", "stopped", "moved", "away"].includes(nowOf(d).key));
 let waitMs = REFRESH_MS, nextPollAt = Date.now() + waitMs, pollTimer = null;
 async function tick(first){
   $("#refresh").classList.add("busy");                 // blue while the check is running

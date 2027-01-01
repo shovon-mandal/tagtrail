@@ -154,6 +154,8 @@ class AlertCase(BikeCase):
         self.t.asleep = True
         self.run_for(900)
         self.assertEqual(self.sent, [])
+        with db.session() as c:                  # and the card does not say "80 m from the parked spot" for hours
+            self.assertEqual(db._security(c, BIKE)["away_m"], 0)
 
     def test_normal_ride_rings_once(self):
         self.t.alarm("vibration")
@@ -628,17 +630,15 @@ class PositionCase(BikeCase):
         self.assertEqual((d["gps_status"], d["net_checked"], d["gps_heard"]), ("offline", int(self.clock[0]), went))
 
     def test_the_path_ends_where_the_bike_is(self):
-        import analysis
+        import track
         for m in range(0, 601, 60):
             self.t.fix(m, speed=8)
             self.run_for(30)
         with db.session() as c:
-            pts = db.get_points(c, BIKE, 0)
-        pts = [p for p in pts if (p["extra"] or {}).get("src") != "where"]
-        path = analysis.clean_track(pts, [])
-        self.assertAlmostEqual((path[-1]["lat"] - HOME[0]) / M, 600, delta=1)
-        self.assertAlmostEqual(analysis.path_distance(path), 600, delta=100)
-        self.assertEqual([p["ts"] for p in path], sorted(p["ts"] for p in path))
+            j = track.journey(c, BIKE, 0, int(self.clock[0]))
+        self.assertAlmostEqual((j["path"][-1]["lat"] - HOME[0]) / M, 600, delta=1)
+        self.assertAlmostEqual(j["m"], 600, delta=10)
+        self.assertEqual([p["ts"] for p in j["path"]], sorted(p["ts"] for p in j["path"]))
 
     def test_tower_guess_is_ignored_and_a_long_park_keeps_its_fix(self):
         self.t.lat += 300 * M

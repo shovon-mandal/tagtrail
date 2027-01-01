@@ -174,8 +174,8 @@ class Measuring(unittest.TestCase):
         self.assertEqual(self.length(before + after, way(2900.0)), guess)       # it did not ride at 110 km/h
 
 
-class Database(BikeCase):
-    """Whole days in the database: every screen shows the same distance."""
+class Days(BikeCase):
+    """A board with three whole days behind it, still empty."""
 
     def setUp(self):
         super().setUp()
@@ -185,6 +185,10 @@ class Database(BikeCase):
 
     def at(self, day, hour, minute=0):
         return track.midnight(self.day + datetime.timedelta(days=day)) + hour * 3600 + minute * 60
+
+
+class Database(Days):
+    """Whole days in the database: every screen shows the same distance."""
 
     def test_all_screens_agree(self):
         """Two rides a day, one of them over midnight."""
