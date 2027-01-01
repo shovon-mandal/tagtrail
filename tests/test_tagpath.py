@@ -12,6 +12,7 @@ from test_track import EAST, NORTH, SOUTH, WEST, Days, parked, ride, spot     # 
 from test_alerts import BIKE     # noqa: E402
 import db        # noqa: E402
 import features  # noqa: E402
+import gps       # noqa: E402
 import roads     # noqa: E402
 import routing   # noqa: E402
 import server    # noqa: E402
@@ -135,18 +136,26 @@ class Tag(Days):
         self.assertAlmostEqual(km[0], 2 * KM, delta=.05)
 
     def test_taken_off_the_bike(self):
-        """The bike stands at home, and the backup tag is seen again and again somewhere else."""
-        with db.session() as c:
-            self.bike(c, 0)
-            self.bike(c, 1, silent=True)
-            self.tags(c, self.seen((0, 0), self.at(0, 19)), self.seen((0, 0), self.at(1, 8)), self.seen((0, 900), self.at(1, 12)),
-                      self.seen((900, 1500), self.at(1, 12, 6)), self.seen(OFFICE, self.at(1, 12, 20)), self.seen(OFFICE, self.at(1, 14)))
-            self.backup(c)
-        self.look_up()
-        with db.session() as c:
-            j = track.journey(c, TAG, self.at(1, 0), self.at(2, 0) - 1)
-        self.assertAlmostEqual(j["m"] / 1000, KM, delta=.25)
-        self.assertEqual({p["by"] for p in j["path"] if p["m"] > 100}, {"road"})
+        """The bike stands at home, and the backup tag is seen again and again somewhere else. As long as the tracker is
+        heard, the tag was off the bike. When it is silent all that time, the tag knows where the bike was."""
+        for heard in (True, False):
+            with self.subTest(heard=heard):
+                self.setUp()
+                with db.session() as c:
+                    self.bike(c, 0)
+                    self.bike(c, 1, silent=True)
+                    for m in range(5, 600, 10) if heard else ():
+                        gps.record_reply(c, BIKE, self.at(1, 8, m), "Charging:12.6V; ACC:OFF; GPRS:Link Up; GPS:OFF;")
+                    self.tags(c, self.seen((0, 0), self.at(0, 19)), self.seen((0, 0), self.at(1, 8)), self.seen((0, 900), self.at(1, 12)),
+                              self.seen((900, 1500), self.at(1, 12, 6)), self.seen(OFFICE, self.at(1, 12, 20)), self.seen(OFFICE, self.at(1, 14)))
+                    self.backup(c)
+                self.look_up()
+                with db.session() as c:
+                    j, bike = (track.journey(c, x, self.at(1, 0), self.at(2, 0) - 1) for x in (TAG, BIKE))
+                self.assertAlmostEqual(j["m"] / 1000, KM if heard else 2 * KM, delta=.25)           # (at 18:00 the bike stands at home)
+                self.assertEqual({p["by"] for p in j["path"] if p["m"] > 100}, {"road"})
+                self.assertAlmostEqual(bike["m"] / 1000, 0 if heard else 2 * KM, delta=.25)
+                self.assertAlmostEqual(bike["tag_m"], bike["m"], delta=1)
 
     def test_wrong_reports_of_the_backup_tag(self):
         """One far away now and then is a phone that was wrong about its place, or the tag of a passing friend."""

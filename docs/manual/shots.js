@@ -75,7 +75,8 @@ const SHOTS = {
   tagcard: {h: 1000, go: `${tab("trail")}; selectOnly(S.devices[1].id); sheet("full"); setTimeout(() => document.querySelector("#panel").scrollTo({top: 0, behavior: "instant"}), 1500)`, wait: 2500, box: {1: "#hero", 2: "#act-ring", 3: row("#actions a,#actions button", "Nearby"), 4: "#act-watch", 5: "#act-share", 6: row("#actions a", "Navigate")}, after: `selectOnly(${bike}.id)`},
   trips: {h: 900, go: `${tab("trail")}; sheet("full"); S.view = "trips"; renderTrail(); setTimeout(() => document.querySelector("#panel").scrollTo({top: 99999}), 500)`, box: {1: "[data-view=trips]", 2: row("#panel div", "Farthest")}},
   insights: {h: 900, go: `${tab("trail")}; sheet("full"); S.view = "insights"; renderTrail(); setTimeout(() => document.querySelector("#panel").scrollTo({top: 99999}), 1200)`, wait: 2500, box: {1: "[data-view=insights]", 2: ".chart"}, after: `S.view = "timeline"; renderTrail()`},
-  day: {h: 1180, go: `${tab("trail")}; openDay(${bike}, isoDay(Date.now() / 1000 - 86400))`, wait: 2500, box: {1: "#dlg [data-day]*", 2: "#dlg [data-playday]", 3: "#dlg .ride"}},
+  day: {h: 1180, go: `${tab("trail")}; openDay(${bike}, isoDay(Date.now() / 1000 - 86400))`, wait: 2500, box: {1: "#dlg [data-day]*", 2: "#dlg [data-playday]", 3: "#dlg .ride+"}},
+  gpsoff: {h: 1180, go: `${tab("trail")}; openDay(${bike}, isoDay(Date.now() / 1000 - 9 * 86400))`, wait: 2500, box: {1: "#dlg [data-kmday]", 2: "#dlg .kv ~ .note+", 3: "text:#dlg .ride|estimated+"}},
   path: {h: 844, go: `${tab("trail")}; sheet("peek"); setTimeout(() => fitAll(), 500); setTimeout(() => { const via = S.tracks[S.selected].clean.find(p => p.via).via, [lat, lng] = via[via.length >> 1]; pathTap({latlng: {lat, lng}}); }, 1400)`, wait: 2600, box: {1: ".leaflet-popup-content-wrapper", 2: ".leaflet-popup-content .btn"}, after: "map.closePopup(); sheet('mini')"},
   mapalerts: {h: 1200, go: `${tab("trail")}; sheet("half"); openQuickAlerts()`, box: {1: "#qa-master", 2: row("#dlg .ncard,#dlg label,#dlg li", "Theft sound"), 3: "#dlg [data-qg=theft]", 4: "#dlg .nmore", 5: "#qa-reset", 6: "#qa-all"}},
   refuels: {h: 900, go: `closeAll(); S.gar = S.gar || {}; S.gar.view = "overview"; S.gar.recOpen = true; switchTab("garage")`, top: ".frec", box: {1: ".frec li:nth-child(1) .ftag", 2: ".frec li:nth-child(1) .fk", 3: ".frec li:nth-child(1) [data-fed]"}, after: "S.gar.recOpen = false"},
@@ -101,8 +102,11 @@ const SHOTS = {
   theft: {h: 844, keep: 1, go: `[...document.querySelectorAll("#ask button")].find(b => /Turn on/.test(b.textContent)).click(); sheet("full"); setTimeout(() => document.querySelector(".theftbar").scrollIntoView({block: "center"}), 900)`, wait: 1800, box: {1: ".theftbar span", 2: "#th-share", 3: "#th-stop"}},
 };
 
-// in the page: the box of one selector. "a*" = all of them together, "text:root|words" = smallest match
+// in the page: the box of one selector. "a*" = all of them together, "a+" = with a little room around it,
+// "text:root|words" = smallest match
 function find(sel) {
+  const room = sel.endsWith("+") ? 5 : 0;
+  if (room) sel = sel.slice(0, -1);
   const vis = e => { const r = e.getBoundingClientRect(); return r.width > 3 && r.height > 3; };
   let els = [];
   if (sel.startsWith("text:")) {
@@ -114,7 +118,7 @@ function find(sel) {
   if (!els.length) return null;
   const rs = els.map(e => e.getBoundingClientRect());
   const x = Math.min(...rs.map(r => r.left)), y = Math.min(...rs.map(r => r.top));
-  return {x, y, w: Math.max(...rs.map(r => r.right)) - x, h: Math.max(...rs.map(r => r.bottom)) - y};
+  return {x: x - room, y: y - room, w: Math.max(...rs.map(r => r.right)) - x + 2 * room, h: Math.max(...rs.map(r => r.bottom)) - y + 2 * room};
 }
 
 (async () => {

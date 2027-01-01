@@ -429,7 +429,7 @@ def api_devices_refresh():
 
 
 # ---------------------------------------------------------------- track
-PATH_KEYS = ("ts", "ts_end", "left", "speed", "course", "accuracy", "gap_before", "by", "seen", "own_report")
+PATH_KEYS = ("ts", "ts_end", "left", "speed", "course", "accuracy", "gap_before", "by", "seen", "own_report", "tag")
 
 
 def build_track(c, device_id, since, until):
@@ -446,7 +446,7 @@ def build_track(c, device_id, since, until):
              "m": round(p["m"], 1), **({"via": json.loads(p["via"])} if p["via"] else {})} for p in j["path"]]
     roads.want(c, device_id, j["missing"])
     summary = analysis.summarize(j["points"], j["stops"])
-    summary.update(distance_m=round(j["m"]), filled_m=round(j["filled_m"]), with_m=round(j["with_m"]), missing=len(j["missing"]))
+    summary.update(distance_m=round(j["m"]), filled_m=round(j["filled_m"]), with_m=round(j["with_m"]), tag_m=round(j["tag_m"]), missing=len(j["missing"]))
     return {"device": device_id, "from": since, "to": until, "points": j["points"], "clean": path, "stops": j["stops"],
             "summary": summary, "params": {"radius_m": radius, "min_minutes": minutes}}
 
@@ -694,12 +694,15 @@ def api_settings_save():
             if values.get(k) in ("********",):              # left untouched in the form
                 values.pop(k)
         old = db.get_settings(c)
+        values.pop("backup_tags", None)
+        if values.get("backup_tag", old.get("backup_tag")) != old.get("backup_tag"):
+            values["backup_tags"] = track.mate_chosen(old, values["backup_tag"])
         db.set_settings(c, values)
         changed = [k for k, v in values.items() if str(v) != old.get(k)]
-        if any(k.startswith(("stop_", "path_", "road_")) for k in changed):
+        if any(k.startswith(("stop_", "path_", "road_", "backup_tag")) for k in changed):
             track.forget_all(c)                             # distances are computed with these ...
-        elif "backup_tag" in changed or "route_profile" in changed:
-            track.forget_all(c, tags_only=True)             # ... and those of the tags with these
+        elif "route_profile" in changed:
+            track.forget_all(c, tags_only=True)             # ... and those of the tags with this
         if "gdrive_limit_mb" in changed:
             db.set_status(c, gdrive_date="", gdrive_try=0)  # the next round (about a minute) already keeps to it
         return jsonify(_safe_settings(db.get_settings(c)))
@@ -772,6 +775,7 @@ def api_day_km():
     POST {"device", "date", "km": 31.5}: corrected by hand; km null: what the GPS measured again."""
     import datetime
     import features
+    import garage
     import gps
     b = request.args if request.method == "GET" else body()
     did, km = str(b.get("device") or ""), b.get("km")
@@ -792,6 +796,7 @@ def api_day_km():
             return jsonify({"error": "Only the km of a GPS tracker can be changed."}), 400
         if request.method == "POST":
             track.set_own_km(c, did, day, km)
+            garage.match_meter(c)                           # (the other days that the tracker was silent on)
         return jsonify(features.day_km(c, did, day))
 
 
@@ -1069,10 +1074,14 @@ def api_report():
         return jsonify(r)
     buf = io.StringIO()
     w = csv.writer(buf)
-    seen = lambda d: [d.get("road_km", d.get("gps_km", d.get("km")))] if r["gps"] else []   # km of road, as the GPS measured them
+
+    def seen(d):        # km of road: as the GPS measured them, and what only the backup tag told while that was silent
+        km, told = d.get("gps_km", d.get("km")), d.get("tag_km") or 0
+        road, part = d.get("road_km", km), told / km if told else 0
+        return [round(road * (1 - part), 2), round(road * part, 2)] if r["gps"] else []
     w.writerow(["date", "km", "rides", "engine_min", "moving_min", "parked_min", "stops",
                 "max_speed_kmh", "avg_speed_kmh", f"overspeed_over_{int(r['limit'])}", "volts_min", "volts_max"]
-               + ["gps_km"] * r["gps"])
+               + ["gps_km", "backup_tag_km"] * r["gps"])
     for d in r["days"]:
         w.writerow([d["date"], d.get("km"), len(d.get("rides") or []), d.get("engine_min"), d.get("moving_min"),
                     d.get("parked_min"), d.get("stops"), d.get("max_speed"), d.get("avg_speed"),
@@ -1080,7 +1089,7 @@ def api_report():
     t = r["totals"]
     w.writerow(["TOTAL", t["km"], t["rides"], t["engine_min"], t["moving_min"], t["parked_min"], t["stops"],
                 t["max_speed"], t["avg_speed"], t["overspeed"], t["volts_min"], t["volts_max"]]
-               + [round(sum(x or 0 for d in r["days"] for x in seen(d)), 1)] * r["gps"])
+               + [round(sum(x or 0 for x in part), 1) for part in zip(*map(seen, r["days"]))])
     fn = f"tagtrail-report-{name}-{r['from']}-to-{r['to']}.csv".replace(" ", "_")
     return Response(buf.getvalue(), mimetype="text/csv",
                     headers={"Content-Disposition": f"attachment; filename={fn}"})
@@ -1176,7 +1185,10 @@ def share_data(token):
         if gps.is_gps(sh["device_id"]):              # the measured path and the spot where it stands, no stray fixes
             here = track.standing(c, sh["device_id"])
             est = analysis.best_estimate([dict(here, ts=here["ts_end"])] if here else [])
-            trail = track.line(track.journey(c, sh["device_id"], since, now + 60)["path"])
+            path = track.journey(c, sh["device_id"], since, now + 60)["path"]
+            while path and path[-1].get("tag"):      # where only the backup tag was seen since is the owner's to know
+                path.pop()
+            trail = track.line(path)
         else:
             pts = db.get_points(c, sh["device_id"], since)
             est, trail = analysis.best_estimate(pts), [[p["lat"], p["lon"], p["ts"]] for p in analysis.geo_points(pts)][-300:]
@@ -1468,6 +1480,7 @@ def api_garage_log_add():
 def _after_reading(c, eid):
     """What a reading typed with this entry changed, and how it compares with the GPS."""
     import garage
+    garage.match_meter(c)
     fixed, last = garage.put_right(c, eid), garage.meter_ratio(c)["last"]
     return {"fixed": fixed, "check": last if last and last["id"] == eid else None}
 
@@ -1524,6 +1537,7 @@ def api_garage_log_delete(eid):
     import garage
     with db.session() as c:
         garage.delete_entry(c, eid)
+        garage.match_meter(c)
         return jsonify({"ok": True})
 
 

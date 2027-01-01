@@ -125,7 +125,7 @@ def look_up(steps, limit=PASS_LIMIT):
                 other, asked = _ask(SECOND, [a, b])
                 n += asked
                 m2 = _length(a, b, other[0]) if other else None
-                if m2 is not None and (m is None or _fits(a, b, m2)):
+                if m2 is not None and (m is None or _fits(a, b, m2) or m > m2 >= track.dist(a, b)):
                     leg, m = other[0], m2
             out.append((_key(a, b), m, leg["coords"] if m is not None else None))
     return out, n
@@ -148,12 +148,14 @@ def want(c, device_id, missing):
 def _next(c, st, asking):
     """(device, day, newest fix) to look at now: today when new fixes came in, then the day somebody waits
     for, then the newest older day that is not finished. None when all is done."""
+    import garage
     today, one = datetime.date.today(), datetime.timedelta(days=1)
     devs = [r["id"] for r in c.execute("SELECT id FROM devices WHERE removed=0 AND archived=0 ORDER BY source='gps' DESC, created_at")]
     done = {(r["device_id"], r["day"]) for r in c.execute("SELECT device_id, day FROM road_days")}
+    bike, tag = garage.gps_device(c), db.get_settings(c).get("backup_tag")      # (that tag tells the bike's way, too)
     for did in devs if asking else []:
-        newest = c.execute("SELECT MAX(ts) FROM points WHERE device_id=? AND ts>=? AND ts<?",
-                           (did, track.midnight(today), int(time.time()) - SETTLE_S)).fetchone()[0]
+        newest = c.execute("SELECT MAX(ts) FROM points WHERE device_id IN (?, ?) AND ts>=? AND ts<?",
+                           (did, tag if did == bike else None, track.midnight(today), int(time.time()) - SETTLE_S)).fetchone()[0]
         if newest and str(newest) != st.get(f"roads_at_{did}"):
             return did, today, newest
     iso, _, did = (st.get("roads_want") or "").partition(" ")
@@ -201,7 +203,6 @@ def work():
     """Finish one day: look up its missing roads and measure it. Returns the seconds to wait before the next."""
     import features
     import garage
-    import gps
     now = int(time.time())
     with db.session() as c:
         s, st = db.get_settings(c), db.get_status(c)
@@ -224,7 +225,7 @@ def work():
         with db.session() as c:
             db.set_status(c, roads_pause=now + PAUSE_S)
         return 300
-    finished = len(rows) == len(todo) and (gps.is_gps(did) or not todo)     # (a tag's roads lead to the next questions)
+    finished = len(rows) == len(todo) and not any("seen" in a for a, b in todo)     # (a tag's roads lead to the next questions)
     with db.session() as c:
         if rows:
             _keep(c, did, todo, rows, asked)
@@ -236,6 +237,7 @@ def work():
             features.day_item(c, did, day)
             if did == garage.gps_device(c):
                 garage.keep_day_km(c, day)
+                garage.match_meter(c)
                 garage.put_right_day(c, day)
     return 20 if todo else 5
 

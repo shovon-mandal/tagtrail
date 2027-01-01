@@ -14,6 +14,7 @@ Uploads, Rate per litre, Next servicing date) and plain CSV.
 """
 import csv
 import datetime
+import functools
 import io
 import json
 import math
@@ -114,10 +115,11 @@ CREATE TABLE IF NOT EXISTS garage_reserve (      -- the owner's reserve button: 
 );
 CREATE TABLE IF NOT EXISTS garage_km (           -- km per finished day: the GPS's, or what the owner typed for it
     day TEXT PRIMARY KEY, km REAL NOT NULL,
-    v INTEGER NOT NULL DEFAULT 0,                -- measured by this track.VERSION; minus: by an older one, and its
-                                                 -- positions are gone; anything else: measure it again
-    gps REAL                                     -- what the GPS measured, where km was typed (track.set_own_km)
-);
+    v INTEGER NOT NULL DEFAULT 0,                -- measured by this track.VERSION; minus: not well (older than GOOD_V), and
+                                                 -- its positions are gone; anything else: measure it again
+    gps REAL,                                    -- what the GPS measured, where km was typed (track.set_own_km)
+    est REAL, dark REAL, doubt REAL              -- so many of these km are an estimate because the tracker was silent, for so
+);                                               -- many hours; it may be off by so many km (tagpath.unsure)
 """
 
 
@@ -141,8 +143,9 @@ def init(c):
         c.execute("ALTER TABLE garage_reserve ADD COLUMN typed INTEGER")
     if "v" not in [r[1] for r in c.execute("PRAGMA table_info(garage_km)")]:
         c.execute("ALTER TABLE garage_km ADD COLUMN v INTEGER NOT NULL DEFAULT 0")
-    if "gps" not in [r[1] for r in c.execute("PRAGMA table_info(garage_km)")]:
-        c.execute("ALTER TABLE garage_km ADD COLUMN gps REAL")
+    for col in ("gps", "est", "dark", "doubt"):
+        if col not in [r[1] for r in c.execute("PRAGMA table_info(garage_km)")]:
+            c.execute(f"ALTER TABLE garage_km ADD COLUMN {col} REAL")
     if "details" not in [r[1] for r in c.execute("PRAGMA table_info(garage_docs)")]:
         # facts read off the document PDF or typed in: {"Chassis no.": "...", "Blood group": "..."}
         c.execute("ALTER TABLE garage_docs ADD COLUMN details TEXT NOT NULL DEFAULT '{}'")
@@ -586,6 +589,8 @@ def import_table(c, rows, docs=(), replace=False, src="import"):
         if at:
             by_at.setdefault(near, []).append(dict(c.execute(f"SELECT {cols} FROM garage_log WHERE id=?", (eid,)).fetchone()))
         added += 1
+    if read:
+        match_meter(c)
     for eid in read:
         put_right(c, eid)
     docs_added = 0
@@ -665,17 +670,25 @@ def keep_day_km(c, d):
     """Measure one finished day and store its kilometres. (Positions are pruned after a while; the daily km
     are kept for the odometer.)"""
     dev, a, z = gps_device(c), track.midnight(d), track.midnight(d + datetime.timedelta(days=1))
-    old = c.execute("SELECT km, v, gps FROM garage_km WHERE day=?", (d.isoformat(),)).fetchone()
+    old = c.execute("SELECT km, v, gps, est, dark, doubt FROM garage_km WHERE day=?", (d.isoformat(),)).fetchone()
     own = track.own_km(c, dev, a, a).get(d)
     if old and not track.whole_day(c, dev, d):
         gps = old["km"] if old["gps"] is None else old["gps"]
         km = gps if not own else own[0] if own[1] >= z else old["km"]      # (typed that same day: with what it rode later)
-        v = track.VERSION if old["v"] == track.VERSION or not gps else -track.VERSION
+        v, unsure = track.VERSION if old["v"] >= GOOD_V or not gps else -track.VERSION, tuple(old)[3:]
     else:
         j = track.journey(c, dev, a, z - 1, road=True)
-        km, gps, v = j["m"] / 1000, j["gps_m"] / 1000, track.VERSION
-    c.execute("INSERT OR REPLACE INTO garage_km(day, km, v, gps) VALUES (?,?,?,?)",
-              (d.isoformat(), round(km, 3), v, round(gps, 3) if own else None))
+        km, gps, v, unsure = j["m"] / 1000, j["gps_m"] / 1000, track.VERSION, _unsure(c, dev, a, z, j)
+    c.execute("INSERT OR REPLACE INTO garage_km(day, km, v, gps, est, dark, doubt) VALUES (?,?,?,?,?,?,?)",
+              (d.isoformat(), round(km, 3), v, round(gps, 3) if own else None, *unsure))
+
+
+def _unsure(c, dev, a, z, j=None):
+    """tagpath.unsure() for this day, or from a to z of it: (km, hours, km it may be off by)."""
+    import tagpath
+    j = j or track.journey(c, dev, a, z, road=True)
+    tag = track.mates(db.get_settings(c))(datetime.date.fromtimestamp(a))
+    return tuple(round(x, 2) for x in tagpath.unsure(c, dev, tag, j["path"], a, z))
 
 
 def update_gps_km(c, days_back=60, since=None):
@@ -712,31 +725,32 @@ def odo_on(c, date_iso):
 
 
 def _km_since(c, dev, at):
-    """What the bike rode from unix time `at` until now: (km the GPS measured, km the owner typed for days in Reports)."""
+    """What the bike rode from unix time `at` until now: (km the GPS measured, km of the days that were put right by hand or
+    by the meter, so much of the first that is an estimate, because the tracker was silent)."""
     today, at_day, now = _today(), datetime.date.fromtimestamp(at), int(time.time()) + 60
 
     def rode(a, b):
         j = track.journey(c, dev, a, b, road=True)
-        return (j["m"] - j["own_m"]) / 1000, j["own_m"] / 1000
+        return (j["m"] - j["own_m"]) / 1000, j["own_m"] / 1000, 0 if j["own"] else j["tag_m"] / 1000
     if at_day >= today:
         return rode(at, now)
     try:
         update_gps_km(c, since=at_day)
     except Exception as e:
         print(f"[garage] gps km: {e}")
-    km, own = c.execute(f"SELECT COALESCE(SUM(g.km),0), COALESCE(SUM(o.km),0) FROM {DAYS} WHERE g.day > ? AND g.day < ?",
-                        (dev, at_day.isoformat(), today.isoformat())).fetchone()
-    parts = (rode(at, track.midnight(at_day + datetime.timedelta(days=1)) - 1), (km - own, own),      # the rest of that day,
-             rode(track.midnight(today), now))                                                        # the days after it, today
-    return sum(p[0] for p in parts), sum(p[1] for p in parts)
+    km, own, est = c.execute(f"SELECT COALESCE(SUM(g.km),0), COALESCE(SUM(o.km),0), COALESCE(SUM(CASE WHEN o.km IS NULL THEN g.est END),0) "
+                             f"FROM {DAYS} WHERE g.day > ? AND g.day < ?", (dev, at_day.isoformat(), today.isoformat())).fetchone()
+    parts = (rode(at, track.midnight(at_day + datetime.timedelta(days=1)) - 1), (km - own, own, est),      # the rest of that day,
+             rode(track.midnight(today), now))                                                             # the days after it, today
+    return tuple(map(sum, zip(*parts)))
 
 
-DAYS = "garage_km g LEFT JOIN own_km o ON o.device_id=? AND o.day=g.day"        # o.km: the km typed for that day
+DAYS = "garage_km g LEFT JOIN own_km o ON o.device_id=? AND o.day=g.day AND o.auto>=0"      # o.km: the km typed for that day
 
 
 def _meter_km_since(c, dev, at, meter):
     """The same as the bike's own meter counts it. Km typed by the owner are that meter's already."""
-    gps, own = _km_since(c, dev, at)
+    gps, own, _ = _km_since(c, dev, at)
     return gps * meter["x"] + own
 
 
@@ -754,15 +768,15 @@ def odometer(c):
                       "ORDER BY COALESCE(at, 0) DESC, id DESC LIMIT 1", (newest_date,)).fetchone()
     dev = gps_device(c)
     if not r:
-        return {"now": None, "logged": None, "logged_date": None, "logged_at": None, "gps_km": 0.0, "own_km": 0.0, "add_km": 0.0,
+        return {"now": None, "logged": None, "logged_date": None, "logged_at": None, "gps_km": 0.0, "own_km": 0.0, "est_km": 0.0, "add_km": 0.0,
                 "has_gps": dev is not None, "meter": meter_ratio(c)}
     base, day = r["odo"], _d(r["date"])
     at = r["at"] or int(datetime.datetime.combine(day, datetime.time(23, 59)).timestamp())
-    gps_km, own_km = _km_since(c, dev, at) if dev else (0.0, 0.0)
+    gps_km, own_km, est = _km_since(c, dev, at) if dev else (0.0, 0.0, 0.0)
     meter = meter_ratio(c)
     add = gps_km * meter["x"] + own_km
     return {"now": round(base + add), "logged": base, "logged_date": r["date"], "logged_at": at, "gps_km": round(gps_km, 1),
-            "own_km": round(own_km, 1), "add_km": round(add, 1), "has_gps": dev is not None, "meter": meter}
+            "own_km": round(own_km, 1), "est_km": round(est * meter["x"], 1), "add_km": round(add, 1), "has_gps": dev is not None, "meter": meter}
 
 
 # ---------------------------------------------------------------- the bike's own meter against the GPS
@@ -775,31 +789,37 @@ GPS_KM, GPS_PART = .3, .01      # ... and the km of the GPS between two of them
 USUAL = .05                     # nothing is known yet: most meters are not farther off than this
 LOW, HIGH = .93, 1.1            # and none is farther off than this
 LAST_KM = 1500                  # older readings count no more, so a new tyre is noticed
+GOOD_V = 3                      # days that this track.VERSION measured are still good enough to compare with the meter
 
 
-def _gps_count(c, dev, x=None):
+def _gps_count(c, dev, x=None, auto=True):
     """The km as one running count, like an odometer: what the bike's meter counts when that is `x` for one km of the GPS;
-    without `x` just what the GPS measured, also on days whose km the owner typed. Returns a function: log row -> (the
-    count when it was written, days not measured well before that day, the same with that day), None where it cannot say."""
+    without `x` just what the GPS measured, also on days whose km the owner typed. `auto`: with the days that match_meter()
+    put right; it asks without them, and for days of this very track.VERSION. Returns a function: log row -> (the count when
+    it was written, days not measured well before that day, the same with that day), None where it cannot say."""
     try:
         update_gps_km(c)
     except Exception as e:
         print(f"[garage] gps km: {e}")
     days, total, bad, prev, typed = {}, 0.0, 0, None, set()
-    for r in c.execute(f"SELECT g.day, g.km, g.v, g.gps, o.km AS own FROM {DAYS} ORDER BY g.day", (dev,)).fetchall():
+    for r in c.execute(f"SELECT g.day, g.km, g.v, g.gps, o.km AS own, o.auto FROM {DAYS} ORDER BY g.day", (dev,)).fetchall():
         d, own = _d(r["day"]), r["own"]
-        if own is None:
+        if r["auto"] and not auto:
+            typed.add(d)
+            km = (r["km"] if r["gps"] is None else r["gps"]) * (x or 1)
+        elif own is None:
             km = r["km"] * (x or 1)
         else:
             typed.add(d)
             km = (r["km"] - own) * x + own if x else r["km"] if r["gps"] is None else r["gps"]
         bad += prev is not None and (d - prev).days > 1                 # days in between were never stored
-        days[d] = (total, km, bad, bad + (r["v"] != track.VERSION and km > 0))
+        days[d] = (total, km, bad, bad + (r["v"] < (GOOD_V if auto else track.VERSION) and km > 0))
         total, bad, prev = total + km, days[d][3], d
 
     def until(d, at):
         j = track.journey(c, dev, track.midnight(d), at, road=True)
-        return ((j["m"] - j["own_m"]) * x + j["own_m"] if x else j["gps_m"]) / 1000
+        plain = not x or j["by_meter"] and not auto
+        return (j["gps_m"] * (x or 1) if plain else (j["m"] - j["own_m"]) * x + j["own_m"]) / 1000
 
     def count(e, timed=False, keep=True):
         d = datetime.date.fromtimestamp(e["at"])
@@ -831,14 +851,14 @@ def _learnt_from(c):
               "8 * (src = 'app')) FROM garage_log WHERE odo > 0 AND at IS NOT NULL")
     today = (log[0] or 0) >= track.midnight(_today())               # read today: the ride of today counts, too
     return (_today(), db.get_settings(c).get("meter_pct"), log, one("SELECT COUNT(*), TOTAL(km), TOTAL(v), TOTAL(gps) FROM garage_km"),
-            one("SELECT COUNT(*), TOTAL(km), TOTAL(at) FROM own_km"), gps_device(c),
+            one("SELECT COUNT(*), TOTAL(km), TOTAL(at), TOTAL(auto) FROM own_km"), gps_device(c),
             one("SELECT (SELECT MAX(id) FROM points), (SELECT MAX(rowid) FROM road_steps)") if today else None)
 
 
 def meter_ratio(c):
-    """How many km the bike's meter counts for one km of road: {"x": 1.02, "pct": 2.0, "km": learnt over so many GPS km,
-    "own": typed by the owner, "last": _last_check()}. 1 until something is known. Every screen asks for it, so it is
-    kept in memory."""
+    """How many km the bike's meter counts for one km of road: {"x": 1.02, "pct": 2.0, "err": x may be off by this part,
+    "km": learnt over so many GPS km, "own": typed by the owner, "last": _last_check()}. 1 until something is known. Every
+    screen asks for it, so it is kept in memory."""
     kept = _learnt.get(db.DB_PATH)
     if not kept or kept[0] != _learnt_from(c):
         out = _learn(c)
@@ -852,43 +872,61 @@ def like_meter(c, s=None):
     return meter_ratio(c)["x"] if s.get("km_like_meter", "1") == "1" else 1.0
 
 
+def _readings(c):
+    """The newest readings of the bike's meter, oldest first. `err`: one may be off by so many km."""
+    return c.execute(f"SELECT id, odo, at, day_part, CASE cats WHEN 'Odometer' THEN {READ_KM} ELSE {FORM_KM} END AS err FROM garage_log "
+                     f"WHERE odo > 0 AND at IS NOT NULL AND {READ} ORDER BY at DESC, id DESC LIMIT 60").fetchall()[::-1]
+
+
+def _silent_days(c, dev, until):
+    """The days on which the tracker was silent: {date: (km that are an estimate, hours, km it may be off by)}; today up
+    to `until`."""
+    out = {_d(r["day"]): (r["est"], r["dark"], r["doubt"]) for r in c.execute("SELECT day, est, dark, doubt FROM garage_km WHERE doubt > 0")}
+    a = track.midnight(_today())
+    if until >= a:
+        out[_today()] = _unsure(c, dev, a, until)
+    return {d: x for d, x in out.items() if x[2]}
+
+
 def _learn(c):
     own = _num(db.get_settings(c).get("meter_pct"))
-    out, dev = {"x": 1.0, "pct": 0.0, "km": 0, "own": own is not None, "last": None}, gps_device(c)
+    out, dev = {"x": 1.0, "pct": 0.0, "err": USUAL, "km": 0, "own": own is not None, "last": None}, gps_device(c)
     if own is not None:
         own = max(-15.0, min(15.0, own))
-        out.update(x=1 + own / 100, pct=round(own, 1))
-    rows = c.execute(f"SELECT id, odo, at, day_part, CASE cats WHEN 'Odometer' THEN {READ_KM} ELSE {FORM_KM} END AS err FROM garage_log "
-                     f"WHERE odo > 0 AND at IS NOT NULL AND {READ} ORDER BY at DESC, id DESC LIMIT 60").fetchall()[::-1]
+        out.update(x=1 + own / 100, pct=round(own, 1), err=GPS_PART)
+    rows = _readings(c)
     if not dev or len(rows) < 2:
         return out
     count = _gps_count(c, dev)
-    typed = [track.midnight(d) for d in track.own_km(c, dev, rows[0]["at"], rows[-1]["at"])]
+    silent, own_km = _silent_days(c, dev, rows[-1]["at"]), track.own_km(c, dev, rows[0]["at"], rows[-1]["at"])
+    typed = [track.midnight(d) for d, x in own_km.items() if not x[2]]     # (not those that match_meter() put right: it asks for this ratio)
+    guess = {track.midnight(d): x[2] ** 2 for d, x in silent.items()}
     reads = [(r, b) for r in rows for b in [count(r, timed=True)] if b]
-    out["last"] = _last_check(reads)
+    out["last"] = _last_check(reads, silent, {d for d, x in own_km.items() if x[2]})
     if own is not None:
         return out
-    runs, last = [], None                                               # readings with neither a ride missing nor a mistake between them
+    runs, last, doubt = [], None, 0.0                                   # readings with neither a ride missing nor a mistake between them
     for r, b in reads:
         if last:
             (r1, b1), err = last, 2 * math.hypot(last[0]["err"], r["err"])
             meter, gps = r["odo"] - r1["odo"], b[0] - b1[0]
             by_hand = any(r1["at"] - 86400 < d <= r["at"] for d in typed)       # the owner says that the GPS was wrong there
+            doubt += sum(sq for d, sq in guess.items() if r1["at"] - 86400 < d <= r["at"])
         if not last or b[2] != b1[1] or by_hand or not LOW * gps - err <= meter <= HIGH * gps + err:
             runs.append([])
         if reads[-1][1][0] - b[0] <= LAST_KM:
-            runs[-1].append((r["odo"], b[0], r["err"]))
+            runs[-1].append((r["odo"], b[0], r["err"], doubt))
         last = r, b
     # Any two readings of a run say something, and more so the farther apart they are. The one in the middle of all that
     # counts: a reading that was typed late, or wrong, then changes little. And as long as they say little, so does it.
     pairs, known = [], 0.0
     for run in runs:
         sure = [0.0]
-        for i, (odo, km, err) in enumerate(run):
-            for odo2, km2, err2 in run[i + 1:]:
+        for i, (odo, km, err, sq) in enumerate(run):
+            for odo2, km2, err2, sq2 in run[i + 1:]:
                 gps = km2 - km
                 if gps >= 1:
-                    sure.append(gps ** 2 / (err ** 2 + err2 ** 2 + GPS_KM ** 2 + (GPS_PART * gps) ** 2))
+                    sure.append(gps ** 2 / (err ** 2 + err2 ** 2 + GPS_KM ** 2 + (GPS_PART * gps) ** 2 + sq2 - sq))
                     pairs.append(((odo2 - odo) / gps, sure[-1]))
         known += max(sure)
     if not pairs:
@@ -899,21 +937,107 @@ def _learn(c):
         if half <= 0:
             break
     x = 1 + (max(LOW, min(HIGH, x)) - 1) * known / (known + USUAL ** -2)
-    return {**out, "x": round(x, 4), "pct": round((x - 1) * 100, 1), "km": round(sum(run[-1][1] - run[0][1] for run in runs if run))}
+    return {**out, "x": round(x, 4), "pct": round((x - 1) * 100, 1), "err": round(math.hypot(GPS_PART, (known + USUAL ** -2) ** -.5), 4),
+            "km": round(sum(run[-1][1] - run[0][1] for run in runs if run))}
 
 
-def _last_check(reads):
+def _last_check(reads, silent, matched):
     """The two newest readings: what the meter counted between them and what the GPS measured, for the owner to compare.
     `missed`: no meter counts that much more than the road, so the tracker did not see all of this way (no network, no
-    power), or one of the readings is a mistake."""
+    power), or one of the readings is a mistake. "est": so many of these km are an estimate, because the tracker was
+    silent; "matched": the days that were put right with these readings (match_meter)."""
     if len(reads) < 2:
         return None
     (r1, b1), (r2, b2) = reads[-2:]
     meter, gps = r2["odo"] - r1["odo"], b2[0] - b1[0]
     if meter <= 0 or b2[2] != b1[1]:
         return None
+    there = lambda d: r1["at"] - 86400 < track.midnight(d) <= r2["at"]
     return {"id": r2["id"], "from": r1["at"], "to": r2["at"], "meter": round(meter), "gps": round(gps, 1),
-            "missed": meter > HIGH * gps + 2 * math.hypot(r1["err"], r2["err"])}
+            "missed": meter > HIGH * gps + 2 * math.hypot(r1["err"], r2["err"]),
+            "est": round(sum(x[0] for d, x in silent.items() if there(d)), 1), "matched": sorted(d.isoformat() for d in matched if there(d))}
+
+
+# Where the tracker was silent, the km are an estimate: what the backup tag tells, or the shortest road. Two readings of the
+# bike's meter around it say what it really rode.
+LEAST_KM = .5           # a day is not changed for less than this, or twice as much when it had no such km
+LATE_KM = 8             # a reading with a refuel is often written down some km later, now and then many
+TOP_KMH = 45            # no bike is faster than this all the time
+
+
+def match_meter(c):
+    """Put the days right on which the tracker was silent, with the readings of the bike's meter: what it counted between
+    two of them, less what the GPS measured, was ridden in the silence. The estimate and the meter count by how sure each
+    is. Such a day is kept like one whose km the owner typed (track.set_own_km, `auto`). Days that were measured all
+    through are never touched, nor those that the owner set. Worked out from scratch each time: a reading that is
+    corrected, or positions that come late, change it or take it back. Returns the dates that changed."""
+    dev, rows = gps_device(c), _readings(c)
+    if not dev:
+        return []
+    own = {_d(r["day"]): r for r in c.execute("SELECT day, km, at, auto FROM own_km WHERE device_id=?", (dev,))}
+    silent = _silent_days(c, dev, rows[-1]["at"]) if rows else {}
+    if not silent and not any(r["auto"] == 1 for r in own.values()):
+        return []
+    ratio, one = meter_ratio(c), datetime.timedelta(days=1)
+    count, x = _gps_count(c, dev, ratio["x"], auto=False), ratio["x"]
+    reads = [(r, b) for r in rows for b in [count(r, timed=True)] if b]
+
+    def days(p, q):
+        """The silent days between two readings: {date: (km of the estimate, hours, its square error)}"""
+        out = {}
+        for d, part in silent.items():
+            a, z = max(p[0]["at"], track.midnight(d)), min(q[0]["at"], track.midnight(d + one) - 1)
+            if a < z and not (d in own and own[d]["auto"] == 0):        # (else: not between them, or the owner knows better)
+                est, dark, doubt = part if z - a == 86399 or track.pruned(c, d) else _unsure(c, dev, a, z)
+                if doubt:
+                    out[d] = est * x, dark, doubt ** 2
+        return out
+
+    @functools.lru_cache(None)
+    def off(i, j):
+        """(km that the meter counted more than TagTrail between two readings, the square error of that, and of the estimate,
+        those days)"""
+        p, q = reads[i], reads[j]
+        gone, km = days(p, q), q[1][0] - p[1][0]
+        err = [LATE_KM if r["err"] > READ_KM else READ_KM for r in (p[0], q[0])] + [GPS_KM, ratio["err"] * max(0, km - sum(v[0] for v in gone.values()))]
+        return q[0]["odo"] - p[0]["odo"] - km, sum(e * e for e in err), sum(v[2] for v in gone.values()), gone
+
+    def odd(i, j):
+        """Over 9: this cannot be chance. (But in the silence it may well have ridden far more than anybody saw.)"""
+        o, err, doubt, gone = off(i, j)
+        return min(6 if gone and o > 0 else math.inf, o * o / (err + doubt))
+    good = list(range(len(reads)))
+    while len(good) > 2:                                                # a reading without which the others agree is a mistake
+        gain, i = max((odd(a, b) + odd(b, z) - odd(a, z), b) for a, b, z in zip(good, good[1:], good[2:]))
+        if gain < 9:
+            break
+        good.remove(i)
+    more, wait = {}, set()
+    for i, j, k in zip(good, good[1:], good[2:] + [None]):
+        o, err, doubt, gone = off(i, j)
+        if gone and reads[j][1][2] != reads[i][1][1]:                   # a day between them is not measured yet
+            wait |= set(gone)
+            continue
+        est, hours, wild = sum(v[0] for v in gone.values()), sum(v[1] for v in gone.values()), o * o > 9 * (err + doubt)
+        if not gone or o < -est - 3 * err ** .5 or o + est > TOP_KMH * hours or wild and (k is None or odd(j, k) > 9):
+            continue                                                    # a mistake, or so much that the next reading has to confirm it
+        o = max(-est, o * (1 - err / (o * o if wild else err + doubt)))
+        for d, (km, _, sq) in gone.items():
+            more[d] = more.get(d, 0) + o * (km / est if o < 0 else sq / doubt)
+    changed = []
+    for d in sorted({*more, *(d for d, r in own.items() if r["auto"] == 1)} - wait):
+        old, a = own.get(d), track.midnight(d)
+        if old and old["auto"] != 1 or d < _today() and not track.whole_day(c, dev, d):
+            continue                                                    # set by the owner; or it stays as it was stored
+        km, at = None, track.midnight(d + one) if d < _today() else rows[-1]["at"]
+        if abs(more.get(d, 0)) >= LEAST_KM * (1 if silent.get(d, (0,))[0] >= .5 else 2):
+            r = c.execute("SELECT km, gps FROM garage_km WHERE day=?", (d.isoformat(),)).fetchone() if d < _today() else None
+            km = (r["km"] if r["gps"] is None else r["gps"]) if r else track.journey(c, dev, a, at, road=True)["gps_m"] / 1000
+            km = round(km * x + more[d], 1)
+        if old and (km is None or abs(old["km"] - km) > .05 or old["at"] != at) or not old and km is not None:
+            track.set_own_km(c, dev, d, km, at, auto=True)
+            changed.append(d)
+    return changed
 
 
 def day_by_meter(c, d):
@@ -1001,6 +1125,8 @@ def measure_again(c, days):
         for x in (d, d + datetime.timedelta(days=1)):
             if x < _today():
                 keep_day_km(c, x)
+    match_meter(c)
+    for d in days:
         put_right_day(c, d)
 
 
