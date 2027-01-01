@@ -95,12 +95,12 @@ def bike(c):
     for back in range(DAYS, -1, -1):
         day = today - datetime.timedelta(days=back)
         at = lambda h: datetime.datetime.combine(day, datetime.time()).timestamp() + h * 3600 + R.randint(-600, 600)
-        plan = []
-        if day.weekday() != 4:                                  # Friday is the day off
+        plan, weekday = [], (3 - back) % 7                      # counted back from today, so the pictures are the same on any day
+        if weekday != 4:                                        # the day off
             plan = [("home-office", at(8.7), False), ("home-office", at(16.6), True)]
-            if day.weekday() in (0, 2):
+            if weekday in (0, 2):
                 plan = [("home-office", at(8.7), False), ("office-kuet", at(13), False), ("home-kuet", at(16.8), True)]
-        if day.weekday() in (3, 4, 5):
+        if weekday in (3, 4, 5):
             plan.append(("home-market", at(17.7), False))
             plan.append(("home-market", at(18.3), True))
         for route, start, rev in plan:
@@ -117,7 +117,7 @@ def bike(c):
     c.execute("UPDATE devices SET created_at=?, gps_status='online', gps_heard=?, phone='01700000000', last_check=?, last_result='ok 1 1' WHERE id=?",
               (NOW - 90 * 86400, NOW - 40, NOW - 20, BIKE))
     import gps
-    gps.record_reply(c, BIKE, NOW - 300, "Charging:12.6V; ACC:OFF; GPRS:Link Up; GPS:FIXED, SVS Used in fix:11; NW Signal Level:Strong; Defense:ON; PWRMD:1;")
+    gps.record_reply(c, BIKE, NOW - 60, "Charging:12.6V; ACC:OFF; GPRS:Link Up; GPS:FIXED, SVS Used in fix:11; NW Signal Level:Strong; Defense:ON; PWRMD:1;")
     gps.record_reply(c, BIKE, NOW - 3600, "DEMO_GT06_v01; IMEI:350000000000017; IP:demo.traccar.org Port:5023; Apn:internet; timezone:E,6,0; T1:10; T2:300; PWRMD:1;")
 
 
@@ -149,13 +149,27 @@ def log(c):
                         "expiry": (today + datetime.timedelta(days=215)).isoformat(), "details": {"Card number": "CARD-SAMPLE-01", "Services included": "10"}})
 
 
+def on_the_bike(c, days=10):
+    """What is seen of a tag on the bike: now and then a phone passes it, and says where that phone was."""
+    out, due, rode = [], 0, None
+    for p in c.execute("SELECT ts, lat, lon, speed FROM points WHERE device_id=? AND lat IS NOT NULL AND ts BETWEEN ? AND ? ORDER BY ts",
+                       (BIKE, NOW - days * 86400, NOW - 120)):
+        if (p["speed"] > 2) != rode:
+            due, rode = min(due, p["ts"] + R.randint(60, 400)), p["speed"] > 2
+        if p["ts"] >= due:
+            out.append({"ts": p["ts"] + 3, "lat": p["lat"] + R.gauss(0, 1e-4), "lon": p["lon"] + R.gauss(0, 1e-4),
+                        "accuracy": R.choice([12, 18, 30, 45]), "own_report": int(R.random() < .3)})
+            due = p["ts"] + (R.randint(150, 600) if p["speed"] > 2 else R.randint(1800, 5400))
+    return out
+
+
 def readings(c):
-    """The meter read before and after yesterday's rides, for "Last check" in the Odometer window."""
-    now, yesterday = garage.odometer(c)["now"], datetime.date.fromtimestamp(NOW) - datetime.timedelta(days=1)
-    for hour in (7, 21):
-        at = int(datetime.datetime.combine(yesterday, datetime.time(hour)).timestamp())
-        garage.add_entry(c, {"date": yesterday.isoformat(), "at": at, "cats": ["Odometer"], "meter": True, "note": "Meter reading",
-                             "odo": round(now - garage._km_since(c, BIKE, at)[0])})
+    """The meter typed on the last five evenings. It counts 3 % more than the road, as many meters do."""
+    evening = lambda back: int(datetime.datetime.combine(datetime.date.fromtimestamp(NOW) - datetime.timedelta(days=back), datetime.time(21)).timestamp())
+    km, now = (lambda t: garage._km_since(c, BIKE, t)[0]), garage.odometer(c)["now"]
+    for back in (5, 4, 3, 2, 1):
+        garage.add_entry(c, {"date": datetime.date.fromtimestamp(evening(back)).isoformat(), "at": evening(back), "cats": ["Odometer"], "meter": True,
+                             "note": "Meter reading", "odo": int(now - km(evening(5)) + 1.03 * (km(evening(5)) - km(evening(back))))})
 
 
 def main():
@@ -166,11 +180,11 @@ def main():
         for name, (lat, lon, r) in demo_data.PLACES.items():
             db.add_place(c, "University" if name == "KUET" else name, lat, lon, r, alert=1 if name in ("Home", "Office") else 0)
         today0 = datetime.datetime.combine(datetime.date.fromtimestamp(NOW), datetime.time()).timestamp()
-        for tag, name, who, icon in (("demo-keys", "Bike keys", "demo-bike", "key"), ("demo-bag", "Office bag", "demo-bag", "bag")):
+        for tag, name, who, icon in (("demo-keys", "Bike keys", None, "key"), ("demo-bag", "Office bag", "demo-bag", "bag")):
             db.upsert_device(c, tag, name)
             db.update_device(c, tag, icon=icon)
-            pts = []
-            for d in range(10, -1, -1):
+            pts = [] if who else on_the_bike(c)
+            for d in range(10, -1, -1) if who else ():
                 demo_data.day_plan(pts, today0 - d * 86400, who)
             db.insert_points(c, tag, [p for p in pts if p["ts"] <= NOW - 120])
             db.set_device_check(c, tag, "", "ok 4 1")

@@ -154,6 +154,8 @@ class AlertCase(BikeCase):
         self.t.asleep = True
         self.run_for(900)
         self.assertEqual(self.sent, [])
+        with db.session() as c:                  # and the card does not say "80 m from the parked spot" for hours
+            self.assertEqual(db._security(c, BIKE)["away_m"], 0)
 
     def test_normal_ride_rings_once(self):
         self.t.alarm("vibration")

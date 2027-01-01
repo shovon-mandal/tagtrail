@@ -287,9 +287,11 @@ class Login(test_drive.Drive):
     def test_start_fresh_makes_the_scripts_folder_unneeded(self):
         self.from_script()
         months = {n for n in self.store if re.match(r"location/.*\.csv", n) and n[18:25] < f"{datetime.date.today():%Y-%m}"}
+        with db.session() as c:
+            db.set_settings(c, {"retention_days": "102"})          # back to before the month of the oldest report, 70 days ago
         self.assertEqual(self.script_part()["months"], [])
         with db.session() as c:
-            db.set_settings(c, {"retention_days": "69"})           # the oldest month is no longer whole on the board
+            db.set_settings(c, {"retention_days": "70"})           # the oldest month is no longer whole on the board
         self.assertEqual(len(self.script_part()["months"]), 1)
         store = dict(self.store)
         with db.session() as c:

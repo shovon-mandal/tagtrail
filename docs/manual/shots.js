@@ -17,6 +17,7 @@ const dev = n => `#tab-devices .devlist>li:nth-child(1) ${n}`;
 const secs = n => `.setlist section[data-name="${n}"]`;
 const row = (root, text) => `text:${root}|${text}`;          // the smallest `root` element that holds this text
 
+const month = `isoDay(Date.now() / 1000 - 15 * 86400).slice(0, 7)`;         // one with at least two weeks in it
 const KPI = "#tab-reports .kpi,#tab-reports .rkpi,#tab-reports div";
 
 // id: {h: screen height, go: what to run, then: a second step, box: {number: selector or [selectors]}}
@@ -27,7 +28,7 @@ const SHOTS = {
   layers: {h: 844, go: `${tab("trail")}; sheet("mini"); document.querySelector("#layersbtn").click()`, box: {1: "#basemaps", 2: "#themeseg", 3: "#pathseg", 4: "#pathmode", 5: "#heatbtn"}, after: `document.querySelector("#layerspop").classList.remove("on","open")`},
   view: {h: 844, go: `${tab("trail")}; sheet("mini"); document.querySelector("#viewbtn").click()`, box: {1: "#viewpop li:nth-child(2)", 2: "#v-hideall", 3: "#v-showall"}, after: `document.querySelector("#viewpop").classList.remove("on")`},
   playback: {h: 1400, go: `${tab("play")}; sheet("half"); setReplayBar(true); document.querySelector("#rmore").click()`, box: {1: "#play", 2: "#scrub", 3: "#speed", 4: ["#rskip", "#rpath", "#rlong"], 5: row("#tab-play div", "1h"), 6: "#pb-cal", 7: row("#tab-play summary", "Exact date"), 8: row("#tab-play label", "Skip parking"), 9: "#rhide"}, after: `document.querySelector("#rmore").click(); setReplayBar(false)`},
-  calendar: {h: 800, go: `${tab("trail")}; openCalendar(${bike})`, box: {1: "#dlg .calnav", 2: "[data-cpick]", 3: "#dlg .cd[data-date]:nth-of-type(20)"}},
+  calendar: {h: 800, go: `${tab("trail")}; openCalendar(${bike}, ${month})`, box: {1: "#dlg .calnav", 2: "[data-cpick]", 3: "#dlg .cd[data-date$='-11']"}},
   share: {h: 700, go: `${tab("trail")}; openShare(${bike})`, box: {1: "#dlg .choices", 2: "[data-make]"}},
   shared: {h: 760, keep: 1, go: `document.querySelector("[data-make]").click()`, box: {1: "#dlg [data-copy]", 2: "#dlg [data-pause]", 3: "#dlg [data-stop]"}},
   devices: {h: 1130, go: tab("devices"), box: {1: "#tab-devices .fchips", 2: dev(".top"), 3: dev("[data-act=map]"), 4: dev("[data-act=play]"), 5: dev("[data-act=report]"), 6: dev("[data-act=cmd]"), 7: "#dv-manage", 8: "#dv-accounts", 9: "#dv-refresh", 10: "#tab-devices .howrow", 11: "#tab-devices [data-addtag]"}},
@@ -56,7 +57,7 @@ const SHOTS = {
   emergency: {h: 1440, go: tab("emergency"), box: {1: "#em-start", 2: row("#tab-emergency a", "Call 999"), 3: row("#tab-emergency a", "Go to the bike"), 4: "#em-edit", 5: "#em-copy", 6: row("#tab-emergency a", "WhatsApp"), 7: "#tab-emergency [data-how=stolen]"}},
   places: {h: 760, go: tab("places"), box: {1: "#addplace", 2: "#addhere", 3: "#tab-places li:nth-child(1) [data-f=name]", 4: "#tab-places li:nth-child(1) [data-go]", 5: "#tab-places li:nth-child(1) [data-f=radius_m]", 6: "#tab-places li:nth-child(1) [data-f=alert]", 7: "#tab-places li:nth-child(1) [data-del]"}},
   newplace: {h: 700, go: `${tab("places")}; openPlaceForm({lat: 22.8219, lon: 89.5583}); document.querySelector("#pf-name").value = "Library"`, box: {1: "#pf-name", 2: "#pf-r", 3: "#pf-alert", 4: "#pf-save"}},
-  reports: {h: 1130, go: tab("reports"), wait: 3500, box: {1: "#rep-devs", 2: "#tab-reports [data-rr]*", 3: "text:#tab-reports .kpi|Distance", 4: "text:#tab-reports .kpi|Trips", 5: "#rmoren", 6: "#rep-cal .calnav,#tab-reports .calnav", 7: "#tab-reports [data-cpick]"}},
+  reports: {h: 1130, go: `S.rep = Object.assign(S.rep || {}, {calMonth: ${month}}); ${tab("reports")}`, wait: 3500, box: {1: "#rep-devs", 2: "#tab-reports [data-rr]*", 3: "text:#tab-reports .kpi|Distance", 4: "text:#tab-reports .kpi|Trips", 5: "#rmoren", 6: "#rep-cal .calnav,#tab-reports .calnav", 7: "#tab-reports [data-cpick]"}},
   protect: {h: 1390, app: 1, go: tab("protect"), wait: 2500, box: {1: "#tab-protect .overall", 2: row("#tab-protect li", "Board is watching"), 3: row("#tab-protect li", "Shock alarm"), 4: row("#tab-protect li", "Alerts in this app"), 5: row("#tab-protect li", "Riding without you"), 6: row("#tab-protect li", "Board down warning"), 7: "#pt-limit"}},
   me: {h: 1190, go: tab("me"), box: {1: "#me-q", 2: "#me-devs", 3: "#me-new", 4: "#me-emerg", 5: "#me-docs", 6: "#me-places", 7: "#me-cmd", 8: "#me-loc", 9: "#me-protect", 10: "text:#tab-me li|Theft sound", 11: "#me-notify", 12: "#me-speed", 13: "#me-help", 14: "#me-system", 15: "#me-settings"}},
   search: {h: 760, go: `closeAll(); S.meQ = "speed"; switchTab("me"); renderMe()`, box: {1: "#me-q", 2: "#tab-me .findres li:nth-child(1)", 3: "#tab-me .findres li:nth-child(3) .fw"}, after: `S.meQ = ""; renderMe()`},
@@ -72,7 +73,7 @@ const SHOTS = {
   path: {h: 844, go: `${tab("trail")}; sheet("peek"); setTimeout(() => fitAll(), 500); setTimeout(() => { const via = S.tracks[S.selected].clean.find(p => p.via).via, [lat, lng] = via[via.length >> 1]; pathTap({latlng: {lat, lng}}); }, 1400)`, wait: 2600, box: {1: ".leaflet-popup-content-wrapper", 2: ".leaflet-popup-content .btn"}, after: "map.closePopup(); sheet('mini')"},
   mapalerts: {h: 1200, go: `${tab("trail")}; sheet("half"); openQuickAlerts()`, box: {1: "#qa-master", 2: row("#dlg .ncard,#dlg label,#dlg li", "Theft sound"), 3: "#dlg [data-qg=theft]", 4: "#dlg .nmore", 5: "#qa-reset", 6: "#qa-all"}},
   refuels: {h: 900, go: `closeAll(); S.gar = S.gar || {}; S.gar.view = "overview"; S.gar.recOpen = true; switchTab("garage")`, top: ".frec", box: {1: ".frec li:nth-child(1) .ftag", 2: ".frec li:nth-child(1) .fk", 3: ".frec li:nth-child(1) [data-fed]"}, after: "S.gar.recOpen = false"},
-  odometer: {h: 900, go: `${gar("overview")}; openOdo()`, box: {1: "#go-odo", 2: "#go-date", 3: "#go-save", 4: "#dlg .tech summary"}},
+  odometer: {h: 1180, go: `${gar("overview")}; openOdo()`, box: {1: "#go-odo", 2: "#go-date", 3: "#go-save", 4: ["text:#dlg h3|meter and the GPS", "#go-check"], 5: "text:#dlg .field|All km like", 6: "#dlg .tech summary"}},
   tank: {h: 700, go: `${gar("overview")}; editTank()`, box: {1: "#tkf [name=tank_l]", 2: "#tkf [name=reserve_l]", 3: "#tkf [name=fuel_kmpl]", 4: "#tkf .btn"}},
   graphs: {h: 1230, go: `${gar("overview")}; setTimeout(() => document.querySelector("#panel").scrollTo({top: 99999}), 700)`, wait: 1800, box: {1: row("#tab-garage .rcard", "Running cost per month"), 2: row("#tab-garage .rcard", "fill by fill"), 3: row("#tab-garage .rcard", "Where the money went"), 4: "#g-imp", 5: "#g-xlsx", 6: "#g-csv"}},
   joyride: {h: 1180, go: joy, then: `document.querySelector("#jc-new").click()`, box: {1: "#gd-title", 2: "#gd-issue", 3: "#gd-quick", 4: "#gd-det", 5: "#dlg .gupload", 6: "#gd-save"}},
@@ -86,7 +87,7 @@ const SHOTS = {
   limits: {h: 600, go: set("Alert limits"), top: secs("Alert limits"), box: {1: "[data-s=watch_radius_m]", 2: "[data-s=silent_hours]", 3: "[data-s=move_alert_m]"}},
   summary: {h: 720, go: set("Daily and weekly report"), top: secs("Daily and weekly report"), box: {1: "[data-s=daily_summary]", 2: "[data-s=summary_hour]", 3: "#s-summary", 4: "[data-s=weekly_report]", 5: "[data-s=weekly_day]"}},
   checking: {h: 740, go: set("Checking and history"), top: secs("Checking and history"), box: {1: "[data-s=poll_seconds]", 2: "[data-s=retention_days]", 3: "[data-s=clock_12h]", 4: "[data-s=default_device]"}},
-  stops: {h: 930, go: set("Stops and path"), top: secs("Stops and path"), box: {1: "[data-s=stop_radius_m]", 2: "[data-s=stop_min_minutes]", 3: "[data-s=road_measure]", 4: "[data-s=route_profile]"}},
+  stops: {h: 1060, go: set("Stops and path"), top: secs("Stops and path"), box: {1: "[data-s=stop_radius_m]", 2: "[data-s=stop_min_minutes]", 3: "[data-s=km_like_meter]", 4: "[data-s=road_measure]", 5: "[data-s=route_profile]"}},
   appearance: {h: 560, go: set("Appearance"), top: secs("Appearance"), box: {1: "#s-theme", 2: "#s-text"}},
   extra: {h: 680, go: set("Extra items"), top: secs("Extra items"), box: {1: "[data-s=show_nav_all]", 2: "[data-s=show_me_links]", 3: "[data-s=show_last_fuel]", 4: "[data-s=show_garage_more]"}},
   advanced: {h: 840, go: set("Advanced"), top: secs("Advanced"), box: {1: "[data-s=password_hint]", 2: "[data-s=public_url]", 3: row(`${secs("Advanced")} a,${secs("Advanced")} button`, "Open")}},

@@ -3166,7 +3166,7 @@ function renderStatusStrip(){
     T(ui("sat"), "GPS", sats != null ? `${sats}<i>sats</i>` : gl, sats != null ? gl : "", gl === "Locked" ? "var(--ok)" : gl === "Searching" ? "var(--amber)" : "var(--off)") +
     T(BARS(bars), "GSM signal", bars == null ? "-" : ["None", "Weak", "Fair", "Good", "Strong"][bars], "", bars == null ? "var(--off)" : bars >= 3 ? "var(--ok)" : bars >= 2 ? "var(--amber)" : "var(--signal)", "gsm") +
     (volt == null && cell != null ? T(ui("batt"), "Tracker battery", `${cell}<i>%</i>`, "", then(cell < 20 ? "var(--signal)" : cell < 45 ? "var(--amber)" : "var(--ok)"))
-      : T(ui("batt"), "Bike battery", volt != null ? `${volt.toFixed(1)}<i>V</i>` : "-", x.battery != null ? `${Math.round(x.battery)}%` : "", volt == null ? "var(--off)" : then(volt < 11.8 ? "var(--signal)" : volt < 12.2 ? "var(--amber)" : "var(--ok)")));
+      : T(ui("batt"), x.battery != null ? "Battery" : "Bike battery", volt != null ? `${volt.toFixed(1)}<i>V</i>` : "-", x.battery != null ? `${Math.round(x.battery)}%` : "", volt == null ? "var(--off)" : then(volt < 11.8 ? "var(--signal)" : volt < 12.2 ? "var(--amber)" : "var(--ok)")));
   if (theft) { $("#tb-locate").onclick = () => locateNow(d); $("#tb-panic").onclick = () => panic(d); }
 }
 /* the street address under the name, for every device */

@@ -45,10 +45,10 @@ GPS trackers are read through a [Traccar](https://www.traccar.org/) server - the
 **Understand it**
 - Trail map for a day, 24 h, 3, 7 or 30 days or any range, with **replay** at 1x-16x.
 - **Compass**: always on the phone's map, an arrow points from your phone to the device and turns as you turn, with the distance, its possible error, and how old the device's position is. Tap it to make it bigger, or shrink it to a small dial with the minus; switch it off under More > View. It only uses the phone's compass and GPS and asks nothing of the tracker. The device's own picture sits at the tip of the arrow, and with Live track on a dashed line on the map joins you and it. Close by, where the GPS error is nearly as big as the distance, it says the direction is rough. Without a compass in the phone, north is up.
-- **Tracker online or not**: a chip on the Monitor page says if the GPS tracker is connected to the internet and when it was last heard. Green: on and connected (the GPS itself may be asleep). Amber: not connected between two timed reports, normal while parked. Red: silent for longer than normal - switched off, flat or no network, TagTrail cannot tell which. Tap it for the reason.
-- **Distance along the road** for a GPS tracker: every turn counts, a stretch without GPS is filled in with the length of the road, and the map, a ride, the day, the calendar, Reports and the Garage all show the same number ([how it is measured](#how-far-it-went-measured-along-the-road)).
+- **Labels you can trust**: what the bike is doing (riding, engine on, parked, no signal), whether its GPS is on and whether the tracker itself is connected are decided once on the board and shown the same on every page and on the widget; what is not known right now is said to be not known ([what each label means](#what-the-bike-is-doing)).
+- **Distance along the road**, for a GPS tracker and for tags: every turn counts, a stretch where nothing was heard is filled in with the length of the road, and the map, a ride, the day, the calendar, Reports and the Garage all show the same number, counted like the bike's own meter ([how it is measured](#how-far-it-went-measured-along-the-road)).
 - **Insights**: distance per day for 30 days (tap a day to open it), weekly and monthly totals, and where the tag spends its time.
-- **Three ways to draw the path** (map layers button): **Road** shows, for a GPS tracker, the path it recorded, and in another colour the road where it recorded nothing; for a tag, a possible route along roads between reports, in its own half-transparent colour because it is a prediction. A route is only drawn when it passes strict checks (at most 1.6x the straight distance, both reports close to the road, a speed the tag could really have, reports less than 3 km apart); otherwise that step is shown as "path unknown" (OpenStreetMap routing, cached on the board), **Line** draws straight lines, **Points** draws no lines, only where the tag was with times, and every stop labelled with from - to and how long. During a replay only the travelled part is drawn.
+- **Three ways to draw the path** (map layers button): **Road** shows, for a GPS tracker, the path it recorded, and in another colour the road where it recorded nothing; a tag that was on the bike gets the tracker's path, and one that was not the likely way along roads between the places it was seen at, in its own half-transparent colour because it is a prediction (only where a road fits the distance and the time, otherwise that step is shown as "path unknown"), **Line** draws straight lines, **Points** draws no lines, only where the tag was with times, and every stop labelled with from - to and how long. During a replay only the travelled part is drawn.
 - **Trips** ("Home → KUET, 8.4 km in 38 min"), tap one to see only that trip, and a **heatmap** of where a tag spent the last 30 days.
 - **Timeline** of stops and moves, **daily summary** every morning, and **place suggestions** for spots your tags visit again and again.
 - **Archive** a tag you are not using: it leaves the map, lists and Settings with all its alerts and warnings, and is no longer checked; history is kept and Restore brings everything back.
@@ -59,7 +59,7 @@ GPS trackers are read through a [Traccar](https://www.traccar.org/) server - the
 - **Import your Google Form / Excel sheet** ("Form Responses 1": Date, Purpose, Cost, Odometer, Note, Uploads, Rate per litre, Next servicing date) in one tap; entries already there are skipped, JoyRide cards from the Summary sheet go to Documents. Export back to **Excel** (with a Summary sheet) or CSV.
 - **Google Form / Sheet sync** (Garage > Log > Google Sheet): new form answers come in every 10 minutes by their timestamp, nothing twice; an answer changed in the sheet is updated (unless edited in TagTrail). An entry changed or deleted in TagTrail does not come back from the sheet. With the small Apps Script (shown in the app) it is two-way: entries made in TagTrail are added to "Form Responses 1" in the same format.
 - **The spreadsheet's numbers, live**: last and previous fuel, mileage now / full-to-full / average (km per litre), km on the engine oil and how far you usually go, last and next servicing, JoyRide services, cost per km, spend per month and per kind.
-- **GPS odometer**: the last odometer you wrote + the km the GPS tracker drove since, counted the way your bike's own meter counts them. TagTrail learns how the meter differs from the real road from the readings you type (two of them at least 100 km apart); refuels in between where the GPS estimate was left are put right by the next reading, and with them the mileage. Garage > Odometer shows what it learnt, and you can set it yourself.
+- **GPS odometer**: the last odometer you wrote + the km the GPS tracker drove since, counted the way your bike's own meter counts them. TagTrail learns how the meter differs from the real road from the readings you type: two are enough to begin with, and each one more makes it surer. Refuels in between where the GPS estimate was left are put right by the next reading, and with them the mileage. Garage > Odometer shows what it learnt, and you can set it yourself.
 - **Service reminders** by km and / or days (engine oil, servicing, chain, air filter, spark plug, brake pads, tyres, or your own), with progress bars and a phone reminder once a day.
 - **Documents** (Monitor > Bike papers, or Me > Documents), in two parts, **Papers** and **JoyRide cards** (each card with the services done on it, counted from the log): tax token, registration, driving licence and any other document you add (type your own kind, e.g. NID or purchase receipt). Attach photos / PDFs, **open with one tap** (pictures in a full-screen viewer, PDFs in the phone's own viewer in the Android app 1.7+) and **download** one file or all. Optional number and expiry date - reminder 30, 7 and 1 days before expiry and on the day.
 - **Files**: receipts, warranty cards and photos kept on the board, loose or attached to an entry. The files of a document are in Documents.
@@ -182,6 +182,23 @@ says what the position on screen is: a green **GPS fix** with its time, or an am
    OpenStreetMap router and is asked for once. Such stretches are purple on the map, and the day says how
    much of the distance they are. **Settings > Stops and path > Measure along roads** switches it off.
 
+**A tag** has no GPS. It is seen when somebody's phone passes it, 20 to 150 m off, now and then far more, and not
+at all for hours, so lines from report to report say little about the way it went (`tagpath.py`):
+
+1. Where it was seen beside the GPS tracker, before and after, it rode with it: the tracker's path and km count.
+   The backup tag (Settings) is taken to be on the bike unless it is seen elsewhere again and again, and so is a tag
+   that is nearly always seen beside the tracker.
+2. By itself, in a bag for example: reports that are no farther apart than their errors are one place, so a tag that
+   lies still has gone nowhere, and one wrong report is left out. Between two places the length of the road counts
+   (**Road route for** in Settings says which roads), and the places it was seen at on the way say which road it took.
+   Where nobody saw it the way is a guess, so its km can be a few per cent off.
+
+**Like the bike's own meter.** A meter counts a few per cent more or less than the road is long (most count more).
+TagTrail compares the readings you type with the road between them and learns by how much; from then on every page
+counts like that meter, earlier days too. **Km like the bike's meter** in Settings > Stops and path, or the switch in
+Garage > Odometer, turns it off: then every page shows the length of the real road. What is stored is always the
+road, so it can be switched at any time (`garage.like_meter`).
+
 **A day's km by hand.** A tracker that was off for a whole ride cannot be filled in. So the km of any day can be
 typed: *edit* beside Distance in a one-day report and in the day's details, or the pencil in "Day by day". When the
 bike's meter was typed before and after that day's rides, its number is offered. Every page and the odometer use
@@ -189,10 +206,8 @@ the typed number, the GPS's is shown beside it, and what the bike rides later th
 (`GET`/`POST /api/day/km`, `track.set_own_km`). The meter's difference is not learnt from such a day.
 
 Stored days are measured again after an update, as long as their positions are still kept, so older
-kilometres and the calculated odometer can go up a little. `python -m unittest tests.test_track` checks the measuring.
-
-A bike's own meter counts a few per cent more or less than the road is long, so a small difference is normal; the
-Garage odometer learns it.
+kilometres and the calculated odometer can change a little. `python -m unittest tests.test_track tests.test_tagpath`
+checks the measuring.
 
 **Your own command**: the Tracker panel has a box for any command the tracker understands,
 sent over the internet (or by SMS).
@@ -211,20 +226,38 @@ that work for every device:
   a tracker goes quiet.
 - **Speed alert** - above a speed you set. Useful when someone else is riding.
 
-### What the bike is doing, at the top
+### What the bike is doing
 
-Under the name sits one clear state - **Running**, **Engine on**, **Guarding**, **Parked**,
-or a red **Moving while parked!** - with the time it has been in that state, next to a small
-chip for the satellite receiver itself: **GPS locked**, **GPS searching** or **GPS asleep**.
-The same state word shows on the device chip at the very top, so you can tell at a glance
-without opening the bike.
+A tracker is heard in three ways, each with its own delay: its positions, its answer to `STATUS#` (engine, GPS, power)
+and Traccar's word on the connection. `livestate.py` weighs them once, and every page, the device chip at the top and
+the home screen widget show its answer. The newest word wins, it is believed only for as long as it can still be true,
+and what is not known is not guessed:
+
+| Under the name | What it means |
+|----------------|---------------|
+| **Riding, 36 km/h** | it moves with the engine on; gone within a minute and a half when the reports stop |
+| **Engine is on, standing still** | a red light, or warming up |
+| **Parked at Home** | the engine is off, with the time since when; *guarded* = the Parked guard is watching |
+| **Moving, checking the engine** | it moves, but the last word on the engine was "off"; the tracker is being asked |
+| **Stopped at Office, 2 min ago** | the reports of a ride have stopped; the tracker is being asked, or has no signal there |
+| **Last seen parked at Home** | nothing comes from the tracker (**No signal** on the chip), with the time since when; the numbers are the last known ones and grey |
+| **TagTrail can't check right now** | the board gets no answer from Traccar, or this page cannot reach the board |
+| **Moving while parked!** / **Moved while parked!** | red: it moved with the engine off |
+| **Riding without you!** | red: it rides and your phone is not with it |
+
+Two small chips stand below it. **The GPS**: *GPS on* with its satellites, *searching*, *GPS off · asleep* (normal
+with the engine off) or *GPS not known*. **The tracker itself**: *Tracker on* (green, connected; its GPS may be asleep),
+*Tracker resting* (grey, quiet between two timed reports, normal while parked), *No signal now* (amber, no network on
+the way, its positions come later), *Tracker off or no signal* or *Tracker probably off* (red, silent for longer than
+normal: switched off, flat or no network, nobody can tell which). Tap a chip for the reason.
+
+`python -m unittest tests.test_livestate` checks the rules.
 
 ### At a glance
 
-Select the tracker and the card under its name shows **Online / Offline**, **Engine
-on / off**, the **bike battery voltage** (green, amber below 12.2 V, red below 11.8 V),
-whether the tracker has **power from the bike or is on its backup battery**, and the
-speed while it moves.
+Select the tracker and the tiles under its name show its **speed**, the **engine** (on, off,
+asking, or the last known), the **guard**, the **GPS**, the **mobile signal** and the **battery
+voltage** (green, amber below 12.2 V, red below 11.8 V).
 
 Under that is **GPS when parked**: *Always on* keeps the GPS awake with the ignition off,
 so a bike that is pushed or carried away is still followed live; *Save* lets it sleep to
@@ -291,8 +324,10 @@ warns when that cell drops under 3.7 V, before the tracker switches itself off.
 Many cheap 4G trackers (the TrackerKing EC33 among them) do not send their supply voltage
 or power mode with positions; they only say it in the reply to `STATUS#`. TagTrail sends
 `STATUS#` to each connected tracker every 10 minutes **over the internet, never by SMS**,
-and reads the reply that comes back through Traccar: bike battery voltage, whether the
-tracker is fed by the bike or by its own cell, the ignition, and the power saving mode.
+and at once when the last answer may be wrong by now: the reports of a ride have stopped, or
+a parked bike moves (at most once a minute, six times for one doubt). It reads the reply that
+comes back through Traccar: bike battery voltage, whether the tracker is fed by the bike or by
+its own cell, the ignition, and the power saving mode.
 
 - The 12 V wire disconnected or cut raises an urgent alert, and its return a normal one.
 - The Low battery alert uses this voltage.
@@ -304,10 +339,10 @@ tracker is fed by the bike or by its own cell, the ignition, and the power savin
 
 ### Today, and every other day
 
-Below the status sits the **Today** card. Its first two lines answer the questions you
-actually ask: **Bike ON / OFF** and since when, **Device ON / OFF** and since when (and
-whether it is on its backup battery after a power cut). Then the day's distance, how long
-the engine ran, top speed and number of rides.
+Below the status sits the **Today** card. Its first lines answer the questions you
+actually ask: **Bike ON / OFF** and since when (or that the tracker is being asked, or is not
+heard), **Bike power** or **Own battery**, and whether the tracker itself is on. Then the day's
+distance, how long the engine ran, top speed and number of rides.
 
 Above the numbers is the **current street address** (OpenStreetMap, looked up on the board
 and cached, so a parked bike costs one lookup); tap it to navigate there.
@@ -324,8 +359,8 @@ month's total, riding days and engine time. Tap a day to open it.
 **Details** opens the whole day - distance, engine time, rides with their own distance
 (tap **Map** to see one), top and average speed, lowest and highest battery voltage,
 odometer, and every engine and power change with its time. **Previous / Next** step
-through the days. At the bottom, every tracker's distance for that day side by side, so
-the GPS and a tag on the same bike can be compared.
+through the days. At the bottom, the distance of every tracker and tag for that day side by
+side. A tag that was on the bike has the tracker's km.
 
 ### Backup tag
 
@@ -410,10 +445,12 @@ The APK is built by GitHub Actions (`.github/workflows/android.yml`) and attache
 | `collector.py` | polls Find Hub, decrypts reports, stores new points, checks geofences |
 | `gps.py` | reads wired GPS trackers from a Traccar server into the same tables |
 | `db.py` | SQLite schema and queries |
-| `track.py` | the path and the distance of a GPS tracker, used by every page |
-| `roads.py` | road lengths for the stretches without GPS, looked up once in the background |
-| `routing.py` | possible routes of a tag along roads (OpenStreetMap) |
-| `analysis.py` | path, distance and stops of a tag, geofence logic |
+| `track.py` | the path and the distance of a GPS tracker, and the one answer every page asks for its km |
+| `tagpath.py` | the path and the distance of a tag: with the tracker while it is on the bike, along roads by itself |
+| `roads.py` | road lengths for the stretches where nothing was heard, looked up once in the background |
+| `routing.py` | asks the OpenStreetMap router for the road between some spots |
+| `livestate.py` | what each device is doing right now, for every label on every page and the widget |
+| `analysis.py` | stops, trips and geofence logic |
 | `events.py` | alerts and push notifications (geofence, big move, Watch mode) |
 | `features.py` | adaptive polling, silent-tag alert, daily summary, place suggestions |
 | `server.py` | Flask web server and JSON API |
