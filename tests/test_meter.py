@@ -156,6 +156,23 @@ class Meter(Weeks):
                 garage.keep_day_km(c, datetime.date.fromisoformat(r["day"]))
             self.assertEqual(garage.meter_ratio(c), right)
 
+    def test_an_update_does_not_forget_it(self):
+        """A day that the version before measured well is good enough until it is measured again, and when its positions are gone."""
+        with db.session() as c:
+            self.weeks(c, 40)
+            for day in (0, 12, 24):
+                self.fill(c, day)
+            right = garage.meter_ratio(c)
+            self.assertGreater(right["x"], 1.02)
+            c.execute("UPDATE garage_km SET v=?", (garage.GOOD_V,))
+            self.assertEqual(garage.meter_ratio(c), right)
+            db.set_settings(c, {"retention_days": "10"})
+            c.execute("DELETE FROM points WHERE ts < ?", (self.when(30, 0),))
+            for r in c.execute("SELECT day FROM garage_km").fetchall():
+                garage.keep_day_km(c, datetime.date.fromisoformat(r["day"]))
+            self.assertEqual({r["v"] for r in c.execute("SELECT v FROM garage_km")}, {track.VERSION})
+            self.assertEqual(garage.meter_ratio(c), right)
+
     def test_positions_that_come_days_later(self):
         """The evening ride of the day of the last refuel was missing when the share of that day was worked out."""
         with db.session() as c:

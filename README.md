@@ -196,12 +196,12 @@ at all for hours, so lines from report to report say little about the way it wen
 **While the tracker is silent** (no power, no network, no data on the SIM) the bike's own report goes on with what else
 is known (`tagpath.fill`, `garage.match_meter`):
 
-1. The backup tag. It is hidden on the bike, so where phones saw it the bike was: its way along the roads, its stops and
-   its km count for the bike, on the map as white rings and everywhere marked "estimated". A parked tracker that is only
-   asleep is not silent: how long it usually says nothing is learnt from the days around. One report elsewhere, or two
-   that do not agree, are taken for a phone that was wrong about its place, and a tag that phones had just seen
-   elsewhere again and again was not on the bike. When the tracker sends its own fixes later, they take the place of the
-   estimate.
+1. The backup tag. It is hidden on the bike, so where phones saw it the bike was: its way along the roads, its stops
+   and its km count for the bike, on the map as small rings in the colour of the tag and everywhere marked "estimated".
+   A parked tracker that is only asleep is not silent: how long it usually says nothing is learnt from the days around.
+   One report elsewhere, or two that do not agree, are taken for a phone that was wrong about its place, and a tag that
+   phones had just seen elsewhere again and again was not on the bike. When the tracker sends its own fixes later, they
+   take the place of the estimate.
 2. The bike's meter. What it counted between two readings, less what the GPS measured, was ridden in the silence. So type
    the reading in the evening (Garage > Odometer), and such a day is put right by itself, with or without a tag; it then
    says "by your bike's meter". Days that were measured all through are never touched, a reading that does not agree

@@ -115,8 +115,8 @@ CREATE TABLE IF NOT EXISTS garage_reserve (      -- the owner's reserve button: 
 );
 CREATE TABLE IF NOT EXISTS garage_km (           -- km per finished day: the GPS's, or what the owner typed for it
     day TEXT PRIMARY KEY, km REAL NOT NULL,
-    v INTEGER NOT NULL DEFAULT 0,                -- measured by this track.VERSION; minus: by an older one, and its
-                                                 -- positions are gone; anything else: measure it again
+    v INTEGER NOT NULL DEFAULT 0,                -- measured by this track.VERSION; minus: not well (older than GOOD_V), and
+                                                 -- its positions are gone; anything else: measure it again
     gps REAL,                                    -- what the GPS measured, where km was typed (track.set_own_km)
     est REAL, dark REAL, doubt REAL              -- so many of these km are an estimate because the tracker was silent, for so
 );                                               -- many hours; it may be off by so many km (tagpath.unsure)
@@ -675,7 +675,7 @@ def keep_day_km(c, d):
     if old and not track.whole_day(c, dev, d):
         gps = old["km"] if old["gps"] is None else old["gps"]
         km = gps if not own else own[0] if own[1] >= z else old["km"]      # (typed that same day: with what it rode later)
-        v, unsure = track.VERSION if old["v"] == track.VERSION or not gps else -track.VERSION, tuple(old)[3:]
+        v, unsure = track.VERSION if old["v"] >= GOOD_V or not gps else -track.VERSION, tuple(old)[3:]
     else:
         j = track.journey(c, dev, a, z - 1, road=True)
         km, gps, v, unsure = j["m"] / 1000, j["gps_m"] / 1000, track.VERSION, _unsure(c, dev, a, z, j)
@@ -789,13 +789,14 @@ GPS_KM, GPS_PART = .3, .01      # ... and the km of the GPS between two of them
 USUAL = .05                     # nothing is known yet: most meters are not farther off than this
 LOW, HIGH = .93, 1.1            # and none is farther off than this
 LAST_KM = 1500                  # older readings count no more, so a new tyre is noticed
+GOOD_V = 3                      # days that this track.VERSION measured are still good enough to compare with the meter
 
 
 def _gps_count(c, dev, x=None, auto=True):
     """The km as one running count, like an odometer: what the bike's meter counts when that is `x` for one km of the GPS;
     without `x` just what the GPS measured, also on days whose km the owner typed. `auto`: with the days that match_meter()
-    put right. Returns a function: log row -> (the count when it was written, days not measured well before that day, the
-    same with that day), None where it cannot say."""
+    put right; it asks without them, and for days of this very track.VERSION. Returns a function: log row -> (the count when
+    it was written, days not measured well before that day, the same with that day), None where it cannot say."""
     try:
         update_gps_km(c)
     except Exception as e:
@@ -812,7 +813,7 @@ def _gps_count(c, dev, x=None, auto=True):
             typed.add(d)
             km = (r["km"] - own) * x + own if x else r["km"] if r["gps"] is None else r["gps"]
         bad += prev is not None and (d - prev).days > 1                 # days in between were never stored
-        days[d] = (total, km, bad, bad + (r["v"] != track.VERSION and km > 0))
+        days[d] = (total, km, bad, bad + (r["v"] < (GOOD_V if auto else track.VERSION) and km > 0))
         total, bad, prev = total + km, days[d][3], d
 
     def until(d, at):
