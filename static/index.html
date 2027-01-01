@@ -5264,8 +5264,16 @@ async function openAccounts(){
   const dlg = $("#dlg"); dlg.classList.remove("daydlg");
   let list;
   try { list = await api("/api/accounts"); } catch(e) { toast(e.message); return; }
-  let login = null;
+  let login = null, swap = false;                       // swap: the new account takes the main one's place
   const phone = phoneLogin();
+  const makeMain = async (id, replace) => {
+    toast("Trying the new account with Google, up to a minute...", 90000);
+    const r = await api(`/api/accounts/${encodeURIComponent(id)}/main`, {method: "POST", body: {replace}});
+    list = r.accounts; S.devices = r.devices; swap = false;
+    if (!S.devices.some(d => d.id === S.selected)) { S.selected = S.devices.find(d => !d.hidden)?.id || null; S.visible = new Set(S.selected ? [S.selected] : []); }
+    renderTags(); renderDevices();
+    toast(`The main account is now ${list[0].email}. Tracking restarts, give it a minute or two.`, 8000);
+  };
   const state = a => a.error ? `<b style="color:var(--signal)">${esc(a.error)}</b>` : a.last_run ? `Last check ${ago(a.last_run)}` : "Starting, this takes about a minute";
   const draw = () => {
     dlg.innerHTML = `<div class="dlg-h"><h2>Google accounts</h2>${howBtn("account")}<button class="close" id="ac-x" aria-label="Close">&times;</button></div>
@@ -5273,9 +5281,10 @@ async function openAccounts(){
         <ul class="list">${list.map(a => `<li><div class="row" style="justify-content:space-between;gap:10px;align-items:flex-start">
           <span style="min-width:0"><b>${esc(a.label || a.email || "Main account")}</b>${a.main ? ` <span class="kindchip tag" style="--c:var(--river)">MAIN</span>` : ""}
             ${a.label ? `<br><span class="meta">${esc(a.email)}</span>` : ""}<br><span class="meta">${a.tags.length ? esc(a.tags.join(", ")) : "No tags yet"}</span><br><span class="meta">${state(a)}</span></span>
-          ${a.main ? "" : `<button class="btn small danger" data-acdel="${esc(a.id)}">Remove</button>`}</div></li>`).join("")}</ul>
-        <h3 style="margin:18px 0 6px">Add account</h3>
-        <input type="text" id="ac-label" maxlength="40" placeholder="Name for this account (optional)" aria-label="Name for this account" style="width:100%;height:42px;border:1px solid var(--line);border-radius:var(--r-sm);padding:0 12px;background:var(--surface)">
+          ${a.main ? (swap ? "" : `<button class="btn small" id="ac-swap">Change</button>`) : `<span class="row" style="gap:6px;flex:none"><button class="btn small" data-acmain="${esc(a.id)}">Make main</button><button class="btn small danger" data-acdel="${esc(a.id)}">Remove</button></span>`}</div></li>`).join("")}</ul>
+        <h3 id="ac-head" style="margin:18px 0 6px">${swap ? "Change the main account" : "Add account"}</h3>
+        ${swap ? `<p class="note" style="margin:0 0 8px">Sign in with the new account. It takes the place of <b>${esc(list[0].email)}</b>, whose login is deleted from the board; its tags go to the archive with their history. If the new login does not work, nothing changes.</p>` : ""}
+        <input type="text" id="ac-label" ${swap ? "hidden" : ""} maxlength="40" placeholder="Name for this account (optional)" aria-label="Name for this account" style="${swap ? "display:none;" : ""}width:100%;height:42px;border:1px solid var(--line);border-radius:var(--r-sm);padding:0 12px;background:var(--surface)">
         <label class="meta row" style="gap:8px;margin:10px 0;align-items:flex-start"><input type="checkbox" id="ac-ok" style="flex:none;margin-top:2px"> <span>This is my account, or its owner signed in and agrees that I see its tags.</span></label>
         ${phone ? `<button class="btn primary" id="ac-google" style="width:100%" disabled>Sign in with Google</button>
         <p class="note" style="margin:8px 0 12px">Google asks for the account's password, then for the screen lock (PIN or pattern) of that account's phone.</p>`
@@ -5285,11 +5294,20 @@ async function openAccounts(){
           <a class="btn small" href="/api/accounts/login-tool" download="tagtrail-login.zip">Download login tool</a>
           <p class="note" style="margin:12px 0 8px"><b>2.</b> Choose that login file here.</p>
           <div class="row" style="flex-wrap:wrap;gap:8px"><label class="btn small" style="display:inline-block"><span id="ac-fn">Choose login file</span><input type="file" id="ac-file" accept=".json,application/json" style="display:none"></label>
-          <button class="btn small primary" id="ac-add" disabled>Add account</button></div>
+          <button class="btn small primary" id="ac-add" disabled>${swap ? "Change account" : "Add account"}</button></div>
           <p class="note">Delete the file from the PC after adding.</p>
         </details>
         <p class="note">This login opens that whole Google account. It is kept on your board only.</p>
+        ${swap ? `<button class="btn" id="ac-noswap">Cancel</button>` : ""}
       </div>`;
+    { const b = $("#ac-swap"); if (b) b.onclick = () => { swap = true; login = null; draw(); $("#ac-head").scrollIntoView({block: "start"}); }; }
+    { const b = $("#ac-noswap"); if (b) b.onclick = () => { swap = false; login = null; draw(); }; }
+    dlg.querySelectorAll("[data-acmain]").forEach(b => b.onclick = async () => {
+      const a = list.find(x => x.id === b.dataset.acmain);
+      if (!await ask(`Make ${a.label || a.email} the main account? ${list[0].email} stays as the other account. No tag is lost.`, "Make main", false)) return;
+      b.disabled = true;
+      try { await makeMain(a.id, false); if (dlg.open && $("#ac-x")) { draw(); watch(); } } catch(e) { toast(e.message, 8000); b.disabled = false; }
+    });
     $("#ac-x").onclick = () => dlg.close();
     const ready = () => { const ok = $("#ac-ok").checked; $("#ac-add").disabled = !(login && ok); if (phone) $("#ac-google").disabled = !ok; };
     if (phone) $("#ac-google").onclick = () => window.TagTrailApp.googleLogin($("#ac-label").value.trim());
@@ -5304,7 +5322,9 @@ async function openAccounts(){
     $("#ac-add").onclick = async () => {
       $("#ac-add").disabled = true;
       try {
-        list = (await api("/api/accounts", {method:"POST", body:{login, label: $("#ac-label").value, consent: true}})).accounts;
+        const r = await api("/api/accounts", {method:"POST", body:{login, label: $("#ac-label").value, consent: true}});
+        list = r.accounts;
+        if (swap) { await makeMain(r.id, true); login = null; draw(); watch(); return; }
         login = null; draw(); toast("Account added. Its tags appear in a minute or two.", 5000); watch();
       } catch(e) { toast(e.message, 6000); ready(); }
     };
@@ -5329,6 +5349,18 @@ async function openAccounts(){
   window.onGoogleLogin = async (r, tags) => {
     if (r === "cancel") return;
     if (r !== "ok") { toast(r.replace(/^error: /, ""), 9000); return; }
+    if (swap) {
+      const before = new Set(list.map(a => a.id));
+      try {
+        list = await api("/api/accounts");
+        const a = list.find(x => !before.has(x.id));
+        if (!a) { swap = false; draw(); toast("This account was here already. Tap Make main next to it.", 8000); return; }
+        await makeMain(a.id, true);
+      } catch(e) { toast(e.message, 9000); }
+      swap = false;
+      if (dlg.open && $("#ac-x")) { draw(); watch(); }
+      return;
+    }
     toast(tags ? `Account added: ${tags}. Places come in a minute or two.` : "Account added. It has no tags yet: pair one in Find Hub.", 8000);
     try { list = await api("/api/accounts"); } catch(e) { return; }
     if (dlg.open && $("#ac-x")) { draw(); watch(); }
@@ -6559,7 +6591,8 @@ const GUIDES = {
       ["Sign in with Google", "Google's own page opens. Sign in with the account whose tags you want to add. The password stays with Google."],
       ["Give the screen lock", "Google asks for the PIN or pattern of that account's phone: it unlocks the locations. If Google wants you to sign in once more, use the <b>same</b> account."],
       ["Done", "The names of the tags are shown, and their places come in a minute or two."]],
-    help: [["Google does not let you sign in on the phone", "Use a PC: <b>Settings &gt; Devices &gt; Google accounts &gt; With a login file from a PC</b>. Download the login tool, unzip it, open <b>start-login</b> (Windows may ask: <b>More info &gt; Run anyway</b>) and sign in there twice. Then choose the file it made, tap <b>Add account</b>, and delete the file from the PC."],
+    help: [["I want another Gmail instead of the main one", "<b>Settings &gt; Devices &gt; Google accounts</b>, then <b>Change</b> next to the account marked MAIN. To swap two accounts that are both here, tap <b>Make main</b>."],
+      ["Google does not let you sign in on the phone", "Use a PC: <b>Settings &gt; Devices &gt; Google accounts &gt; With a login file from a PC</b>. Download the login tool, unzip it, open <b>start-login</b> (Windows may ask: <b>More info &gt; Run anyway</b>) and sign in there twice. Then choose the file it made, tap <b>Add account</b>, and delete the file from the PC."],
       ["There is no Sign in with Google button", "The app is old: <b>Settings &gt; Check for app update</b>. It needs Android 9 or newer."],
       ["The account is added but has no tags", "The tag is not paired to that account. Look in Find Hub on that phone."],
       ["Later a red error shows under the account", "Google may have ended the login, for example after a password change. Sign in again with the same account; it replaces the old login."]],
@@ -7819,6 +7852,7 @@ function findItems(){
   const garage = (view, then) => async () => { S.gar = S.gar || {}; S.gar.view = view; switchTab("garage"); if (then) { try { await loadGarage(); } catch(e) { return; } setTimeout(then, 60); } };
   const onMap = btn => () => { goMap(); setTimeout(() => { if (!$(btn[1]).classList.contains("on")) $(btn[0]).click(); }, 400); };
   add({t: "Google accounts", s: "Add or remove the accounts your tags are on", w: "Settings > Devices", k: "gmail login sign in another tag", ic: "share", c: "#7c3aed", go: () => { openDevices("me"); openAccounts(); }});
+  add({t: "Change the Google account", s: "Use another Gmail for the tags", w: "Settings > Devices > Google accounts", k: "gmail switch replace main login", ic: "share", c: "#7c3aed", go: () => { openDevices("me"); openAccounts(); }});
   add({t: "Add a tag", s: "On a Gmail TagTrail has, or on another one", w: "Settings > Devices", k: "new gmail account find hub pair", ic: "pin", c: "#ea580c", go: () => { openDevices("me"); openAddTag(); }});
   add({t: "All devices", s: "Status, map, playback and commands of each one", w: "Settings > Devices", k: "list tags trackers online offline", ic: "layers", c: "#1d64f2", go: () => openDevices("me")});
   add({t: "Reports", s: "Distance, trips, speed, parking, battery", w: "Bottom menu", k: "km calendar day month csv", ic: "chart", c: "#0891b2", go: () => switchTab("reports")});
