@@ -14,6 +14,7 @@ Uploads, Rate per litre, Next servicing date) and plain CSV.
 """
 import csv
 import datetime
+import functools
 import io
 import json
 import math
@@ -897,7 +898,8 @@ def _learn(c):
         return out
     count = _gps_count(c, dev)
     silent, own_km = _silent_days(c, dev, rows[-1]["at"]), track.own_km(c, dev, rows[0]["at"], rows[-1]["at"])
-    typed, guess = [track.midnight(d) for d in own_km], {track.midnight(d): x[2] ** 2 for d, x in silent.items()}
+    typed = [track.midnight(d) for d, x in own_km.items() if not x[2]]     # (not those that match_meter() put right: it asks for this ratio)
+    guess = {track.midnight(d): x[2] ** 2 for d, x in silent.items()}
     reads = [(r, b) for r in rows for b in [count(r, timed=True)] if b]
     out["last"] = _last_check(reads, silent, {d for d, x in own_km.items() if x[2]})
     if own is not None:
@@ -990,29 +992,33 @@ def match_meter(c):
                     out[d] = est * x, dark, doubt ** 2
         return out
 
-    def off(p, q):
-        """(km that the meter counted more than TagTrail, the square error of that, and of the estimate, those days)"""
+    @functools.lru_cache(None)
+    def off(i, j):
+        """(km that the meter counted more than TagTrail between two readings, the square error of that, and of the estimate,
+        those days)"""
+        p, q = reads[i], reads[j]
         gone, km = days(p, q), q[1][0] - p[1][0]
         err = [LATE_KM if r["err"] > READ_KM else READ_KM for r in (p[0], q[0])] + [GPS_KM, ratio["err"] * max(0, km - sum(v[0] for v in gone.values()))]
         return q[0]["odo"] - p[0]["odo"] - km, sum(e * e for e in err), sum(v[2] for v in gone.values()), gone
 
-    def odd(p, q):
+    def odd(i, j):
         """Over 9: this cannot be chance. (But in the silence it may well have ridden far more than anybody saw.)"""
-        o, err, doubt, gone = off(p, q)
+        o, err, doubt, gone = off(i, j)
         return min(6 if gone and o > 0 else math.inf, o * o / (err + doubt))
-    while len(reads) > 2:                                               # a reading without which the others agree is a mistake
-        gain, i = max((odd(*reads[i - 1:i + 1]) + odd(*reads[i:i + 2]) - odd(reads[i - 1], reads[i + 1]), i) for i in range(1, len(reads) - 1))
+    good = list(range(len(reads)))
+    while len(good) > 2:                                                # a reading without which the others agree is a mistake
+        gain, i = max((odd(a, b) + odd(b, z) - odd(a, z), b) for a, b, z in zip(good, good[1:], good[2:]))
         if gain < 9:
             break
-        reads.pop(i)
+        good.remove(i)
     more, wait = {}, set()
-    for i, (p, q) in enumerate(zip(reads, reads[1:])):
-        o, err, doubt, gone = off(p, q)
-        if gone and q[1][2] != p[1][1]:                                 # a day between them is not measured yet
+    for i, j, k in zip(good, good[1:], good[2:] + [None]):
+        o, err, doubt, gone = off(i, j)
+        if gone and reads[j][1][2] != reads[i][1][1]:                   # a day between them is not measured yet
             wait |= set(gone)
             continue
         est, hours, wild = sum(v[0] for v in gone.values()), sum(v[1] for v in gone.values()), o * o > 9 * (err + doubt)
-        if not gone or o < -est - 3 * err ** .5 or o + est > TOP_KMH * hours or wild and (i + 2 == len(reads) or odd(*reads[i + 1:i + 3]) > 9):
+        if not gone or o < -est - 3 * err ** .5 or o + est > TOP_KMH * hours or wild and (k is None or odd(j, k) > 9):
             continue                                                    # a mistake, or so much that the next reading has to confirm it
         o = max(-est, o * (1 - err / (o * o if wild else err + doubt)))
         for d, (km, _, sq) in gone.items():
