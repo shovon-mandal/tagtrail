@@ -147,7 +147,7 @@ class Fuel(Base):
         """Once when reserve is near, once when it is reached, and not again until the next refuel."""
         from unittest import mock
         with db.session() as c, mock.patch.object(garage, "gps_device", lambda c: "gps:1"), \
-                mock.patch.object(garage, "_km_since", lambda *a: (0.0, 0.0)):
+                mock.patch.object(garage, "_km_since", lambda *a: (0.0, 0.0, 0.0)):
             for days, odo in ((40, 1000), (30, 1550), (20, 2100)):
                 self.fill(c, days, odo, 13.75)
             now, said = [2100], []
