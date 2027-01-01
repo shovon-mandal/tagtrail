@@ -8,7 +8,7 @@ import unittest
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from test_track import EAST, NORTH, SOUTH, WEST, Database, parked, ride, spot     # noqa: E402  (first: it sets the test database)
+from test_track import EAST, NORTH, SOUTH, WEST, Days, parked, ride, spot     # noqa: E402  (first: it sets the test database)
 from test_alerts import BIKE     # noqa: E402
 import db        # noqa: E402
 import features  # noqa: E402
@@ -34,7 +34,7 @@ def no_internet(*_):
     raise OSError("no internet")
 
 
-class Tag(Database):
+class Tag(Days):
     def setUp(self):
         super().setUp()
         self.rnd = random.Random(5)
