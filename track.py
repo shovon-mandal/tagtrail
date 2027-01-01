@@ -11,7 +11,8 @@ its fixes into a path whose points carry `m`, the metres of road since the point
      direction and the speed the tracker reports at both ends, and when the fixes are far apart
      the length of the road itself is used (roads.py asks the road service for it)
   5. where the tracker was silent (the first metres of a ride, no network) the way between the two
-     spots is counted too, and marked as filled in
+     spots is counted too, and marked as filled in. Silent for long, it is the backup tag that tells
+     where the bike went (tagpath.fill): an estimate, marked with `by`
 
 journey() is what every screen uses: the same `m` is added up for a day, its rides, the month and the
 garage, so they always agree. A tag is measured by tagpath.py: with the bike, or along the roads between its reports.
@@ -24,7 +25,7 @@ import time
 
 import analysis
 
-VERSION = 3             # raise it when the measuring changes: stored days are then measured again
+VERSION = 4             # raise it when the measuring changes: stored days are then measured again
 
 STILL_KMH = 5.0         # slower than this may be GPS wobble: only a real change of place counts
 MOVE_KMH = 8.0          # this fast is riding
@@ -37,6 +38,7 @@ CLOSE_S, CLOSE_M = 15, 250      # fixes this close together show every turn: the
 DETOUR = 1.25           # how much longer than the straight line a way through town usually is
 START_KMH = 15.0        # pulling away and the first streets, for the time at which it must have left
 RIDE_GAP_S = 300        # standing this long ends a ride
+QUIET_S = 2700          # a parked tracker is heard every 15 to 30 minutes: silent for longer, it may be off or without network
 JUMP = 2.5              # a jump the bike can not have made weighs as much as so many fixes: up to five wrong ones
 LOOK = 8                # in a row are left out, and the last right one is looked for so many fixes back
 
@@ -231,6 +233,8 @@ def _spots(fixes):
     out, cur = [], None
     for i, p in enumerate(fixes):
         if cur is not None and not _moved(cur, p, dist(cur, p), fixes[i + 1:i + 3]):
+            if p["ts"] - cur["ts_end"] > QUIET_S:
+                cur["_quiet"] = cur.get("_quiet", []) + [(cur["ts_end"], p["ts"])]
             cur["ts_end"] = p["ts"]
             if cur["_still"] and (_speed(p) or 0) < STILL_KMH and dist(cur, p) < STAND_M:     # parked: the middle of its wobble
                 cur["_n"] += 1
@@ -341,6 +345,13 @@ def _left(a, b):
     return max(a["ts_end"], int(b["ts"] - b["m"] / v))
 
 
+def leave(a, b, every=10):
+    """Notes in spot a when it went on from there to b."""
+    a["left"] = _left(a, b)
+    # still riding at its last report, and heard of again far from there: it stood somewhere, but not here
+    a["_lost"] = b["gap_before"] and not _stood(a) and (_speed(a) or 0) >= MOVE_KMH and b["m"] > (_speed(a) or 0) / 3.6 * every + 500
+
+
 def usual_gap(fixes):
     """Seconds between two reports while riding (the tracker's own setting), None when it never rode."""
     gaps = sorted(b["ts"] - a["ts"] for a, b in zip(fixes, fixes[1:])
@@ -371,10 +382,7 @@ def gps_path(points, max_speed_kmh=120, road=None):
         if length is not None and not road_fits(a, p, d, length, max_speed_kmh):
             length = line = None
         p["m"], p["via"] = step(a, p, d, length, min(60, every)), line
-        a["left"] = _left(a, p)
-        # still riding at its last report, and heard of again far from there: it stood somewhere, but not here
-        a["_lost"] = p["gap_before"] and not _stood(a) and (_speed(a) or 0) >= MOVE_KMH \
-            and p["m"] > (_speed(a) or 0) / 3.6 * every + 500
+        leave(a, p, every)
     return out
 
 
@@ -464,22 +472,29 @@ def pruned(c, d):
 
 def whole_day(c, device_id, d):
     """Are all reports of this date still in the database? A day whose reports are deleted keeps the numbers
-    that were stored for it. (A tag can ride with the bike on a day on which nobody saw it.)"""
+    that were stored for it. (There may be none: a tracker that was off, a tag that nobody saw. But where older reports
+    are deleted, nothing from before this day is left either.)"""
     import gps
     return not pruned(c, d) and (not gps.is_gps(device_id) or bool(c.execute(
-        "SELECT 1 FROM points WHERE device_id=? AND ts>=? AND ts<? LIMIT 1",
-        (device_id, midnight(d), midnight(d + datetime.timedelta(days=1)))).fetchone()))
+        "SELECT 1 FROM points WHERE device_id=? AND ts<? LIMIT 1", (device_id, midnight(d + datetime.timedelta(days=1)))).fetchone()))
 
 
-def _day_path(c, device_id, a, b, vmax, road):
+def _day_path(c, device_id, a, b, vmax, road, mate=None):
     """The GPS path of one local day [a, b). It starts where the bike stood at midnight, so the first metres
-    of the first ride count too; a step belongs to the day in which it ends."""
+    of the first ride count too; a step belongs to the day in which it ends. `mate`: the tag that is hidden on the same
+    bike. It tells where the bike was while the tracker was silent, be it all day."""
     import db
+    import tagpath
     pts = db.get_points(c, device_id, a, b - 1)
-    if not any(p["lat"] is not None for p in pts):
+    heard = any(p["lat"] is not None for p in pts)
+    if not heard and not mate:
         return []
     path = gps_path(db.points_around(c, device_id, a, -LEAD) + pts + db.points_around(c, device_id, b, TAIL), vmax, road)
+    if mate:
+        path = tagpath.fill(c, device_id, mate, path, a, b, road or (lambda a, b: None))
     out = [p for p in path if a <= p["ts"] < b]
+    if not heard and not any(p.get("by") for p in out):
+        return []
     came = next((p for p in reversed(path) if p["ts"] < a), None)
     if came:
         out.insert(0, dict(came, ts=a, ts_end=max(a, came["ts_end"]), m=0.0, gap_before=False, came=True,
@@ -495,18 +510,20 @@ def _day_path(c, device_id, a, b, vmax, road):
 _days, _days_lock = {}, threading.Lock()
 
 
-def ridden(c, device_id, a, b, vmax, asking, missing):
+def ridden(c, device_id, a, b, vmax, asking, missing, mate=None):
     """_day_path() with the roads (roads.py; `asking`: Settings > Measure along roads). Several screens ask for the
     same day, and so does every tag that rode along: the last ones are kept in memory until anything new comes in."""
     import db
     import roads
-    key = (db.DB_PATH, device_id, a, vmax, asking)
+    key = (db.DB_PATH, device_id, a, vmax, asking, mate)
     now = tuple(c.execute(f"SELECT MAX({k}) FROM {t}").fetchone()[0] for k, t in (("id", "points"), ("rowid", "road_steps")))
+    if mate:                                            # (silent for how long by now, and what it answered)
+        now += (c.execute("SELECT MAX(rowid) FROM tracker_replies").fetchone()[0], int(time.time()) // 600 if b > time.time() else 0)
     with _days_lock:
         kept = _days.get(key)
     if not kept or kept[0] != now:
         lost = []
-        kept = (now, _day_path(c, device_id, a, b, vmax, roads.reader(c, lost) if asking else None), lost)
+        kept = (now, _day_path(c, device_id, a, b, vmax, roads.reader(c, lost) if asking else None, mate), lost)
         with _days_lock:
             _days[key] = kept
             while len(_days) > 4:
@@ -549,8 +566,9 @@ def journey(c, device_id, a, b, s=None, radius_m=None, min_minutes=None, road=Fa
     metres of it where the tracker was silent}. A GPS tracker is measured along the road it rode, a tag by
     tagpath.py; "with_m" is the part of its metres that the GPS tracker measured, because it rode with it.
     "missing" lists the steps (a, b) whose road was not looked up yet (roads.py does that).
+    "tag_m" is the part of "filled_m" that the backup tag told, an estimate.
     "m" has the owner's km on the days in "own" (set_own_km), "own_m" is that part of it, and "gps_m" what
-    the GPS measured on all days: the path, its rides and "filled_m" are always the GPS's.
+    was measured on all days: the path, its rides and "filled_m" are always the measured ones.
     The metres of the bike are counted like its own meter does (garage.like_meter). `road`: they are the length of the
     road, for what is stored; "fixed_m" is then the part that like_meter() leaves alone."""
     import db
@@ -567,16 +585,19 @@ def journey(c, device_id, a, b, s=None, radius_m=None, min_minutes=None, road=Fa
     min_minutes = num("stop_min_minutes", 10) if min_minutes is None else min_minutes
     vmax, asking = num("path_max_speed_kmh", 120), s.get("road_measure", "1") == "1"
     pts, missing, own, own_m, less = db.get_points(c, device_id, a, b), [], {}, 0.0, 0.0
-    geo, bike, mate = analysis.geo_points(pts), garage.gps_device(c), device_id == s.get("backup_tag")
-    next_day = lambda day: midnight(day + datetime.timedelta(days=1))
+    geo, bike, hidden = analysis.geo_points(pts), garage.gps_device(c), s.get("backup_tag") or None
+    mate, next_day = device_id == hidden, lambda day: midnight(day + datetime.timedelta(days=1))
+    first = c.execute("SELECT MIN(ts) FROM points WHERE device_id=? AND lat IS NOT NULL", (device_id,)).fetchone()[0]
     if gps.is_gps(device_id):
-        steps = {}
+        steps, hidden = {}, hidden if device_id == bike else None
 
         def day_path(day):
-            way = ridden(c, device_id, midnight(day), next_day(day), vmax, asking, missing)
+            way = ridden(c, device_id, midnight(day), next_day(day), vmax, asking, missing, hidden)
             steps[day] = [(p["ts"], p["m"]) for p in way]
             return way
-        path = _gps_window(a, b, geo[0]["ts"], day_path) if geo else []
+        path = _gps_window(a, b, geo[0]["ts"] if geo and not hidden else max(a, first), day_path) if geo or hidden and first and first <= b else []
+        if not geo and not any(p["m"] for p in path):
+            path = []                                   # neither the tracker nor the tag has anything to tell
         own = own_km(c, device_id, a, b)
         for day, typed in own.items():
             if day not in steps:                        # no report between a and b, but perhaps before or after
@@ -584,26 +605,25 @@ def journey(c, device_id, a, b, s=None, radius_m=None, min_minutes=None, road=Fa
             more, instead_of = _own_part(steps[day], day, *typed, a, b)
             own_m, less = own_m + more, less + instead_of
         # it stands where it was last seen, unless it was still riding then
-        still = geo and (_speed(path[-1]) or 0) < MOVE_KMH
+        still = geo and not path[-1].get("tag") and (_speed(path[-1]) or 0) < MOVE_KMH
         found = stops(path, radius_m, min_minutes, min(b, int(time.time())) if still else None)
         of_bike = lambda p: device_id == bike
     else:
         import roads
         import tagpath
-        first = c.execute("SELECT MIN(ts) FROM points WHERE device_id=? AND lat IS NOT NULL", (device_id,)).fetchone()[0]
         way = roads.reader(c, missing, None if mate else s.get("route_profile") or "bike") if asking else lambda a, b: None
-        bikes = lambda day: ridden(c, bike, midnight(day), next_day(day), vmax, asking, [])
+        bikes = lambda day: ridden(c, bike, midnight(day), next_day(day), vmax, asking, [], hidden)
 
         def day_path(day):
             return tagpath.day_path(c, device_id, midnight(day), next_day(day), s, lambda: bikes(day), way)
         path = _gps_window(a, b, max(a, first), day_path) if first and first <= b else []
         found = stops(path, radius_m, min_minutes)
         for day, (typed, at) in own_km(c, bike, a, b).items():      # the owner says that the bike rode more, or less
-            mine = sum(p["m"] for p in path if p["by"] == "gps" and p["ts"] <= at and datetime.date.fromtimestamp(p["ts"]) == day)
+            mine = sum(p["m"] for p in path if p.get("bike") and p["ts"] <= at and datetime.date.fromtimestamp(p["ts"]) == day)
             all_of_it = mine and sum(p["m"] for p in bikes(day) if p["ts"] <= at)
             if mine and all_of_it >= SEEN_M:
                 own_m, less = own_m + typed * 1000 * mine / all_of_it, less + mine
-        of_bike = lambda p: mate or p["by"] == "gps"
+        of_bike = lambda p: mate or p.get("bike")
     for st in found:
         st["reports"] = sum(1 for p in geo if st["start"] <= p["ts"] <= st["end"])
     x, alone = 1.0 if road else garage.like_meter(c, s), sum(p["m"] for p in path if not of_bike(p))
@@ -614,6 +634,7 @@ def journey(c, device_id, a, b, s=None, radius_m=None, min_minutes=None, road=Fa
     return {"points": pts, "path": path, "stops": found, "m": m - less * x + own_m, "gps_m": m, "own_m": own_m, "fixed_m": own_m + alone,
             "own": {d.isoformat(): km for d, (km, _) in own.items()},
             "filled_m": sum(p["m"] for p in path if p["gap_before"]), "with_m": sum(p["m"] for p in path if p.get("by") == "gps"),
+            "tag_m": sum(p["m"] for p in path if p.get("by")) if gps.is_gps(device_id) else 0.0,
             "missing": missing}
 
 

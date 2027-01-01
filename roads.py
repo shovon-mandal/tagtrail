@@ -125,7 +125,7 @@ def look_up(steps, limit=PASS_LIMIT):
                 other, asked = _ask(SECOND, [a, b])
                 n += asked
                 m2 = _length(a, b, other[0]) if other else None
-                if m2 is not None and (m is None or _fits(a, b, m2)):
+                if m2 is not None and (m is None or _fits(a, b, m2) or m > m2 >= track.dist(a, b)):
                     leg, m = other[0], m2
             out.append((_key(a, b), m, leg["coords"] if m is not None else None))
     return out, n
@@ -201,7 +201,6 @@ def work():
     """Finish one day: look up its missing roads and measure it. Returns the seconds to wait before the next."""
     import features
     import garage
-    import gps
     now = int(time.time())
     with db.session() as c:
         s, st = db.get_settings(c), db.get_status(c)
@@ -224,7 +223,7 @@ def work():
         with db.session() as c:
             db.set_status(c, roads_pause=now + PAUSE_S)
         return 300
-    finished = len(rows) == len(todo) and (gps.is_gps(did) or not todo)     # (a tag's roads lead to the next questions)
+    finished = len(rows) == len(todo) and not any("seen" in a for a, b in todo)     # (a tag's roads lead to the next questions)
     with db.session() as c:
         if rows:
             _keep(c, did, todo, rows, asked)

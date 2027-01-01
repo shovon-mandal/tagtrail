@@ -130,7 +130,7 @@ class DayKm(Weeks):
         with db.session() as c:
             self.weeks(c, 3)
             db.upsert_device(c, "gps:2", "Other bike", source="gps")
-            c.execute("UPDATE devices SET created_at=created_at+60 WHERE id='gps:2'")
+            c.execute("UPDATE devices SET created_at=(SELECT MAX(created_at) FROM devices)+60 WHERE id='gps:2'")
             db.insert_points(c, "gps:2", ride([(EAST, 12000)], every=20, kmh=45, start=self.when(1, 9)))
             db.set_settings(c, {"meter_pct": "5"})
             day = self.first + datetime.timedelta(days=1)
