@@ -108,10 +108,11 @@ def bike(c):
                 continue
             got, end = ride(route, start, rev, (.33, .77) if route == "home-office" and back % 4 == 0 else None)
             pts += got
-    last = pts[-1]
-    for t in range(last["ts"] + 600, NOW - 60, 1800):           # parked: a quiet report now and then
-        pts.append({**point(t, last["lat"], last["lon"], 0, 0, False)})
-    pts.append(point(NOW - 40, last["lat"], last["lon"], 0, 0, False))
+    last, at, parked = pts[-1], NOW - 12 * 86400, []
+    for p, nxt in zip(pts, pts[1:] + [{"ts": NOW - 60}]):
+        if p["ts"] > at and nxt["ts"] - p["ts"] > 1200:         # parked: a quiet report now and then
+            parked += [point(t, p["lat"], p["lon"], 0, 0, False) for t in range(p["ts"] + 600, nxt["ts"] - 300, 1800)]
+    pts = sorted(pts + parked, key=lambda p: p["ts"]) + [point(NOW - 40, last["lat"], last["lon"], 0, 0, False)]
     db.upsert_device(c, BIKE, "My bike", source="gps", icon="motorbike")
     db.insert_points(c, BIKE, pts)
     c.execute("UPDATE devices SET created_at=?, gps_status='online', gps_heard=?, phone='01700000000', last_check=?, last_result='ok 1 1' WHERE id=?",
@@ -151,16 +152,29 @@ def log(c):
 
 def on_the_bike(c, days=10):
     """What is seen of a tag on the bike: now and then a phone passes it, and says where that phone was."""
-    out, due, rode = [], 0, None
+    out, due, rode, last = [], 0, None, None
+
+    def seen(t, p):
+        out.append({"ts": t, "lat": p["lat"] + R.gauss(0, 1e-4), "lon": p["lon"] + R.gauss(0, 1e-4),
+                    "accuracy": R.choice([12, 18, 30, 45]), "own_report": int(R.random() < .3)})
     for p in c.execute("SELECT ts, lat, lon, speed FROM points WHERE device_id=? AND lat IS NOT NULL AND ts BETWEEN ? AND ? ORDER BY ts",
                        (BIKE, NOW - days * 86400, NOW - 120)):
+        while last and last["ts"] < due < p["ts"] - 120:                # parked, and the tracker asleep
+            seen(due, last)
+            due += R.randint(1800, 5400)
         if (p["speed"] > 2) != rode:
             due, rode = min(due, p["ts"] + R.randint(60, 400)), p["speed"] > 2
         if p["ts"] >= due:
-            out.append({"ts": p["ts"] + 3, "lat": p["lat"] + R.gauss(0, 1e-4), "lon": p["lon"] + R.gauss(0, 1e-4),
-                        "accuracy": R.choice([12, 18, 30, 45]), "own_report": int(R.random() < .3)})
+            seen(p["ts"] + 3, p)
             due = p["ts"] + (R.randint(150, 600) if p["speed"] > 2 else R.randint(1800, 5400))
+        last = p
     return out
+
+
+def silent(c):
+    """Yesterday afternoon the tracker lost its power, until this morning. Only the tag on the bike was seen."""
+    day = datetime.datetime.combine(datetime.date.fromtimestamp(NOW), datetime.time()).timestamp()
+    c.execute("DELETE FROM points WHERE device_id=? AND ts BETWEEN ? AND ?", (BIKE, day - 11.5 * 3600, day + 7 * 3600))
 
 
 def readings(c):

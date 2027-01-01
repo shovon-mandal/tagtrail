@@ -126,6 +126,7 @@ svg{flex:none}
 .legend-map .pred{width:22px;height:5px;border-radius:3px;background:#8b5cf6;opacity:.5}
 .legend-map .unk{width:22px;border-top:2px dotted #8a9a95}
 .legend-map .rec{width:22px;height:5px;border-radius:3px;background:var(--c)}
+.legend-map .ring{width:10px;height:10px;border-radius:50%;background:#fff;border:2.5px solid var(--c)}
 @media (max-width: 760px){.legend-map{left:10px;bottom:auto;top:calc(122px + env(safe-area-inset-top))} body.sheet-full .legend-map{display:none}}
 @media (max-width: 760px){.routenote{left:10px;top:calc(122px + env(safe-area-inset-top))}}
 
@@ -978,6 +979,7 @@ body.panel-off nav.tabs.appnav{border-radius:var(--r-lg)}
 .rchart .grid{stroke:var(--line);stroke-width:1}
 .rchart .bar{fill:var(--river)}
 .rchart .bar.z{fill:var(--line)}
+.rchart .bar.est{fill:color-mix(in srgb,var(--river) 38%,transparent)}
 .rchart .lim{stroke:var(--signal);stroke-width:1.5;stroke-dasharray:5 4}
 .rlegend{display:flex;gap:12px;flex-wrap:wrap;font-size:calc(12px*var(--ts,1));color:var(--ink-2);margin-top:6px}
 .rlegend i{display:inline-block;width:14px;height:3px;border-radius:2px;vertical-align:middle;margin-right:5px;background:var(--lc)}
@@ -1959,9 +1961,14 @@ document.querySelectorAll("#pathseg button").forEach(b => b.onclick = () => {
 /* The path comes measured from the server (track.py). Each point says how many metres of road it is from the point
    before (m), when the bike went on from it (left) and, where two fixes are far apart, the line of the road between
    them (via). A tag's (tagpath.py) also say how that step was measured (by: gps = it rode with the tracker, road,
-   line = no road known) and which of its reports belongs there (seen). */
+   line = no road known) and which of its reports belongs there (seen). While the bike's tracker was silent its path is
+   that of the backup tag: such steps have "by" as well, and the places where only the tag was seen are marked "tag". */
 const leftAt = p => p.left ?? p.ts, stepM = (a, b) => b.m ?? hav(a, b);
 const sumM = pts => pts.reduce((d, p, i) => i ? d + stepM(pts[i-1], p) : 0, 0);
+const toldM = (tr, pts) => isGps(tr.device) ? pts.slice(1).reduce((d, p) => d + (p.by ? p.m : 0), 0) : 0;      // so much of it the backup tag tells
+/* such a distance is an estimate, and says so */
+const estWord = (m, told) => !(told >= 100) ? "" : told > .95 * m ? "estimated" : "part estimated";
+const estTxt = (kms, told) => !(told >= .1) ? "" : `${told > .95 * kms ? "" : `${told.toFixed(1)} km of it `}estimated from the backup tag`;
 /* the path from time a to z, beginning with the spot where it stood at a */
 function cut(pts, a, z){
   const out = pts.filter(p => p.ts >= a && p.ts <= z), i = pts.findLastIndex(p => p.ts < a);
@@ -2047,6 +2054,8 @@ function drawTrail(id, main){
   const style = S.raw ? "line" : S.pathStyle;
   const gps = isGps(id) && !S.raw, tag = !isGps(id) && !S.raw, route = style === "road" ? legsOf(tr) : null;
   const dots = tag ? pts.filter(p => p.seen) : pts;            // a tag: only where somebody's phone saw it
+  const told = gps && pts.some(p => p.tag) && (S.devices.find(d => d.id === S.settings.backup_tag)?.color || PRED);      // the colour of its spots
+  const dotStyle = p => p.tag ? {color: told, weight: 2.5, fillColor: "#fff"} : {color: "#fff", weight: 1.5, fillColor: color};
   if (tag) fetchRoads(id);
   const seg = (coords, b, gap, routed) => {
     const age = (b - t0) / span;
@@ -2067,12 +2076,13 @@ function drawTrail(id, main){
     });
   };
   if (main) {
-    const lg = $("#legendmap"), row = (k, txt) => `<div><i class="${k}"></i>${txt}</div>`;
+    const lg = $("#legendmap"), row = (k, txt, c) => `<div><i class="${k}"${c ? ` style="--c:${c}"` : ""}></i>${txt}</div>`;
     lg.classList.toggle("on", style === "road"); lg.style.setProperty("--c", color);
     const some = is => route?.legs.some(is), rode = some(l => !l.filled), road = some(l => l.filled && !l.gap), gap = some(l => l.gap);
     lg.innerHTML = tag ? row("seen", "Seen here") + (rode ? row("rec", "Rode with the GPS tracker") : "")
         + (road ? row("pred", "Possible route (predicted)") : "") + (gap ? row("unk", "Path unknown") : "")
-      : row("rec", "Recorded by the GPS") + (road ? row("pred", "No GPS here: along the road") : "") + (gap ? row("unk", "No GPS here: way not known") : "");
+      : (rode || !road && !gap ? row("rec", "Recorded by the GPS") : "") + (road ? row("pred", "No GPS here: along the road") : "")
+        + (gap ? row("unk", "No GPS here: way not known") : "") + (told ? row("ring", "GPS silent, backup tag seen here", told) : "");
   }
   if (!main && style === "points") return;
   const seenAt = p => { const r = tr.points.find(q => q.ts === p.seen) || p; return `<b>Seen here ${hm(r.ts)}</b>, ${dayname(r.ts)}<br>` + reportPopup(r); };
@@ -2081,9 +2091,9 @@ function drawTrail(id, main){
     lines(route.legs.map(l => ({coords: l.coords, b: l.b, skip: l.filled})));       // on top: what the GPS recorded
     let since = Infinity;                            // a dot to tap about every 150 m; a tag: where it was seen
     for (const p of tag ? dots : main ? pts : []) {
-      if (tag ? !main && dots.length > 200 : (since += p.m || 0) < 150) continue;
+      if (tag ? !main && dots.length > 200 : (since += p.m || 0) < 150 && !p.tag) continue;
       since = 0;
-      L.circleMarker([p.lat, p.lon], {radius: main ? 4 : 3, color: "#fff", weight: 1.5, fillColor: color, fillOpacity: 1})
+      L.circleMarker([p.lat, p.lon], {radius: main ? 4 : 3, ...dotStyle(p), fillOpacity: 1})
         .bindPopup(() => tag ? seenAt(p) : reportPopup(p)).addTo(pathLayer);
     }
   } else if (!main && !S.visible.has(id) && S.settings.other_trails !== "1") {
@@ -2104,7 +2114,7 @@ function drawTrail(id, main){
     const moving = dots.filter(p => !inStop(p));
     moving.forEach((p, i) => {
       const age = (p.ts - t0) / span;
-      const m = L.circleMarker([p.lat, p.lon], {radius: 5, color: "#fff", weight: 1.5, fillColor: color, fillOpacity: .35 + .65 * age})
+      const m = L.circleMarker([p.lat, p.lon], {radius: 5, ...dotStyle(p), fillOpacity: p.tag ? 1 : .35 + .65 * age})
         .bindPopup(tag ? seenAt(p) : `<b>${hm(p.ts)}</b>, ${dayname(p.ts)}<br>` + reportPopup(p)).addTo(pathLayer);
       if (moving.length <= 40) m.bindTooltip(hm(p.ts), {permanent: true, direction: "right", offset: [6, 0], className: "timelabel"});
     });
@@ -2136,7 +2146,7 @@ function drawTrail(id, main){
     tr.stops.forEach((s, i) => {
       const mk = L.marker([s.lat, s.lon], {icon: L.divIcon({className:"", html:`<div class="stopicon">${i+1}</div>`, iconSize:[26,26]}),
         zIndexOffset: 500, title: t("Stop {0}", i+1)})
-       .bindPopup(`<b>${t("Stop {0}", i+1)}${s.place ? " - " + esc(s.place) : ""}</b><br>${dayname(s.start)} ${hm(s.start)} - ${hm(s.end)}<br>${dur(s.minutes)}, ${t("{0} reports", s.reports)}`)
+       .bindPopup(`<b>${t("Stop {0}", i+1)}${s.place ? " - " + esc(s.place) : ""}</b><br>${dayname(s.start)} ${hm(s.start)} - ${hm(s.end)}<br>${dur(s.minutes)}, ${s.tag ? "told by the backup tag" : t("{0} reports", s.reports)}`)
        .addTo(trailLayer);
       // Points view: every stop says where, from when to when, and for how long
       if (labels) mk.bindTooltip(`<b>${i+1}. ${esc(s.place || "Stop")}</b><br>${hm(s.start)} - ${hm(s.end)}, ${dur(s.minutes)}`,
@@ -2146,8 +2156,9 @@ function drawTrail(id, main){
   // where it is now: for a GPS tracker the spot the server works out (parked, the middle of its fixes there), for a
   // tag where it was seen last, on its path unless that report lies elsewhere
   const dv = S.devices.find(x => x.id === id), e = dv?.estimate;
-  const last = tr.points.findLast(p => p.lat != null && p.extra?.valid !== false) || (tag && dv?.last?.lat != null ? dv.last : pts.at(-1));
-  const there = tag && pts.findLast(p => p.ts <= last.ts), end = !tag ? pts.at(-1) : there && hav(there, last) <= 2 * (last.accuracy || 50) + 150 ? there : last;
+  const own = pts.findLast(p => !p.tag) || pts.at(-1);            // (the bike's tracker is silent: its own last spot, not the tag's)
+  const last = tr.points.findLast(p => p.lat != null && p.extra?.valid !== false) || (tag && dv?.last?.lat != null ? dv.last : own);
+  const there = tag && pts.findLast(p => p.ts <= last.ts), end = !tag ? own : there && hav(there, last) <= 2 * (last.accuracy || 50) + 150 ? there : last;
   nowMarker(id, main, {...last, ...(gps && e && e.ts >= end.ts && e.ts <= tr.to ? {lat: e.lat, lon: e.lon} : {lat: end.lat, lon: end.lon})});
 }
 /* where a device is now: the motorbike picture or its icon, with GPS / TAG under it */
@@ -2165,6 +2176,8 @@ function nowMarker(id, main, last){
 
 function reportPopup(p){
   const s = srcOf(p), me = myPhone();
+  if (p.tag) return `<b>Backup tag</b><br>Seen ${dayname(p.seen || p.ts)}, ${hm(p.seen || p.ts)} (${ago(p.seen || p.ts)})`
+    + (p.accuracy != null ? `<br>Accuracy ${accTxt(p.accuracy)}` : "") + `<br><span class="note">The GPS was silent then.</span>`;
   if (s === "gps") {
     const g = gpsFacts(p);
     return `<b>${SRC.gps}</b><br>${dayname(p.ts)}, ${hm(p.ts)} (${ago(p.ts)})<br>Speed ${kmh(g.speed)}`
@@ -2401,7 +2414,8 @@ function pathTap(e){
           : `Speed <b>${x.v == null ? "-" : Math.round(x.v) + " km/h"}</b><br>`)
     + (x.total ? `Gone <b>${kmTxt(x.dist || 0)}</b> of ${kmTxt(x.total)} by then` : "")
     + (x.top ? `<br>Top speed so far ${Math.round(x.top)} km/h` : "")
-    + (S.raw ? "" : isGps(id) ? (b.gap_before ? `<br><span class="note">No GPS positions here: ${b.via ? "this is the road" : "a straight line"} between two of them.</span>` : "")
+    + (S.raw ? "" : isGps(id) ? (b.by ? `<br><span class="note">The GPS was silent here. An estimate from the backup tag: ${b.by === "road" ? "this is the road" : "a straight line"} between two places it was seen at.</span>`
+        : b.gap_before ? `<br><span class="note">No GPS positions here: ${b.via ? "this is the road" : "a straight line"} between two of them.</span>` : "")
       : b.by === "gps" ? `<br><span class="note">It rode with the GPS tracker here.</span>`
       : `<br><span class="note">Nobody saw it here: ${b.by === "road" ? "this is the road" : "a straight line"} between two places it was seen at.</span>`)
     + `<br><button class="btn small" style="margin-top:6px" onclick="replayFrom(${t})">Replay from here</button>`;
@@ -3300,8 +3314,8 @@ function bikeState(d){
     stopped:  [n.net?.key === "online" ? "Stopped" : "No signal", "warn", n.was === "riding" ? `Last seen riding, ${ago(n.seen)}` : `Stopped${at}, ${ago(n.seen)}`,
                n.net?.key === "online" ? "Asking the tracker if the engine is off" : "No signal from the tracker right now"],
     parked:   ["Parked", n.guard ? "guard" : "park", `Parked${at}`,
-               [n.engine === false ? `Engine off${n.since ? ` since ${hmOr(n.since)}` : ""}` : "", n.guard ? "guarded" : "", n.moved_at ? `moved at ${hmOr(n.moved_at)}` : ""].filter(Boolean).join(" · ")],
-    moved:    [fresh ? "Moving while parked!" : "Moved while parked!", "alert", "", n.moved_at ? `at ${hmOr(n.moved_at)}, engine ${n.engine === false ? "off" : "not known"}` : ""],
+               [n.engine === false ? `Engine off${n.since ? ` since ${hmOr(n.since)}` : ""}` : "", n.guard ? "guarded" : "", n.moved_at ? `moved ${atOr(n.moved_at)}` : ""].filter(Boolean).join(" · ")],
+    moved:    [fresh ? "Moving while parked!" : "Moved while parked!", "alert", "", n.moved_at ? `${atOr(n.moved_at)}, engine ${n.engine === false ? "off" : "not known"}` : ""],
     away:     ["Riding without you!", "alert", `Riding without you${v}!`, on],
     lost:     [n.net?.key === "unknown" ? "Can't check now" : "No signal", "lost",
                n.was === "riding" ? "Last seen riding" : n.was === "on" ? "Last seen with the engine on" : `Last seen parked${at}`, dark],
@@ -3365,7 +3379,7 @@ function watchState(d){
   const back = m != null && m <= (d.watch_radius || 150), near = me?.near && me.src === "gps";
   const alarm = !!theftState() || b.cls === "alert" || !(back || near || place && b.key !== "riding");
   const now = back ? "back there now" : place ? `now at ${place}` : near ? "now with you" : m != null ? `now ${km(m)} away` : "";
-  return {alarm, moved: true, at, now, text: `Watch: left its spot${at ? ` at ${hmOr(at)}` : ""}${now ? `, ${now}` : ""}`};
+  return {alarm, moved: true, at, now, text: `Watch: left its spot${at ? ` ${atOr(at)}` : ""}${now ? `, ${now}` : ""}`};
 }
 function watchChip(d){
   const w = watchState(d); if (!w) return "";
@@ -3374,7 +3388,7 @@ function watchChip(d){
 }
 async function watchInfo(d){
   const w = watchState(d); if (!w?.moved) return;
-  const yes = await ask(`${d.watch_auto ? "Night guard turned Watch on" : "Watch was turned on"} at ${hmOr(d.watch_since)}. ${w.at ? `At ${hmOr(w.at)}` : "Later"} ${d.name} went more than ${Math.round(d.watch_radius || 150)} m from where it stood${w.now ? `, ${w.now}` : ""}.\n\nIf that was you, watch it from where it is now and this line goes away. The Watching button turns Watch off.\n\nIf it was not you, close this and use Panic or Theft mode.`, "Watch from here", false);
+  const yes = await ask(`${d.watch_auto ? "Night guard turned Watch on" : "Watch was turned on"} ${atOr(d.watch_since)}. ${w.at ? atOr(w.at).replace(/^./, x => x.toUpperCase()) : "Later"} ${d.name} went more than ${Math.round(d.watch_radius || 150)} m from where it stood${w.now ? `, ${w.now}` : ""}.\n\nIf that was you, watch it from where it is now and this line goes away. The Watching button turns Watch off.\n\nIf it was not you, close this and use Panic or Theft mode.`, "Watch from here", false);
   if (yes) toggleWatch({...d, watch_on: 0});
 }
 document.addEventListener("click", e => {
@@ -3418,6 +3432,7 @@ function renderHero(){
    Distance, engine time, top speed and the last engine on/off for the selected device,
    plus the backup tag. Fetched at most once a minute; the hero redraws far more often. */
 const hmOr = ts => ts ? `${dayStart(ts) === dayStart(Date.now()/1000) ? "" : dayname(ts) + " "}${hm(ts)}` : "-";
+const atOr = ts => dayStart(ts) === dayStart(Date.now()/1000) ? `at ${hm(ts)}` : hmOr(ts).replace(/^Y/, "y");      // inside a sentence
 const durMin = m => m == null ? "-" : m < 60 ? `${m} min` : `${Math.floor(m/60)} h ${m % 60} m`;
 async function loadToday(d){
   S.dayCache = S.dayCache || {};
@@ -3477,7 +3492,8 @@ async function loadToday(d){
       <span class="row" style="gap:5px;flex:none">${t.gps ? `<button class="btn small" id="today-custom" title="Choose what this card shows">Customize</button>` : ""}<button class="btn small" id="today-cal">Calendar</button><button class="btn small" id="today-more">Details</button></span></div>
     ${b ? `<div class="bk${b.newer ? " alarm" : ""}"><span class="tag2">Backup tag</span>
       <span>${b.newer ? `GPS is silent, but <b>${esc(b.name)}</b> was seen ${ago(b.last)}` :
-        `${esc(b.name)}: ${b.last ? `seen ${ago(b.last)}` : "not seen yet"}${b.apart_m != null ? `, ${km(b.apart_m)} from the GPS` : ""}${b.km ? ` &middot; ${b.km.toFixed(1)} km today` : ""}`}</span></div>` : ""}`;
+        `${esc(b.name)}: ${b.last ? `seen ${ago(b.last)}` : "not seen yet"}${b.apart_m != null ? `, ${km(b.apart_m)} from the GPS` : ""}${b.km && !(t.tag_km >= .1) ? ` &middot; ${b.km.toFixed(1)} km today` : ""}`}${
+        t.tag_km >= .1 && t.gps_km == null ? ` &middot; <b>${t.tag_km.toFixed(1)} km</b> of today is estimated from it` : ""}</span></div>` : ""}`;
   $("#today-more").onclick = () => openDay(d);
   const cu = $("#today-custom"); if (cu) cu.onclick = () => openDashCustom(d);
   $("#today-cal").onclick = () => openCalendar(d);
@@ -3493,7 +3509,7 @@ const pct = v => v == null ? "-" : `${Math.round(v)}%`;
 /* a tracker that does not say with every position whether the engine is on: its riding time is known, not the engine's */
 const ranWord = x => x.engine_known === false ? "Riding time" : "Engine ran";
 const DASH = {
-  today_km:    ["Distance today",   t => [`${(t.km || 0).toFixed(1)} km`, "Today"]],
+  today_km:    ["Distance today",   t => [`${(t.km || 0).toFixed(1)} km`, ["Today", t.gps_km == null && estWord(t.km * 1000, t.tag_km * 1000)].filter(Boolean).join(", ")]],
   engine:      ["Engine run time",  t => [durMin(t.engine_minutes), ranWord(t)]],
   top_speed:   ["Top speed today",  t => [t.max_speed != null ? `${Math.round(t.max_speed)} km/h` : "-", "Top speed"]],
   avg_speed:   ["Average speed",    t => [t.avg_speed != null ? `${Math.round(t.avg_speed)} km/h` : "-", "Avg moving"]],
@@ -3559,7 +3575,7 @@ async function trackForDays(id, days){
     const last = out.clean.at(-1), first = (p.clean || [])[0];
     if (last && first && hav(last, first) > 60) first.gap_before = true;       // days in between that were not picked
     out.points.push(...(p.points || [])); out.clean.push(...(p.clean || [])); out.stops.push(...(p.stops || []));
-    for (const k of ["distance_m", "filled_m", "with_m", "stops", "geo_points"]) out.summary[k] = (out.summary[k] || 0) + (p.summary?.[k] || 0);
+    for (const k of ["distance_m", "filled_m", "with_m", "tag_m", "stops", "geo_points"]) out.summary[k] = (out.summary[k] || 0) + (p.summary?.[k] || 0);
   }
   out.from = Math.min(...parts.map(p => p.from || Infinity)); out.to = Math.max(...parts.map(p => p.to || 0));
   return out;
@@ -3598,11 +3614,12 @@ async function mountCalendar(host, d, month, close = () => {}){
     const max = Math.max(1, ...r.days.map(x => x.km || 0));
     const today = isoDay(Date.now() / 1000);
     const byDate = Object.fromEntries(r.days.map(x => [x.date, x]));
+    const about = x => x.gps_km == null && x.tag_km >= Math.max(.3, .03 * x.km);          // a good part of it is an estimate
     const cell = x => {
       if (x.future) return `<div class="cd fut"><span>${+x.date.slice(8)}</span></div>`;
       const k = x.km || 0, a = k > 0.05 ? .12 + .78 * Math.sqrt(k / max) : 0;
       return `<button class="cd${x.date === today ? " now" : ""}${sel.has(x.date) ? " sel" : ""}${a > .55 ? " dk" : ""}" data-date="${x.date}" style="--a:${a.toFixed(2)}" title="${x.date}">
-        <span>${+x.date.slice(8)}</span>${k > 0.05 ? `<b>${k < 10 ? k.toFixed(1) : Math.round(k)}<small> km</small></b>` : x.reports ? `<i>0 km</i>` : ""}</button>`;
+        <span>${+x.date.slice(8)}</span>${k > 0.05 ? `<b>${about(x) ? "~" : ""}${k < 10 ? k.toFixed(1) : Math.round(k)}<small> km</small></b>` : x.reports ? `<i>0 km</i>` : ""}</button>`;
     };
     const cells = Array.from({length: lead}, () => `<div></div>`).concat(r.days.map(cell));
     let rows = "";
@@ -3622,7 +3639,7 @@ async function mountCalendar(host, d, month, close = () => {}){
         <div class="calbar"><button class="btn small ${picking ? "primary" : ""}" data-cpick>${picking ? "Selecting days" : "Select days to play"}</button>
           ${picking ? `<button class="btn small" data-call>All ridden</button><button class="btn small" data-cnone ${sel.size ? "" : "disabled"}>Clear</button>` : ""}</div>
         <div class="cal calw">${["Sat","Sun","Mon","Tue","Wed","Thu","Fri"].map(w => `<div class="wd">${w}</div>`).join("")}<div class="wd">Week</div>${rows}</div>
-        <p class="note" style="margin:10px 0 0">${picking ? "Tap the days you want, then Play: they run one after another on the map." : "Km per day; darker is further. Tap a day for its rides. Press and hold a day, or 'Select days', to pick several and play them."}</p>
+        <p class="note" style="margin:10px 0 0">${picking ? "Tap the days you want, then Play: they run one after another on the map." : "Km per day; darker is further. Tap a day for its rides. Press and hold a day, or 'Select days', to pick several and play them."}${r.days.some(about) ? " ~ means: the GPS was silent, and the km are estimated from the backup tag." : ""}</p>
         ${sel.size ? `<div class="calplay"><span><b>${sel.size} day${sel.size > 1 ? "s" : ""}</b> · ${selKm < 100 ? selKm.toFixed(1) : Math.round(selKm)} km</span>
           <button class="btn primary" data-cplay>${playSvg()} Play</button></div>` : ""}
       </div>`;
@@ -3698,7 +3715,7 @@ async function openDay(d, date, back){          // back: where the phone's Back 
     const shift = k => { const x = new Date(day); x.setDate(x.getDate() + k); return isoDay(x.getTime()/1000); };
     const n = t.now || {};
     const kv = t.gps ? [
-      [`${(t.km || 0).toFixed(2)} km`, "Distance <em>edit</em>", `class="gtap" data-kmday`], [durMin(t.engine_minutes), ranWord(t)], [String((t.rides || []).length), "Rides"],
+      [`${(t.km || 0).toFixed(2)} km`, "Distance <em>edit</em>", `class="gtap" data-kmday`], [t.km && !t.reports ? "-" : durMin(t.engine_minutes), ranWord(t)], [String((t.rides || []).length), "Rides"],
       [t.max_speed != null ? `${Math.round(t.max_speed)} km/h` : "-", "Top speed"],
       [t.avg_speed != null ? `${Math.round(t.avg_speed)} km/h` : "-", "Average moving"],
       [String(t.stops || 0), "Stops"],
@@ -3721,8 +3738,9 @@ async function openDay(d, date, back){          // back: where the phone's Back 
         <div class="dayacts"><button class="btn primary" data-playday="${isoDay(t.start)}">&#9654; Play this day</button>
           <button class="btn" data-cal="${isoDay(t.start).slice(0, 7)}">${ui("cal")} Calendar</button></div>
         <div class="kv">${kv.map(([v, k, more]) => `<div ${more || ""}><b>${v}</b><small>${k}</small></div>`).join("")}</div>
-        ${t.gps_km != null ? `<p class="note" style="margin:0 0 8px">You set the km of this day. The GPS measured ${t.gps_km} km, and the rides below are what it saw.</p>` : ""}
-        ${t.gps ? filledNote((t.filled_km || 0) * 1000) : ""}
+        ${t.by_meter ? `<p class="note" style="margin:0 0 8px">The GPS was silent for a part of this day, so its km are put right by your bike's meter. TagTrail itself counted ${t.gps_km} km${t.tag_km >= .1 ? ` (${estTxt(t.gps_km, t.tag_km)})` : ""}, and the rides below add up to that.</p>`
+          : t.gps_km != null ? `<p class="note" style="margin:0 0 8px">You set the km of this day. ${t.tag_km >= .1 ? "TagTrail" : "The GPS"} measured ${t.gps_km} km, and the rides below are what it saw.</p>` : ""}
+        ${t.gps && !t.by_meter ? filledNote((t.filled_km || 0) * 1000, (t.tag_km || 0) * 1000, t.gps_km == null && t.tag_km >= 1) : ""}
         ${t.gps ? `<h3>Now</h3>
           ${(() => { const b = bikeState(S.devices.find(x => x.id === d.id) || d), g = gpsState(d), st = d.state || t.state;
             return `<div class="ev"><span class="dot" style="background:${b.cls === "alert" ? "var(--signal)" : b.cls === "run" ? "#2f9e44" : "var(--line)"}"></span><span><b>${b.say}</b>${b.sub ? ` &middot; ${b.sub}` : ""}</span></div>
@@ -3730,7 +3748,7 @@ async function openDay(d, date, back){          // back: where the phone's Back 
           ${st?.source ? `<div class="ev"><span class="dot" style="background:${st.source === "battery" ? (b.key_wired && b.engine === false ? "var(--line)" : "var(--signal)") : "#2f9e44"}"></span><span>${b.mute ? "When last heard: p" : "P"}ower <b>${st.source === "battery" ? "from its own battery" : "from the bike"}</b>${st.volts != null ? ` &middot; ${st.volts.toFixed(1)} V` : ""} &middot; <b>${g.label}${g.key === "off" || g.key === "searching" ? `, ${g.sub}` : ""}</b> &middot; checked ${hmOr(st.ts)}</span></div>` : ""}`; })()}` : ""}
 
         ${t.gps && (t.rides || []).length ? `<h3>Rides</h3>${t.rides.map((r, i) => `<div class="ev ride">
-            <div style="flex:1;min-width:0"><b>${hm(r.on)} &rarr; ${r.off ? hm(r.off) : "now"}</b> &middot; ${durMin(r.minutes)} &middot; <b>${(r.km || 0).toFixed(1)} km</b>
+            <div style="flex:1;min-width:0"><b>${hm(r.on)} &rarr; ${r.off ? hm(r.off) : "now"}</b> &middot; ${durMin(r.minutes)} &middot; <b>${(r.km || 0).toFixed(1)} km</b>${estWord(r.km * 1000, r.tag_km * 1000) ? `, ${estWord(r.km * 1000, r.tag_km * 1000)}` : ""}
               ${r.from ? `<div class="note" style="margin:2px 0 0">From <span data-where="${i}:from">${esc(r.from.place || "...")}</span> to <span data-where="${i}:to">${esc(r.to?.place || "...")}</span></div>` : ""}</div>
             <button class="btn small" data-ride="${r.on}:${r.off || ""}">Map</button><button class="btn small" data-rideplay="${r.on}:${r.off || ""}" aria-label="Play this ride">&#9654;</button></div>`).join("")}` : ""}
 
@@ -3742,7 +3760,7 @@ async function openDay(d, date, back){          // back: where the phone's Back 
             <span style="width:34%;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(x.name)}${x.id === S.settings.backup_tag ? " <small>(backup)</small>" : ""}</span>
             <span style="flex:1"><div class="bar" style="width:${(x.km / max * 100).toFixed(1)}%"></div></span>
             <b style="width:62px;text-align:right">${x.km.toFixed(1)} km</b></div>`).join("")}
-        <p class="note" style="margin:10px 0 0">The GPS tracker measures every turn. A tag that rides with it gets the same km. Away from it, the road between the places where a phone saw the tag counts: a detour that nobody saw is missing.</p>
+        <p class="note" style="margin:10px 0 0">The GPS tracker measures every turn. A tag that rides with it gets the same km. Away from it, the road between the places where a phone saw the tag counts: a detour that nobody saw is missing.${S.settings.backup_tag ? " While the GPS is silent, the backup tag's way counts for the bike too." : ""}</p>
       </div>`;
     dlg.querySelector("[data-x]").onclick = () => dlg.close();
     dlg.querySelectorAll("[data-day]").forEach(btn => btn.onclick = () => draw(btn.dataset.day));
@@ -3770,21 +3788,24 @@ async function openDay(d, date, back){          // back: where the phone's Back 
 }
 
 /* ---------- the km of one day, corrected by hand ----------
-   The tracker had no network, no power, or was not on the bike. The GPS's own number typed in is the GPS's again.
+   The tracker had no network, no power, or was not on the bike. The measured number typed in is measured again.
    True when something was changed. */
 async function editKm(d, iso){
   let x;
   try { x = await api(`/api/day/km?device=${encodeURIComponent(d.id)}&date=${iso}`); } catch(e) { toast(e.message, 5000); return false; }
   const today = iso === isoDay(Date.now() / 1000), day = new Date(iso + "T12:00").toLocaleDateString("en-GB", {weekday: "long", day: "numeric", month: "long"});
   const read = r => `${Math.round(r.odo).toLocaleString("en-IN")} at ${isoDay(r.at) === iso ? "" : weekDate(r.at) + ", "}${hm(r.at)}`;
+  const told = x.tag_km >= .1 ? x.tag_km : 0, filled = x.filled_km - told;
   const gpsNote = [x.pct && x.road_km ? `${x.road_km} km of road, and ${Math.abs(x.pct)}% ${x.pct < 0 ? "less" : "more"} on your bike's meter` : "",
-    x.filled_km >= .1 ? `${x.filled_km} km of it has no positions and is filled in along the road` : ""].filter(Boolean).join(". ");
+    told ? `${told > .95 * x.gps_km ? "the GPS was silent, so it is an estimate" : `${told.toFixed(1)} km of it is an estimate from the tag: the GPS was silent`}` : "",
+    filled >= .1 ? `${+filled.toFixed(2)} km of it has no positions and is filled in along the road` : ""].filter(Boolean).join(". ").replace(/^./, y => y.toUpperCase());
   const from = (who, km, by, note, use) => `<div class="frow"><span><b>${km} km ${by}</b>${note ? `<small>${note}</small>` : ""}</span>${use ? `<button type="button" class="btn small" data-use="${km}" aria-label="Use the km of the ${who}">Use</button>` : ""}</div>`;
   const v = await new Promise(resolve => {
     const box = $("#ask");
     box.innerHTML = `<form class="dlg-b" style="padding-top:18px"><h2 style="font-family:var(--display);font-size:calc(20px*var(--ts,1));margin:0 0 8px">Km of ${today ? "today" : day}</h2>
-      <div class="kmsrc">${from("GPS", x.gps_km, "by the GPS", gpsNote, x.typed || x.meter)}
-        ${x.meter ? from("meter", x.meter.km, "by your bike's meter", `${read(x.meter.from)}, ${read(x.meter.to)}`, true) : ""}</div>
+      <div class="kmsrc">${from("GPS", x.gps_km, !told ? "by the GPS" : told > .95 * x.gps_km ? "by the backup tag" : "by the GPS and the backup tag", gpsNote, x.typed || x.meter)}
+        ${x.meter ? from("meter", x.meter.km, "by your bike's meter", `${read(x.meter.from)}, ${read(x.meter.to)}`, true)
+          : x.by_meter ? from("meter", x.km, "by your bike's meter", "The GPS was silent, so your readings before and after this day count", true) : ""}</div>
       <label style="display:block;font-weight:600">Km ridden<input data-in type="number" inputmode="decimal" step="any" min="0" max="2000" required value="${x.km}" style="width:100%;height:44px;margin-top:4px;border:1px solid var(--line);border-radius:var(--r-sm);padding:0 12px;background:var(--surface);color:var(--ink);font:inherit"></label>
       <p class="note" style="margin:8px 0 0">Every page and the odometer use the number you save.${today ? " What the bike rides after that is added to it." : ""}</p>
       <div class="row" style="justify-content:flex-end;margin-top:16px"><button type="button" class="btn" data-no>Cancel</button><button class="btn primary">Save</button></div></form>`;
@@ -3797,7 +3818,7 @@ async function editKm(d, iso){
   });
   if (v === undefined) return false;
   try { x = await api("/api/day/km", {method: "POST", body: {device: d.id, date: iso, km: v}}); } catch(e) { toast(e.message, 5000); return false; }
-  toast(`${today ? "Today" : weekDate(new Date(iso + "T12:00") / 1000)}: ${x.km} km${v === null ? ", as the GPS measured" : ""}`);
+  toast(`${today ? "Today" : weekDate(new Date(iso + "T12:00") / 1000)}: ${x.km} km${v === null ? `, as ${told ? "TagTrail" : "the GPS"} measured` : ""}`);
   S.dayCache = {}; renderHero();
   if ($("#panel").dataset.tab === "reports" && S.rep?.q) {         // the page below, with the new number
     $("#rep-cal").again?.();
@@ -3845,7 +3866,7 @@ function securityPanel(d){
   // 2. parked how long, moved, how far now
   if (parked && b.since) {
     const away = sec.away_m;
-    rows.push(["Parked", b.mute ? `since ${hmOr(b.since)}${last}` : `${dur(now - b.since)}${b.moved_at ? ` &middot; <b class="bad">moved at ${hmOr(b.moved_at)}</b>`
+    rows.push(["Parked", b.mute ? `since ${hmOr(b.since)}${last}` : `${dur(now - b.since)}${b.moved_at ? ` &middot; <b class="bad">moved ${atOr(b.moved_at)}</b>`
       : away != null ? ` &middot; <b class="${away > lim ? "bad" : "ok"}">${away > lim ? `${away} m from the parked spot` : "still at the parked spot"}</b>` : ""}`]);
   } else if (b.engine === true) rows.push(["Engine", b.mute ? `on${last}` : b.asking ? "asking the tracker" : `<b class="ok">On</b>${b.since ? ` for ${dur(now - b.since)}` : ""}`]);
   // 3. theft signals
@@ -3996,8 +4017,11 @@ $("#capply").onclick = () => {
   S.hours = "custom"; S.from = Math.round(f); S.to = Math.round(t); loadTracks(true);
 };
 
-/* how much of a distance was ridden while the tracker gave no position */
-const filledNote = m => m >= 100 ? `<p class="note" style="margin:0 0 8px">${km(Math.round(m / 10) * 10)} of it has no GPS positions (the GPS was still waking up, or there was no signal). It is filled in ${S.settings.road_measure !== "0" ? "along the road" : "from the distance and the speed"}.</p>` : "";
+/* how much of a distance was ridden while the tracker gave no position; told: so much of that the backup tag tells */
+const filledNote = (m, told = 0, ask = false) => [[told, `is an estimate from the backup tag: the GPS was silent then. A detour that nobody saw is missing.${
+    ask ? " Your bike's meter knows it exactly: type its reading in Garage, Odometer, and TagTrail puts this day right." : ""}`],
+  [m - told, `has no GPS positions (the GPS was still waking up, or there was no signal). It is filled in ${S.settings.road_measure !== "0" ? "along the road" : "from the distance and the speed"}.`]]
+  .map(([x, txt]) => x >= 100 ? `<p class="note" style="margin:0 0 8px">${km(Math.round(x / 10) * 10)} of it ${txt}</p>` : "").join("");
 /* ... and how the distance of a tag was measured */
 const tagNote = sm => !sm.distance_m ? "" : `<p class="note" style="margin:0 0 8px">${sm.with_m >= sm.distance_m - 100 ? "Measured by the GPS tracker it rode with."
   : (sm.with_m >= 100 ? `${km(sm.with_m)} of it is measured by the GPS tracker it rode with. The rest` : "It") + " is the road between the places where phones saw it: a detour that nobody saw is missing."}</p>`;
@@ -4023,7 +4047,7 @@ function renderTrail(){
   if ((S.view || "timeline") !== "insights") html += `<div class="stats">
     <div><b>${km(sm.distance_m)}</b>${t("moved")}</div>
     <div><b>${sm.stops}</b>${t("stops")}</div>
-    <div><b>${sm.geo_points}</b>${t("positions")}</div></div>${isGps(S.selected) ? filledNote(sm.filled_m) : tagNote(sm)}`;
+    <div><b>${sm.geo_points}</b>${t("positions")}</div></div>${isGps(S.selected) ? filledNote(sm.filled_m, sm.tag_m) : tagNote(sm)}`;
   const canPlay = tr && trackPts(tr).length >= 2;
   if (dev?.n_points) html += canPlay
     ? `<button class="btn primary playrange" id="playrange">${playSvg()} Play back this range on the map</button>`
@@ -4041,7 +4065,7 @@ function renderTrail(){
       <button data-view="trips" aria-pressed="${view === "trips"}">Trips</button>
       <button data-view="insights" aria-pressed="${view === "insights"}">Insights</button></div>`;
   if (view === "insights" && dev?.n_points) html += `<div id="insights"><div class="empty">Loading…</div></div>`;
-  else if (!sm.geo_points) {
+  else if (!sm.geo_points && (view === "reports" || !sm.tag_m || S.raw)) {
     html += `<div class="empty">${t("No location reports in this time range. Tags only report when an Android phone passes nearby, so quiet periods are normal. Try a longer range.")}</div>`;
   } else {
     html += view === "reports" ? buildReports(tr) : view === "trips" ? buildTrips(tr) : buildTimeline(tr, color);
@@ -4124,15 +4148,15 @@ function buildTrips(tr, noclock){
   if (pts.length < 2) return `<div class="empty">No trips in this time range.</div>`;
   const label = (s, i) => s ? (s.place || `Stop ${i + 1}`) : null;
   const trips = [];
-  const seg = (a, b) => { const p = cut(pts, a, b); return {d: sumM(p), n: p.length}; };
+  const seg = (a, b) => { const p = cut(pts, a, b); return {d: sumM(p), told: toldM(tr, p), n: p.length}; };
   let prev = null, prevEnd = pts[0].ts;
   stops.forEach((s, i) => {
     const m = seg(prevEnd, s.start);
-    if (m.n >= 2 && m.d > 200) trips.push({from: prev === null ? "Start of range" : label(stops[prev], prev), to: label(s, i), start: prevEnd, end: s.start, d: m.d});
+    if (m.n >= 2 && m.d > 200) trips.push({from: prev === null ? "Start of range" : label(stops[prev], prev), to: label(s, i), start: prevEnd, end: s.start, d: m.d, told: m.told});
     prev = i; prevEnd = s.end;
   });
   const tail = seg(prevEnd, pts[pts.length - 1].ts);
-  if (tail.n >= 2 && tail.d > 200) trips.push({from: prev === null ? "Start of range" : label(stops[prev], prev), to: "Last report", start: prevEnd, end: pts[pts.length - 1].ts, d: tail.d});
+  if (tail.n >= 2 && tail.d > 200) trips.push({from: prev === null ? "Start of range" : label(stops[prev], prev), to: "Last report", start: prevEnd, end: pts[pts.length - 1].ts, d: tail.d, told: tail.told});
   if (!trips.length) return `<div class="empty">No trips in this time range. A trip is a move of more than 200 m between two stops.</div>`;
   for (const x of trips) { const sp = tripSpeeds(tr, x.start, x.end); x.top = sp.top; x.avg = sp.avg; x.mins = (x.end - x.start) / 60; }
   const total = trips.reduce((a, x) => a + x.d, 0), movMin = trips.reduce((a, x) => a + x.mins, 0);
@@ -4150,7 +4174,7 @@ function buildTrips(tr, noclock){
     <li><button class="tplay" data-play="${x.start},${x.end}" aria-label="Replay this trip">${playSvg()}</button>
       <span class="tbody" data-trip="${x.start},${x.end}">
         <span class="msg">${esc(x.from)} → ${esc(x.to)}</span>
-        <span class="meta">${dayname(x.start)}, ${hm(x.start)}-${hm(x.end)} &middot; ${km(x.d)} in ${dur(x.mins)}${x.top ? ` &middot; top ${Math.round(x.top)} km/h` : ""}${x.avg ? `, avg ${Math.round(x.avg)}` : ""}</span>
+        <span class="meta">${dayname(x.start)}, ${hm(x.start)}-${hm(x.end)} &middot; ${km(x.d)}${estWord(x.d, x.told) ? ` (${estWord(x.d, x.told)})` : ""} in ${dur(x.mins)}${x.top ? ` &middot; top ${Math.round(x.top)} km/h` : ""}${x.avg ? `, avg ${Math.round(x.avg)}` : ""}</span>
       </span></li>`).join("") + `</ul>`;
 }
 function playSvg(){ return '<svg viewBox="0 0 16 16"><path d="M4 2 L14 8 L4 14 Z" fill="currentColor"/></svg>'; }
@@ -4291,7 +4315,7 @@ function buildTimeline(tr, color){
     const seg = cut(pts, tA, tB);
     if (seg.length < 2) return null;
     const mid = seg[Math.floor(seg.length/2)];
-    return {type:"move", start: leftAt(seg[0]), end: seg[seg.length-1].ts, dist: sumM(seg), lat: mid.lat, lon: mid.lon};
+    return {type:"move", start: leftAt(seg[0]), end: seg[seg.length-1].ts, dist: sumM(seg), told: toldM(tr, seg), lat: mid.lat, lon: mid.lon};
   };
   let cursor = pts[0].ts;
   stops.forEach((s, i) => {
@@ -4319,7 +4343,7 @@ function buildTimeline(tr, color){
     } else {
       html += `<li class="move" data-fly="${it.lat},${it.lon},14"><span class="mk"></span>
         <div class="t">${t("Moved {0}", km(it.dist))}</div>
-        <div class="s">${hm(it.start)} - ${hm(it.end)}, ${dur((it.end - it.start)/60)}</div></li>`;
+        <div class="s">${hm(it.start)} - ${hm(it.end)}, ${dur((it.end - it.start)/60)}${it.told >= 100 ? `, ${estTxt(it.dist / 1000, it.told / 1000)}` : ""}</div></li>`;
     }
   }
   return html + "</ul>";
@@ -4740,7 +4764,7 @@ function renderSettings(){
     ${num("offline_alert_min", "Tracker offline alert after", "No contact for this long. It can mean a pulled SIM. 0 switches it off.", "min", 'min="0" max="1440"')}
     ${num("guard_move_m", "Counts as moving when it jumps", "A bigger jump than this makes TagTrail check again at once. You are alerted when a second position confirms it.", "m", 'min="10" max="1000"')}` : ""}
     ${num("status_poll_minutes", "Check battery and power mode every", "Over the internet, never SMS. 0 switches it off.", "min", 'min="0" max="1440"')}
-    <div class="field"><div class="lbl"><b>Backup tag</b><span>A Bluetooth tag hidden on the same bike. It takes over when the GPS goes quiet.</span></div>
+    <div class="field"><div class="lbl"><b>Backup tag</b><span>A Bluetooth tag hidden on the same bike. While the GPS is silent, the bike's path and km come from it, marked as estimated.</span></div>
       <select data-s="backup_tag"><option value="">None</option>${S.devices.filter(d => !isGps(d.id)).map(d => `<option value="${esc(d.id)}" ${s.backup_tag === d.id ? "selected" : ""}>${esc(d.name)}</option>`).join("")}</select></div>
     <label class="field"><div class="lbl"><b>12 V wire is on the ignition</b><span>The tracker's red wire is joined to the key line, so losing power with the key off is normal and raises no alarm.</span></div><input type="checkbox" class="tgl" data-s="red_on_ignition" ${s.red_on_ignition === "1" ? "checked" : ""}></label>
     <label class="field"><div class="lbl"><b>Engine alert</b><span>When the key is turned on or off. The earliest sign of a theft.</span></div><input type="checkbox" class="tgl" data-s="ignition_alert" ${s.ignition_alert !== "0" ? "checked" : ""}></label>
@@ -5419,10 +5443,12 @@ function drawReport(r, q){
   const KIC = {"Distance": "route", "Trips": "route", "Stops": "parking", "Engine time": "clock", "Riding time": "clock", "Parked": "parking", "Moving time": "play", "Days seen": "cal",
     "Top speed": "speed", "Riding score": "star", "Overspeed": "warn", "Parking": "parking", "Bike battery": "batt"};
   const kpi = (label, val, sub, color, day) => `<div class="kpi${day ? ` gtap" data-kmday="${day}` : ""}" style="--kc:${color}"><small><span class="ki" style="color:${color}">${gi(KIC[label] || "chart")}</span>${label}${day ? " <em>edit</em>" : ""}</small><b>${val}</b>${sub ? `<span>${sub}</span>` : ""}</div>`;
-  const multi = r.days.length > 1, typed = r.days.filter(x => x.gps_km != null);       // days whose km were set by hand
+  const multi = r.days.length > 1, typed = r.days.filter(x => x.gps_km != null && !x.by_meter), metered = r.days.filter(x => x.by_meter);
+  // where the km of a day come from, when the GPS did not measure them all: set by hand, by the bike's meter, or by the backup tag
+  const kmFrom = x => x.by_meter ? `by your bike's meter, measured ${x.gps_km} km` : x.gps_km != null ? `set by you, ${x.tag_km >= .1 ? "measured" : "GPS"} ${x.gps_km} km` : estTxt(x.km, x.tag_km);
   const top = `<div class="kpigrid ${gps && !S.rep.more ? "few" : ""}">
-    ${kpi("Distance", `${T.km}<i>km</i>`, multi ? `${T.active_days} active day${T.active_days === 1 ? "" : "s"} · avg ${T.active_days ? (T.km / T.active_days).toFixed(1) : 0} km${typed.length ? ` · ${typed.length} set by you` : ""}`
-      : typed.length ? `set by you, GPS ${typed[0].gps_km} km` : "", "#1d64f2", gps && !multi && r.days[0].date)}
+    ${kpi("Distance", `${T.km}<i>km</i>`, multi ? `${T.active_days} active day${T.active_days === 1 ? "" : "s"} · avg ${T.active_days ? (T.km / T.active_days).toFixed(1) : 0} km${typed.length ? ` · ${typed.length} set by you` : ""}${metered.length ? ` · ${metered.length} by the meter` : ""}${T.tag_km >= .1 ? ` · ${T.tag_km} km estimated` : ""}`
+      : kmFrom(r.days[0]), "#1d64f2", gps && !multi && r.days[0].date)}
     ${gps ? kpi("Trips", T.rides, "engine on → off", "#7c3aed") : kpi("Stops", T.stops, "places it stayed", "#7c3aed")}
     ${gps ? T.engine_known === false ? kpi("Riding time", mins(T.engine_min), "from leaving to arriving", "#16a34a") : kpi("Engine time", mins(T.engine_min), "ignition (ACC) on", "#16a34a") : kpi("Parked", mins(T.parked_min), "time at stops", "#16a34a")}
     ${gps ? kpi("Top speed", T.max_speed != null ? `${Math.round(T.max_speed)}<i>km/h</i>` : "-", T.avg_speed != null ? `average ${Math.round(T.avg_speed)} km/h moving` : "", "#ea580c") : ""}
@@ -5433,7 +5459,8 @@ function drawReport(r, q){
     ${gps ? kpi("Bike battery", T.volts_min != null ? `${T.volts_min.toFixed(1)}<i>-</i>${T.volts_max.toFixed(1)}<i>V</i>` : "-", "lowest - highest", "#e08a00") : ""}
   </div>${gps ? `<button class="more" id="rmoren">${S.rep.more ? "Fewer numbers" : "More numbers: moving time, score, battery..."}</button>` : ""}${r.like_meter && gps ? `<p class="note" id="rlike" style="margin:6px 2px 12px">Km like your bike's meter: ${Math.abs(r.like_meter)}% ${r.like_meter < 0 ? "less" : "more"} than the road.</p>` : ""}`;
   let h = "";
-  if (multi) h += `<div class="rcard"><h3><span class="hic">${gi("route")}Distance per day</span> <small>${T.km} km</small></h3>${barChart(r.days)}</div>`;
+  if (multi) h += `<div class="rcard"><h3><span class="hic">${gi("route")}Distance per day</span> <small>${T.km} km</small></h3>${barChart(r.days)}${T.tag_km >= .1 ? `
+    <div class="rlegend"><span><i style="--lc:var(--river)"></i>Measured</span><span><i style="--lc:color-mix(in srgb,var(--river) 38%,transparent)"></i>Estimated from the backup tag</span></div>` : ""}</div>`;
   if (gps && r.series.some(p => p.speed != null)) h += `<div class="rcard"><h3><span class="hic">${gi("speed")}Speed</span> <small>top ${T.max_speed != null ? Math.round(T.max_speed) : "-"} km/h</small></h3>${lineChart(r.series, "speed", {color: "#1d64f2", limit: r.limit, unit: "km/h", min: 0, fill: true, multi})}
     <div class="rlegend"><span><i style="--lc:#1d64f2"></i>Speed (fastest in each slot)</span><span><i style="--lc:var(--signal)"></i>Limit ${Math.round(r.limit)} km/h</span></div></div>`;
   if (gps && r.series.some(p => p.power != null)) h += `<div class="rcard"><h3><span class="hic">${gi("batt")}Bike battery</span> <small>volts</small></h3>${lineChart(r.series, "power", {color: "#e08a00", unit: "V", multi, ign: true})}
@@ -5448,7 +5475,7 @@ function drawReport(r, q){
     rides.forEach((ri, i) => {
       const a = ri.from?.place || "Unnamed place", b = ri.to?.place || "Unnamed place";
       h += `<li ${i >= 6 ? 'hidden data-more' : ""}><span class="ic">${ui("route")}</span><span class="bd"><b>${esc(a)} → ${esc(b)}</b>
-        <span>${weekDate(ri.on)} · ${hm(ri.on)}${ri.off ? " - " + hm(ri.off) : " - now"} · ${durMin(ri.minutes)} · ${ri.km} km${ri.max_speed != null ? ` · max ${Math.round(ri.max_speed)} km/h` : ""}${ri.score != null ? ` · <b class="rscore" style="color:${ri.score >= 80 ? "#16a34a" : ri.score >= 60 ? "#e08a00" : "var(--signal)"}" title="${ri.brakes} hard brakes, ${ri.accels} fast starts">score ${ri.score}</b>` : ""}</span></span>
+        <span>${weekDate(ri.on)} · ${hm(ri.on)}${ri.off ? " - " + hm(ri.off) : " - now"} · ${durMin(ri.minutes)} · ${ri.km} km${estWord(ri.km * 1000, ri.tag_km * 1000) ? ` (${estWord(ri.km * 1000, ri.tag_km * 1000)})` : ""}${ri.max_speed != null ? ` · max ${Math.round(ri.max_speed)} km/h` : ""}${ri.score != null ? ` · <b class="rscore" style="color:${ri.score >= 80 ? "#16a34a" : ri.score >= 60 ? "#e08a00" : "var(--signal)"}" title="${ri.brakes} hard brakes, ${ri.accels} fast starts">score ${ri.score}</b>` : ""}</span></span>
         <button class="go" data-trip="${ri.on},${ri.off || ""}" aria-label="Play this trip">${playSvg()}</button></li>`;
     });
     h += `</ul>${rides.length > 6 ? `<button class="more" data-showmore="rtrips">Show all ${rides.length} trips</button>` : ""}</div>`;
@@ -5478,9 +5505,9 @@ function drawReport(r, q){
   });
   h += `</ul>${parks.length > 5 ? `<button class="more" data-showmore="rpark">Show all ${parks.length}</button>` : ""}</div>`;
   if (multi) {
-    h += `<div class="rcard"><h3><span class="hic">${gi("cal")}Day by day</span></h3><ul class="rtable">${r.days.slice().reverse().filter(x => x.reports || x.gps_km != null).map(x => `<li data-dayrow="${x.date}" style="cursor:pointer">
+    h += `<div class="rcard"><h3><span class="hic">${gi("cal")}Day by day</span></h3><ul class="rtable">${r.days.slice().reverse().filter(x => x.reports || x.gps_km != null || x.km).map(x => `<li data-dayrow="${x.date}" style="cursor:pointer">
       <span class="ic">${ui("cal")}</span><span class="bd"><b>${weekDate(x.start)} · ${x.km} km</b>
-      <span>${x.gps_km != null ? `set by you, GPS ${x.gps_km} km · ` : ""}${gps ? `${(x.rides || []).length} trips · engine ${durMin(x.engine_min)} · max ${x.max_speed != null ? Math.round(x.max_speed) : "-"} km/h${(x.overspeed || []).length ? ` · ${(x.overspeed || []).length} overspeed` : ""}` : `${x.stops} stops · ${x.reports} reports`}</span></span>
+      <span>${kmFrom(x) ? `${kmFrom(x)} · ` : ""}${gps ? `${(x.rides || []).length} trips · engine ${x.km && !x.reports ? "-" : durMin(x.engine_min)} · max ${x.max_speed != null ? Math.round(x.max_speed) : "-"} km/h${(x.overspeed || []).length ? ` · ${(x.overspeed || []).length} overspeed` : ""}` : `${x.stops} stops · ${x.reports} reports`}</span></span>
       ${gps ? `<button class="go map pen" data-kmday="${x.date}" aria-label="Change the km of this day">${gi("pen")}</button>` : ""}<button class="go" data-daytrip="${x.start}" aria-label="Play this day">${playSvg()}</button></li>`).join("") || `<li><span class="bd"><span>No data.</span></span></li>`}</ul></div>`;
   }
   h += `<div class="rexport"><a class="btn" href="/api/report?${q}&format=csv" download>${t("Download CSV")}</a>
@@ -5506,7 +5533,9 @@ function barChart(days){
   for (const f of [0, .5, 1]) { const y = top + (H - B - top) * (1 - f); s += `<line class="grid" x1="${L}" x2="${W}" y1="${y}" y2="${y}"/><text x="${L - 4}" y="${y + 3}" text-anchor="end">${+(nice * f).toFixed(1)}</text>`; }
   days.forEach((x, i) => {
     const v = x.km || 0, hgt = (H - B - top) * v / nice, xx = L + i * bw + bw * .18;
-    s += `<rect class="bar ${v ? "" : "z"}" x="${xx.toFixed(1)}" y="${(H - B - Math.max(hgt, v ? 2 : 1.5)).toFixed(1)}" width="${(bw * .64).toFixed(1)}" height="${Math.max(hgt, v ? 2 : 1.5).toFixed(1)}" rx="2"><title>${shortDate(x.date)}: ${v} km</title></rect>`;
+    const tall = Math.max(hgt, v ? 2 : 1.5), est = x.gps_km == null && x.tag_km >= .1 ? Math.min(1, x.tag_km / v) : 0;       // that part lighter, on top
+    const bar = (cls, y, h) => `<rect class="bar ${cls}" x="${xx.toFixed(1)}" y="${y.toFixed(1)}" width="${(bw * .64).toFixed(1)}" height="${h.toFixed(1)}" rx="2"><title>${shortDate(x.date)}: ${v} km${est ? `, ${estTxt(v, x.tag_km)}` : ""}</title></rect>`;
+    s += est ? bar("est", H - B - tall, tall) + (est < .95 ? bar("", H - B - tall * (1 - est), tall * (1 - est)) : "") : bar(v ? "" : "z", H - B - tall, tall);
     if (i % every === 0 || i === n - 1) s += `<text x="${(L + i * bw + bw / 2).toFixed(1)}" y="${H - 4}" text-anchor="middle">${new Date(x.date + "T12:00").getDate()}/${new Date(x.date + "T12:00").getMonth() + 1}</text>`;
   });
   return s + `</svg>`;
@@ -6975,7 +7004,9 @@ function openEntry(e, preset){
   if (!dlg.open) dlg.showModal();
 }
 /* a reading typed by the owner is compared with the GPS, and puts right the GPS estimates written since the reading before it */
-const putRight = r => (r.check ? `. Since the last reading: meter ${r.check.meter} km, GPS ${r.check.gps} km` : "")
+const dayList = days => days.map(iso => weekDate(new Date(iso + "T12:00") / 1000)).join(", ");
+const putRight = r => (r.check ? `. Since the last reading: meter ${r.check.meter} km, ${r.check.est >= .1 ? "TagTrail" : "GPS"} ${r.check.gps} km${
+    r.check.matched?.length ? `. The GPS was silent on ${dayList(r.check.matched)}: put right by the meter` : ""}` : "")
   + (r.fixed ? `. ${r.fixed === 1 ? "The GPS estimate" : `${r.fixed} GPS estimates`} between two readings put right` : "");
 /* the real meter reading: saved as an "Odometer" line in the log; GPS km are added after it, the way the bike's meter counts them */
 function openOdo(){
@@ -6986,7 +7017,7 @@ function openOdo(){
   dlg.innerHTML = `<div class="dlg-h"><h2>Odometer</h2><button class="close" id="go-x" aria-label="Close">&times;</button></div>
     <div class="dlg-b form gform">
       <div class="godobox"><div><small>Counting from</small><b>${o.logged ? kmf(o.logged) : "-"}</b><span>${o.logged_at ? when(o.logged_at) : ""}</span></div>
-        <div><small>+ GPS since then</small><b>${o.has_gps ? o.add_km + " km" : "no GPS"}</b><span>${!o.has_gps ? "" : (M.pct ? `${o.gps_km} km of road ${M.pct < 0 ? "-" : "+"} ${Math.abs(M.pct)}%` : "added automatically") + (o.own_km ? `, ${o.own_km} km set by you` : "")}</span></div>
+        <div><small>+ GPS since then</small><b>${o.has_gps ? o.add_km + " km" : "no GPS"}</b><span>${!o.has_gps ? "" : (M.pct ? `${o.gps_km} km of road ${M.pct < 0 ? "-" : "+"} ${Math.abs(M.pct)}%` : "added automatically") + (o.own_km ? `, ${o.own_km} km corrected` : "") + (o.est_km >= .1 ? `. ${o.est_km} km of it estimated while the GPS was silent` : "")}</span></div>
         <div><small>= Now</small><b>${kmf(o.now)}</b><span>estimate</span></div></div>
       <p class="gsmall" style="margin:0">The newest reading in your log (a fill, an oil change or a meter reading) is the start; the GPS tracker adds every km after that moment. If the meter shows something else, type it here - the count starts again from it.</p>
       <div class="g2"><label>Meter reading (km)<input type="number" id="go-odo" inputmode="numeric" min="0" value="${o.now ?? ""}"></label>
@@ -6998,8 +7029,9 @@ function openOdo(){
         <p class="gsmall" style="margin:0">${M.own ? (M.pct ? `You set that your bike's meter counts <b>${more}</b> than the real road.` : "You set that your bike's meter counts the same as the real road.")
           : !M.km ? "A bike's own meter counts a little more or less than the real road. TagTrail learns how much from the readings you type, here or with a refuel: two are enough to begin with, and every one after them makes it surer."
           : `${M.pct ? `Your bike's meter counts <b>${more}</b> than the real road` : "Your bike's meter counts the same as the real road"}, learnt from your readings over ${kmf(M.km)}.`}</p>
-        ${M.last ? `<p class="gsmall" id="go-check" style="margin:0">Last check, ${when(M.last.from)} to ${when(M.last.to)}: the meter counted <b>${M.last.meter} km</b>, the GPS <b>${M.last.gps} km</b>.${
-          M.last.missed ? " Either the tracker did not see all of that way, or one of the two readings is not right. Nothing is learnt from it. The km of a day can be put right in Reports: Distance, edit." : ""}</p>` : ""}
+        ${M.last ? `<p class="gsmall" id="go-check" style="margin:0">Last check, ${when(M.last.from)} to ${when(M.last.to)}: the meter counted <b>${M.last.meter} km</b>, ${M.last.est >= .1 ? "TagTrail" : "the GPS"} <b>${M.last.gps} km</b>${M.last.est >= .1 ? `, ${M.last.est > .95 * M.last.gps ? "all" : `${M.last.est} km`} of it estimated while the GPS was silent` : ""}.${
+          M.last.matched?.length ? ` The GPS was silent for a part of ${dayList(M.last.matched)}, so the meter has put the km right there.`
+          : M.last.missed ? " Either the tracker did not see all of that way, or one of the two readings is not right. Nothing is learnt from it. The km of a day can be put right in Reports: Distance, edit." : ""}</p>` : ""}
         <div class="field" style="padding:4px 0"><div class="lbl"><b>All km like my bike's meter</b><span>Every page counts like that meter. Off: the length of the road.</span></div><input type="checkbox" class="tgl" id="go-like" aria-label="All km like my bike's meter" ${S.settings.km_like_meter !== "0" ? "checked" : ""}></div>
         <details class="tech"><summary>Set the difference yourself</summary>
         <label style="margin-top:8px">My meter counts more than the road by (%) <span>leave empty: learnt from your readings. If it counts less, put a minus in front</span>

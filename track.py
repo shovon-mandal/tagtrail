@@ -652,6 +652,8 @@ def journey(c, device_id, a, b, s=None, radius_m=None, min_minutes=None, road=Fa
         of_bike = lambda p: mate or p.get("bike")
     for st in found:
         st["reports"] = sum(1 for p in geo if st["start"] <= p["ts"] <= st["end"])
+        if not st["reports"] and any(p.get("tag") and st["start"] <= p["ts"] <= st["end"] for p in path):
+            st["tag"] = True                            # the tracker was silent: only its backup tag tells of it
     x, alone = 1.0 if road else garage.like_meter(c, s), sum(p["m"] for p in path if not of_bike(p))
     if x != 1:
         for p in path:

@@ -1075,9 +1075,10 @@ def api_report():
     buf = io.StringIO()
     w = csv.writer(buf)
 
-    def seen(d):        # km of road, as the GPS measured them, and the part of "km" that only the backup tag told
+    def seen(d):        # km of road: as the GPS measured them, and what only the backup tag told while that was silent
         km, told = d.get("gps_km", d.get("km")), d.get("tag_km") or 0
-        return [round(d.get("road_km", km) * (1 - told / km), 2) if told else d.get("road_km", km), told] if r["gps"] else []
+        road, part = d.get("road_km", km), told / km if told else 0
+        return [round(road * (1 - part), 2), round(road * part, 2)] if r["gps"] else []
     w.writerow(["date", "km", "rides", "engine_min", "moving_min", "parked_min", "stops",
                 "max_speed_kmh", "avg_speed_kmh", f"overspeed_over_{int(r['limit'])}", "volts_min", "volts_max"]
                + ["gps_km", "backup_tag_km"] * r["gps"])

@@ -724,23 +724,24 @@ def odo_on(c, date_iso):
 
 
 def _km_since(c, dev, at):
-    """What the bike rode from unix time `at` until now: (km the GPS measured, km the owner typed for days in Reports)."""
+    """What the bike rode from unix time `at` until now: (km the GPS measured, km of the days that were put right by hand or
+    by the meter, so much of the first that is an estimate, because the tracker was silent)."""
     today, at_day, now = _today(), datetime.date.fromtimestamp(at), int(time.time()) + 60
 
     def rode(a, b):
         j = track.journey(c, dev, a, b, road=True)
-        return (j["m"] - j["own_m"]) / 1000, j["own_m"] / 1000
+        return (j["m"] - j["own_m"]) / 1000, j["own_m"] / 1000, 0 if j["own"] else j["tag_m"] / 1000
     if at_day >= today:
         return rode(at, now)
     try:
         update_gps_km(c, since=at_day)
     except Exception as e:
         print(f"[garage] gps km: {e}")
-    km, own = c.execute(f"SELECT COALESCE(SUM(g.km),0), COALESCE(SUM(o.km),0) FROM {DAYS} WHERE g.day > ? AND g.day < ?",
-                        (dev, at_day.isoformat(), today.isoformat())).fetchone()
-    parts = (rode(at, track.midnight(at_day + datetime.timedelta(days=1)) - 1), (km - own, own),      # the rest of that day,
-             rode(track.midnight(today), now))                                                        # the days after it, today
-    return sum(p[0] for p in parts), sum(p[1] for p in parts)
+    km, own, est = c.execute(f"SELECT COALESCE(SUM(g.km),0), COALESCE(SUM(o.km),0), COALESCE(SUM(CASE WHEN o.km IS NULL THEN g.est END),0) "
+                             f"FROM {DAYS} WHERE g.day > ? AND g.day < ?", (dev, at_day.isoformat(), today.isoformat())).fetchone()
+    parts = (rode(at, track.midnight(at_day + datetime.timedelta(days=1)) - 1), (km - own, own, est),      # the rest of that day,
+             rode(track.midnight(today), now))                                                             # the days after it, today
+    return tuple(map(sum, zip(*parts)))
 
 
 DAYS = "garage_km g LEFT JOIN own_km o ON o.device_id=? AND o.day=g.day AND o.auto>=0"      # o.km: the km typed for that day
@@ -748,7 +749,7 @@ DAYS = "garage_km g LEFT JOIN own_km o ON o.device_id=? AND o.day=g.day AND o.au
 
 def _meter_km_since(c, dev, at, meter):
     """The same as the bike's own meter counts it. Km typed by the owner are that meter's already."""
-    gps, own = _km_since(c, dev, at)
+    gps, own, _ = _km_since(c, dev, at)
     return gps * meter["x"] + own
 
 
@@ -766,15 +767,15 @@ def odometer(c):
                       "ORDER BY COALESCE(at, 0) DESC, id DESC LIMIT 1", (newest_date,)).fetchone()
     dev = gps_device(c)
     if not r:
-        return {"now": None, "logged": None, "logged_date": None, "logged_at": None, "gps_km": 0.0, "own_km": 0.0, "add_km": 0.0,
+        return {"now": None, "logged": None, "logged_date": None, "logged_at": None, "gps_km": 0.0, "own_km": 0.0, "est_km": 0.0, "add_km": 0.0,
                 "has_gps": dev is not None, "meter": meter_ratio(c)}
     base, day = r["odo"], _d(r["date"])
     at = r["at"] or int(datetime.datetime.combine(day, datetime.time(23, 59)).timestamp())
-    gps_km, own_km = _km_since(c, dev, at) if dev else (0.0, 0.0)
+    gps_km, own_km, est = _km_since(c, dev, at) if dev else (0.0, 0.0, 0.0)
     meter = meter_ratio(c)
     add = gps_km * meter["x"] + own_km
     return {"now": round(base + add), "logged": base, "logged_date": r["date"], "logged_at": at, "gps_km": round(gps_km, 1),
-            "own_km": round(own_km, 1), "add_km": round(add, 1), "has_gps": dev is not None, "meter": meter}
+            "own_km": round(own_km, 1), "est_km": round(est * meter["x"], 1), "add_km": round(add, 1), "has_gps": dev is not None, "meter": meter}
 
 
 # ---------------------------------------------------------------- the bike's own meter against the GPS
@@ -1022,7 +1023,7 @@ def match_meter(c):
         if old and old["auto"] != 1 or d < _today() and not track.whole_day(c, dev, d):
             continue                                                    # set by the owner; or it stays as it was stored
         km, at = None, track.midnight(d + one) if d < _today() else rows[-1]["at"]
-        if abs(more.get(d, 0)) >= LEAST_KM * (1 if silent[d][0] >= .5 else 2):
+        if abs(more.get(d, 0)) >= LEAST_KM * (1 if silent.get(d, (0,))[0] >= .5 else 2):
             r = c.execute("SELECT km, gps FROM garage_km WHERE day=?", (d.isoformat(),)).fetchone() if d < _today() else None
             km = (r["km"] if r["gps"] is None else r["gps"]) if r else track.journey(c, dev, a, at, road=True)["gps_m"] / 1000
             km = round(km * x + more[d], 1)

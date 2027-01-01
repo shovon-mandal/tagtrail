@@ -108,7 +108,8 @@ def build_summary(c, day_start, day_end):
             time_at[name] = time_at.get(name, 0) + st["minutes"]
         top = sorted(time_at.items(), key=lambda kv: -kv[1])[:3]
         where = "; ".join(f"{n} {_fmt_dur(m)}" for n, m in top)
-        lines.append(f"{d['name']}: {km:.1f} km{_told(j['gps_m'] / 1000, j['tag_m'] / 1000)}, {len(stops)} stop{'s' if len(stops) != 1 else ''}"
+        told = " (by your bike's meter)" if j["by_meter"] else "" if j["own"] else _told(km, j["tag_m"] / 1000)
+        lines.append(f"{d['name']}: {km:.1f} km{told}, {len(stops)} stop{'s' if len(stops) != 1 else ''}"
                      + (f". {where}" if where else ""))
     return "\n".join(lines) or "No tags."
 
@@ -162,7 +163,7 @@ def build_weekly(c, end_day=None):
             top = max([x["max_speed"] for x in sums if x.get("max_speed")] or [0])
             busiest = max(sums, key=lambda x: x["km"])
             engine = "engine" if any(x.get("engine_known") for x in sums) else "riding"
-            told = _told(sum(x.get("gps_km", x["km"]) for x in sums), sum(x["tag_km"] for x in sums))
+            told = _told(km, sum(x["tag_km"] for x in sums if "gps_km" not in x))
             line = (f"{d['name']}: {km:.1f} km{told}, {rides} ride{'s' if rides != 1 else ''}, {engine} {_fmt_dur(eng)}"
                     + (f", top {top:.0f} km/h" if top else "")
                     + (f". Most: {datetime.date.fromisoformat(busiest['date']).strftime('%a')} {busiest['km']:.1f} km" if busiest["km"] else ""))
@@ -954,7 +955,7 @@ def report(c, device_id, start=None, end=None, limit=None):
     eng = tot("engine_min")
     totals = {
         "km": round(sum(tot("km")), 1),
-        "tag_km": round(sum(tot("tag_km")), 1),
+        "tag_km": round(sum(x.get("tag_km") or 0 for x in days if "gps_km" not in x), 1),      # (else its km are the owner's, or the meter's)
         "active_days": sum(1 for x in days if (x.get("km") or 0) > 0.2),
         "moving_min": sum(tot("moving_min")),
         "engine_min": sum(eng) if eng else None,

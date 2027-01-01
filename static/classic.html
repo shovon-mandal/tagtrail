@@ -978,14 +978,14 @@ function drawTrail(id, main){
     tr.stops.forEach((s, i) => {
       const mk = L.marker([s.lat, s.lon], {icon: L.divIcon({className:"", html:`<div class="stopicon">${i+1}</div>`, iconSize:[26,26]}),
         zIndexOffset: 500, title: t("Stop {0}", i+1)})
-       .bindPopup(`<b>${t("Stop {0}", i+1)}${s.place ? " - " + esc(s.place) : ""}</b><br>${dayname(s.start)} ${hm(s.start)} - ${hm(s.end)}<br>${dur(s.minutes)}, ${t("{0} reports", s.reports)}`)
+       .bindPopup(`<b>${t("Stop {0}", i+1)}${s.place ? " - " + esc(s.place) : ""}</b><br>${dayname(s.start)} ${hm(s.start)} - ${hm(s.end)}<br>${dur(s.minutes)}, ${s.tag ? "told by the backup tag" : t("{0} reports", s.reports)}`)
        .addTo(trailLayer);
       // Points view: every stop says where, from when to when, and for how long
       if (labels) mk.bindTooltip(`<b>${i+1}. ${esc(s.place || "Stop")}</b><br>${hm(s.start)} - ${hm(s.end)}, ${dur(s.minutes)}`,
         {permanent: true, direction: "right", offset: [14, 0], className: "stoplabel"});
     });
   }
-  const last = pts[pts.length-1];
+  const last = pts.findLast(p => !p.tag) || pts[pts.length-1];       // the tracker's own last spot, not the backup tag's
   const ic = devIcon(id), big = ic !== "dot";
   const kind = isGps(id) ? "GPS" : "TAG";
   L.marker([last.lat,last.lon], {icon: L.divIcon({className:"", html:`<div class="nowicon${big ? " ic" : ""}" style="--c:${color}">${iconSvg(ic, "#fff")}<span class="kind ${kind.toLowerCase()}">${kind}</span></div>`, iconSize: big ? [34,34] : [18,18]}), zIndexOffset: main ? 950 : 900})
@@ -993,8 +993,11 @@ function drawTrail(id, main){
     .addTo(trailLayer);
 }
 
+/* While the bike's tracker is silent its km are those of the backup tag, and say that they are an estimate (track.py) */
+const estWord = (kms, told) => !(told >= .1) ? "" : told > .95 * kms ? ", estimated" : ", part estimated";
 function reportPopup(p){
   const s = srcOf(p), me = myPhone();
+  if (p.tag) return `<b>Backup tag</b><br>Seen ${dayname(p.seen || p.ts)}, ${hm(p.seen || p.ts)} (${ago(p.seen || p.ts)})<br><span class="note">The GPS was silent then.</span>`;
   if (s === "gps") {
     const g = gpsFacts(p);
     return `<b>${SRC.gps}</b><br>${dayname(p.ts)}, ${hm(p.ts)} (${ago(p.ts)})<br>Speed ${kmh(g.speed)}`
@@ -1862,7 +1865,8 @@ async function loadToday(d){
       <span class="row" style="gap:5px;flex:none">${t.gps ? `<button class="btn small" id="today-custom" title="Choose what this card shows">Customize</button>` : ""}<button class="btn small" id="today-cal">Calendar</button><button class="btn small" id="today-more">Details</button></span></div>
     ${b ? `<div class="bk${b.newer ? " alarm" : ""}"><span class="tag2">Backup tag</span>
       <span>${b.newer ? `GPS is silent, but <b>${esc(b.name)}</b> was seen ${ago(b.last)}` :
-        `${esc(b.name)}: ${b.last ? `seen ${ago(b.last)}` : "not seen yet"}${b.apart_m != null ? `, ${km(b.apart_m)} from the GPS` : ""}${b.km ? ` &middot; ${b.km.toFixed(1)} km today` : ""}`}</span></div>` : ""}`;
+        `${esc(b.name)}: ${b.last ? `seen ${ago(b.last)}` : "not seen yet"}${b.apart_m != null ? `, ${km(b.apart_m)} from the GPS` : ""}${b.km && !(t.tag_km >= .1) ? ` &middot; ${b.km.toFixed(1)} km today` : ""}`}${
+        t.tag_km >= .1 && t.gps_km == null ? ` &middot; <b>${t.tag_km.toFixed(1)} km</b> of today is estimated from it` : ""}</span></div>` : ""}`;
   $("#today-more").onclick = () => openDay(d);
   const cu = $("#today-custom"); if (cu) cu.onclick = () => openDashCustom(d);
   $("#today-cal").onclick = () => openCalendar(d);
@@ -1876,7 +1880,7 @@ async function loadToday(d){
    (Customize on the card, or Settings > GPS trackers). Each returns [value, label, colour]. */
 const pct = v => v == null ? "-" : `${Math.round(v)}%`;
 const DASH = {
-  today_km:    ["Distance today",   t => [`${(t.km || 0).toFixed(1)} km`, "Today"]],
+  today_km:    ["Distance today",   t => [`${(t.km || 0).toFixed(1)} km`, "Today" + (t.gps_km == null ? estWord(t.km, t.tag_km) : "")]],
   engine:      ["Engine run time",  t => [durMin(t.engine_minutes), "Engine ran"]],
   top_speed:   ["Top speed today",  t => [t.max_speed != null ? `${Math.round(t.max_speed)} km/h` : "-", "Top speed"]],
   avg_speed:   ["Average speed",    t => [t.avg_speed != null ? `${Math.round(t.avg_speed)} km/h` : "-", "Avg moving"]],
@@ -2032,13 +2036,15 @@ async function openDay(d, date){
           <b>${isToday ? "Today" : day.toLocaleDateString(undefined, {weekday:"short", day:"numeric", month:"short"})}</b>
           <button class="btn small" data-day="${shift(1)}" ${isToday ? "disabled" : ""}>Next &rsaquo;</button></div>
         <div class="kv">${kv.map(([v, k]) => `<div><b>${v}</b><small>${k}</small></div>`).join("")}</div>
+        ${t.by_meter ? `<p class="note" style="margin:0 0 8px">The GPS was silent for a part of this day, so its km are put right by your bike's meter. TagTrail itself counted ${t.gps_km} km.</p>`
+          : t.gps_km == null && t.tag_km >= .1 ? `<p class="note" style="margin:0 0 8px">${t.tag_km > .95 * t.km ? "E" : `${t.tag_km.toFixed(1)} km of it e`}stimated from the backup tag: the GPS was silent then.</p>` : ""}
 
         ${t.gps ? `<h3>Now</h3>
           <div class="ev"><span class="dot" style="background:${n.ignition ? "#2f9e44" : "var(--line)"}"></span><span>Engine <b>${n.ignition === true ? "on" : n.ignition === false ? "off" : "unknown"}</b> &middot; last on ${hmOr(n.last_on)}, last off ${hmOr(n.last_off)}</span></div>
           ${t.state ? `<div class="ev"><span class="dot" style="background:${t.state.source === "battery" ? "var(--signal)" : "#2f9e44"}"></span><span>Power <b>${t.state.source === "battery" ? "from its own battery" : "from the bike"}</b>${t.state.volts != null ? ` &middot; ${t.state.volts.toFixed(1)} V` : ""} &middot; GPS <b>${t.state.gps === "fixed" ? "fixed" : t.state.gps === "on" ? "searching" : "asleep"}</b> &middot; checked ${hm(t.state.ts)}</span></div>` : ""}` : ""}
 
         ${t.gps && (t.rides || []).length ? `<h3>Rides</h3>${t.rides.map((r, i) => `<div class="ev ride">
-            <div style="flex:1;min-width:0"><b>${hm(r.on)} &rarr; ${r.off ? hm(r.off) : "now"}</b> &middot; ${durMin(r.minutes)} &middot; <b>${(r.km || 0).toFixed(1)} km</b>
+            <div style="flex:1;min-width:0"><b>${hm(r.on)} &rarr; ${r.off ? hm(r.off) : "now"}</b> &middot; ${durMin(r.minutes)} &middot; <b>${(r.km || 0).toFixed(1)} km</b>${estWord(r.km, r.tag_km)}
               ${r.from ? `<div class="note" style="margin:2px 0 0">From <span data-where="${i}:from">${esc(r.from.place || "...")}</span> to <span data-where="${i}:to">${esc(r.to?.place || "...")}</span></div>` : ""}</div>
             <button class="btn small" data-ride="${r.on}:${r.off || ""}">Map</button></div>`).join("")}` : ""}
 
@@ -2891,7 +2897,7 @@ function renderSettings(){
     ${num("offline_alert_min", "Tracker offline alert after", "Tell me when the tracker has been off the internet this long - urgent while the bike is parked (a pulled SIM or a smashed tracker looks like this). 0 switches it off.", "min", 'min="0" max="1440"')}
     ${num("guard_move_m", "Counts as moving when it jumps", "A jump bigger than this between two fixes, or a knock the tracker reports, switches to the fast rate.", "m", 'min="10" max="1000"')}` : ""}
     ${num("status_poll_minutes", "Check battery and power mode every", "TagTrail sends the tracker STATUS# over the internet (never SMS, no charge) and reads the voltage, power source and power saving mode from its reply. 0 switches it off.", "min", 'min="0" max="1440"')}
-    <div class="field"><div class="lbl"><b>Backup tag</b><span>A Bluetooth tag hidden somewhere else on the same bike. The GPS stays the main tracker; the tag is shown under it, and if the GPS goes quiet while the tag is still seen, the bike's card says so in red. A thief who finds and cuts the wired tracker rarely finds the tag too.</span></div>
+    <div class="field"><div class="lbl"><b>Backup tag</b><span>A Bluetooth tag hidden somewhere else on the same bike. The GPS stays the main tracker; the tag is shown under it, and if the GPS goes quiet while the tag is still seen, the bike's card says so in red. While the GPS is silent, the bike's path and km come from the tag, marked as estimated. A thief who finds and cuts the wired tracker rarely finds the tag too.</span></div>
       <select data-s="backup_tag"><option value="">None</option>${S.devices.filter(d => !isGps(d.id)).map(d => `<option value="${esc(d.id)}" ${s.backup_tag === d.id ? "selected" : ""}>${esc(d.name)}</option>`).join("")}</select></div>
     <label class="field"><div class="lbl"><b>12 V wire is on the ignition</b><span>Tick this if the tracker's red wire is joined to the ignition (key) line instead of straight to the battery. Then running on its own battery with the key off is normal and does not raise the "power cut" alarm; with the key ON it still does.</span></div><input type="checkbox" data-s="red_on_ignition" ${s.red_on_ignition === "1" ? "checked" : ""}></label>
     <label class="field"><div class="lbl"><b>Engine alert</b><span>Tell me when the ignition is switched on or off. On a parked bike, the engine starting is the earliest sign of a theft - earlier than any movement.</span></div><input type="checkbox" data-s="ignition_alert" ${s.ignition_alert !== "0" ? "checked" : ""}></label>

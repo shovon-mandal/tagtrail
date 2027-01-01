@@ -282,14 +282,15 @@ def _spot(f):
             "own_report": 0, "seen": None, "sure": True, "m": 0.0, "by": None, "via": [], "left": f.get("left")}
 
 
-def _part(ride, f, z, seen):
-    """The tracker's path from f to z, as the tag's own. `seen`: the reports of that time."""
+def _part(ride, f, z, seen, stood):
+    """The tracker's path from f to z, as the tag's own. `seen`: the reports of that time; `stood`: where the tracker was
+    when the day began."""
     times = [p["ts"] for p in ride]
     i = max(0, bisect.bisect_right(times, f["ts"]) - 1)
     out = [dict(_spot(p), **{k: p.get(k) for k in ("speed", "m", "seen", "_lost")}, by=p.get("by") or "gps", bike=True, via=json.loads(p["via"] or "[]"))
            for p in ride[i:max(i + 1, bisect.bisect_right(times, z["ts"]))]]
     if not out:                                     # the tracker did not report that day: it stood where it was before
-        return [dict(_spot(dict(seen[-1]["spot"], ts=f["ts"]) if seen else f), ts_end=max([f["ts"]] + [p["ts"] for p in seen]))]
+        return [dict(_spot(dict(stood or f, ts=f["ts"])), ts_end=max([f["ts"]] + [p["ts"] for p in seen]))]
     times = [p["ts"] for p in out]
     for p in (p for p in seen if p["ts"] >= times[0]):          # where it was seen on the way, or standing
         k = max(0, bisect.bisect_right(times, p["ts"]) - 1)
@@ -523,6 +524,7 @@ def day_path(c, tag, a, b, s, ridden, road):
             _told_by_it(c, bike, seen, ridden(), a, b, now)
         along = _on_bike(seen, mate, len(after) < TAIL, now)
     ride = ridden() if any(f["ts"] < b and z["ts"] >= a for f, z in along) else []
+    stood = next((f for f in _fixes(c, bike, a, a) if f["ts"] <= a), None) if along and not ride else None
     out, left = [], [p for p in seen if not p.get("wrong")]
 
     def alone(until, to=None):
@@ -538,7 +540,7 @@ def day_path(c, tag, a, b, s, ridden, road):
         if z["ts"] < a:                             # before this day: only where it ended counts
             out = [_spot(z)]
         elif f["ts"] < b:
-            part = _part(ride, f, z, [p for p in left if f["ts"] <= p["ts"] <= z["ts"] and p["with"]])
+            part = _part(ride, f, z, [p for p in left if f["ts"] <= p["ts"] <= z["ts"] and p["with"]], stood)
             if f["ts"] < a:
                 out = part
             else:
