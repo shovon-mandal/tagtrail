@@ -171,10 +171,13 @@ def on_the_bike(c, days=10):
     return out
 
 
+SILENT = 9                             # so many days ago, before the first reading of the meter: it stays an estimate
+
+
 def silent(c):
-    """Yesterday afternoon the tracker lost its power, until this morning. Only the tag on the bike was seen."""
-    day = datetime.datetime.combine(datetime.date.fromtimestamp(NOW), datetime.time()).timestamp()
-    c.execute("DELETE FROM points WHERE device_id=? AND ts BETWEEN ? AND ?", (BIKE, day - 11.5 * 3600, day + 7 * 3600))
+    """That day the tracker lost its power at noon, until the next morning. Only the tag on the bike was seen."""
+    day = datetime.datetime.combine(datetime.date.fromtimestamp(NOW) - datetime.timedelta(days=SILENT), datetime.time()).timestamp()
+    c.execute("DELETE FROM points WHERE device_id=? AND ts BETWEEN ? AND ?", (BIKE, day + 12.5 * 3600, day + 31 * 3600))
 
 
 def readings(c):
@@ -194,7 +197,7 @@ def main():
         for name, (lat, lon, r) in demo_data.PLACES.items():
             db.add_place(c, "University" if name == "KUET" else name, lat, lon, r, alert=1 if name in ("Home", "Office") else 0)
         today0 = datetime.datetime.combine(datetime.date.fromtimestamp(NOW), datetime.time()).timestamp()
-        for tag, name, who, icon in (("demo-keys", "Bike keys", None, "key"), ("demo-bag", "Office bag", "demo-bag", "bag")):
+        for tag, name, who, icon in (("demo-keys", "Bike tag", None, "key"), ("demo-bag", "Office bag", "demo-bag", "bag")):
             db.upsert_device(c, tag, name)
             db.update_device(c, tag, icon=icon)
             pts = [] if who else on_the_bike(c)
@@ -202,13 +205,14 @@ def main():
                 demo_data.day_plan(pts, today0 - d * 86400, who)
             db.insert_points(c, tag, [p for p in pts if p["ts"] <= NOW - 120])
             db.set_device_check(c, tag, "", "ok 4 1")
+        silent(c)
         db.upsert_device(c, "demo-handbag", "Handbag", account="sample")
         db.update_device(c, "demo-handbag", hidden=True)               # only for the Google accounts picture
         db.insert_points(c, "demo-handbag", [{"ts": NOW - 1500, "lat": 22.8178, "lon": 89.5512, "accuracy": 20}])
         db.set_device_check(c, "demo-handbag", "", "ok 1 1")
         c.execute("INSERT INTO accounts(id, email, label, added, last_run) VALUES ('sample', 'family@gmail.com', 'Family', ?, ?)", (NOW - 86400, NOW - 30))
         log(c)
-        db.set_settings(c, {"default_device": BIKE, "traccar_enabled": "1", "traccar_user": "you@example.com", "traccar_pass": "sample",
+        db.set_settings(c, {"default_device": BIKE, "backup_tag": "demo-keys", "traccar_enabled": "1", "traccar_user": "you@example.com", "traccar_pass": "sample",
                             "public_url": "https://tagtrail.example.com", "notify_url": "http://127.0.0.1:2586/sample", "notify_token": "sample", "notify_public": "https://tagtrail.example.com/sample", "notify_url2": "https://ntfy.sh/sample",
                             "bike_facts": json.dumps({"reg": "SAMPLE METRO-LA-00-0000", "chassis": "SAMPLE-CHASSIS-001", "engine": "SAMPLE-ENGINE-001",
                                                       "model": "Sample 125, black", "owner": "Sample Owner", "phone": "01700-000000"})})

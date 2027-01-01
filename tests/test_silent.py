@@ -39,7 +39,7 @@ class Board(unittest.TestCase):
         if os.path.exists(db.DB_PATH):
             os.remove(db.DB_PATH)
         db.init()
-        tagpath._usual.clear()                                      # another tracker, as far as the database knows
+        tagpath._kept.clear(), track._days.clear()                  # kept in memory, and this is another database
         self.app, self.rnd = server.app.test_client(), random.Random(5)
         self.first = datetime.date.today() - datetime.timedelta(days=self.DAYS)
         self.clock = track.midnight(datetime.date.today()) + 22 * 3600
@@ -203,6 +203,27 @@ class Silent(Board):
                         self.tag(c, 2, hour, at=at)
                 self.look_up()
                 self.assertAlmostEqual(self.screens(2), km, delta=.2)
+
+    def test_the_tag_was_not_on_the_bike_then(self):
+        """It was hidden there later, or taken off for some days: phones see it far from the bike before its tracker falls silent."""
+        with db.session() as c:
+            for d in range(self.DAYS):
+                self.tracker(c, d, *([(0, 12)] if d == 2 else [(12, 24)] if d == 3 else []))
+                self.tag(c, d, 7, 10, 11, 13, 15, 16, 19, 21, at=(4000 + 900 * d, 5000))
+        self.look_up()
+        self.assertEqual([round(self.screens(d), 1) for d in range(self.DAYS)], [8.0, 8.0, 4.0, 4.0, 8.0, 8.0])     # (only the way between its own spots)
+        self.assertEqual([self.day(d)["tag_km"] for d in range(self.DAYS)], [0] * self.DAYS)
+
+    def test_a_tracker_that_reported_less_before(self):
+        """It was heard only on the way at first, and now all the time: those first days are no silence."""
+        self.DAYS, self.first = 20, datetime.date.today() - datetime.timedelta(days=20)
+        with db.session() as c:
+            for d in range(self.DAYS):
+                self.tracker(c, d, *([(9, 9.2), (17, 17.2)] if d < 10 else []))
+                self.tag(c, d)
+            garage.update_gps_km(c)
+            dark = {r["day"]: r["dark"] for r in c.execute("SELECT day, dark FROM garage_km")}
+        self.assertEqual([dark[self.date(d).isoformat()] for d in (*range(1, 9), *range(11, 20))], [0] * 17)
 
     def test_right_now(self):
         """Today: the bike goes on, its tracker does not. Then the network is back, and the tracker sends what it kept."""
