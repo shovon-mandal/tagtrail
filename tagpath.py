@@ -321,18 +321,19 @@ _usual = {}             # {(database, tracker, its newest day): _usual_silence()
 
 def _usual_silence(c, bike, newest, days=14):
     """How long this tracker says nothing while the bike stands, on two of three of its last days or more. Some are heard all
-    the time, others not before the next ride. (A whole day of it is not counted: then it was off, or the bike not used.)"""
-    import gps
-    spots, longest = [(r["ts"], r) for r in c.execute("SELECT ts, lat, lon FROM points WHERE device_id=? AND ts>? AND lat IS NOT NULL", (bike, newest - days * 86400))], {}
+    the time, others not before the next ride. (Days that end a silence of nearly a day are left out: then it was off, or the
+    bike not used.)"""
+    spots, longest, off = [(r["ts"], r) for r in c.execute("SELECT ts, lat, lon FROM points WHERE device_id=? AND ts>? AND lat IS NOT NULL", (bike, newest - days * 86400))], {}, set()
     spots += [(r["ts"], None) for r in c.execute("SELECT ts FROM tracker_replies WHERE device_id=? AND ts>?", (bike, newest - days * 86400))]
     spots.sort(key=lambda x: x[0])
-    last, here, moved = None, None, False
+    last, here = None, None
     for ts, p in spots:
-        moved = bool(p and here and track.dist(p, here) > MATE_M)
-        here, day = p or here, ts // 86400
-        longest[day] = max(longest.get(day, 0), 0 if moved or last is None or ts - last > 72000 else ts - last)
-        last = ts
-    times = sorted(longest.values())
+        moved, day = bool(p and here and track.dist(p, here) > MATE_M), ts // 86400
+        if last is None or ts - last > 72000:
+            off.add(day)
+        longest[day] = max(longest.get(day, 0), 0 if moved or last is None else ts - last)
+        here, last = p or here, ts
+    times = sorted(n for day, n in longest.items() if day not in off)
     return times[len(times) // 3] if len(times) >= 3 else 0
 
 
@@ -370,6 +371,16 @@ def _silent(ts, t0, t1, rode, signs, longest):
     return t0 if t1 - t0 > (track.RIDE_GAP_S if on else longest) else None
 
 
+def _no_lonely(seen):
+    """Without the reports that stand alone elsewhere, between two at one place: a phone that was wrong about its place is
+    more likely than a trip there and back that nobody else saw."""
+    out = []
+    for p, q in zip(seen, seen[1:] + [None]):
+        if not (out and q and not p["sure"] and not p.get("own_report") and _same(out[-1], q) and not _same(out[-1], p) and not _same(p, q)):
+            out.append(p)
+    return out
+
+
 def _told(c, bike, tag, f, z, t0, t1, line, day, limits, road):
     """The bike's way from spot f of its tracker, heard there until t0, to spot z, heard there from t1 on (None: not heard
     since), as the backup tag tells it: [f, ..., z] like own_path(), or None when it says nothing new. `line`: where the
@@ -381,13 +392,14 @@ def _told(c, bike, tag, f, z, t0, t1, line, day, limits, road):
             if t0 < p["ts"] < t1]
     signs, stood, keep, run, news = None, t0, [], [], False
     apart = bool(z) and track.dist(f, z) >= STRAY_M
-    rode = ((f.get("speed") or 0) >= track.MOVE_KMH and f["ts_end"] - f["ts"] <= 30, apart)
+    rode = (bool(f.get("_rode")) and f["ts_end"] - f["ts"] <= 30, apart)
     here = f                                        # where it was known to be before this run of reports elsewhere
 
     def enough(there):
         """The reports of this run are the bike: one is enough when it is known to have gone somewhere, or from the owner's
         own phone; for a ride there and back it takes more, because now and then a phone is wrong about its place."""
-        return any(p.get("own_report") for p in run) or len(run) >= FAR_N or len(run) > 1 and run[-1]["ts"] - run[0]["ts"] >= FAR_S \
+        return any(p.get("own_report") for p in run) or len(run) >= FAR_N \
+            or len(run) > 1 and run[-1]["ts"] - run[0]["ts"] >= FAR_S and _same(run[0], run[-1]) \
             or bool(run) and (rode[0] and stood == t0 or bool(there) and there is not here and apart)
     for p in seen:
         near = 2 * _err(p) + MATE_M
@@ -411,7 +423,9 @@ def _told(c, bike, tag, f, z, t0, t1, line, day, limits, road):
         keep.append(p)
     if enough(z):
         keep, news = keep + run, True
-    return own_path([_spot(dict(f, ts=stood))] + keep + ([_spot(z)] if z else []), road) if news else None
+    if not news:
+        return None
+    return own_path(_no_lonely([_spot(dict(f, ts=stood))] + keep + ([_spot(z)] if z else [])), road)
 
 
 def fill(c, bike, tag, path, a, b, road):

@@ -20,6 +20,25 @@ import server    # noqa: E402
 import track     # noqa: E402
 
 
+def screens(app, device, day, like=1.0):
+    """The km of this day (a date) on every screen, one number if they agree. `like`: what one km of road counts there."""
+    get = lambda path, **q: app.get(path, query_string={"device": device, **q}).get_json()
+    iso, a, z = day.isoformat(), track.midnight(day), track.midnight(day + datetime.timedelta(days=1))
+    with db.session() as c:
+        garage.update_gps_km(c, since=day)
+        row = c.execute("SELECT km FROM garage_km WHERE day=?", (iso,)).fetchone()
+        name = db.get_device(c, device)["name"]
+        text = next(x for x in features.build_summary(c, a, z).split("\n") if x.startswith(f"{name}: "))
+    report = get("/api/report", **{"from": iso, "to": iso})
+    csv = app.get("/api/report", query_string={"device": device, "from": iso, "to": iso, "format": "csv"}).get_data(as_text=True).split("\r\n")
+    found = [report["days"][0]["km"], report["totals"]["km"], get("/api/day", date=iso)["km"],
+             next(x["km"] for x in get("/api/day/all", date=iso)["devices"] if x["id"] == device),
+             next(d["km"] for d in get("/api/calendar", month=iso[:7])["days"] if d["date"] == iso),
+             get("/api/track", **{"from": a, "to": z - 1})["summary"]["distance_m"] / 1000, float(csv[1].split(",")[1]),
+             0 if "not seen" in text else float(text.split(": ")[1].split(" km")[0]), get("/api/day/km", date=iso)["km"]] + ([row["km"] * like] if row else [])
+    return found[0] if max(found) - min(found) < .06 else found
+
+
 class DayKm(Weeks):
     def setUp(self):
         super().setUp()
@@ -41,20 +60,7 @@ class DayKm(Weeks):
         return self.app.get("/api/day/km", query_string={"device": BIKE, "date": self.iso(day)}).get_json()
 
     def screens(self, day, like=1.0):
-        """The km of this day on every screen, one number if they agree. `like`: what one km of road counts there."""
-        get = lambda path, **q: self.app.get(path, query_string={"device": BIKE, **q}).get_json()
-        iso, a, z = self.iso(day), self.when(day, 0), self.when(day + 1, 0)
-        with db.session() as c:
-            garage.update_gps_km(c, since=self.first)
-            row = c.execute("SELECT km FROM garage_km WHERE day=?", (iso,)).fetchone()
-            text = features.build_summary(c, a, z)
-        report = get("/api/report", **{"from": iso, "to": iso})
-        csv = self.app.get("/api/report", query_string={"device": BIKE, "from": iso, "to": iso, "format": "csv"}).get_data(as_text=True).split("\r\n")
-        found = [report["days"][0]["km"], report["totals"]["km"], get("/api/day", date=iso)["km"], get("/api/day/all", date=iso)["devices"][0]["km"],
-                 next(d["km"] for d in get("/api/calendar", month=iso[:7])["days"] if d["date"] == iso),
-                 get("/api/track", **{"from": a, "to": z - 1})["summary"]["distance_m"] / 1000, float(csv[1].split(",")[1]),
-                 0 if "not seen" in text else float(text.split(": ")[1].split(" km")[0]), self.ask(day)["km"]] + ([row["km"] * like] if row else [])
-        return found[0] if max(found) - min(found) < .06 else found
+        return screens(self.app, BIKE, self.first + datetime.timedelta(days=day), like)
 
     def odo(self):
         with db.session() as c:

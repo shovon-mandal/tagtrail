@@ -212,7 +212,7 @@ def good_fixes(points, max_speed_kmh=120):
 def _moved(cur, p, d, later):
     """Has the bike left the spot `cur`, or does its GPS only wobble there?"""
     v = _speed(p) or 0.0
-    stood = cur["ts_end"] - cur["ts"] >= STAND_S or (p.get("extra") or {}).get("ignition") is False \
+    stood = cur["ts_end"] - cur["ts"] >= STAND_S or (p.get("extra") or {}).get("ignition") is False and not cur["_rode"] \
         or (cur["_still"] and p["ts"] - cur["ts"] >= STAND_S)
     if v >= MOVE_KMH:
         if d < (15 if stood else 10 if v < 15 else 5):
@@ -235,13 +235,13 @@ def _spots(fixes):
         if cur is not None and not _moved(cur, p, dist(cur, p), fixes[i + 1:i + 3]):
             if p["ts"] - cur["ts_end"] > QUIET_S:
                 cur["_quiet"] = cur.get("_quiet", []) + [(cur["ts_end"], p["ts"])]
-            cur["ts_end"] = p["ts"]
+            cur.update(ts_end=p["ts"], _rode=(_speed(p) or 0) >= MOVE_KMH)
             if cur["_still"] and (_speed(p) or 0) < STILL_KMH and dist(cur, p) < STAND_M:     # parked: the middle of its wobble
                 cur["_n"] += 1
                 cur["lat"] += (p["lat"] - cur["lat"]) / cur["_n"]
                 cur["lon"] += (p["lon"] - cur["lon"]) / cur["_n"]
             continue
-        cur = dict(p, ts_end=p["ts"], _n=1, _still=(_speed(p) or 0) < STILL_KMH)
+        cur = dict(p, ts_end=p["ts"], _n=1, _still=(_speed(p) or 0) < STILL_KMH, _rode=(_speed(p) or 0) >= MOVE_KMH)
         out.append(cur)
     return out
 
@@ -447,8 +447,9 @@ def rides(path, min_m=200):
     that does not say with its positions whether the engine runs. [{on, off, m, tag_m: so much of it told by the backup tag}]"""
     out = []
     for a, b in zip(path, path[1:]):
-        if not out or (a["left"] or a["ts_end"]) - a["ts"] >= RIDE_GAP_S:
-            out.append({"on": a["left"] or a["ts_end"], "off": b["ts"], "m": 0.0, "tag_m": 0.0})
+        left = a["left"] or a["ts_end"]
+        if not out or (a["ts_end"] if a.get("_lost") else left) - a["ts"] >= RIDE_GAP_S:       # (_lost: it stood somewhere else)
+            out.append({"on": left, "off": b["ts"], "m": 0.0, "tag_m": 0.0})
         out[-1]["off"] = b["ts"]
         out[-1]["m"] += b["m"]
         out[-1]["tag_m"] += b["m"] if b.get("by") else 0
@@ -652,7 +653,7 @@ def journey(c, device_id, a, b, s=None, radius_m=None, min_minutes=None, road=Fa
         of_bike = lambda p: mate or p.get("bike")
     for st in found:
         st["reports"] = sum(1 for p in geo if st["start"] <= p["ts"] <= st["end"])
-        if not st["reports"] and any(p.get("tag") and st["start"] <= p["ts"] <= st["end"] for p in path):
+        if not st["reports"] and gps.is_gps(device_id) and any(p.get("by") and st["start"] <= p["ts"] <= st["end"] for p in path):
             st["tag"] = True                            # the tracker was silent: only its backup tag tells of it
     x, alone = 1.0 if road else garage.like_meter(c, s), sum(p["m"] for p in path if not of_bike(p))
     if x != 1:
