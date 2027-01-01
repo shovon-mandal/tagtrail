@@ -107,6 +107,21 @@ def finish(c, pid, keys, label=""):
         drop(pid)
 
 
+def check(acc):
+    """Try the login of an account already here: can it list its tags and read their places? ValueError = no."""
+    pid = "phone-" + rnd.token_hex(12)
+    try:
+        _write(pid, {**_read(acc), "phone": {}})            # a copy: its collector goes on using its own file
+        _, out = _run("check", pid)
+    except OSError:
+        raise ValueError("This account is not in TagTrail any more.")
+    finally:
+        drop(pid)
+    if not out.get("tags"):
+        raise ValueError("This account has no tags yet. Pair one to it in Find Hub first.")
+    return out["tags"]
+
+
 # ---------------------------------------------------------------- in its own process, with the Google library
 def _begin(job):
     import gpsoauth
@@ -126,13 +141,17 @@ def _begin(job):
 def _finish(job):
     from Auth.token_cache import set_cached_value
     from KeyBackup.response_parser import get_fmdn_shared_key
-    from NovaApi.ListDevices.nbe_list_devices import request_device_list
-    from ProtoDecoders.decoder import get_canonic_ids, parse_device_list_protobuf
-    from SpotApi.GetEidInfoForE2eeDevices.get_owner_key import get_owner_key
     try:
         set_cached_value("shared_key", bytes(get_fmdn_shared_key(job["keys"])).hex())
     except Exception:
         return {"error": "Google gave no key for the locations. Pair a tag to this account in Find Hub first, then sign in again."}
+    return _check(job)
+
+
+def _check(job):
+    from NovaApi.ListDevices.nbe_list_devices import request_device_list
+    from ProtoDecoders.decoder import get_canonic_ids, parse_device_list_protobuf
+    from SpotApi.GetEidInfoForE2eeDevices.get_owner_key import get_owner_key
     try:
         get_owner_key()                 # proves that the key fits, and is kept with the login
     except (Exception, SystemExit) as e:
@@ -148,7 +167,7 @@ def worker(step, pid):
     try:
         collector.ACCOUNT = pid          # the library then keeps this login in the waiting file
         collector.load_gfmt()
-        out = {"begin": _begin, "finish": _finish}[step](job)
+        out = {"begin": _begin, "finish": _finish, "check": _check}[step](job)
     except (Exception, SystemExit) as e:
         print(f"[phone login] {step}: {type(e).__name__}: {e}", file=sys.stderr)
         out = {"error": FAILED}

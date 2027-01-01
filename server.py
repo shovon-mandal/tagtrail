@@ -335,6 +335,27 @@ def api_account_phone_finish(pid):
     return jsonify({"id": acc, "email": email, "tags": tags})
 
 
+@app.post("/api/accounts/<acc>/main")
+@protected
+def api_account_main(acc):
+    """{replace: bool}. This account becomes the main one; the old main one stays as an extra account, or with
+    replace is removed (its tags go to the archive with their history). The new login is tried first."""
+    import accounts
+    import phone_login
+    with db.session() as c:
+        if not c.execute("SELECT 1 FROM accounts WHERE id=?", (acc,)).fetchone():
+            return jsonify({"error": "no such account"}), 404
+    try:
+        phone_login.check(acc)
+        with db.session() as c:
+            old = accounts.make_main(c, acc)
+            if body().get("replace") is True:
+                accounts.remove(c, old)
+            return jsonify({"accounts": accounts.listing(c), "devices": db.list_devices(c)})
+    except ValueError as e:
+        return jsonify({"error": str(e)}), 400
+
+
 @app.delete("/api/accounts/<acc>")
 @protected
 def api_account_remove(acc):

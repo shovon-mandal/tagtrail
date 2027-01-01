@@ -32,10 +32,27 @@ def path(acc):
     return os.path.join(DIR, f"{acc}.json")
 
 
+def main_path():
+    return os.path.join(os.environ.get("GFMT_DIR", os.path.join(HERE, "GoogleFindMyTools")), "Auth", "secrets.json")
+
+
+def _save(where, secrets):
+    """Write a login file in one go, readable by the TagTrail user only."""
+    tmp = where + ".new"
+    if os.path.exists(tmp):
+        os.unlink(tmp)
+    with os.fdopen(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as f:
+        json.dump(secrets, f)
+    os.replace(tmp, where)
+
+
+def account_id(email):
+    return hashlib.sha256(email.lower().encode()).hexdigest()[:12]
+
+
 def main_email():
-    gfmt = os.environ.get("GFMT_DIR", os.path.join(HERE, "GoogleFindMyTools"))
     try:
-        with open(os.path.join(gfmt, "Auth", "secrets.json")) as f:
+        with open(main_path()) as f:
             return json.load(f).get("username") or ""
     except (OSError, ValueError, AttributeError):
         return ""
@@ -67,14 +84,9 @@ def add(c, secrets, label=""):
                          "could not be read. Run the login tool again.")
     if email.lower() == main_email().lower():
         raise ValueError(f"{email} is already the main account.")
-    acc = hashlib.sha256(email.lower().encode()).hexdigest()[:12]
+    acc = account_id(email)
     os.makedirs(DIR, mode=0o700, exist_ok=True)
-    tmp = path(acc) + ".new"
-    if os.path.exists(tmp):
-        os.unlink(tmp)
-    with os.fdopen(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as f:
-        json.dump(secrets, f)
-    os.replace(tmp, path(acc))
+    _save(path(acc), secrets)
     label = str(label or "").strip()[:40]
     if c.execute("SELECT 1 FROM accounts WHERE id=?", (acc,)).fetchone():
         c.execute("UPDATE accounts SET error='', label=CASE WHEN ?='' THEN label ELSE ? END WHERE id=?", (label, label, acc))
@@ -101,6 +113,37 @@ def remove(c, acc):
     db.set_status(c, **{f"acct_archived_{acc}": json.dumps(ids)})
     c.execute("DELETE FROM accounts WHERE id=?", (acc,))
     return True
+
+
+def make_main(c, acc):
+    """Swap: this extra account becomes the main one, the main one becomes an extra one. Every tag stays
+    with its own account. Returns the id the old main account has now. The main collector must restart.
+    Only for a login that was just tried (phone_login.check): the main collector also watches the bike."""
+    row = c.execute("SELECT email FROM accounts WHERE id=?", (acc,)).fetchone()
+    if not row:
+        raise ValueError("This account is not in TagTrail any more.")
+    with open(path(acc)) as f:
+        new = json.load(f)
+    try:
+        with open(main_path()) as f:
+            old = json.load(f)
+        email = str(old.get("username") or "").strip()
+    except (OSError, ValueError, AttributeError):
+        old, email = None, ""
+    if not email:
+        raise ValueError("TagTrail does not know which Google account is the main one now, so it cannot be changed here.")
+    was = account_id(email)
+    if was == acc:
+        raise ValueError(f"{email} is already the main account.")
+    _save(path(was), old)
+    _save(main_path(), new)
+    c.execute("UPDATE devices SET account=? WHERE account='' AND source='tag'", (was,))
+    c.execute("UPDATE devices SET account='' WHERE account=?", (acc,))
+    c.execute("DELETE FROM accounts WHERE id=?", (acc,))
+    c.execute("INSERT OR REPLACE INTO accounts(id, email, label, added) VALUES (?,?,'',?)", (was, email, int(time.time())))
+    os.unlink(path(acc))
+    db.set_status(c, restart_collector="1")
+    return was
 
 
 def note(c, acc, error=None, ran=False):

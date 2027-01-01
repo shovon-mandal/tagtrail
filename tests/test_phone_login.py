@@ -112,6 +112,59 @@ class PhoneLogin(unittest.TestCase):
         self.assertEqual(len(self.app.get("/api/accounts").get_json()), 1)
         self.assertEqual(self.waiting(), [])
 
+    def add(self, **more):
+        login = {"aas_token": "aas_et/n", "username": "new@gmail.com", "shared_key": "0102", **more}
+        r = self.app.post("/api/accounts", json={"login": login, "consent": True})
+        return r.get_json()["id"]
+
+    def main_login(self):
+        with open(accounts.main_path()) as f:
+            return json.load(f)
+
+    def old_main(self):
+        with db.session() as c:
+            db.upsert_device(c, "old", "Old keys")
+            db.upsert_device(c, "bike", "Bike", source="gps")
+
+    def test_change_the_main_account(self):
+        self.old_main()
+        acc = self.add()
+        with db.session() as c:
+            db.upsert_device(c, "c1", "Handbag", account=acc)
+        r = self.app.post(f"/api/accounts/{acc}/main", json={"replace": True}).get_json()
+        self.assertEqual([a["email"] for a in r["accounts"]], ["new@gmail.com"])
+        self.assertEqual({d["id"] for d in r["devices"]}, {"bike", "c1"})           # the GPS tracker is untouched
+        self.assertEqual(self.main_login()["username"], "new@gmail.com")
+        self.assertEqual(os.listdir(accounts.DIR), [])                              # the old login is gone
+        if os.name != "nt":
+            self.assertEqual(stat.S_IMODE(os.stat(accounts.main_path()).st_mode), 0o600)
+        with db.session() as c:
+            self.assertEqual(db.get_status(c)["restart_collector"], "1")
+            self.assertEqual([d["id"] for d in db.list_archived_devices(c)], ["old"])
+        back = self.add(username="me@gmail.com")                                    # the old account again: its tags return
+        r = self.app.post(f"/api/accounts/{back}/main", json={"replace": True}).get_json()
+        self.assertEqual({d["id"] for d in r["devices"]}, {"bike", "old"})
+
+    def test_make_main_keeps_both(self):
+        self.old_main()
+        acc = self.add()
+        r = self.app.post(f"/api/accounts/{acc}/main", json={}).get_json()
+        self.assertEqual([a["email"] for a in r["accounts"]], ["new@gmail.com", "me@gmail.com"])
+        self.assertEqual(r["accounts"][1]["tags"], ["Old keys"])
+        self.assertEqual({d["id"] for d in r["devices"]}, {"bike", "old"})
+
+    def test_a_login_that_does_not_work_changes_nothing(self):
+        self.old_main()
+        acc = self.add(shared_key="09")
+        r = self.app.post(f"/api/accounts/{acc}/main", json={"replace": True})
+        self.assertEqual(r.status_code, 400)
+        self.assertEqual(self.main_login(), {"username": "me@gmail.com"})
+        with db.session() as c:
+            self.assertNotEqual(db.get_status(c).get("restart_collector"), "1")
+            self.assertEqual({d["id"] for d in db.list_devices(c)}, {"bike", "old"})
+        self.assertEqual(self.waiting(), [])
+        self.assertEqual(self.app.post("/api/accounts/nobody/main", json={}).status_code, 404)
+
     def test_left_half_way_is_deleted(self):
         pid = self.post("", code="good-code-1", consent=True)[1]["id"]
         os.utime(accounts.path(pid), (time.time() - 7200,) * 2)
